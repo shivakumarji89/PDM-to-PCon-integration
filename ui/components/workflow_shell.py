@@ -32,6 +32,8 @@ from PySide6.QtWidgets import (
 )
 
 from ui import theme
+from core.workflow import WORKFLOW_SUBSECTIONS
+from ui.components.sub_navigation import SubNavigationGroup
 from ui.components.workflow_cards import Card
 from ui.components.workflow_styles import label, set_button_role
 from workflow.state import WorkflowState
@@ -419,10 +421,14 @@ class _StepRow(QWidget):
 
 
 class WorkflowStepNav(QWidget):
-    """Vertical list of workflow steps with optional Class Creation sub-navigation."""
+    """Vertical list of workflow steps.
+
+    A step listed in ``WORKFLOW_SUBSECTIONS`` gets an indented sub-navigation
+    group directly beneath it, visible only while that step is current.
+    """
 
     step_clicked = Signal(object)
-    explorer_selected = Signal(int)
+    subsection_selected = Signal(object, int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -430,20 +436,16 @@ class WorkflowStepNav(QWidget):
         self._col.setContentsMargins(theme.SPACE_2, 0, theme.SPACE_2, 0)
         self._col.setSpacing(0)
         self._rows: dict = {}
-        self._class_creation_subnav: QWidget | None = None
-        self._subnav_buttons: list[QPushButton] = []
+        self._subnavs: dict = {}
+        self._selected: dict = {}  # remembered sub-selection per step
 
     def set_steps(self, items) -> None:
         """``items``: iterable of objects with ``step``, ``title``, ``description``."""
-        for row in self._rows.values():
-            self._col.removeWidget(row)
-            row.deleteLater()
-        if self._class_creation_subnav is not None:
-            self._col.removeWidget(self._class_creation_subnav)
-            self._class_creation_subnav.deleteLater()
-            self._class_creation_subnav = None
-            self._subnav_buttons = []
+        for widget in (*self._rows.values(), *self._subnavs.values()):
+            self._col.removeWidget(widget)
+            widget.deleteLater()
         self._rows = {}
+        self._subnavs = {}
         items = list(items)
         for i, item in enumerate(items, start=1):
             row = _StepRow(item.step, i, item.title, item.description,
@@ -451,42 +453,35 @@ class WorkflowStepNav(QWidget):
             row.clicked.connect(self.step_clicked)
             self._rows[item.step] = row
             self._col.addWidget(row)
-            if getattr(item.step, "name", "") == "CLASS_CREATION":
-                subnav = QWidget(self)
-                subnav.setObjectName("classCreationSubnav")
-                sublayout = QVBoxLayout(subnav)
-                sublayout.setContentsMargins(48, 0, 8, 6)
-                sublayout.setSpacing(2)
-                for index, name in enumerate(("Attributes", "Options", "Visual / Misc")):
-                    button = QPushButton(name, subnav)
-                    button.setObjectName(f"classCreationSubnav{index}")
-                    button.setFlat(True)
-                    button.setCursor(Qt.CursorShape.PointingHandCursor)
-                    button.setStyleSheet(
-                        f"QPushButton {{ text-align: left; border: none; padding: 5px 8px; "
-                        f"color: {theme.WB_TEXT_SECONDARY}; background: transparent; }} "
-                        f"QPushButton:hover {{ color: {theme.WB_NAVY}; background: {theme.WB_GREEN_SOFT}; "
-                        f"border-radius: 5px; }} QPushButton:checked {{ color: {theme.WB_GREEN_DARK}; "
-                        f"font-weight: 600; background: {theme.WB_GREEN_SOFT}; }}"
-                    )
-                    button.setCheckable(True)
-                    button.clicked.connect(lambda checked=False, idx=index: self.explorer_selected.emit(idx))
-                    sublayout.addWidget(button)
-                    self._subnav_buttons.append(button)
-                self._class_creation_subnav = subnav
-                self._col.addWidget(subnav)
-                self.set_explorer_selection(0)
+            sections = WORKFLOW_SUBSECTIONS.get(item.step)
+            if sections:
+                group = SubNavigationGroup(sections, self)
+                group.select(self._selected.get(item.step, 0))
+                group.selected.connect(lambda idx, step=item.step: self._on_subsection(step, idx))
+                group.hide()
+                self._subnavs[item.step] = group
+                self._col.addWidget(group)
 
-    def set_explorer_selection(self, index: int) -> None:
-        for i, button in enumerate(self._subnav_buttons):
-            button.setChecked(i == index)
+    def _on_subsection(self, step, index: int) -> None:
+        self._selected[step] = index
+        self.subsection_selected.emit(step, index)
+
+    def subnav(self, step) -> SubNavigationGroup | None:
+        return self._subnavs.get(step)
+
+    def set_subsection(self, step, index: int) -> None:
+        group = self._subnavs.get(step)
+        if group is not None:
+            self._selected[step] = index
+            group.select(index)
 
     def set_state(self, step, state: str) -> None:
         row = self._rows.get(step)
         if row is not None:
             row.set_state(state)
-        if self._class_creation_subnav is not None:
-            self._class_creation_subnav.setVisible(state == "current")
+        group = self._subnavs.get(step)
+        if group is not None:
+            group.setVisible(state == "current")
         previous_done = False
         for current in self._rows.values():
             current.set_prev_done(previous_done)
@@ -539,7 +534,7 @@ class WorkflowTipsCard(Card):
 
 
 class WorkflowSidebar(QWidget):
-    explorer_selected = Signal(int)
+    subsection_selected = Signal(object, int)
     """Module identity + vertical workflow steps + tips, bound to the manager.
 
     Painted as one white rounded card with a faint corner tint (no images)."""
@@ -574,7 +569,7 @@ class WorkflowSidebar(QWidget):
         self._manager = None
         self._items: dict = {}
         self.nav.step_clicked.connect(self._on_step_clicked)
-        self.nav.explorer_selected.connect(self.explorer_selected)
+        self.nav.subsection_selected.connect(self.subsection_selected)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         """Render the sidebar's restrained editorial finish behind its controls."""

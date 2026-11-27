@@ -416,6 +416,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._select_explorer(0)
         return container
 
+    def select_subsection(self, index: int) -> None:
+        """Workflow sub-navigation hook: 0 Attributes, 1 Options, 2 Visual / Misc."""
+        self._select_explorer(index)
+
     def _select_explorer(self, index: int) -> None:
         if not hasattr(self, "_explorer_stack") or not 0 <= index < self._explorer_stack.count():
             return

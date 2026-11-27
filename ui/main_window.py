@@ -118,7 +118,6 @@ class MainWindow(QMainWindow):
 
         self._pages: dict[WorkflowStep, BasePage] = {}
         self._navigator = WorkflowNavigator(self)
-        self._navigator.explorer_selected.connect(self._on_class_creation_explorer_selected)
         self._active_module: WorkbenchModule | None = None
         self._stack = CurrentPageStack(self)
         self._module_home = ModuleHomePage(self._context, self)
@@ -524,17 +523,16 @@ class MainWindow(QMainWindow):
         # reads state from the same manager and navigates via manager.jump_to.
         self._sidebar = WorkflowSidebar(container)
         self._sidebar.bind_manager(self._manager)
-        self._sidebar.explorer_selected.connect(self._on_class_creation_explorer_selected)
+        self._sidebar.subsection_selected.connect(self._on_subsection_selected)
         self._sidebar.hide()
         layout.addWidget(self._sidebar, 1)
         return container
 
-    def _on_class_creation_explorer_selected(self, index: int) -> None:
-        """Route visible navigator sub-selection to the Class Creation explorer."""
-        page = self._pages.get(WorkflowStep.CLASS_CREATION)
-        if page is not None and hasattr(page, "_select_explorer"):
-            page._select_explorer(index)
-            self._navigator.set_explorer_selection(index)
+    def _on_subsection_selected(self, step, index: int) -> None:
+        """Route a sidebar sub-selection to its workflow page (step unchanged)."""
+        select = getattr(self._pages.get(step), "select_subsection", None)
+        if select is not None:
+            select(index)
 
     def _on_module_selected(self, module: WorkbenchModule) -> None:
         """Enter Level 2 and expose only the workflows for the selected module."""

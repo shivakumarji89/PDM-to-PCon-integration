@@ -219,3 +219,34 @@ def test_database_selector_lives_on_home_page_and_header_drops_pdm_status(app):
 
     finally:
         _dispose_window(window)
+
+
+def test_main_window_class_creation_subnav_renders_and_routes(app):
+    """The *visible* sidebar shows the Class Creation sub-selections and drives the page."""
+    from core.enums import WorkflowStep
+    from ui.main_window import MainWindow
+
+    window = MainWindow()
+    try:
+        window.resize(1400, 900)
+        window.show()
+        {t.module: t for t in window._module_home._module_buttons}[WorkbenchModule.MAINTENANCE].click()
+        window._manager.can_jump = lambda step: True  # readiness gating is not under test
+        assert window._manager.jump_to(WorkflowStep.CLASS_CREATION)
+        app.processEvents()
+        nav = window._sidebar.nav
+        group = nav.subnav(WorkflowStep.CLASS_CREATION)
+        assert window._sidebar.isVisible() and not window._navigator.isVisible()
+        assert group.isVisible() and all(b.isVisible() and b.height() > 0 for b in group.buttons)
+        page = window._pages[WorkflowStep.CLASS_CREATION]
+        group.buttons[1].click()
+        assert page._explorer_stack.currentIndex() == 1
+        group.buttons[2].click()
+        assert page._explorer_stack.currentIndex() == 2
+        assert window._manager.current_step() == WorkflowStep.CLASS_CREATION
+        other = next(s for s in nav.rows() if s != WorkflowStep.CLASS_CREATION
+                     and window._manager.jump_to(s))
+        app.processEvents()
+        assert window._manager.current_step() == other and not group.isVisible()
+    finally:
+        _dispose_window(window)

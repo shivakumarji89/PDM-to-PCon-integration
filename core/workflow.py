@@ -92,3 +92,12 @@ if OCD_ARTICLE_OBX_GENERATOR_ENABLED:
         WorkflowItem(WorkflowStep.PCON_ARTICLE_OBX_GENERATOR, "Article OBX Generator (OCD Engine)",
                      "Enumerate valid SKUs with the standalone OCD Engine and export an OBX."),
     )
+
+
+#: Workflow steps whose page holds several logical sections (explorers). The
+#: workflow sidebar renders these as indented sub-selections beneath the step
+#: while it is active; the page owns what each index shows via
+#: ``select_subsection(index)``. Steps absent from this map have no sub-navigation.
+WORKFLOW_SUBSECTIONS: dict[WorkflowStep, tuple[str, ...]] = {
+    WorkflowStep.CLASS_CREATION: ("Attributes", "Options", "Visual / Misc"),
+}
