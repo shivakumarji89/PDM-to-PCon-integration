@@ -32,6 +32,8 @@ from PySide6.QtWidgets import (
 )
 
 from ui import theme
+from core.workflow import WORKFLOW_SUBSECTIONS
+from ui.components.sub_navigation import SubNavigationGroup
 from ui.components.workflow_cards import Card
 from ui.components.workflow_styles import label, set_button_role
 from workflow.state import WorkflowState
@@ -419,9 +421,14 @@ class _StepRow(QWidget):
 
 
 class WorkflowStepNav(QWidget):
-    """Vertical list of :class:`_StepRow`s. Emits ``step_clicked(step)``."""
+    """Vertical list of workflow steps.
+
+    A step listed in ``WORKFLOW_SUBSECTIONS`` gets an indented sub-navigation
+    group directly beneath it, visible only while that step is current.
+    """
 
     step_clicked = Signal(object)
+    subsection_selected = Signal(object, int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -429,13 +436,16 @@ class WorkflowStepNav(QWidget):
         self._col.setContentsMargins(theme.SPACE_2, 0, theme.SPACE_2, 0)
         self._col.setSpacing(0)
         self._rows: dict = {}
+        self._subnavs: dict = {}
+        self._selected: dict = {}  # remembered sub-selection per step
 
     def set_steps(self, items) -> None:
         """``items``: iterable of objects with ``step``, ``title``, ``description``."""
-        for row in self._rows.values():
-            self._col.removeWidget(row)
-            row.deleteLater()
+        for widget in (*self._rows.values(), *self._subnavs.values()):
+            self._col.removeWidget(widget)
+            widget.deleteLater()
         self._rows = {}
+        self._subnavs = {}
         items = list(items)
         for i, item in enumerate(items, start=1):
             row = _StepRow(item.step, i, item.title, item.description,
@@ -443,11 +453,35 @@ class WorkflowStepNav(QWidget):
             row.clicked.connect(self.step_clicked)
             self._rows[item.step] = row
             self._col.addWidget(row)
+            sections = WORKFLOW_SUBSECTIONS.get(item.step)
+            if sections:
+                group = SubNavigationGroup(sections, self)
+                group.select(self._selected.get(item.step, 0))
+                group.selected.connect(lambda idx, step=item.step: self._on_subsection(step, idx))
+                group.hide()
+                self._subnavs[item.step] = group
+                self._col.addWidget(group)
+
+    def _on_subsection(self, step, index: int) -> None:
+        self._selected[step] = index
+        self.subsection_selected.emit(step, index)
+
+    def subnav(self, step) -> SubNavigationGroup | None:
+        return self._subnavs.get(step)
+
+    def set_subsection(self, step, index: int) -> None:
+        group = self._subnavs.get(step)
+        if group is not None:
+            self._selected[step] = index
+            group.select(index)
 
     def set_state(self, step, state: str) -> None:
         row = self._rows.get(step)
         if row is not None:
             row.set_state(state)
+        group = self._subnavs.get(step)
+        if group is not None:
+            group.setVisible(state == "current")
         previous_done = False
         for current in self._rows.values():
             current.set_prev_done(previous_done)
@@ -500,6 +534,7 @@ class WorkflowTipsCard(Card):
 
 
 class WorkflowSidebar(QWidget):
+    subsection_selected = Signal(object, int)
     """Module identity + vertical workflow steps + tips, bound to the manager.
 
     Painted as one white rounded card with a faint corner tint (no images)."""
@@ -534,6 +569,7 @@ class WorkflowSidebar(QWidget):
         self._manager = None
         self._items: dict = {}
         self.nav.step_clicked.connect(self._on_step_clicked)
+        self.nav.subsection_selected.connect(self.subsection_selected)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         """Render the sidebar's restrained editorial finish behind its controls."""

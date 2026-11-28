@@ -201,7 +201,10 @@ def test_articles_shell_reverts_for_development(app):
     assert page._table.minimumHeight() == 280
     # every toolbar control is back in the original layout, same order
     layout = page._toolbar_box.layout()
-    assert [layout.itemAt(i).widget() for i in range(layout.count())] == [w for w, _ in page._toolbar_widgets]
+    # (the legacy layout also holds a leading stretch spacer, which has no widget)
+    restored = [layout.itemAt(i).widget() for i in range(layout.count()) if layout.itemAt(i).widget() is not None]
+    assert restored == [w for w, _ in page._toolbar_widgets]
+    assert layout.itemAt(0).widget() is None and layout.itemAt(0).spacerItem() is not None
 
 
 def test_articles_shell_kpis_use_real_counts(app):
@@ -216,10 +219,11 @@ def test_articles_shell_kpis_use_real_counts(app):
 
 def test_articles_shell_keeps_existing_controls_and_signals(app):
     page = _articles(WorkbenchModule.MAINTENANCE)
-    for name in ("_search", "_base_len_spin", "_apply_len_btn", "_actions_btn",
-                 "_view_combo", "_group_class_check"):
+    for name in ("_search", "_base_len_spin", "_apply_len_btn", "_actions_combo",
+                 "_view_combo"):
         assert page._shell_toolbar.isAncestorOf(getattr(page, name))
-    assert page._table.isSortingEnabled()
+    # Rows are always grouped under Class Creation headers, so column sorting is off by design.
+    assert not page._table.isSortingEnabled()
     # the original click handlers are still connected (signal receivers unchanged)
     assert page._copy_long_btn.receivers("2clicked(bool)") > 0
     assert page._apply_len_btn.receivers("2clicked(bool)") > 0
@@ -274,3 +278,124 @@ def test_sidebar_step_text_wraps_instead_of_clipping(app):
     wide = row._height_for(400)
     assert narrow >= wide
     assert all(line for line in row._desc_lines(150))
+
+
+# ---- sub-navigation ----------------------------------------------------------
+SUB_STEPS = (
+    WorkflowStep.PRODUCT, WorkflowStep.ARTICLES, WorkflowStep.CLASS_CREATION, WorkflowStep.TEXT,
+)
+
+
+def _sub_sidebar(current):
+    by = {i.step: i for i in WORKFLOW_ITEMS}
+    manager = _FakeManager({s: WorkflowState.READY for s in SUB_STEPS}, current)
+    bar = WorkflowSidebar()
+    bar.bind_manager(manager)
+    bar.set_module("Maintenance", "desc", [by[s] for s in SUB_STEPS])
+    bar.resize(300, 700)
+    bar.show()
+    QApplication.processEvents()
+    return bar, manager
+
+
+def test_subnav_created_only_for_steps_with_sections(app):
+    from core.workflow import WORKFLOW_SUBSECTIONS
+    bar, _ = _sub_sidebar(WorkflowStep.CLASS_CREATION)
+    group = bar.nav.subnav(WorkflowStep.CLASS_CREATION)
+    assert group is not None
+    assert [b.text() for b in group.buttons] == list(WORKFLOW_SUBSECTIONS[WorkflowStep.CLASS_CREATION])
+    assert group.sections == ("Attributes", "Options", "Visual / Misc")
+    for step in (WorkflowStep.PRODUCT, WorkflowStep.ARTICLES, WorkflowStep.TEXT):
+        assert bar.nav.subnav(step) is None
+
+
+def test_subnav_is_visible_with_real_geometry_under_current_step(app):
+    # Regression: the group was hidden because the *last* step's state decided its visibility.
+    bar, _ = _sub_sidebar(WorkflowStep.CLASS_CREATION)
+    group = bar.nav.subnav(WorkflowStep.CLASS_CREATION)
+    rows = bar.nav.rows()
+    assert group.isVisible()
+    for button in group.buttons:
+        assert button.isVisible() and button.height() > 0
+    # sits directly beneath its parent row, above the next step, indented
+    assert group.geometry().top() >= rows[WorkflowStep.CLASS_CREATION].geometry().bottom()
+    assert group.geometry().bottom() <= rows[WorkflowStep.TEXT].geometry().top()
+    assert group.buttons[0].mapTo(bar.nav, group.buttons[0].rect().topLeft()).x() > \
+        rows[WorkflowStep.CLASS_CREATION].geometry().left() + 30
+
+
+def test_subnav_collapses_when_another_step_is_current_and_returns(app):
+    bar, manager = _sub_sidebar(WorkflowStep.CLASS_CREATION)
+    group = bar.nav.subnav(WorkflowStep.CLASS_CREATION)
+    manager.current = WorkflowStep.TEXT
+    manager.state_changed.emit()
+    assert not group.isVisible()
+    manager.current = WorkflowStep.CLASS_CREATION
+    manager.state_changed.emit()
+    assert group.isVisible()
+
+
+def test_subnav_selection_defaults_switches_and_emits_without_changing_step(app):
+    bar, manager = _sub_sidebar(WorkflowStep.CLASS_CREATION)
+    group = bar.nav.subnav(WorkflowStep.CLASS_CREATION)
+    seen = []
+    bar.subsection_selected.connect(lambda step, i: seen.append((step, i)))
+    assert group.selected_index == 0 and group.buttons[0].isChecked()
+    QTest.mouseClick(group.buttons[2], Qt.MouseButton.LeftButton)
+    assert seen == [(WorkflowStep.CLASS_CREATION, 2)]
+    assert group.selected_index == 2
+    assert [b.isChecked() for b in group.buttons] == [False, False, True]
+    assert manager.jumps == []  # parent workflow step untouched
+
+
+def test_subnav_selection_survives_collapse_and_step_rebuild(app):
+    bar, manager = _sub_sidebar(WorkflowStep.CLASS_CREATION)
+    bar.nav.subnav(WorkflowStep.CLASS_CREATION).buttons[1].click()
+    manager.current = WorkflowStep.TEXT
+    manager.state_changed.emit()
+    manager.current = WorkflowStep.CLASS_CREATION
+    manager.state_changed.emit()
+    assert bar.nav.subnav(WorkflowStep.CLASS_CREATION).selected_index == 1
+    by = {i.step: i for i in WORKFLOW_ITEMS}
+    bar.set_module("Maintenance", "desc", [by[s] for s in SUB_STEPS])
+    assert bar.nav.subnav(WorkflowStep.CLASS_CREATION).selected_index == 1
+
+
+def test_steps_without_subnav_and_parent_navigation_unchanged(app):
+    bar, manager = _sub_sidebar(WorkflowStep.ARTICLES)
+    assert not bar.nav.subnav(WorkflowStep.CLASS_CREATION).isVisible()
+    QTest.mouseClick(bar.nav.rows()[WorkflowStep.TEXT], Qt.MouseButton.LeftButton)
+    assert manager.jumps == [WorkflowStep.TEXT]
+
+
+def test_main_window_routes_subsection_to_page_hook(app):
+    from ui.main_window import MainWindow
+
+    class _Page:
+        def __init__(self):
+            self.calls = []
+
+        def select_subsection(self, index):
+            self.calls.append(index)
+
+    class _Host:
+        _pages = {WorkflowStep.CLASS_CREATION: _Page(), WorkflowStep.TEXT: object()}
+
+    MainWindow._on_subsection_selected(_Host, WorkflowStep.CLASS_CREATION, 1)
+    MainWindow._on_subsection_selected(_Host, WorkflowStep.TEXT, 1)  # page without the hook: ignored
+    MainWindow._on_subsection_selected(_Host, WorkflowStep.PRODUCT, 0)  # unknown page: ignored
+    assert _Host._pages[WorkflowStep.CLASS_CREATION].calls == [1]
+
+
+def test_class_creation_page_subsection_hook_switches_explorer(app):
+    from test_maintenance_snapshot_consistency import _context
+    from ui.pages.class_creation_page import ClassCreationPage
+
+    page = ClassCreationPage(_context())
+    stack = page._explorer_stack
+    assert stack.count() == 3 and stack.currentIndex() == 0
+    for index in (2, 1, 0):
+        page.select_subsection(index)
+        assert stack.currentIndex() == index
+    page.select_subsection(9)  # out of range: ignored
+    assert stack.currentIndex() == 0

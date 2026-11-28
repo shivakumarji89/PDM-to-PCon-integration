@@ -40,8 +40,7 @@ mk_product_workbench/
         main_window.py      # Assembles the workflow navigator, page stack, and status bar
         navigation/
             workflow_navigator.py
-        explorer/
-            pdm_explorer.py
+        explorer/           # Empty package (the former PDM explorer panel was removed)
         widgets/            # Reusable widgets, incl. RepositoryWorkspace (shared repository browser/open/extract)
         dialogs/            # Dialogs
         pages/               # One page per workflow step — see core/workflow.py for the current list

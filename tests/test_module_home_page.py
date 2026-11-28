@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from core.modules import WorkbenchModule
+from core.workflow import WorkflowStep
 from ui.pages.module_home_page import ModuleHomePage
 
 PRIMARY = (
@@ -42,6 +43,16 @@ def isolated_settings(tmp_path):
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
     yield
     QSettings.setDefaultFormat(previous)
+
+
+@pytest.fixture(autouse=True)
+def no_live_pdm_catalogue(monkeypatch):
+    """MainWindow's Product page loads the catalogue on a worker. Without a fresh on-disk registry
+    cache that is a live SQL Server query (and a cache write), so the worker's duration - and the
+    10 s drain in ``_dispose_window`` - depended on the machine's PDM access. Serve an empty one."""
+    from services.pdm_service import PDMService
+
+    monkeypatch.setattr(PDMService, "get_cached_products", lambda self, force_refresh=False: [])
 
 
 @pytest.fixture
@@ -198,8 +209,44 @@ def test_database_selector_lives_on_home_page_and_header_drops_pdm_status(app):
         for page in maintenance_pages:
             if getattr(page, "header", None) is None or not hasattr(page.header, "add_action"):
                 continue
-            assert not page._maintenance_reload_button.isHidden()
+            if page is window._pages[WorkflowStep.PRODUCT]:
+                # The Product page omits the redundant Reload and offers Refresh PDM instead.
+                assert not hasattr(page, "_maintenance_reload_button")
+                assert not page._maintenance_refresh_pdm_button.isHidden()
+            else:
+                assert not page._maintenance_reload_button.isHidden()
             assert not page._maintenance_export_mdb_button.isHidden()
 
+    finally:
+        _dispose_window(window)
+
+
+def test_main_window_class_creation_subnav_renders_and_routes(app):
+    """The *visible* sidebar shows the Class Creation sub-selections and drives the page."""
+    from core.enums import WorkflowStep
+    from ui.main_window import MainWindow
+
+    window = MainWindow()
+    try:
+        window.resize(1400, 900)
+        window.show()
+        {t.module: t for t in window._module_home._module_buttons}[WorkbenchModule.MAINTENANCE].click()
+        window._manager.can_jump = lambda step: True  # readiness gating is not under test
+        assert window._manager.jump_to(WorkflowStep.CLASS_CREATION)
+        app.processEvents()
+        nav = window._sidebar.nav
+        group = nav.subnav(WorkflowStep.CLASS_CREATION)
+        assert window._sidebar.isVisible() and not window._navigator.isVisible()
+        assert group.isVisible() and all(b.isVisible() and b.height() > 0 for b in group.buttons)
+        page = window._pages[WorkflowStep.CLASS_CREATION]
+        group.buttons[1].click()
+        assert page._explorer_stack.currentIndex() == 1
+        group.buttons[2].click()
+        assert page._explorer_stack.currentIndex() == 2
+        assert window._manager.current_step() == WorkflowStep.CLASS_CREATION
+        other = next(s for s in nav.rows() if s != WorkflowStep.CLASS_CREATION
+                     and window._manager.jump_to(s))
+        app.processEvents()
+        assert window._manager.current_step() == other and not group.isVisible()
     finally:
         _dispose_window(window)
