@@ -815,20 +815,17 @@ class ModuleHomePage(QWidget):
         wash(w * .30, h * .30, w * .28, h * .22, "#BFE08C", 28)
 
     def _choose_workspace_location(self) -> None:
-        """Open the existing Repository Workspace browser for series selection."""
+        """Launch the Product workflow's existing Open Repository series selector."""
         if self._context is None:
             return
         from ui.widgets.repository_workspace import RepositoryWorkspace
 
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Repository Workspace")
-        dialog.resize(560, 180)
-        layout = QVBoxLayout(dialog)
-        workspace = RepositoryWorkspace(self._context, dialog)
-        layout.addWidget(workspace)
+        workspace = RepositoryWorkspace(self._context, self)
         workspace.repository_loaded.connect(lambda _snapshot: self.refresh_status())
         workspace.repository_cleared.connect(self.refresh_status)
-        dialog.exec()
+        # The Home page action should go straight to the series-selection
+        # dialog, not show an extra Repository Workspace panel first.
+        workspace.open_repository()
         self.refresh_status()
 
     def _choose_manufacturer_repository(self, manufacturer: str) -> None:
