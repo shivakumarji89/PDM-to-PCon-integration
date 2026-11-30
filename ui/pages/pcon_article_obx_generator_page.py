@@ -903,7 +903,7 @@ class PconArticleObxGeneratorPage(BasePage):
             table.setItem(row, 0, name)
             vary = QTableWidgetItem("")
             vary.setFlags(vary.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            vary.setCheckState(Qt.CheckState.Checked)
+            vary.setCheckState(Qt.CheckState.Unchecked)
             table.setItem(row, 1, vary)
             combo = QComboBox(table)
             for value in prop.values:
@@ -913,7 +913,7 @@ class PconArticleObxGeneratorPage(BasePage):
             idx = combo.findData(default) if default is not None else -1
             if idx >= 0:
                 combo.setCurrentIndex(idx)
-            combo.setEnabled(False)
+            combo.setEnabled(True)
             table.setCellWidget(row, 2, combo)
             table.itemChanged.connect(lambda item, r=row, c=combo: c.setEnabled(item.row()==r and item.column()==1 and item.checkState()==Qt.CheckState.Unchecked))
             combos.append(combo)
