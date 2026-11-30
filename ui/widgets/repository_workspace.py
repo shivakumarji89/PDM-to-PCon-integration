@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThreadPool, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -124,27 +124,24 @@ class _RepositoryClassTypeDialog(QDialog):
         self.accept()
 
 
-class _ClickableRepositoryGroup(QGroupBox):
-    """Group box whose body (path, status and padding) opens the series selector.
+class _RepositoryOpenClickFilter(QObject):
+    """Open the repository selector from direct mouse clicks on its target widgets."""
 
-    The path label is only one text line high, so making just the labels
-    clickable leaves most of the visible panel inert. Labels ignore mouse
-    presses, so the event propagates here; the buttons consume their own.
-    """
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self._callback = callback
 
-    clicked = Signal()
-
-    def __init__(self, title: str, parent=None) -> None:
-        super().__init__(title, parent)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Click to open or change the repository series.")
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt override
+        if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self._callback()
             event.accept()
-            return
-        super().mousePressEvent(event)
+            return True
+        return super().eventFilter(watched, event)
+
+
+class _ClickableRepositoryGroup(QGroupBox):
+    """Repository panel, with click filtering on its body and text labels."""
+
 
 
 class RepositoryWorkspace(QWidget):
@@ -172,7 +169,8 @@ class RepositoryWorkspace(QWidget):
         layout.setSpacing(6)
 
         repository_section = _ClickableRepositoryGroup("Repository Workspace", self)
-        repository_section.clicked.connect(self.open_repository)
+        self._repository_click_filter = _RepositoryOpenClickFilter(self.open_repository, self)
+        repository_section.installEventFilter(self._repository_click_filter)
         repository_layout = QVBoxLayout(repository_section)
         repository_layout.setContentsMargins(8, 6, 8, 8)
         repository_layout.setSpacing(6)
@@ -180,6 +178,7 @@ class RepositoryWorkspace(QWidget):
         self._repository_path = QLabel("Not connected", repository_section)
         self._repository_path.setObjectName("pageSubtitle")
         self._repository_path.setWordWrap(True)
+        self._repository_path.installEventFilter(self._repository_click_filter)
         repository_layout.addWidget(self._repository_path)
 
         self._repository_status = QLabel(
@@ -188,6 +187,7 @@ class RepositoryWorkspace(QWidget):
         )
         self._repository_status.setObjectName("pageSubtitle")
         self._repository_status.setWordWrap(True)
+        self._repository_status.installEventFilter(self._repository_click_filter)
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()
