@@ -151,6 +151,23 @@ def test_configured_paths_come_from_config_and_can_be_overridden(tmp_path, monke
     assert not config.config_warnings
 
 
+
+def test_custom_manufacturer_repository_selection_persists(workspaces, monkeypatch, tmp_path):
+    import ui.pages.module_home_page as home_module
+    from PySide6.QtCore import QSettings
+
+    hm, knoll = workspaces
+    config = config_for(hm, knoll)
+    page = home(config)
+    custom = tmp_path / "custom_hm"
+    custom.mkdir()
+    monkeypatch.setattr(home_module.QFileDialog, "getExistingDirectory", Mock(return_value=str(custom)))
+    page._choose_manufacturer_repository("HM")
+    assert config.hm_repository_workspace == str(custom)
+    assert QSettings().value("manufacturer_repository/HM") == str(custom)
+    assert config.knoll_repository_workspace == str(knoll)
+
+
 # ------------------------------------------------------------------ QA page
 def _boxes(monkeypatch):
     for name in ("information", "warning", "critical"):
