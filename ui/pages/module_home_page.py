@@ -882,7 +882,7 @@ class ModuleHomePage(QWidget):
         else:
             reason = problems[0] if problems else "No repository configured"
             self._repository_status.set_value("Not linked", reason)
-        self._repository_status.setToolTip((tip or "No repository configured") + "\\nClick to change workspace location.")
+        self._repository_status.setToolTip((tip or "No repository configured") + "\nClick to open repository series.")
 
     def refresh_status(self) -> None:
         """Show verified connection state; a configured but unverified or unreachable target is never shown as connected."""
