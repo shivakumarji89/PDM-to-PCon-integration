@@ -112,3 +112,26 @@ def resolve_package_manufacturer(
         )
     return PackageManufacturer(
         package, comgroup_id, manufacturer_id, str(rows[0]["reg_ManufacturerCode"]), layout)
+
+
+def manufacturer_id_for_code(mdb_svc, mdb: str | Path, code: str) -> Any:
+    """Resolve an explicit manufacturer code to its MDB surrogate ID."""
+    wanted = str(code or "").strip()
+    if not wanted:
+        return None
+    escaped = wanted.replace("'", "''")
+    try:
+        rows = mdb_svc.read_tables(mdb, {
+            "manufacturer": "SELECT com_ManufacturerID FROM tCOMd_Manufacturer "
+                           f"WHERE reg_ManufacturerCode = '{escaped}'",
+        })["manufacturer"]
+    except (RuntimeError, TypeError, ValueError) as exc:
+        raise ManufacturerLookupError(
+            f"Manufacturer code {wanted!r} could not be resolved: {exc}"
+        ) from exc
+    if len(rows) != 1 or rows[0].get("com_ManufacturerID") is None:
+        raise ManufacturerLookupError(
+            f"Manufacturer code {wanted!r} is "
+            f"{'not present' if not rows else 'ambiguous'} in tCOMd_Manufacturer."
+        )
+    return rows[0]["com_ManufacturerID"]
