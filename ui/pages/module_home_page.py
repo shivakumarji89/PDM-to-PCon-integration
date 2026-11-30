@@ -684,7 +684,7 @@ class ModuleHomePage(QWidget):
         # Active Repository is the parent concept; HM and Knoll are the two
         # independent manufacturer workspaces nested beneath it.
         self._repository_status = _StatusItem(
-            "folder", "Workspace location", "Not linked", icon_size=22, font_size=11, show_value=False
+            "folder", "Workspace location", "Not linked", icon_size=22, font_size=11, show_value=True
         )
         self._repository_status.setCursor(Qt.CursorShape.PointingHandCursor)
         self._repository_status.clicked.connect(lambda _label: self._choose_workspace_location())
