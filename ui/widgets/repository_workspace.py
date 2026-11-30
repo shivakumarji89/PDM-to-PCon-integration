@@ -124,6 +124,20 @@ class _RepositoryClassTypeDialog(QDialog):
         self.accept()
 
 
+class _ClickableRepositoryLabel(QLabel):
+    clicked = Signal()
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click to open or change the repository series.")
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
+
+
 class RepositoryWorkspace(QWidget):
     """Reusable repository browser and snapshot loader."""
 
@@ -153,17 +167,19 @@ class RepositoryWorkspace(QWidget):
         repository_layout.setContentsMargins(8, 6, 8, 8)
         repository_layout.setSpacing(6)
 
-        self._repository_path = QLabel("Not connected", repository_section)
+        self._repository_path = _ClickableRepositoryLabel("Not connected", repository_section)
         self._repository_path.setObjectName("pageSubtitle")
         self._repository_path.setWordWrap(True)
+        self._repository_path.clicked.connect(self.open_repository)
         repository_layout.addWidget(self._repository_path)
 
-        self._repository_status = QLabel(
+        self._repository_status = _ClickableRepositoryLabel(
             "Click Open Repository to select a series from Seating or Tables.",
             repository_section,
         )
         self._repository_status.setObjectName("pageSubtitle")
         self._repository_status.setWordWrap(True)
+        self._repository_status.clicked.connect(self.open_repository)
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()
