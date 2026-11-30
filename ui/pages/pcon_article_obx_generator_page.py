@@ -867,6 +867,79 @@ class PconArticleObxGeneratorPage(BasePage):
         self._article_count.setText(f"{len(rows)} of {len(self._articles)} articles")
         self._update_controls()
 
+    def _property_selection_dialog(self, generator, article_number: str):
+        """Choose the properties that vary; all remaining properties are pinned to one shared value."""
+        try:
+            description = generator.describe(article_number)
+        except GenerationError as exc:
+            QMessageBox.critical(self, "Property Selection", str(exc))
+            return None
+        properties = [p for p in description.properties if p.values]
+        if not properties:
+            QMessageBox.information(self, "Property Selection", "No selectable properties were found.")
+            return []
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Property Selection — {article_number}")
+        dialog.setModal(True)
+        dialog.resize(760, 620)
+        layout = QVBoxLayout(dialog)
+        note = QLabel("Select properties to vary. Every unchecked property is fixed to the selected value and shared identically across generated articles.", dialog)
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        table = QTableWidget(dialog)
+        table.setColumnCount(3)
+        table.setHorizontalHeaderLabels(["Property", "Vary", "Shared value"])
+        table.setRowCount(len(properties))
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        combos = []
+        for row, prop in enumerate(properties):
+            name = QTableWidgetItem(prop.label or prop.name)
+            name.setToolTip(f"{prop.class_name}:{prop.name}")
+            table.setItem(row, 0, name)
+            vary = QTableWidgetItem("")
+            vary.setFlags(vary.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            vary.setCheckState(Qt.CheckState.Checked)
+            table.setItem(row, 1, vary)
+            combo = QComboBox(table)
+            for value in prop.values:
+                label = value.value + (f" — {value.label}" if value.label else "")
+                combo.addItem(label, value.value)
+            default = prop.default_value
+            idx = combo.findData(default) if default is not None else -1
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+            combo.setEnabled(False)
+            table.setCellWidget(row, 2, combo)
+            table.itemChanged.connect(lambda item, r=row, c=combo: c.setEnabled(item.column()==1 and item.checkState()==Qt.CheckState.Unchecked))
+            combos.append(combo)
+        layout.addWidget(table, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        cancel = QPushButton("Cancel", dialog)
+        cancel.clicked.connect(dialog.reject)
+        generate = QPushButton("Generate", dialog)
+        generate.clicked.connect(dialog.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(generate)
+        layout.addLayout(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        rules = []
+        for row, prop in enumerate(properties):
+            item = table.item(row, 1)
+            if item.checkState() == Qt.CheckState.Checked:
+                rules.append(PropertyRule(prop.key, MODE_VARY))
+            else:
+                chosen = combos[row].currentData()
+                if chosen is not None:
+                    rules.append(PropertyRule(prop.key, MODE_FIXED, str(chosen)))
+        return rules
+
     # ------------------------------------------------------------- generation
     def _generate(self) -> None:
         if not self._execution_allowed("Generate OBX"):
@@ -876,14 +949,16 @@ class PconArticleObxGeneratorPage(BasePage):
         if program is None or not articles:
             QMessageBox.information(self, "Generate OBX", "Select a program and at least one article.")
             return
-        rules = []  # all repository properties are varied by the backend engine
+        generator = self._generator_for(program)
+        numbers = [a.article_number for a in articles]
+        rules = self._property_selection_dialog(generator, numbers[0])
+        if rules is None:
+            return
         self._save_settings()
         self._outcome = None
         self._result_model.clear()
         self._validation_label.setText("")
         self._generation_status.setText("Enumerating valid SKUs with the OCD Engine…")
-        generator = self._generator_for(program)
-        numbers = [a.article_number for a in articles]
         price_date = self._price_date.date().toString("yyyy-MM-dd")
         fabric_property = self._fabric_property.currentData() or ""
 
