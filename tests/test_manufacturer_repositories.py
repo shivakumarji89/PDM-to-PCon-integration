@@ -169,21 +169,18 @@ def test_custom_manufacturer_repository_selection_persists(workspaces, monkeypat
 
 
 
-def test_custom_workspace_location_is_clickable_and_persisted(workspaces, monkeypatch, tmp_path):
-    import ui.pages.module_home_page as home_module
+def test_home_workspace_status_launches_existing_open_repository_selector(workspaces, monkeypatch):
+    import ui.widgets.repository_workspace as repository_workspace_module
 
     hm, knoll = workspaces
-    config = config_for(hm, knoll)
-    config.repository_browser_roots = {"Seating": str(tmp_path / "default")}
-    page = home(config)
-    custom = tmp_path / "custom_workspace"
-    custom.mkdir()
-    monkeypatch.setattr(home_module.QFileDialog, "getExistingDirectory", Mock(return_value=str(custom)))
+    context = ApplicationContext(config_for(hm, knoll))
+    page = ModuleHomePage(context)
+    calls = []
+    monkeypatch.setattr(repository_workspace_module.RepositoryWorkspace, "open_repository",
+                        lambda widget: calls.append(widget._context))
     page._choose_workspace_location()
-    assert config.repository_browser_roots == {"Workspace": str(custom)}
-    assert QSettings().value("repository_workspace/custom_root") == str(custom)
+    assert calls == [context]
     assert page._repository_status._first.text() == "Workspace location"
-    assert page._repository_status._second.text().startswith("Linked")
 
 
 # ------------------------------------------------------------------ QA page
