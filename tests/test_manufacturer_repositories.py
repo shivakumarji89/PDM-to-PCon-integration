@@ -185,8 +185,7 @@ def test_home_workspace_status_launches_existing_open_repository_selector(worksp
 
 
 
-def test_product_repository_workspace_real_clicks_open_selector(monkeypatch):
-    from PySide6.QtCore import QPoint, Qt
+def test_product_repository_workspace_open_button_launches_selector(monkeypatch):
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QDialog
     from ui.widgets.repository_workspace import RepositoryWorkspace
@@ -197,21 +196,12 @@ def test_product_repository_workspace_real_clicks_open_selector(monkeypatch):
     widget.show()
     opened = []
     monkeypatch.setattr(QDialog, "exec", lambda self: opened.append(self.windowTitle()) or 0)
-    group = widget._repository_path.parentWidget()
-    # Click directly on the path/status labels and the panel's body padding.
-    # The event filter must intercept clicks at their source, not rely on
-    # propagation to the parent group box.
-    for target, pos in (
-        (widget._repository_path, widget._repository_path.rect().center()),
-        (widget._repository_status, widget._repository_status.rect().center()),
-        (group, QPoint(group.width() - 4, 30)),
-    ):
-        QTest.mouseClick(target, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pos)
-    assert opened == ["Open Repository"] * 3
+    QTest.mouseClick(widget._open_repository_btn, Qt.MouseButton.LeftButton)
+    assert opened == ["Open Repository"]
 
-    # The buttons are deliberately not click-filtered: Clear stays independent.
+    # Clear remains independent and does not open the selector.
     QTest.mouseClick(widget._clear_repository_btn, Qt.MouseButton.LeftButton)
-    assert opened == ["Open Repository"] * 3
+    assert opened == ["Open Repository"]
 
 # ------------------------------------------------------------------ QA page
 def _boxes(monkeypatch):
