@@ -411,3 +411,30 @@ def test_legacy_full_export_cannot_overwrite_a_session_mdb(env):
 
 def test_ocd_build_accepts_selected_article_ids():
     assert "selected_article_ids" in inspect.signature(ocd.OcdExportService._build).parameters
+
+
+# Engineering Context export overrides --------------------------------------
+
+def test_engineering_context_overrides_are_written_to_package_and_group(env):
+    snap = make_snapshot()
+    snap.generation_program = "EDITED_PROGRAM"
+    snap.generation_series = "EDITED_LINE"
+    snap.material_manufacturer_code = "edited-mf"
+    snap.material_package_code = "edited-pkg"
+    snap.export_manufacturer_override = "alt"
+    # Add a manufacturer code to the disposable template so the override
+    # resolves to the actual MDB manufacturer surrogate ID.
+    template = env.tmp / "tpl_seating.mdb"
+    assert env.db.execute_batch(template, [
+        {"op": "insert", "table": "tCOMd_Manufacturer", "rows": [
+            {"com_ManufacturerID": 2, "reg_ManufacturerCode": "alt"}]},
+    ]).ok
+    session = env.sessions.initialize(snap, env.tmp / "overrides")
+    package = rows(env, session.mdb_path, "SELECT * FROM tCOMd_Package")[0]
+    group = rows(env, session.mdb_path, "SELECT * FROM tCOMd_ComGroup")[0]
+    assert package["reg_ProgramCode"] == "EDITED_PROGRAM"
+    assert package["com_MaterialMF"] == "edited-mf"
+    assert package["com_MaterialPK"] == "edited-pkg"
+    assert package["com_ManufacturerID"] == 2
+    assert group["com_ComGroupCode"] == "EDITED_LINE"
+    assert group["com_ManufacturerID"] == 2
