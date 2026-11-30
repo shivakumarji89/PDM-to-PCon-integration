@@ -273,11 +273,18 @@ class RepositoryWorkspace(QWidget):
         browsed_path = {"value": ""}
 
         def browse_for_path() -> None:
-            selected = QFileDialog.getExistingDirectory(dialog, "Select Repository Folder")
-            if selected:
-                browsed_path["value"] = selected
-                current_label.setText(f"Selected folder: {selected}")
-                tree.clearSelection()
+            folder_dialog = QFileDialog(dialog)
+            folder_dialog.setWindowTitle("Select Repository Folder")
+            folder_dialog.setFileMode(QFileDialog.FileMode.Directory)
+            folder_dialog.setOption(QFileDialog.Option.ShowDirsOnly, True)
+            folder_dialog.resize(850, 550)
+            if folder_dialog.exec():
+                selected_files = folder_dialog.selectedFiles()
+                selected = selected_files[0] if selected_files else ""
+                if selected:
+                    browsed_path["value"] = selected
+                    current_label.setText(f"Selected folder: {selected}")
+                    tree.clearSelection()
 
         browse_button.clicked.connect(browse_for_path)
         buttons = QDialogButtonBox(
