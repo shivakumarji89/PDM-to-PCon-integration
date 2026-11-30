@@ -52,7 +52,16 @@ def make_page(monkeypatch, tmp_path):
         dispose(widget)
 
 
+def drain_run(widget) -> None:
+    """Reading the properties and generating are two background runs."""
+    drain()
+    while widget._run is not None:
+        drain()
+
+
 def _make_page(monkeypatch, tmp_path, **build_kw):
+    # The Property Selection popup is modal; these tests are about the fabric option, so every property varies.
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_ask_property_rules", lambda self, d, n, resolved=None: [])
     monkeypatch.setattr(page_module.QMessageBox, "information", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "warning", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
@@ -90,7 +99,7 @@ def offered(widget):
 
 def generate(widget):
     widget._generate()
-    drain()
+    drain_run(widget)
     return widget._outcome
 
 
@@ -129,7 +138,7 @@ def test_an_unresolvable_choice_is_reported_and_nothing_is_enumerated(make_page)
     select_article(widget)
     widget._fabric_property.setCurrentIndex(widget._fabric_property.findData("Grade"))
     widget._generate()
-    drain()
+    drain_run(widget)
     assert widget._outcome is None
     text = widget._generation_status.text() + " ".join(str(c) for c in page_module.QMessageBox.critical.call_args_list)
     assert "no fabric type/colour relationship" in text or "Grade" in text

@@ -19,6 +19,10 @@ from tests.ocd_engine.ocd_repo_fixture import CHAIR1_FINALS, write_demo_range, w
 import ui.pages.pcon_article_obx_generator_page as page_module
 from ui.pages.pcon_article_obx_generator_page import PconArticleObxGeneratorPage
 from workflow.manager import WorkflowManager
+from ui.dialogs.property_variation_dialog import PropertyVariationDialog
+from PySide6.QtWidgets import QDialog
+
+_REAL_ASK = PconArticleObxGeneratorPage._ask_property_rules      # _boxes() stubs it for the engine-path tests
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -133,6 +137,9 @@ def _boxes(monkeypatch):
     monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "question", Mock(return_value=QMessageBox.StandardButton.Yes))
     monkeypatch.setattr(page_module.QMessageBox, "exec", Mock(return_value=0))   # the Price Diagnostics dialog
+    # The Property Selection popup is modal; these tests exercise the engine path, so they answer it with
+    # "no pins" (every property varies). tests/test_article_obx_property_selection.py covers the popup itself.
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_ask_property_rules", lambda self, descriptions, numbers, resolved=None: [])
 
 
 @pytest.fixture
@@ -207,6 +214,8 @@ def _generate(widget):
     """Generation is unpriced: it only enumerates the valid SKUs (pricing is a separate, on-demand step)."""
     widget._generate()
     drain()
+    while widget._run is not None:           # reading the properties and generating are two background runs
+        drain()
 
 
 def _price(widget, currency="EUR", rows=None):
@@ -777,3 +786,153 @@ def test_deleting_the_page_before_its_startup_callbacks_run_is_safe(ocd_root):
     for _ in range(5):
         QCoreApplication.processEvents()                                    # raised "already deleted" before
     drain()
+
+
+# ------------------------------------------------- Property Selection popup (real dialog)
+def _real_popup(monkeypatch, answer):
+    """Use the real popup; ``answer(dialog)`` plays the user and returns True for Generate, False for Cancel."""
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_ask_property_rules", _REAL_ASK)
+    seen = []
+
+    def exec_(self):
+        seen.append(self)
+        if answer(self):
+            self.generate_button.click()
+        else:
+            self.cancel_button.click()
+        return self.result()
+
+    monkeypatch.setattr(PropertyVariationDialog, "exec", exec_)
+    return seen
+
+
+def _prow(dialog, name):
+    return next(r for r in dialog.rows if r.prop.name == name)
+
+
+def _pmode(dialog, name, mode):
+    row = _prow(dialog, name)
+    row.mode_box.setCurrentIndex(row.mode_box.findData(mode))
+
+
+def _ppin(dialog, name, value):
+    row = _prow(dialog, name)
+    row.value_box.setCurrentIndex(row.value_box.findData(value))
+
+
+def _spy_generator(monkeypatch, generation_root):
+    calls = []
+
+    class Spy(OcdArticleGenerator):
+        def generate(self, article_numbers, rules=(), **kwargs):
+            calls.append((list(article_numbers), list(rules)))
+            return super().generate(article_numbers, rules, **kwargs)
+
+    widget = PconArticleObxGeneratorPage(
+        context=None, catalogue=OcdCatalogueService(generation_root), generator_factory=Spy)
+    _open_demo(widget)
+    return widget, calls
+
+
+def test_cancelling_the_property_popup_generates_nothing(tmp_path, monkeypatch, generation_root, no_plugin):
+    _boxes(monkeypatch)
+    seen = _real_popup(monkeypatch, lambda dialog: False)
+    widget, calls = _spy_generator(monkeypatch, generation_root)
+    _pick(widget, "chair1")
+    _generate(widget)
+    assert len(seen) == 1 and calls == []
+    assert widget._result_model.rowCount() == 0 and widget._outcome is None
+    assert "cancelled" in widget._generation_status.text().lower()
+    dispose(widget)
+
+
+def test_popup_choices_reach_the_generator_as_rules_and_shared_values_hold(tmp_path, monkeypatch, generation_root, no_plugin):
+    _boxes(monkeypatch)
+
+    def vary_size_share_wood(dialog):
+        assert [dialog.mode_of(r) for r in dialog.rows] == ["shared", "shared"]      # all shared initially
+        _pmode(dialog, "Size", "vary")
+        _ppin(dialog, "Material", "W")
+        return True
+
+    seen = _real_popup(monkeypatch, vary_size_share_wood)
+    widget, calls = _spy_generator(monkeypatch, generation_root)
+    _pick(widget, "chair1")
+    _generate(widget)
+    assert len(seen) == 1
+    (articles, rules), = calls
+    assert articles == ["CHAIR1"]
+    assert {(r.key, r.mode, r.value) for r in rules} == {
+        ("DEMO_OPT:Size", "vary", ""), ("DEMO_OPT:Material", "fixed", "W")}
+    assert _results(widget) == ["CHAIR1 W S", "CHAIR1 W L"]            # Material=W identical, Size varies
+    assert "Generated 2 valid unique SKU(s)" in widget._generation_status.text()
+    dispose(widget)
+
+
+def test_popup_covers_every_selected_article_not_only_the_first(tmp_path, monkeypatch, generation_root, no_plugin):
+    _boxes(monkeypatch)
+    seen = _real_popup(monkeypatch, lambda dialog: [_pmode(dialog, r.prop.name, 'vary') for r in dialog.rows] and True)
+    widget, calls = _spy_generator(monkeypatch, generation_root)
+    table = widget._article_table
+    table.clearSelection()
+    for row in range(table.rowCount()):
+        if table.item(row, 0).text() in ("CHAIR1", "SIDE1"):
+            table.selectionModel().select(table.model().index(row, 0), QItemSelectionModel.SelectionFlag.Select
+                                          | QItemSelectionModel.SelectionFlag.Rows)
+    assert len(widget._selected_articles()) == 2
+    _generate(widget)
+    names = {r.prop.name for r in seen[0].rows}
+    assert {"Material", "Colour"} <= names                             # Colour only exists on SIDE1
+    assert len(calls) == 1 and sorted(calls[0][0]) == ["CHAIR1", "SIDE1"]
+    dispose(widget)
+
+
+def test_conflicting_pinned_values_are_reported_after_generation(tmp_path, monkeypatch, generation_root, no_plugin):
+    _boxes(monkeypatch)
+
+    def metal_large(dialog):
+        for name, value in (("Size", "L"), ("Material", "M")):        # two hand pins the relations forbid together
+            _ppin(dialog, name, value)
+        return True
+
+    _real_popup(monkeypatch, metal_large)
+    widget, calls = _spy_generator(monkeypatch, generation_root)
+    _pick(widget, "chair1")
+    _generate(widget)
+    assert widget._result_model.rowCount() == 0
+    assert "no valid configuration exists with the chosen shared values and matches" in widget._validation_label.text()
+    dispose(widget)
+
+
+def test_popup_shared_properties_are_distributed_over_the_generated_articles(tmp_path, monkeypatch, generation_root, no_plugin):
+    """Vary Size only: Colour is shared, so it adds no article and its values are spread over the two that exist."""
+    _boxes(monkeypatch)
+
+    def vary_size(dialog):
+        _pmode(dialog, "Size", "vary")
+        assert _prow(dialog, "Colour").value_box.currentData() is None              # no manual value required
+        return True
+
+    _real_popup(monkeypatch, vary_size)
+    widget, calls = _spy_generator(monkeypatch, generation_root)
+    _pick(widget, "side1")
+    _generate(widget)
+    (_, rules), = calls
+    assert {(r.key, r.mode) for r in rules} == {("DEMO_OPT2:Size", "vary"), ("DEMO_OPT2:Colour", "shared")}
+    texts = _results(widget, 4)
+    assert len(texts) == 2 and {t.split("Colour=")[1] for t in texts} == {"R", "G"}
+    dispose(widget)
+
+
+def test_popup_refuses_a_match_without_a_source_and_nothing_is_generated(tmp_path, monkeypatch, generation_root, no_plugin):
+    """Match selected but no source property chosen: the popup stays refused, so the page generates nothing."""
+    _boxes(monkeypatch)
+    seen = _real_popup(monkeypatch, lambda dialog: (_pmode(dialog, "Colour", "match") or True) and True)
+    widget, calls = _spy_generator(monkeypatch, generation_root)
+    _pick(widget, "side1")
+    _generate(widget)
+    dialog = seen[0]
+    assert dialog.result() != 1 and not calls                                    # incomplete match: popup stays refused
+    assert "choose the property" in dialog.error.text()
+    assert widget._result_model.rowCount() == 0
+    dispose(widget)

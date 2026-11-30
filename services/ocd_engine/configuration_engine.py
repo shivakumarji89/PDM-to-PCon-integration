@@ -130,7 +130,8 @@ class ConfigurationEngine:
                  fabric_default_only: bool = True, fabric_property: str = "",
                  shared_fabric: bool = False, fabric_ties: Sequence[fabric.FabricTie] | None = None,
                  fabric_tie_skips: Sequence[fabric.FabricTieSkip] = (),
-                 price_relation_cache: bool = False, price_cache_verify_every: int = 0) -> None:
+                 price_relation_cache: bool = False, price_cache_verify_every: int = 0,
+                 follow: Mapping[str, str] | None = None) -> None:
         """``shared_fabric`` (opt-in): fabric positions that offer the same fabric types (``fabric.shared_fabric_ties``, e.g.
         a Back/Arms and a Seat position) are one choice. The later position's type and colour are restricted, at its
         own node and by the same precondition filtering, to what the first position selected - the independent
@@ -193,6 +194,12 @@ class ConfigurationEngine:
         for tie in ties:
             self._tie_source[tie.follower_type.upper()] = tie.primary_type.upper()
             self._tie_source[tie.follower_colour.upper()] = tie.primary_colour.upper()
+        # ``follow``: follower property name -> the property whose value it must take (generator "Match" rules). It
+        # reuses the tie mechanism: the follower is ordered after its source, its candidates are restricted to the
+        # source's chosen value and a configuration in which it cannot agree is pruned - never a new dimension.
+        for follower_name, source_name in (follow or {}).items():
+            self._tie_source[follower_name.upper()] = source_name.upper()
+        self._followed = frozenset(n.upper() for pair in (follow or {}).items() for n in pair)
         self._props_by_name = {p.name_upper: p for p in model.properties}
         # primary colour property (upper) -> the ties whose follower must accept the colour it picks
         self._followers: dict[str, list[_Follower]] = {}
@@ -214,7 +221,8 @@ class ConfigurationEngine:
                           f"{colour_name} fits several fabric types equally well ({', '.join(types)}); the data does "
                           f"not say which one it follows, so it is not paired and not reduced to one colour",
                           dg.Severity.WARNING, article=model.base_code, property=colour_name)
-        self._inert = self.inert_properties(model, identity_texts) if identity_texts is not None else frozenset()
+        self._inert = (self.inert_properties(model, identity_texts) - self._followed
+                       if identity_texts is not None else frozenset())      # a matched property is read by a rule
 
     @property
     def price_relation_stats(self) -> dict[str, int]:

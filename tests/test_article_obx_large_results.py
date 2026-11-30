@@ -114,6 +114,8 @@ def test_a_cancelled_generation_leaves_the_previous_table_untouched_and_the_page
     monkeypatch.setattr(OcdArticleGenerator, "generate", cancelling)
     widget._generate()
     drain()
+    while widget._run is not None:
+        drain()
     assert widget._run is None and generation_available(widget)
     assert widget._result_model.rowCount() == 0                   # cleared when the new run started
     assert before == 3 and "ancel" in widget._generation_status.text()

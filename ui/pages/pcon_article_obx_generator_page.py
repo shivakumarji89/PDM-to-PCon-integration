@@ -59,9 +59,11 @@ from services.ocd_engine.generator import (
     PropertyInfo,
     PropertyRule,
 )
+from services.ocd_engine.property_selection import merge_descriptions, pinned_article_warnings
 from ui import theme
 from ui.components._styles import primary_button_qss, secondary_button_qss
 from ui.dialogs.progress_dialog import ProgressDialog
+from ui.dialogs.property_variation_dialog import PropertyVariationDialog
 from ui.pages.base_page import BasePage
 from ui.pages.sku_results_model import SkuResultsModel
 from ui.workers.background_task import ReportedTask
@@ -867,79 +869,6 @@ class PconArticleObxGeneratorPage(BasePage):
         self._article_count.setText(f"{len(rows)} of {len(self._articles)} articles")
         self._update_controls()
 
-    def _property_selection_dialog(self, generator, article_number: str):
-        """Choose the properties that vary; all remaining properties are pinned to one shared value."""
-        try:
-            description = generator.describe(article_number)
-        except GenerationError as exc:
-            QMessageBox.critical(self, "Property Selection", str(exc))
-            return None
-        properties = [p for p in description.properties if p.values]
-        if not properties:
-            QMessageBox.information(self, "Property Selection", "No selectable properties were found.")
-            return []
-        dialog = QDialog(self)
-        dialog.setWindowTitle(f"Property Selection — {article_number}")
-        dialog.setModal(True)
-        dialog.resize(760, 620)
-        layout = QVBoxLayout(dialog)
-        note = QLabel("Select properties to vary. Every unchecked property is fixed to the selected value and shared identically across generated articles.", dialog)
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        table = QTableWidget(dialog)
-        table.setColumnCount(3)
-        table.setHorizontalHeaderLabels(["Property", "Vary", "Shared value"])
-        table.setRowCount(len(properties))
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        combos = []
-        for row, prop in enumerate(properties):
-            name = QTableWidgetItem(prop.label or prop.name)
-            name.setToolTip(f"{prop.class_name}:{prop.name}")
-            table.setItem(row, 0, name)
-            vary = QTableWidgetItem("")
-            vary.setFlags(vary.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            vary.setCheckState(Qt.CheckState.Unchecked)
-            table.setItem(row, 1, vary)
-            combo = QComboBox(table)
-            for value in prop.values:
-                label = value.value + (f" — {value.label}" if value.label else "")
-                combo.addItem(label, value.value)
-            default = prop.default_value
-            idx = combo.findData(default) if default is not None else -1
-            if idx >= 0:
-                combo.setCurrentIndex(idx)
-            combo.setEnabled(True)
-            table.setCellWidget(row, 2, combo)
-            table.itemChanged.connect(lambda item, r=row, c=combo: c.setEnabled(item.row()==r and item.column()==1 and item.checkState()==Qt.CheckState.Unchecked))
-            combos.append(combo)
-        layout.addWidget(table, 1)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        cancel = QPushButton("Cancel", dialog)
-        cancel.clicked.connect(dialog.reject)
-        generate = QPushButton("Generate", dialog)
-        generate.clicked.connect(dialog.accept)
-        buttons.addWidget(cancel)
-        buttons.addWidget(generate)
-        layout.addLayout(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return None
-        rules = []
-        for row, prop in enumerate(properties):
-            item = table.item(row, 1)
-            if item.checkState() == Qt.CheckState.Checked:
-                rules.append(PropertyRule(prop.key, MODE_VARY))
-            else:
-                chosen = combos[row].currentData()
-                if chosen is not None:
-                    rules.append(PropertyRule(prop.key, MODE_FIXED, str(chosen)))
-        return rules
-
     # ------------------------------------------------------------- generation
     def _generate(self) -> None:
         if not self._execution_allowed("Generate OBX"):
@@ -951,9 +880,35 @@ class PconArticleObxGeneratorPage(BasePage):
             return
         generator = self._generator_for(program)
         numbers = [a.article_number for a in articles]
-        rules = self._property_selection_dialog(generator, numbers[0])
-        if rules is None:
-            return
+        self._generation_status.setText("Reading the properties of the selected articles…")
+
+        def read(reporter):
+            reporter.note("Reading the OCD data")
+            return [generator.describe(number) for number in numbers]       # loads the dataset off the GUI thread
+
+        def asked(descriptions):
+            self._progress_monitor().hide()      # the popup must not sit behind the progress window
+            rules = self._ask_property_rules(descriptions, numbers)
+            if rules is None:
+                self._set_status(self._generation_status, "Generation cancelled: no properties were selected.",
+                                 theme.COLOR_WARNING)
+                return
+            self._run_generation(program, generator, numbers, rules)
+
+        self._start("Reading properties", read, asked, steps=len(numbers), subject=", ".join(numbers)[:80])
+
+    def _ask_property_rules(self, descriptions, numbers) -> list[PropertyRule] | None:
+        """The popup: ``None`` = cancelled (nothing is generated), otherwise the engine rules for the choices."""
+        properties = merge_descriptions(descriptions)
+        if not properties:
+            return []                      # nothing selectable: the engine enumerates as before
+        dialog = PropertyVariationDialog(properties, numbers, self,
+                                         title=f"Property Selection — {', '.join(numbers)[:60]}")
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dialog.rules()
+
+    def _run_generation(self, program, generator, numbers, rules) -> None:
         self._save_settings()
         self._outcome = None
         self._result_model.clear()
@@ -968,6 +923,7 @@ class PconArticleObxGeneratorPage(BasePage):
             outcome = generator.generate(numbers, rules, price=False,
                                          max_configurations=None, fabric_property=fabric_property,
                                          reporter=reporter)
+            outcome.warnings[:0] = pinned_article_warnings(numbers, outcome, rules)
             # Everything proportional to the result size happens here, off the GUI thread; the GUI only
             # swaps a reference (see ``_on_generated``).
             reporter.note(f"Preparing {len(outcome.skus):,} valid SKU(s) for display")

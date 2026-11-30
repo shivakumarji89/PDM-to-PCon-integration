@@ -9,13 +9,18 @@ Pure orchestration of the existing engine pieces - no snapshot, no PDM, no pCon 
     PriceCalculator                                      -> price (needs currency + date)
     ofml_varcode                                         -> OBX ``ofmlvarcode``
 
-User choices are limited to *vary* (default), *fixed* (one value) and *default* (the value
-flagged ``is_default``). Pinning restricts a property's value list; relations and conditions
-are still evaluated by the engine, never approximated here.
+User choices are *vary* (default), *shared*, *fixed* (one value) and *default* (the value flagged
+``is_default``). Pinning (fixed/default) restricts a property's value list. *Shared* does not restrict anything:
+the property stays free in the same enumeration, the engine's complete configurations are grouped by everything
+that is not shared, each group becomes ONE SKU, and the group's engine-valid candidates are used to spread the
+shared values over the SKUs as evenly as possible (see ``OcdArticleGenerator.generate``). Relations and
+conditions are still evaluated by the engine, never approximated here.
 """
 from __future__ import annotations
 
 import dataclasses
+import random
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -36,6 +41,8 @@ from services.ocd_engine.structure import ArticleStructure, trace_article
 MODE_VARY = "vary"
 MODE_FIXED = "fixed"
 MODE_DEFAULT = "default"
+MODE_SHARED = "shared"      # not enumerated: its valid values are distributed over the generated SKUs
+MODE_MATCH = "match"        # not enumerated: always takes the value of ``PropertyRule.source``
 
 #: Safety net against runaway enumeration; reaching it is reported, never silent.
 MAX_NODES = 5_000_000
@@ -56,6 +63,20 @@ class PropertyRule:
     key: str                          # PropertyInfo.key (``Class:Property``)
     mode: str = MODE_VARY
     value: str = ""                   # the OCD ``value_from`` for MODE_FIXED
+    source: str = ""                  # the PropertyInfo.key a MODE_MATCH property follows
+
+
+def match_cycle(rules: Sequence["PropertyRule"]) -> list[str]:
+    """The keys of one circular ``MODE_MATCH`` chain (``A -> B -> A``, a self-match is ``A -> A``); ``[]`` if none."""
+    links = {r.key: r.source for r in rules if r.mode == MODE_MATCH}
+    for start in links:
+        path, current = [start], links.get(start)
+        while current is not None:
+            if current in path:
+                return path[path.index(current):] + [current]
+            path.append(current)
+            current = links.get(current)
+    return []
 
 
 @dataclass(frozen=True)
@@ -301,7 +322,7 @@ class OcdArticleGenerator:
     @staticmethod
     def estimate(properties: Sequence[PropertyInfo], rules: Sequence[PropertyRule] = ()) -> tuple[int, int]:
         """``(varied properties, naive upper bound)``: product of the value counts of varied properties."""
-        pinned = {r.key for r in rules if r.mode != MODE_VARY}
+        pinned = {r.key for r in rules if r.mode != MODE_VARY}      # fixed, default and shared never multiply
         varied, bound = 0, 1
         for prop in properties:
             if prop.key in pinned or not prop.values:
@@ -334,7 +355,7 @@ class OcdArticleGenerator:
     # ---------------------------------------------------------------- generation
     def _apply_rules(self, model: m.ArticleModel, rules: Sequence[PropertyRule], warnings: list[str]):
         """``(restricted model, keys of the pinned properties)``."""
-        by_key = {r.key: r for r in rules if r.mode != MODE_VARY}
+        by_key = {r.key: r for r in rules if r.mode not in (MODE_VARY, MODE_SHARED, MODE_MATCH)}
         if not by_key:
             return model, frozenset()
         known = {p.key for p in model.properties}
@@ -394,8 +415,16 @@ class OcdArticleGenerator:
                  currency: str = "", price_date: str = "", price: bool = True,
                  max_configurations: None = None, fabric_default_only: bool = True, fabric_property: str = "",
                  shared_fabric: bool = False, reporter=None, price_relation_cache: bool = True,
-                 price_cache_verify_every: int = 0) -> GenerationOutcome:
+                 price_cache_verify_every: int = 0, distribution_seed: int = 0) -> GenerationOutcome:
         """Every valid, unique SKU of ``article_numbers``; ``OperationCancelled`` propagates on cancel.
+
+        ``MODE_SHARED`` rules: those properties do not create SKUs. The engine enumerates them together with the
+        varying ones; configurations are grouped by every non-shared assignment (the *varying space*), one group
+        is one SKU, and for each group the candidate whose shared values are least used so far is finalised,
+        encoded and kept (ties are broken by a generator seeded with ``distribution_seed`` and the article, so
+        the result is reproducible). Every kept configuration was produced by the engine and passed ``finalize``,
+        so a shared value is never incompatible with its SKU. A shared fabric colour keeps the engine's
+        automatic one-colour resolution: each candidate carries the colour the engine resolved for its type.
 
         ``fabric_property`` is the one optional manual choice (a property name, ``""`` = automatic discovery): it feeds
         the same resolver, and a choice that cannot be resolved raises :class:`GenerationError` before anything is
@@ -418,6 +447,18 @@ class OcdArticleGenerator:
             raise GenerationError("SKU generation is not capped; max_configurations must be None.")
         if not article_numbers:
             raise GenerationError("Select at least one article.")
+        links = {r.key: r.source for r in rules if r.mode == MODE_MATCH}
+        if not all(links.values()):
+            raise GenerationError("A Match property needs a source property: "
+                                  + ", ".join(k for k, v in links.items() if not v) + ".")
+        if match_cycle(rules):
+            raise GenerationError("Circular matching: " + " -> ".join(match_cycle(rules)) + ".")
+        rule_of = {r.key: r for r in rules}
+
+        def match_root(key: str) -> str:
+            while key in links:
+                key = links[key]
+            return key
         if price:
             if not ymd(price_date):
                 raise GenerationError("A price date is required.")
@@ -442,20 +483,39 @@ class OcdArticleGenerator:
                         if shared_fabric else fabric.SharedFabricAnalysis())
             ties = analysis.ties
             model, pinned = self._apply_rules(full_model, rules, outcome.warnings)
+            follow, usable = self._match_plan(model, links, outcome.warnings)
+            if not usable:
+                if reporter is not None:
+                    reporter.advance(f"{article_number}: not generated (a match cannot be resolved)")
+                continue
             scheme = dataset.code_scheme(model.scheme_id)
             encoder = CodeSchemeEncoder(scheme) if scheme is not None else None
             if encoder is None:
                 outcome.warnings.append(
                     f"{article_number}: no code scheme ({model.scheme_id or 'none'}); the base number is the final number.")
             identity = None if scheme is not None and scheme.is_predefined else                 ([scheme.scheme] if scheme is not None else [])
-            engine = ConfigurationEngine(
-                model, sink=sink, limits=EnumerationLimits(max_nodes=MAX_NODES), identity_texts=identity,
-                fabric_default_only=fabric_default_only, fabric_property=fabric_property,
-                shared_fabric=shared_fabric, fabric_ties=ties, fabric_tie_skips=analysis.skipped,
-                price_relation_cache=price_relation_cache, price_cache_verify_every=price_cache_verify_every,
-                progress=(lambda st, a=article_number: reporter.note(
-                    f"Enumerating {a}: {st.emitted:,} configuration(s), {st.nodes:,} node(s) evaluated, "
-                    f"{len(outcome.skus):,} valid SKU(s)")) if reporter is not None else None)
+            def build_engine(default_only: bool, a=article_number):
+                return ConfigurationEngine(
+                    model, sink=sink, limits=EnumerationLimits(max_nodes=MAX_NODES), identity_texts=identity,
+                    fabric_default_only=default_only, fabric_property=fabric_property,
+                    shared_fabric=shared_fabric, fabric_ties=ties, fabric_tie_skips=analysis.skipped,
+                    price_relation_cache=price_relation_cache, price_cache_verify_every=price_cache_verify_every,
+                    follow=follow,
+                    progress=(lambda st: reporter.note(
+                        f"Enumerating {a}: {st.emitted:,} configuration(s), {st.nodes:,} node(s) evaluated, "
+                        f"{len(outcome.skus):,} valid SKU(s)")) if reporter is not None else None)
+
+            engine = build_engine(fabric_default_only)
+            varied = {p.name_upper for p in model.properties
+                      if any(r.mode == MODE_VARY and r.key == p.key for r in rules)} | set(follow) | set(follow.values())
+            if fabric_default_only and engine._fabric_colours & varied:
+                # The user explicitly varies a fabric colour property: the automatic "one colour per configuration"
+                # reduction must not hide the values they asked for. Every property that is not varied is pinned to
+                # one value by its rule, so keeping every valid colour multiplies nothing else.
+                kept = sorted(engine._fabric_colours & varied)
+                engine = build_engine(False)
+                outcome.fabric_notes.append(f"{article_number}: fabric colour {', '.join(kept)} is varied by choice; "
+                                            f"every valid colour is kept instead of the default one.")
             if engine.fabric_override_error:
                 raise GenerationError(f"Fabric property {fabric_property!r} for {article_number}: "
                                       f"{engine.fabric_override_error}. Choose another property or Automatic.")
@@ -465,25 +525,52 @@ class OcdArticleGenerator:
             series = (dataset.articles[article_number].get("series") or "").strip()
             label = self._text("artshorttext", dataset.articles[article_number].get("short_textnr", ""))
             produced = 0
-            for config in engine.enumerate():
-                if any(a.value is None and not a.hidden for a in config.assignments if a.prop.key in pinned):
-                    # The pinned value is excluded by the relations here; the engine would leave the
-                    # property unassigned, which is not the configuration the user asked for.
-                    outcome.invalid += 1
-                    continue
+            shared_keys = {r.key for r in rules if r.mode == MODE_SHARED}
+            scored = frozenset(p.key for p in model.properties if p.key in shared_keys)
+            # A property matched (directly or through a chain) to a shared one carries the shared value with it: it is
+            # distributed together with its source and never a dimension of its own.
+            followers = frozenset(p.key for p in model.properties if p.name_upper in follow
+                                  and rule_of.get(match_root(p.key)) is not None
+                                  and rule_of[match_root(p.key)].mode == MODE_SHARED)
+            distributed = scored | followers
+            unmatched = 0
+
+            def candidates(engine=engine, pinned=pinned):
+                nonlocal unmatched
+                for config in engine.enumerate():
+                    if any(a.value is None and not a.hidden for a in config.assignments if a.prop.key in pinned):
+                        # The pinned value is excluded by the relations here; the engine would leave the
+                        # property unassigned, which is not the configuration the user asked for.
+                        outcome.invalid += 1
+                        continue
+                    if follow:
+                        taken = {a.prop.name_upper: (a.value.value if a.value is not None else None)
+                                 for a in config.assignments}
+                        if any(taken.get(t) != taken.get(s) for t, s in follow.items()):
+                            # e.g. the source is hidden here, so the follower was left free: not a match.
+                            unmatched += 1
+                            outcome.invalid += 1
+                            continue
+                    yield config
+
+            def evaluate(config, engine=engine, encoder=encoder, article_number=article_number):
+                """finalize + encode through the existing mechanisms; ``None`` = not a valid article."""
                 result = engine.finalize(config.assignments)
                 if not result.valid:
                     outcome.invalid += 1
-                    continue
-                if encoder is not None:
-                    encoded = encoder.encode(article_number, engine.view(config.assignments, result.computed),
-                                             sink, article_number)
-                    if encoded is None:
-                        outcome.invalid += 1
-                        continue
-                    final, variant = encoded.final_article, encoded.variant_code
-                else:
-                    final, variant = article_number, ""
+                    return None
+                if encoder is None:
+                    return result, article_number, ""
+                encoded = encoder.encode(article_number, engine.view(config.assignments, result.computed),
+                                         sink, article_number)
+                if encoded is None:
+                    outcome.invalid += 1
+                    return None
+                return result, encoded.final_article, encoded.variant_code
+
+            def emit(config, result, final, variant, model=model, engine=engine, article_number=article_number,
+                     series=series, label=label):
+                nonlocal produced
                 resolved = ResolvedConfiguration.of(article_number, result.varconds, result.pricing_factors)
                 key = resolved.price_key
                 if final in seen:
@@ -494,7 +581,7 @@ class OcdArticleGenerator:
                         outcome.warnings.append(
                             f"{final}: configurations that share this final article have different price "
                             f"conditions ({seen[final][1]} vs {key[1]}); the first one is kept.")
-                    continue
+                    return
                 seen[final] = key
                 priced = None
                 if calculator is not None:
@@ -512,6 +599,18 @@ class OcdArticleGenerator:
                 if reporter is not None and produced % 500 == 0:
                     reporter.note(f"Enumerating {article_number}: {engine.stats.emitted:,} configuration(s), "
                                   f"{produced:,} valid SKU(s)")
+
+            if not distributed:
+                for config in candidates():
+                    evaluated = evaluate(config)
+                    if evaluated is not None:
+                        emit(config, *evaluated)
+            else:
+                self._distribute(candidates(), distributed, scored, evaluate, emit,
+                                 f"{distribution_seed}:{article_number}")
+            if unmatched:
+                outcome.warnings.append(f"{article_number}: {unmatched} configuration(s) were rejected because a matched "
+                                        f"property could not take its source's value (the source has no value there).")
             outcome.fabric_notes.extend(f"{article_number}: {r.describe()}"
                                         for r in engine.fabric_resolutions.values() if r.selected)
             outcome.fabric_notes.extend(f"{article_number}: {tie.describe()}" for tie in engine.fabric_ties)
@@ -533,6 +632,92 @@ class OcdArticleGenerator:
             outcome.warnings.append(
                 f"{outcome.unpriced} SKU(s) have no price in {currency} on {price_date}; they are not exported.")
         return outcome
+
+    @staticmethod
+    def _distribute(configurations, distributed: frozenset, scored: frozenset, evaluate, emit, seed: str) -> None:
+        """Spread the ``distributed`` properties' values over one SKU per varying combination.
+
+        ``configurations`` are the engine's complete configurations with the shared properties still free.
+        They are grouped by every other assignment; a group is one SKU. Groups with the fewest candidates are
+        visited first (ties in a seeded random order). In each group the candidates are ranked by how often their
+        shared values were used so far - compared property by property in model order, so the first shared property
+        is balanced as evenly as the relations allow and each following one within what the earlier ones permit -
+        then by scarcity (values fewer SKUs can take first), then by a seeded random tie-break. The best candidate
+        that passes ``evaluate`` (the real finalize + encode) is kept; a rejected one falls through to the next.
+        SKUs are emitted in the order their groups were first enumerated."""
+        def shared_of(config):          # what is balanced: the shared properties themselves, not their followers
+            return tuple((a.prop.key, a.value.value if a.value is not None else None)
+                         for a in config.assignments if a.prop.key in scored)
+
+        groups: dict[tuple, list] = {}
+        for config in configurations:
+            key = tuple((a.prop.key, a.value.value if a.value is not None else None, a.hidden)
+                        for a in config.assignments if a.prop.key not in distributed)
+            groups.setdefault(key, []).append(config)
+        rng = random.Random(seed)
+        order = list(groups)
+        visit = order[:]
+        rng.shuffle(visit)
+        visit.sort(key=lambda key: len(groups[key]))     # most constrained first; the shuffle breaks ties
+        usage: dict[str, Counter] = {k: Counter() for k in scored}
+        # How many SKUs can take each value at all: a value only some SKUs allow is scarce and is preferred on a tie,
+        # otherwise the common values would be used up first and the restricted one would end up under-represented.
+        available: dict[str, Counter] = {k: Counter() for k in scored}
+        for options in groups.values():
+            for k, v in {pair for config in options for pair in shared_of(config)}:
+                available[k][v] += 1
+        kept: dict[tuple, tuple] = {}
+        for key in visit:
+            options = groups[key]
+            ranked = sorted(range(len(options)),
+                            key=lambda i: (tuple(usage[k][v] for k, v in shared_of(options[i])),
+                                           tuple(available[k][v] for k, v in shared_of(options[i])), rng.random()))
+            for i in ranked:
+                evaluated = evaluate(options[i])
+                if evaluated is None:
+                    continue
+                kept[key] = (options[i], evaluated)
+                for k, v in shared_of(options[i]):
+                    usage[k][v] += 1
+                break
+        for key in order:
+            if key in kept:
+                config, evaluated = kept[key]
+                emit(config, *evaluated)
+
+    @staticmethod
+    def _match_plan(model: m.ArticleModel, links: Mapping[str, str], warnings: list[str]) -> tuple[dict[str, str], bool]:
+        """``({follower name: source name}, usable)`` for the Match rules that apply to this article.
+
+        A rule whose follower the article does not offer simply does not apply. A follower whose source the article
+        does not offer, or whose values share nothing with the source's, cannot be satisfied: the article is not
+        generated and the reason is reported - it is never generated with an unmatched property."""
+        by_key = {p.key: p for p in model.properties}
+        offered = lambda p: {v.value for v in p.values if p.allowed_keys is None or v.key in p.allowed_keys}
+        follow: dict[str, str] = {}
+        usable = True
+        for follower_key, source_key in links.items():
+            follower = by_key.get(follower_key)
+            if follower is None:
+                continue
+            source = by_key.get(source_key)
+            if source is None or not source.values:
+                warnings.append(f"{model.base_code}: {follower.name} cannot follow {source_key}: the article does not "
+                                f"offer it. The article was not generated.")
+                usable = False
+                continue
+            theirs, ours = offered(source), offered(follower)
+            if not theirs & ours:
+                warnings.append(f"{model.base_code}: no value of {follower.name} equals a value of {source.name}, so "
+                                f"it cannot follow it. The article was not generated.")
+                usable = False
+                continue
+            if theirs - ours:
+                warnings.append(f"{model.base_code}: {follower.name} follows {source.name}; the value(s) "
+                                f"{', '.join(sorted(theirs - ours))} of {source.name} are not offered by "
+                                f"{follower.name}, so combinations using them are skipped.")
+            follow[follower.name_upper] = source.name_upper
+        return follow, usable
 
     def price_skus(self, skus: Sequence[GeneratedSku], *, currency: str, price_date: str,
                    reporter=None) -> list[GeneratedSku]:
@@ -599,6 +784,6 @@ class OcdArticleGenerator:
 
 __all__ = [
     "ArticleDescription", "GeneratedSku", "GenerationError", "GenerationOutcome", "MAX_NODES", "MODE_DEFAULT",
-    "MODE_FIXED", "MODE_VARY", "OcdArticleGenerator", "PropertyChoice", "PropertyInfo", "PropertyRule", "RelationInfo", "ValueInfo",
+    "MODE_FIXED", "MODE_MATCH", "MODE_SHARED", "MODE_VARY", "match_cycle", "OcdArticleGenerator", "PropertyChoice", "PropertyInfo", "PropertyRule", "RelationInfo", "ValueInfo",
     "configuration_text",
 ]
