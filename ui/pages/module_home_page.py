@@ -810,17 +810,20 @@ class ModuleHomePage(QWidget):
         wash(w * .30, h * .30, w * .28, h * .22, "#BFE08C", 28)
 
     def _choose_workspace_location(self) -> None:
-        """Link a custom workspace root, persisted as a machine-local override."""
-        config = getattr(self._context, "config", None)
-        if config is None:
+        """Open the existing Repository Workspace browser for series selection."""
+        if self._context is None:
             return
-        roots = getattr(config, "repository_browser_roots", {}) or {}
-        start = next(iter(roots.values()), "")
-        selected = QFileDialog.getExistingDirectory(self, "Select Workspace Location", start)
-        if not selected:
-            return
-        QSettings().setValue("repository_workspace/custom_root", selected)
-        config.repository_browser_roots = {"Workspace": selected}
+        from ui.widgets.repository_workspace import RepositoryWorkspace
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Repository Workspace")
+        dialog.resize(560, 180)
+        layout = QVBoxLayout(dialog)
+        workspace = RepositoryWorkspace(self._context, dialog)
+        layout.addWidget(workspace)
+        workspace.repository_loaded.connect(lambda _snapshot: self.refresh_status())
+        workspace.repository_cleared.connect(self.refresh_status)
+        dialog.exec()
         self.refresh_status()
 
     def _choose_manufacturer_repository(self, manufacturer: str) -> None:
