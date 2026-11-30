@@ -203,6 +203,7 @@ class _ElidedLabel(QLabel):
 class _StatusItem(QWidget):
     """Icon + status dot + label + value, used in the header and the footer."""
 
+    clicked = Signal(str)
     _GOOD = {"connected", "available", "loaded", "ready"}
 
     def __init__(self, icon: str, label: str, value: str, *, icon_color: str = "#4A5565",
@@ -231,6 +232,11 @@ class _StatusItem(QWidget):
         layout.addLayout(text)
         self._label = label
         self.set_value(value)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.button() == Qt.MouseButton.LeftButton and self.cursor().shape() == Qt.CursorShape.PointingHandCursor:
+            self.clicked.emit(self._label)
+        super().mousePressEvent(event)
 
     def set_value(self, value: str, detail: str = "") -> None:
         good = value.strip().lower() in self._GOOD
@@ -681,8 +687,8 @@ class ModuleHomePage(QWidget):
             "folder", "Workspace location", "Not linked", icon_size=22, font_size=11, show_value=False
         )
         self._repository_status.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._repository_status.clicked.connect(lambda _label: self._choose_workspace_location())
         self._repository_status.setToolTip("Click to link or change the workspace folder.")
-        self._repository_status.mousePressEvent = self._workspace_status_mouse_press
         self._hm_repository_status = _CompactRepositoryStatus("HM")
         self._knoll_repository_status = _CompactRepositoryStatus("Knoll")
         self._hm_repository_status.clicked.connect(self._choose_manufacturer_repository)
@@ -802,11 +808,6 @@ class ModuleHomePage(QWidget):
         wash(w * .08, h * .93, w * .30, h * .22, "#9BCB55", 80)
         wash(w * .94, h * .90, w * .34, h * .30, "#9BCB55", 80)
         wash(w * .30, h * .30, w * .28, h * .22, "#BFE08C", 28)
-
-    def _workspace_status_mouse_press(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._choose_workspace_location()
-        QWidget.mousePressEvent(self._repository_status, event)
 
     def _choose_workspace_location(self) -> None:
         """Link a custom workspace root, persisted as a machine-local override."""
