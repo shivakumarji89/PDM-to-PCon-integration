@@ -12,12 +12,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt, QThreadPool, Signal
+from PySide6.QtCore import Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -124,31 +125,6 @@ class _RepositoryClassTypeDialog(QDialog):
         self.accept()
 
 
-class _RepositoryOpenClickFilter(QObject):
-    """Open the repository selector from direct mouse clicks on its target widgets."""
-
-    def __init__(self, callback, parent=None):
-        super().__init__(parent)
-        self._callback = callback
-
-    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt override
-        if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-            self._callback()
-            event.accept()
-            return True
-        return super().eventFilter(watched, event)
-
-
-class _ClickableRepositoryGroup(QGroupBox):
-    """Repository panel, with click filtering on its body and text labels."""
-
-    def __init__(self, title: str, parent=None) -> None:
-        super().__init__(title, parent)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Click the repository area to open or change the series.")
-
-
-
 class RepositoryWorkspace(QWidget):
     """Reusable repository browser and snapshot loader."""
 
@@ -173,9 +149,7 @@ class RepositoryWorkspace(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        repository_section = _ClickableRepositoryGroup("Repository Workspace", self)
-        self._repository_click_filter = _RepositoryOpenClickFilter(self.open_repository, self)
-        repository_section.installEventFilter(self._repository_click_filter)
+        repository_section = QGroupBox("Repository Workspace", self)
         repository_layout = QVBoxLayout(repository_section)
         repository_layout.setContentsMargins(8, 6, 8, 8)
         repository_layout.setSpacing(6)
@@ -183,7 +157,6 @@ class RepositoryWorkspace(QWidget):
         self._repository_path = QLabel("Not connected", repository_section)
         self._repository_path.setObjectName("pageSubtitle")
         self._repository_path.setWordWrap(True)
-        self._repository_path.installEventFilter(self._repository_click_filter)
         repository_layout.addWidget(self._repository_path)
 
         self._repository_status = QLabel(
@@ -192,7 +165,6 @@ class RepositoryWorkspace(QWidget):
         )
         self._repository_status.setObjectName("pageSubtitle")
         self._repository_status.setWordWrap(True)
-        self._repository_status.installEventFilter(self._repository_click_filter)
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()
@@ -242,7 +214,12 @@ class RepositoryWorkspace(QWidget):
         dialog.setWindowTitle("Open Repository")
         dialog.resize(620, 520)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Select a series repository to open:", dialog))
+        layout.addWidget(QLabel("Select a configured repository or browse to another folder:", dialog))
+        current_path = self._repository_path_value or "Not connected"
+        current_label = QLabel(f"Currently connected: {current_path}", dialog)
+        current_label.setWordWrap(True)
+        current_label.setObjectName("pageSubtitle")
+        layout.addWidget(current_label)
 
         tree = QTreeWidget(dialog)
         tree.setHeaderLabel("Repository / Series")
@@ -287,24 +264,43 @@ class RepositoryWorkspace(QWidget):
             manufacturer_item.setExpanded(True)
 
         layout.addWidget(tree, 1)
+        browse_row = QHBoxLayout()
+        browse_button = QPushButton("Browse...", dialog)
+        browse_button.setToolTip("Select a repository folder outside the configured list")
+        browse_row.addWidget(browse_button)
+        browse_row.addStretch(1)
+        layout.addLayout(browse_row)
+        browsed_path = {"value": ""}
+
+        def browse_for_path() -> None:
+            selected = QFileDialog.getExistingDirectory(dialog, "Select Repository Folder")
+            if selected:
+                browsed_path["value"] = selected
+                current_label.setText(f"Selected folder: {selected}")
+                tree.clearSelection()
+
+        browse_button.clicked.connect(browse_for_path)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Open
             | QDialogButtonBox.StandardButton.Cancel,
             dialog,
         )
-        buttons.button(QDialogButtonBox.StandardButton.Open).setEnabled(False)
+        open_button = buttons.button(QDialogButtonBox.StandardButton.Open)
+        open_button.setText("Connect")
+        open_button.setEnabled(False)
         layout.addWidget(buttons)
 
         def update_open_state() -> None:
             item = tree.currentItem()
             path = str(item.data(0, Qt.ItemDataRole.UserRole) or "") if item else ""
-            buttons.button(QDialogButtonBox.StandardButton.Open).setEnabled(bool(path))
+            open_button.setEnabled(bool(path) or bool(browsed_path["value"]))
 
         tree.itemSelectionChanged.connect(update_open_state)
 
         def accept_selection() -> None:
             item = tree.currentItem()
             path = str(item.data(0, Qt.ItemDataRole.UserRole) or "") if item else ""
+            path = path or browsed_path["value"]
             if path:
                 dialog.accept()
 
@@ -316,6 +312,7 @@ class RepositoryWorkspace(QWidget):
             return
         item = tree.currentItem()
         path = str(item.data(0, Qt.ItemDataRole.UserRole) or "") if item else ""
+        path = path or browsed_path["value"]
         if path:
             self._select_repository_path(path)
 
