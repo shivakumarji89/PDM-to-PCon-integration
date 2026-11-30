@@ -124,11 +124,18 @@ class _RepositoryClassTypeDialog(QDialog):
         self.accept()
 
 
-class _ClickableRepositoryLabel(QLabel):
+class _ClickableRepositoryGroup(QGroupBox):
+    """Group box whose body (path, status and padding) opens the series selector.
+
+    The path label is only one text line high, so making just the labels
+    clickable leaves most of the visible panel inert. Labels ignore mouse
+    presses, so the event propagates here; the buttons consume their own.
+    """
+
     clicked = Signal()
 
-    def __init__(self, text="", parent=None):
-        super().__init__(text, parent)
+    def __init__(self, title: str, parent=None) -> None:
+        super().__init__(title, parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Click to open or change the repository series.")
 
@@ -164,24 +171,23 @@ class RepositoryWorkspace(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        repository_section = QGroupBox("Repository Workspace", self)
+        repository_section = _ClickableRepositoryGroup("Repository Workspace", self)
+        repository_section.clicked.connect(self.open_repository)
         repository_layout = QVBoxLayout(repository_section)
         repository_layout.setContentsMargins(8, 6, 8, 8)
         repository_layout.setSpacing(6)
 
-        self._repository_path = _ClickableRepositoryLabel("Not connected", repository_section)
+        self._repository_path = QLabel("Not connected", repository_section)
         self._repository_path.setObjectName("pageSubtitle")
         self._repository_path.setWordWrap(True)
-        self._repository_path.clicked.connect(self.open_repository)
         repository_layout.addWidget(self._repository_path)
 
-        self._repository_status = _ClickableRepositoryLabel(
+        self._repository_status = QLabel(
             "Click Open Repository to select a series from Seating or Tables.",
             repository_section,
         )
         self._repository_status.setObjectName("pageSubtitle")
         self._repository_status.setWordWrap(True)
-        self._repository_status.clicked.connect(self.open_repository)
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()
