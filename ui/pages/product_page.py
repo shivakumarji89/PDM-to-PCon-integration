@@ -94,6 +94,28 @@ class _SearchWorker(QRunnable):
             self._signals.finished.emit(self._token, results)
 
 
+class _ProductInfoSignals(QObject):
+    finished = Signal(int, object, object)  # token, product, metadata row
+    failed = Signal(int, str)
+
+
+class _ProductInfoWorker(QRunnable):
+    """Fetch the three additional Product metadata fields asynchronously."""
+
+    def __init__(self, service, product, token, signals):
+        super().__init__()
+        self._service, self._product, self._token, self._signals = service, product, token, signals
+
+    def run(self):
+        try:
+            rows = self._service.repository.fetch_products_info([self._product.id])
+            row = rows[0] if rows else None
+        except Exception as error:
+            self._signals.failed.emit(self._token, str(error))
+        else:
+            self._signals.finished.emit(self._token, self._product, row)
+
+
 class _LoadSignals(QObject):
     """Signals emitted from a background product-load worker."""
 
@@ -343,6 +365,12 @@ class ProductPage(BasePage):
         self._navigator_signals = _NavigatorSignals()
         self._navigator_signals.finished.connect(self._on_navigator_finished)
         self._navigator_signals.failed.connect(self._on_navigator_failed)
+
+        self._product_info_cache = {}
+        self._product_info_token = 0
+        self._product_info_signals = _ProductInfoSignals()
+        self._product_info_signals.finished.connect(self._on_product_info_finished)
+        self._product_info_signals.failed.connect(self._on_product_info_failed)
 
         self.add_content(self._build_top_section())
 
@@ -1042,7 +1070,51 @@ class ProductPage(BasePage):
             self._info_catalogue.setText(product.description or "-")
             self._info_range.setText(product.range_name or "-")
             self._refresh_export_metadata(product)
+            self._request_product_info(product)
         self._update_repository_actions()
+
+    def _request_product_info(self, product: Product) -> None:
+        if not product.id:
+            self._info_status.setText(product.status or "-")
+            self._info_super.setText("-")
+            self._info_new.setText("-")
+            return
+        cached = self._product_info_cache.get(str(product.id))
+        if cached is not None:
+            self._display_product_info(cached)
+            return
+        self._product_info_token += 1
+        token = self._product_info_token
+        self._info_status.setText("Loading...")
+        self._info_super.setText("Loading...")
+        self._info_new.setText("Loading...")
+        self._pool.start(_ProductInfoWorker(self._context.pdm_service, product, token, self._product_info_signals))
+
+    def _on_product_info_finished(self, token: int, product: Product, row) -> None:
+        if token != self._product_info_token or self._selected_product() is None:
+            return
+        if self._selected_product().id != product.id:
+            return
+        if row is None:
+            self._display_product_info(None)
+            return
+        self._product_info_cache[str(product.id)] = row
+        self._display_product_info(row)
+
+    def _on_product_info_failed(self, token: int, message: str) -> None:
+        if token == self._product_info_token:
+            self._display_product_info(None)
+
+    def _display_product_info(self, row) -> None:
+        if row is None:
+            self._info_status.setText("-")
+            self._info_super.setText("-")
+            self._info_new.setText("-")
+            return
+        status = self._context.pdm_service._status_text(row.Status)
+        self._info_status.setText(status or "-")
+        self._info_super.setText("Yes" if bool(row.IsSuperProduct) else "No")
+        self._info_new.setText("Yes" if bool(row.NewProduct) else "No")
 
     def _refresh_export_metadata(self, product: Product | None = None) -> None:
         """Show the identity the MDB export derives for this product.
