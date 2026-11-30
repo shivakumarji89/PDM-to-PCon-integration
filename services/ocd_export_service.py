@@ -307,7 +307,8 @@ class OcdExportService(BaseService):
             return
         package_id = found.package["com_PackageID"]
         comgroup_id = found.comgroup_id
-        result.manufacturer_id = found.manufacturer_code or _MATERIAL_MANUFACTURER
+        result.manufacturer_id = (snapshot.export_manufacturer_override.strip()
+                                  or found.manufacturer_code or _MATERIAL_MANUFACTURER)
         protos = {t: self._prototype(mdb, t) for t in _PRODUCT_TABLES}
         price_list_rows = self._price_list_rows(snapshot, mdb)
 
@@ -469,7 +470,8 @@ class OcdExportService(BaseService):
         except ManufacturerLookupError as exc:
             result.error = str(exc)
             return result
-        result.manufacturer_id = found.manufacturer_code or _MATERIAL_MANUFACTURER
+        result.manufacturer_id = (preview_snapshot.export_manufacturer_override.strip()
+                                  or found.manufacturer_code or _MATERIAL_MANUFACTURER)
 
         # Export MDB copies the whole template, so every user table not in
         # _PRODUCT_TABLES survives into the final database. Discover those tables
