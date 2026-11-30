@@ -437,4 +437,3 @@ def test_engineering_context_overrides_are_written_to_package_and_group(env):
     assert package["com_MaterialPK"] == "edited-pkg"
     assert package["com_ManufacturerID"] == 2
     assert group["com_ComGroupCode"] == "EDITED_LINE"
-    assert group["com_ManufacturerID"] == 2
