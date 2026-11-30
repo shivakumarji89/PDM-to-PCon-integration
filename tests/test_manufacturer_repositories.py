@@ -180,6 +180,7 @@ def test_home_workspace_status_launches_existing_open_repository_selector(worksp
                         lambda widget: calls.append(widget._context))
     page._choose_workspace_location()
     assert calls == [context]
+    assert page._home_repository_workspace._context is context
     assert page._repository_status._first.text() == "Workspace location"
 
 
