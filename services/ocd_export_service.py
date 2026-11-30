@@ -29,7 +29,7 @@ from services.engineering.engineering_text_service import text_block_name
 from services.price_update_service import _mdb_date_literal
 from core.export_readiness import resolve_entity_bindings
 from services.mdb_manufacturer import (
-    ManufacturerLookupError, read_package_manufacturer, resolve_package_manufacturer)
+    ManufacturerLookupError, read_package_manufacturer, resolve_package_manufacturer, manufacturer_id_for_code)
 from services.xocd_export_service import XocdExportService
 
 #: Broad "always valid" fallback window (YYYYMMDD) when neither the price list
@@ -309,6 +309,15 @@ class OcdExportService(BaseService):
         comgroup_id = found.comgroup_id
         result.manufacturer_id = (snapshot.export_manufacturer_override.strip()
                                   or found.manufacturer_code or _MATERIAL_MANUFACTURER)
+        manufacturer_override_db_id = None
+        if snapshot.export_manufacturer_override.strip():
+            try:
+                manufacturer_override_db_id = manufacturer_id_for_code(
+                    mdb_svc, mdb, snapshot.export_manufacturer_override
+                )
+            except ManufacturerLookupError as exc:
+                result.error = str(exc)
+                return
         protos = {t: self._prototype(mdb, t) for t in _PRODUCT_TABLES}
         price_list_rows = self._price_list_rows(snapshot, mdb)
 
@@ -338,17 +347,21 @@ class OcdExportService(BaseService):
             return
 
         ops: list[dict[str, Any]] = [{"op": "delete", "table": t} for t in _PRODUCT_TABLES]
+        package_set = {
+            "reg_ProgramCode": program_code,
+            "reg_ProgramLabel": label,
+            "com_MaterialMF": material_mf,
+            "com_MaterialPK": material_pk,
+        }
+        group_set = {"com_ComGroupCode": series_id, "com_ComGroupLabel": label}
+        if manufacturer_override_db_id is not None and found.layout == "A":
+            package_set["com_ManufacturerID"] = manufacturer_override_db_id
+        if manufacturer_override_db_id is not None and found.layout == "B":
+            group_set["com_ManufacturerID"] = manufacturer_override_db_id
         ops.append({"op": "update", "table": "tCOMd_Package",
-                    "set": {
-                        "reg_ProgramCode": program_code,
-                        "reg_ProgramLabel": label,
-                        "com_MaterialMF": material_mf,
-                        "com_MaterialPK": material_pk,
-                    },
-                    "where": {"com_PackageID": package_id}})
+                    "set": package_set, "where": {"com_PackageID": package_id}})
         ops.append({"op": "update", "table": "tCOMd_ComGroup",
-                    "set": {"com_ComGroupCode": series_id, "com_ComGroupLabel": label},
-                    "where": {"com_ComGroupID": comgroup_id}})
+                    "set": group_set, "where": {"com_ComGroupID": comgroup_id}})
         if price_list_rows:
             ops.append({"op": "insert", "table": "tCOMd_PriceList2", "rows": price_list_rows})
         for table, rows in inserts:
@@ -472,6 +485,18 @@ class OcdExportService(BaseService):
             return result
         result.manufacturer_id = (preview_snapshot.export_manufacturer_override.strip()
                                   or found.manufacturer_code or _MATERIAL_MANUFACTURER)
+        if preview_snapshot.export_manufacturer_override.strip():
+            try:
+                override_db_id = manufacturer_id_for_code(
+                    self.context.mdb_service, template, preview_snapshot.export_manufacturer_override
+                )
+            except ManufacturerLookupError as exc:
+                result.error = str(exc)
+                return result
+            if found.layout == "A":
+                final_pkg["com_ManufacturerID"] = override_db_id
+            elif found.layout == "B":
+                final_group["com_ManufacturerID"] = override_db_id
 
         # Export MDB copies the whole template, so every user table not in
         # _PRODUCT_TABLES survives into the final database. Discover those tables
