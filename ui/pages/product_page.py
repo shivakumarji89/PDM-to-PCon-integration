@@ -474,11 +474,16 @@ class ProductPage(BasePage):
         self._info_super = QLabel("-", product_section)
         self._info_new = QLabel("-", product_section)
         # Export identity: read from the same sources the MDB export uses.
-        self._info_manufacturer = QLabel("-", product_section)
-        self._info_product_line = QLabel("-", product_section)
-        self._info_program = QLabel("-", product_section)
-        self._info_material = QLabel("-", product_section)
-        self._info_range_id = QLabel("-", product_section)
+        self._info_manufacturer = QLineEdit(product_section)
+        self._info_product_line = QLineEdit(product_section)
+        self._info_program = QLineEdit(product_section)
+        self._info_material = QLineEdit(product_section)
+        self._info_range_id = QLineEdit(product_section)
+        for edit in (self._info_manufacturer, self._info_product_line, self._info_program,
+                     self._info_material, self._info_range_id):
+            edit.setPlaceholderText("Export value")
+            edit.setClearButtonEnabled(True)
+            edit.editingFinished.connect(self._save_export_identity_edits)
         for widget in (
             self._info_name, self._info_code, self._info_category,
             self._info_catalogue, self._info_range,
@@ -1160,8 +1165,38 @@ class ProductPage(BasePage):
         self._info_manufacturer.setText(manufacturer or "-")
         self._info_product_line.setText(line or "-")
         self._info_program.setText(program or "-")
-        self._info_material.setText(material or "-")
-        self._info_range_id.setText(product.series_id or "-")
+        self._info_material.setText(material or "")
+        self._info_range_id.setText((snapshot.export_pdm_range_id_override if same else "") or product.series_id or "")
+        if same:
+            self._info_manufacturer.setText(snapshot.export_manufacturer_override or manufacturer or "")
+            self._info_product_line.setText(snapshot.generation_series or line or "")
+            self._info_program.setText(snapshot.generation_program or program or "")
+            self._info_material.setText(f"{snapshot.material_manufacturer_code}/{snapshot.material_package_code}")
+
+    def _save_export_identity_edits(self) -> None:
+        """Persist Engineering Context edits on the active snapshot for export."""
+        snapshot = (
+            self._context.pdm_snapshot
+            if self._context_module == WorkbenchModule.MAINTENANCE
+            else self._context.active_snapshot
+        )
+        product = self._repository_link_product()
+        if snapshot is None or snapshot.product is None or product is None:
+            return
+        if snapshot.product.code != product.code:
+            return
+        snapshot.export_manufacturer_override = self._info_manufacturer.text().strip()
+        snapshot.generation_series = self._info_product_line.text().strip()
+        snapshot.generation_program = self._info_program.text().strip()
+        material = self._info_material.text().strip()
+        if "/" in material:
+            mf, pk = material.split("/", 1)
+            snapshot.material_manufacturer_code = mf.strip()
+            snapshot.material_package_code = pk.strip()
+        elif material:
+            # A single value is treated as package code, preserving manufacturer.
+            snapshot.material_package_code = material
+        snapshot.export_pdm_range_id_override = self._info_range_id.text().strip()
 
     def _selected_product(self) -> Product | None:
         item = self._current_item()
