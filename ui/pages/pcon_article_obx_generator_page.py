@@ -915,7 +915,7 @@ class PconArticleObxGeneratorPage(BasePage):
                 combo.setCurrentIndex(idx)
             combo.setEnabled(False)
             table.setCellWidget(row, 2, combo)
-            table.itemChanged.connect(lambda item, r=row, c=combo: c.setEnabled(item.column()==1 and item.checkState()==Qt.CheckState.Unchecked))
+            table.itemChanged.connect(lambda item, r=row, c=combo: c.setEnabled(item.row()==r and item.column()==1 and item.checkState()==Qt.CheckState.Unchecked))
             combos.append(combo)
         layout.addWidget(table, 1)
         buttons = QHBoxLayout()
