@@ -11,13 +11,13 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QSettings
 from PySide6.QtGui import (
     QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
     QRadialGradient,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
+    QAbstractButton, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget,
 )
 
@@ -248,6 +248,7 @@ class _StatusItem(QWidget):
 class _CompactRepositoryStatus(QWidget):
     """Small inline manufacturer status used beneath the Active Repository heading."""
 
+    clicked = Signal(str)
     _GOOD = {"connected", "available", "loaded", "ready"}
 
     def __init__(self, label: str, parent: QWidget | None = None) -> None:
@@ -262,7 +263,14 @@ class _CompactRepositoryStatus(QWidget):
         self._text.setStyleSheet(f"color:{_MUTED}; font-size:10px; background:transparent;")
         layout.addWidget(self._text)
         self._label = label
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(f"{label}: click to choose a repository folder (default is used otherwise).")
         self.set_value("Not checked")
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self._label)
+        super().mousePressEvent(event)
 
     def set_value(self, value: str, detail: str = "") -> None:
         good = value.strip().lower() in self._GOOD
@@ -674,6 +682,8 @@ class ModuleHomePage(QWidget):
         )
         self._hm_repository_status = _CompactRepositoryStatus("HM")
         self._knoll_repository_status = _CompactRepositoryStatus("Knoll")
+        self._hm_repository_status.clicked.connect(self._choose_manufacturer_repository)
+        self._knoll_repository_status.clicked.connect(self._choose_manufacturer_repository)
         self._active_repository_group = QWidget()
         repository_group_layout = QVBoxLayout(self._active_repository_group)
         repository_group_layout.setContentsMargins(0, 0, 0, 0)
@@ -790,11 +800,30 @@ class ModuleHomePage(QWidget):
         wash(w * .94, h * .90, w * .34, h * .30, "#9BCB55", 80)
         wash(w * .30, h * .30, w * .28, h * .22, "#BFE08C", 28)
 
+    def _choose_manufacturer_repository(self, manufacturer: str) -> None:
+        """Choose and persist a manufacturer repository override; defaults remain unchanged until chosen."""
+        config = getattr(self._context, "config", None)
+        if config is None:
+            return
+        attr = "hm_repository_workspace" if manufacturer == "HM" else "knoll_repository_workspace"
+        current = getattr(config, attr, "")
+        selected = QFileDialog.getExistingDirectory(self, f"Select {manufacturer} Repository Folder", current)
+        if not selected:
+            return
+        QSettings().setValue(f"manufacturer_repository/{manufacturer}", selected)
+        setattr(config, attr, selected)
+        self.refresh_status()
+
     def _refresh_manufacturer_repository_status(self, config) -> None:
         """HM and Knoll are each checked on their own configured workspace; neither result affects the other."""
         from core.repository_workspace import check_location
 
         items = {"HM": self._hm_repository_status, "Knoll": self._knoll_repository_status}
+        settings = QSettings()
+        for key, attr in (("HM", "hm_repository_workspace"), ("Knoll", "knoll_repository_workspace")):
+            custom = settings.value(f"manufacturer_repository/{key}", "", type=str)
+            if custom:
+                setattr(config, attr, custom)
         workspaces = getattr(config, "manufacturer_workspaces", {}) or {}
         for label, item in items.items():
             status = check_location(workspaces.get(label, ""))
