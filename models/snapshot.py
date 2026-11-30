@@ -203,6 +203,8 @@ class Snapshot:
     # Case-sensitive OFML central material package codes.
     material_manufacturer_code: str = "hmx"
     material_package_code: str = "basics"
+    export_manufacturer_override: str = ""
+    export_pdm_range_id_override: str = ""
 
     # Optional Review generation overrides. Blank means derive from the active
     # product/template as before; these never mutate the PDM Product fields.
