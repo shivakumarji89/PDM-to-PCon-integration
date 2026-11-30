@@ -142,6 +142,11 @@ class _RepositoryOpenClickFilter(QObject):
 class _ClickableRepositoryGroup(QGroupBox):
     """Repository panel, with click filtering on its body and text labels."""
 
+    def __init__(self, title: str, parent=None) -> None:
+        super().__init__(title, parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click the repository area to open or change the series.")
+
 
 
 class RepositoryWorkspace(QWidget):
