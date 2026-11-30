@@ -87,3 +87,26 @@ def test_unreadable_session_is_tolerated():
     with patch.object(ApplicationContext, "mdb_export_session_service", boom):
         page._refresh_export_metadata(product)
     assert page._info_manufacturer.text() == "-"
+
+
+
+def test_pdm_status_flags_are_displayed_from_query_row():
+    page = _page()
+    product = Product(id="123", code="AE1", name="Aeron")
+    page._product_info_token = 4
+    row = MagicMock(Status=1, IsSuperProduct=True, NewProduct=False)
+    page._on_product_info_finished(4, product, row)
+    # The callback only applies data for the currently selected product; set
+    # the selection accessor to the exact product under test.
+    page._selected_product = lambda: product
+    page._on_product_info_finished(4, product, row)
+    assert page._info_super.text() == "Yes"
+    assert page._info_new.text() == "No"
+
+
+def test_pdm_product_info_unavailable_shows_dashes():
+    page = _page()
+    page._display_product_info(None)
+    assert page._info_status.text() == "-"
+    assert page._info_super.text() == "-"
+    assert page._info_new.text() == "-"
