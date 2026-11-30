@@ -184,6 +184,18 @@ def test_home_workspace_status_launches_existing_open_repository_selector(worksp
     assert page._repository_status._first.text() == "Workspace location"
 
 
+
+def test_product_repository_workspace_status_and_path_open_selector(monkeypatch):
+    from ui.widgets.repository_workspace import RepositoryWorkspace
+
+    context = ApplicationContext(AppConfig(repository_browser_roots={}))
+    widget = RepositoryWorkspace(context)
+    calls = []
+    monkeypatch.setattr(widget, "open_repository", lambda: calls.append("open"))
+    widget._repository_status.clicked.emit()
+    widget._repository_path.clicked.emit()
+    assert calls == ["open", "open"]
+
 # ------------------------------------------------------------------ QA page
 def _boxes(monkeypatch):
     for name in ("information", "warning", "critical"):
