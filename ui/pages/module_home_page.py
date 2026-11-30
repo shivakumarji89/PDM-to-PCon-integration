@@ -820,11 +820,12 @@ class ModuleHomePage(QWidget):
             return
         from ui.widgets.repository_workspace import RepositoryWorkspace
 
-        workspace = RepositoryWorkspace(self._context, self)
+        # Retain the workspace widget for the asynchronous extraction,
+        # progress dialog, and completion callbacks launched by open_repository.
+        self._home_repository_workspace = RepositoryWorkspace(self._context, self)
+        workspace = self._home_repository_workspace
         workspace.repository_loaded.connect(lambda _snapshot: self.refresh_status())
         workspace.repository_cleared.connect(self.refresh_status)
-        # The Home page action should go straight to the series-selection
-        # dialog, not show an extra Repository Workspace panel first.
         workspace.open_repository()
         self.refresh_status()
 
@@ -866,9 +867,6 @@ class ModuleHomePage(QWidget):
         """Connected only for locations that can be listed on this computer; otherwise say why not."""
         from core.repository_workspace import check_location
 
-        custom_root = QSettings().value("repository_workspace/custom_root", "", type=str)
-        if custom_root:
-            config.repository_browser_roots = {"Workspace": custom_root}
         roots = getattr(config, "repository_browser_roots", {}) or {}
         checks = {name: check_location(path) for name, path in roots.items()}
         workspaces = [check_location(path) for path in getattr(config, "repository_workspaces", []) or []]
