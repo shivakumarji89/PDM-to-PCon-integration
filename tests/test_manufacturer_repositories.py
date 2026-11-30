@@ -112,7 +112,7 @@ def test_status_is_independent_of_active_repository_and_pdm(workspaces, tmp_path
     config = config_for(hm, knoll)
     config.repository_browser_roots = {"Seating": str(tmp_path / "no_seating")}      # Active Repository unavailable
     page = home(config)
-    assert page._repository_status._second.text().startswith("Not connected")
+    assert page._repository_status._second.text().startswith("Not linked")
     assert shown(page._hm_repository_status) == "Connected"
     assert shown(page._knoll_repository_status) == "Connected"
     assert page._pdm_status._first.text() == "PDM Database"                           # separate item, untouched
@@ -166,6 +166,24 @@ def test_custom_manufacturer_repository_selection_persists(workspaces, monkeypat
     assert config.hm_repository_workspace == str(custom)
     assert QSettings().value("manufacturer_repository/HM") == str(custom)
     assert config.knoll_repository_workspace == str(knoll)
+
+
+
+def test_custom_workspace_location_is_clickable_and_persisted(workspaces, monkeypatch, tmp_path):
+    import ui.pages.module_home_page as home_module
+
+    hm, knoll = workspaces
+    config = config_for(hm, knoll)
+    config.repository_browser_roots = {"Seating": str(tmp_path / "default")}
+    page = home(config)
+    custom = tmp_path / "custom_workspace"
+    custom.mkdir()
+    monkeypatch.setattr(home_module.QFileDialog, "getExistingDirectory", Mock(return_value=str(custom)))
+    page._choose_workspace_location()
+    assert config.repository_browser_roots == {"Workspace": str(custom)}
+    assert QSettings().value("repository_workspace/custom_root") == str(custom)
+    assert page._repository_status._first.text() == "Workspace location"
+    assert page._repository_status._second.text().startswith("Linked")
 
 
 # ------------------------------------------------------------------ QA page
