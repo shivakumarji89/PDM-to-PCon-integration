@@ -445,6 +445,12 @@ class ProductPage(BasePage):
         self._info_status = QLabel("-", product_section)
         self._info_super = QLabel("-", product_section)
         self._info_new = QLabel("-", product_section)
+        # Export identity: read from the same sources the MDB export uses.
+        self._info_manufacturer = QLabel("-", product_section)
+        self._info_product_line = QLabel("-", product_section)
+        self._info_program = QLabel("-", product_section)
+        self._info_material = QLabel("-", product_section)
+        self._info_range_id = QLabel("-", product_section)
         for widget in (
             self._info_name, self._info_code, self._info_category,
             self._info_catalogue, self._info_range,
@@ -459,6 +465,11 @@ class ProductPage(BasePage):
         product_form.addRow("Status:", self._info_status)
         product_form.addRow("Super Product:", self._info_super)
         product_form.addRow("New Product:", self._info_new)
+        product_form.addRow("Manufacturer:", self._info_manufacturer)
+        product_form.addRow("Product Line:", self._info_product_line)
+        product_form.addRow("Program Code:", self._info_program)
+        product_form.addRow("Material Package:", self._info_material)
+        product_form.addRow("PDM Range ID:", self._info_range_id)
         engineering_layout.addWidget(product_section)
 
         self._context_stack = QStackedWidget(engineering_section)
@@ -550,6 +561,7 @@ class ProductPage(BasePage):
         return page
 
     def _on_shared_repository_loaded(self, snapshot) -> None:
+        self._refresh_export_metadata()
         self._update_repository_actions()
         self._refresh_maintenance_source_table()
         if self._context_module == WorkbenchModule.MAINTENANCE:
@@ -563,6 +575,7 @@ class ProductPage(BasePage):
 
     def _on_shared_repository_cleared(self) -> None:
         self._context.register_maintenance_snapshot(None)
+        self._refresh_export_metadata()
         self._update_repository_actions()
         self._refresh_maintenance_source_table()
         self.snapshot_changed.emit()
@@ -1028,7 +1041,51 @@ class ProductPage(BasePage):
             self._info_category.setText(product.category or "-")
             self._info_catalogue.setText(product.description or "-")
             self._info_range.setText(product.range_name or "-")
+            self._refresh_export_metadata(product)
         self._update_repository_actions()
+
+    def _refresh_export_metadata(self, product: Product | None = None) -> None:
+        """Show the identity the MDB export derives for this product.
+
+        Reuses the export's own derivations (``XocdExportService`` keys,
+        Review overrides on the snapshot, the stored export session) and
+        performs no PDM query. Unavailable values show "-".
+        """
+        from services.xocd_export_service import XocdExportService
+
+        product = product or self._repository_link_product()
+        if product is None:
+            for label in (self._info_manufacturer, self._info_product_line,
+                          self._info_program, self._info_material, self._info_range_id):
+                label.setText("-")
+            return
+        snapshot = (
+            self._context.pdm_snapshot
+            if self._context_module == WorkbenchModule.MAINTENANCE
+            else self._context.active_snapshot
+        )
+        # Overrides and the session apply only to the product the snapshot holds.
+        same = (
+            snapshot is not None and snapshot.product is not None
+            and snapshot.product.code == product.code
+        )
+        program = (snapshot.generation_program if same else "") or XocdExportService.program_key(product)
+        line = (snapshot.generation_series if same else "") or XocdExportService.series_id(product)
+        manufacturer = ""
+        if same:
+            try:
+                session = self._context.mdb_export_session_service.get_active(snapshot)
+            except Exception:  # missing/unreadable session file: no manufacturer to show
+                session = None
+            manufacturer = session.manufacturer_id if session is not None else ""
+        material = ""
+        if same and (snapshot.material_manufacturer_code or snapshot.material_package_code):
+            material = f"{snapshot.material_manufacturer_code}/{snapshot.material_package_code}"
+        self._info_manufacturer.setText(manufacturer or "-")
+        self._info_product_line.setText(line or "-")
+        self._info_program.setText(program or "-")
+        self._info_material.setText(material or "-")
+        self._info_range_id.setText(product.series_id or "-")
 
     def _selected_product(self) -> Product | None:
         item = self._current_item()
@@ -1598,6 +1655,7 @@ class ProductPage(BasePage):
         self._info_category.setText(product.category or "-")
         self._info_catalogue.setText(product.description or "-")
         self._info_range.setText(product.range_name or "-")
+        self._refresh_export_metadata(product)
 
         # Snapshot status (loaded/empty + counts + readiness).
         self._update_status_rows(snapshot)
@@ -1659,6 +1717,8 @@ class ProductPage(BasePage):
         for label in (
             self._info_name, self._info_code, self._info_category,
             self._info_catalogue, self._info_range,
+            self._info_manufacturer, self._info_product_line, self._info_program,
+            self._info_material, self._info_range_id,
         ):
             label.setText("-")
         self._update_status_rows(None)

@@ -17,6 +17,7 @@ def _page(repo_path, selected, loaded):
         _context=MagicMock(),
     )
     page._repository_link_product = lambda: ProductPage._repository_link_product(page)
+    page._refresh_export_metadata = MagicMock()
     return page
 
 
