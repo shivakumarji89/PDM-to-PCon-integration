@@ -27,7 +27,7 @@ from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
 from services import ocd_export_service as _ocd
 from services.base_service import BaseService
-from services.mdb_manufacturer import ManufacturerLookupError, resolve_package_manufacturer
+from services.mdb_manufacturer import ManufacturerLookupError, resolve_package_manufacturer, manufacturer_id_for_code
 from services.mdb_service import MDBProviderUnavailableError
 from services.xocd_export_service import XocdExportService
 
@@ -309,6 +309,10 @@ class MdbExportSessionService(BaseService):
             except ManufacturerLookupError as exc:
                 raise ExportSessionError(str(exc)) from exc
             manufacturer_id = found.manufacturer_code or _ocd._MATERIAL_MANUFACTURER
+            manufacturer_override_db_id = (
+                manufacturer_id_for_code(mdb_svc, staging, snapshot.export_manufacturer_override)
+                if snapshot.export_manufacturer_override.strip() else None
+            )
 
             prototypes = {}
             for table in _ocd._PRODUCT_TABLES:
@@ -333,6 +337,11 @@ class MdbExportSessionService(BaseService):
                 "com_MaterialMF": snapshot.material_manufacturer_code or _ocd._MATERIAL_MANUFACTURER,
                 "com_MaterialPK": snapshot.material_package_code or _ocd._MATERIAL_PACKAGE,
             }
+            if manufacturer_override_db_id is not None and found.layout == "A":
+                package_set["com_ManufacturerID"] = manufacturer_override_db_id
+            group_set = {"com_ComGroupCode": series_id, "com_ComGroupLabel": label}
+            if manufacturer_override_db_id is not None and found.layout == "B":
+                group_set["com_ManufacturerID"] = manufacturer_override_db_id
 
             # Only the template's *example product* rows are removed - at this
             # point nothing of ours exists in the file. Done once, here.
@@ -341,7 +350,7 @@ class MdbExportSessionService(BaseService):
                         "where": {"com_PackageID": package_id}})
             if comgroup_id is not None:
                 ops.append({"op": "update", "table": "tCOMd_ComGroup",
-                            "set": {"com_ComGroupCode": series_id, "com_ComGroupLabel": label},
+                            "set": group_set,
                             "where": {"com_ComGroupID": comgroup_id}})
             batch = mdb_svc.execute_batch(staging, ops, transaction=True)
             if not batch.ok:
