@@ -110,3 +110,25 @@ def test_pdm_product_info_unavailable_shows_dashes():
     assert page._info_status.text() == "-"
     assert page._info_super.text() == "-"
     assert page._info_new.text() == "-"
+
+
+
+def test_editable_export_identity_values_save_to_snapshot():
+    page = _page()
+    product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
+    snapshot = Snapshot(product=product)
+    page._context.register_pdm_snapshot(snapshot)
+    page._context_module = WorkbenchModule.MAINTENANCE
+    page._repository_link_product = lambda: product
+    page._info_manufacturer.setText("custom-mf")
+    page._info_product_line.setText("CUSTOM_LINE")
+    page._info_program.setText("custom-program")
+    page._info_material.setText("custom-mf/custom-pkg")
+    page._info_range_id.setText("9999")
+    page._save_export_identity_edits()
+    assert snapshot.export_manufacturer_override == "custom-mf"
+    assert snapshot.generation_series == "CUSTOM_LINE"
+    assert snapshot.generation_program == "custom-program"
+    assert snapshot.material_manufacturer_code == "custom-mf"
+    assert snapshot.material_package_code == "custom-pkg"
+    assert snapshot.export_pdm_range_id_override == "9999"
