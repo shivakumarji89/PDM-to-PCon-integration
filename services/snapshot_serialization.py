@@ -986,6 +986,8 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "prog_info_rows": snapshot.prog_info_rows,
         "material_manufacturer_code": snapshot.material_manufacturer_code,
         "material_package_code": snapshot.material_package_code,
+        "export_manufacturer_override": snapshot.export_manufacturer_override,
+        "export_pdm_range_id_override": snapshot.export_pdm_range_id_override,
         "generation_template": snapshot.generation_template,
         "generation_program": snapshot.generation_program,
         "generation_series": snapshot.generation_series,
@@ -1157,6 +1159,8 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         material_package_code=str(
             data.get("material_package_code") or "basics"
         ),
+        export_manufacturer_override=str(data.get("export_manufacturer_override") or ""),
+        export_pdm_range_id_override=str(data.get("export_pdm_range_id_override") or ""),
         generation_template=str(data.get("generation_template") or ""),
         generation_program=str(data.get("generation_program") or ""),
         generation_series=str(data.get("generation_series") or ""),
