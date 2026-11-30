@@ -198,15 +198,18 @@ def test_product_repository_workspace_real_clicks_open_selector(monkeypatch):
     opened = []
     monkeypatch.setattr(QDialog, "exec", lambda self: opened.append(self.windowTitle()) or 0)
     group = widget._repository_path.parentWidget()
+    # Click directly on the path/status labels and the panel's body padding.
+    # The event filter must intercept clicks at their source, not rely on
+    # propagation to the parent group box.
     for target, pos in (
         (widget._repository_path, widget._repository_path.rect().center()),
         (widget._repository_status, widget._repository_status.rect().center()),
-        (group, QPoint(group.width() - 4, 30)),  # panel padding
+        (group, QPoint(group.width() - 4, 30)),
     ):
         QTest.mouseClick(target, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pos)
     assert opened == ["Open Repository"] * 3
 
-    # Clear stays independent of the clickable body.
+    # The buttons are deliberately not click-filtered: Clear stays independent.
     QTest.mouseClick(widget._clear_repository_btn, Qt.MouseButton.LeftButton)
     assert opened == ["Open Repository"] * 3
 
