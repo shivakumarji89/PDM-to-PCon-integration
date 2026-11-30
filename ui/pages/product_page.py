@@ -1071,6 +1071,10 @@ class ProductPage(BasePage):
             self._info_range.setText(product.range_name or "-")
             self._refresh_export_metadata(product)
             self._request_product_info(product)
+        else:
+            self._info_status.setText("-")
+            self._info_super.setText("-")
+            self._info_new.setText("-")
         self._update_repository_actions()
 
     def _request_product_info(self, product: Product) -> None:
@@ -1728,6 +1732,7 @@ class ProductPage(BasePage):
         self._info_catalogue.setText(product.description or "-")
         self._info_range.setText(product.range_name or "-")
         self._refresh_export_metadata(product)
+        self._request_product_info(product)
 
         # Snapshot status (loaded/empty + counts + readiness).
         self._update_status_rows(snapshot)
