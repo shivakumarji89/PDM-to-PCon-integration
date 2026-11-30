@@ -678,8 +678,11 @@ class ModuleHomePage(QWidget):
         # Active Repository is the parent concept; HM and Knoll are the two
         # independent manufacturer workspaces nested beneath it.
         self._repository_status = _StatusItem(
-            "folder", "Active Repository", "Not checked", icon_size=22, font_size=11, show_value=False
+            "folder", "Workspace location", "Not linked", icon_size=22, font_size=11, show_value=False
         )
+        self._repository_status.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._repository_status.setToolTip("Click to link or change the workspace folder.")
+        self._repository_status.mousePressEvent = self._workspace_status_mouse_press
         self._hm_repository_status = _CompactRepositoryStatus("HM")
         self._knoll_repository_status = _CompactRepositoryStatus("Knoll")
         self._hm_repository_status.clicked.connect(self._choose_manufacturer_repository)
@@ -800,6 +803,25 @@ class ModuleHomePage(QWidget):
         wash(w * .94, h * .90, w * .34, h * .30, "#9BCB55", 80)
         wash(w * .30, h * .30, w * .28, h * .22, "#BFE08C", 28)
 
+    def _workspace_status_mouse_press(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._choose_workspace_location()
+        QWidget.mousePressEvent(self._repository_status, event)
+
+    def _choose_workspace_location(self) -> None:
+        """Link a custom workspace root, persisted as a machine-local override."""
+        config = getattr(self._context, "config", None)
+        if config is None:
+            return
+        roots = getattr(config, "repository_browser_roots", {}) or {}
+        start = next(iter(roots.values()), "")
+        selected = QFileDialog.getExistingDirectory(self, "Select Workspace Location", start)
+        if not selected:
+            return
+        QSettings().setValue("repository_workspace/custom_root", selected)
+        config.repository_browser_roots = {"Workspace": selected}
+        self.refresh_status()
+
     def _choose_manufacturer_repository(self, manufacturer: str) -> None:
         """Choose and persist a manufacturer repository override; defaults remain unchanged until chosen."""
         config = getattr(self._context, "config", None)
@@ -838,6 +860,9 @@ class ModuleHomePage(QWidget):
         """Connected only for locations that can be listed on this computer; otherwise say why not."""
         from core.repository_workspace import check_location
 
+        custom_root = QSettings().value("repository_workspace/custom_root", "", type=str)
+        if custom_root:
+            config.repository_browser_roots = {"Workspace": custom_root}
         roots = getattr(config, "repository_browser_roots", {}) or {}
         checks = {name: check_location(path) for name, path in roots.items()}
         workspaces = [check_location(path) for path in getattr(config, "repository_workspaces", []) or []]
@@ -849,11 +874,11 @@ class ModuleHomePage(QWidget):
         problems = [s.detail for s in [*checks.values(), *workspaces] if not s.connected]
         tip = "\n".join([*(f"{n}: {roots[n]}" for n in connected), *problems])
         if shown:
-            self._repository_status.set_value("Connected", ", ".join(shown))
+            self._repository_status.set_value("Linked", ", ".join(shown))
         else:
             reason = problems[0] if problems else "No repository configured"
-            self._repository_status.set_value("Unavailable", f"Not connected - {reason}")
-        self._repository_status.setToolTip(tip or "No repository configured")
+            self._repository_status.set_value("Not linked", reason)
+        self._repository_status.setToolTip((tip or "No repository configured") + "\\nClick to change workspace location.")
 
     def refresh_status(self) -> None:
         """Show verified connection state; a configured but unverified or unreachable target is never shown as connected."""
