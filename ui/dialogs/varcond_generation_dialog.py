@@ -141,6 +141,10 @@ class VarCondGenerationPanel(QWidget):
         self._filter_timer.setInterval(self.FILTER_DEBOUNCE_MS)
         self._filter_timer.timeout.connect(self._refresh_relations)
         self._filter.textChanged.connect(lambda *_: self._filter_timer.start())
+        # Add the search field to the toolbar layout (it was floating and
+        # overlapped the other controls when the panel was resized).
+        controls.addStretch(1)
+        controls.addWidget(self._filter)
         # Use the same compact Actions selector pattern as the Articles toolbar.
         self._actions_combo = QComboBox(self.controls_widget)
         self._actions_combo.addItem("Actions", None)
