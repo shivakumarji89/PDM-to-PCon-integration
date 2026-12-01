@@ -23,6 +23,7 @@ from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
 from ui.components._styles import card_qss, label_color_qss, primary_button_qss
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 
 #: The published-product workspaces the tools default to (both scanned together,
 #: ``;``-separated); the non-product-folder guard keeps templates/backups out.
@@ -53,13 +54,12 @@ class MaintenancePage(BasePage):
     def _build_tools(self) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE_2)
+        standard_layout(layout, "section")
         layout.addWidget(SectionHeader(
             "Bulk Update Tools", "Run bulk updates across the published-package repository."))
 
         row = QHBoxLayout()
-        row.setSpacing(theme.SPACE_2)
+        standard_layout(row, "compact")
         row.addWidget(self._tool_card(
             "Bulk Price Update",
             "Roll every or selected series' open price list forward to a new "
@@ -87,8 +87,7 @@ class MaintenancePage(BasePage):
         card.setStyleSheet(card_qss("toolCard"))
         card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(theme.SPACE_3, theme.SPACE_3, theme.SPACE_3, theme.SPACE_3)
-        inner.setSpacing(theme.SPACE_1)
+        standard_layout(inner, "card")
 
         heading = QLabel(title, card)
         heading.setFont(theme.font("section_header"))
