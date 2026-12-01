@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QWidget
 from ui import theme
+from ui.components.workflow_styles import standard_layout
 
 
 class SharedToolbar(QFrame):
@@ -31,8 +32,7 @@ class SharedToolbar(QFrame):
         )
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(*self.SHELL_MARGINS)
-        self._layout.setSpacing(self.CONTROL_SPACING)
+        standard_layout(self._layout, "toolbar")
 
     @property
     def controls_layout(self) -> QHBoxLayout:
@@ -63,8 +63,7 @@ class SharedSourceToolbarRow(QWidget):
         super().__init__(parent)
         self.setObjectName("sharedSourceToolbarRow")
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(theme.SECTION_SPACING)
+        standard_layout(row, "section")
         row.addWidget(source_tabs)
         row.addStretch(1)
         row.addWidget(toolbar)
