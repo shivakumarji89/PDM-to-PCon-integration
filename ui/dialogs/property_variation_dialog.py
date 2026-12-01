@@ -270,12 +270,18 @@ class PropertyVariationDialog(QDialog):
             stack.addWidget(page)
         self.tree.setItemWidget(item, 1, self._padded(mode_box))
         self.tree.setItemWidget(item, 2, self._padded(stack))
-        row_ref = _Row(prop, item, mode_box, value_box, source_box, stack, group, setting_button, must_values)\n        self.rows.append(row_ref)\n        setting_button.setText(value_box.currentText())
+        row_ref = _Row(prop, item, mode_box, value_box, source_box, stack, group, setting_button, must_values)
+        self.rows.append(row_ref)
+        setting_button.setText(value_box.currentText())
         mode_box.setCurrentIndex(mode_box.findData(MODE_SHARED))                # everything starts shared
         for box in (mode_box, value_box, source_box):                           # each row follows only its own controls
             box.currentIndexChanged.connect(lambda *_: self._refresh())
 
-    def _select_setting(self, row: _Row, index: int) -> None:\n        row.value_box.setCurrentIndex(index)\n        self._refresh()\n\n    def _padded(self, widget: QWidget):
+    def _select_setting(self, row: _Row, index: int) -> None:
+        row.value_box.setCurrentIndex(index)
+        self._refresh()
+
+    def _padded(self, widget: QWidget):
         """A cell holder that keeps a little air between a control and the cell edges / its neighbours."""
         holder = QWidget(self.tree)
         inner = QHBoxLayout(holder)
