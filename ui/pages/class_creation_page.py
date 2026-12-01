@@ -26,6 +26,8 @@ snapshot (no database access).
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
@@ -913,6 +915,16 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 v for v in displayed
                 if str(getattr(v, "id", "")) in allowed_ids
             ]
+        # Include class-only manual entries in the visible list. They use a
+        # synthetic value id and never modify the PDM source property.
+        if cls_prop is not None:
+            for manual_cv in (getattr(cls_prop, "values", []) or []):
+                vid = str(getattr(manual_cv, "value_id", "") or "")
+                if getattr(manual_cv, "source", "") == "manual" and vid.startswith("manual:"):
+                    displayed.append(SimpleNamespace(
+                        id=vid, value=getattr(manual_cv, "value", ""),
+                        code=getattr(manual_cv, "code", ""),
+                    ))
         snapshot = self._context.active_snapshot
         article_codes = {str(a.id): a.code for a in snapshot.articles} if snapshot else {}
         article_values = (snapshot.article_property_value_ids or {}) if snapshot else {}
