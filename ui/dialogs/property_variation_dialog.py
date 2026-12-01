@@ -4,20 +4,49 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QResizeEvent
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
+    QSizePolicy, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from services.ocd_engine.generator import MODE_MATCH, MODE_SHARED, MODE_VARY, PropertyRule
 from services.ocd_engine.property_selection import (
     GROUPS, Choice, MergedProperty, SelectionError, build_rules, match_problems, pin_conflicts, upper_bound,
 )
+from ui import theme
+from ui.components._styles import dialog_qss, primary_button_qss, secondary_button_qss
 
 _MODES = ((MODE_VARY, "Vary"), (MODE_SHARED, "Shared"), (MODE_MATCH, "Match"))
-_NO_SOURCE = "— source property —"
-_ERROR = "#b00020"
+_NO_SOURCE = "— choose a source property —"
+_MODE_W = 140                    # the Mode column: fits "Shared" with the drop-down arrow, never clipped
+_ROW_H = 38                      # property rows
+_GROUP_H = 34                    # group headers
+_CONTROL_H = 28                  # combo boxes inside a row
+
+_TREE_QSS = f"""
+QTreeWidget {{ background: {theme.SURFACE}; border: 1px solid {theme.LINE}; border-radius: {theme.RADIUS_MD}px;
+              outline: 0; }}
+QHeaderView::section {{ background: {theme.SURFACE_ALT}; color: {theme.INK_SOFT}; padding: 6px 8px;
+                        border: none; border-bottom: 1px solid {theme.LINE_STRONG}; font-weight: 600; }}
+"""
+
+
+class _FittedTree(QTreeWidget):
+    """Fits the columns to the available width on every resize, so nothing is clipped or squeezed.
+
+    Property ~30 %, Setting ~36 %, Mode fixed and Status takes the rest; the user can still drag the dividers."""
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.fit_columns()
+
+    def fit_columns(self) -> None:
+        free = max(0, self.viewport().width() - _MODE_W)
+        self.setColumnWidth(0, max(190, int(free * 0.30)))
+        self.setColumnWidth(1, _MODE_W)
+        self.setColumnWidth(2, max(250, int(free * 0.36)))          # column 3 is the stretch-last column
 
 
 @dataclass
@@ -27,60 +56,82 @@ class _Row:
     mode_box: QComboBox
     value_box: QComboBox          # Shared: distribute across the values, or pin one
     source_box: QComboBox         # Match: the property to follow
+    stack: QStackedWidget         # shows only the control that belongs to the current mode
     group: str
 
 
 class PropertyVariationDialog(QDialog):
     """Properties in Attribute / Option / Visual-Misc groups; each row: Property | Mode | Setting | Status.
 
-    * Vary   - every valid value is combined into articles.
+    * Vary   - every valid value is combined into articles; no setting.
     * Shared - adds no articles; its valid values are distributed over the generated ones (or pinned to one value).
     * Match  - follows the chosen source property's value; never a dimension of its own.
 
-    ``rules()`` returns the engine's ``PropertyRule`` list once accepted. Accepting is refused (the dialog stays open and
-    names the rows concerned) while a pinned value is not offered by an article or a match is incomplete, circular or
-    incompatible. Cancelling (or closing) returns ``Rejected`` and the caller must not generate."""
+    The Setting column shows only the control of the row's mode. ``rules()`` returns the engine's ``PropertyRule``
+    list once accepted. Accepting is refused (the dialog stays open and names the rows concerned) while a pinned
+    value is not offered by an article or a match is incomplete, circular or incompatible. Cancelling (or closing)
+    returns ``Rejected`` and the caller must not generate."""
 
     def __init__(self, properties: Sequence[MergedProperty], article_numbers: Sequence[str],
                  parent: QWidget | None = None, *, title: str = "Property Selection") -> None:
         super().__init__(parent)
+        self.setObjectName("propertySelectionDialog")
+        self.setStyleSheet(dialog_qss("propertySelectionDialog"))
         self._properties = list(properties)
         self._articles = list(article_numbers)
         self._rules: list[PropertyRule] = []
         self.setWindowTitle(title)
         self.setModal(True)
-        self.resize(900, 680)
+        self.setSizeGripEnabled(True)
+        self._size_to_screen()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(theme.SPACE_4, theme.SPACE_4, theme.SPACE_4, theme.SPACE_3)
+        layout.setSpacing(theme.SPACE_3)
+
         note = QLabel(
-            "Vary: the property's values are combined into articles. Shared: adds no articles; its valid values are "
-            "distributed evenly over the generated ones (or pin one value). Match: the property always takes the value "
-            "of the source property you choose. Relations and constraints are applied by the OCD engine.", self)
+            "Vary combines a property's values into articles. Shared adds no articles: its valid values are spread "
+            "evenly over the generated ones (or pin one). Match makes a property follow another one's value. "
+            "Relations and constraints are applied by the OCD engine.", self)
         note.setWordWrap(True)
+        note.setStyleSheet(f"color: {theme.MUTED};")
         layout.addWidget(note)
+
         bar = QHBoxLayout()
+        bar.setSpacing(theme.SPACE_2)
         self.filter_edit = QLineEdit(self)
         self.filter_edit.setPlaceholderText("Filter properties…")
+        self.filter_edit.setClearButtonEnabled(True)
+        self.filter_edit.setMinimumHeight(_CONTROL_H)
         self.filter_edit.textChanged.connect(self._apply_filter)
         expand = QPushButton("Expand all", self)
         collapse = QPushButton("Collapse all", self)
-        expand.clicked.connect(lambda: self.tree.expandAll())
-        collapse.clicked.connect(lambda: self.tree.collapseAll())
+        for name, button, handler in (("propSelExpand", expand, lambda: self.tree.expandAll()),
+                                      ("propSelCollapse", collapse, lambda: self.tree.collapseAll())):
+            button.setObjectName(name)
+            button.setStyleSheet(secondary_button_qss(name))
+            button.clicked.connect(handler)
         bar.addWidget(self.filter_edit, 1)
         bar.addWidget(expand)
         bar.addWidget(collapse)
         layout.addLayout(bar)
 
-        self.tree = QTreeWidget(self)
+        self.tree = _FittedTree(self)
         self.tree.setColumnCount(4)
         self.tree.setHeaderLabels(["Property", "Mode", "Setting", "Status"])
+        self.tree.setStyleSheet(_TREE_QSS)
         self.tree.setRootIsDecorated(True)
-        self.tree.setUniformRowHeights(True)
+        self.tree.setIndentation(16)
+        self.tree.setUniformRowHeights(False)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.tree.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.tree.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         header = self.tree.header()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        self.tree.setColumnWidth(2, 330)
+        header.setStretchLastSection(True)                      # Status takes whatever the other columns leave
+        header.setMinimumSectionSize(90)
+        for column in range(3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+        self.tree.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.rows: list[_Row] = []
         self.groups: dict[str, QTreeWidgetItem] = {}
         for group in GROUPS:
@@ -88,62 +139,119 @@ class PropertyVariationDialog(QDialog):
             if not members:
                 continue
             top = QTreeWidgetItem(self.tree, [group])
+            top.setFirstColumnSpanned(True)                     # the header reads across the whole row
             font = top.font(0)
             font.setBold(True)
             top.setFont(0, font)
+            top.setForeground(0, QBrush(QColor(theme.INK)))
+            top.setSizeHint(0, QSize(0, _GROUP_H))
+            for column in range(4):
+                top.setBackground(column, QBrush(QColor(theme.ACCENT_SOFT)))
             self.groups[group] = top
             for prop in members:
                 self._add_row(top, prop, group)
             top.setExpanded(True)
         layout.addWidget(self.tree, 1)
 
-        self.summary = QLabel(self)
-        layout.addWidget(self.summary)
         self.error = QLabel(self)
         self.error.setWordWrap(True)
-        self.error.setStyleSheet(f"color: {_ERROR};")
+        self.error.setStyleSheet(f"color: {theme.COLOR_ERROR}; background: {theme.ERROR_SOFT}; "
+                                 f"border: 1px solid {theme.COLOR_ERROR}; border-radius: {theme.RADIUS_SM}px; "
+                                 f"padding: {theme.SPACE_1}px {theme.SPACE_2}px;")
+        self.error.hide()                                       # only shown while there is something to say
         layout.addWidget(self.error)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
+
+        divider = QFrame(self)
+        divider.setFrameShape(QFrame.Shape.HLine)
+        divider.setStyleSheet(f"color: {theme.LINE};")
+        layout.addWidget(divider)
+        footer = QHBoxLayout()
+        footer.setSpacing(theme.SPACE_3)
+        text = QVBoxLayout()
+        text.setSpacing(0)
+        self.summary = QLabel(self)
+        self.summary.setStyleSheet(f"color: {theme.INK}; font-weight: 600;")
+        self.bound = QLabel(self)
+        self.bound.setStyleSheet(f"color: {theme.MUTED};")
+        text.addWidget(self.summary)
+        text.addWidget(self.bound)
+        footer.addLayout(text, 1)
         self.cancel_button = QPushButton("Cancel", self)
+        self.cancel_button.setObjectName("propSelCancel")
+        self.cancel_button.setStyleSheet(secondary_button_qss("propSelCancel"))
         self.cancel_button.clicked.connect(self.reject)
         self.generate_button = QPushButton("Generate", self)
+        self.generate_button.setObjectName("propSelGenerate")
+        self.generate_button.setStyleSheet(primary_button_qss("propSelGenerate"))
         self.generate_button.setDefault(True)
         self.generate_button.clicked.connect(self._accept)
-        buttons.addWidget(self.cancel_button)
-        buttons.addWidget(self.generate_button)
-        layout.addLayout(buttons)
+        for button in (self.cancel_button, self.generate_button):
+            button.setMinimumWidth(110)
+        footer.addWidget(self.cancel_button, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        footer.addWidget(self.generate_button, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(footer)
         self._refresh()
+
+    def _size_to_screen(self) -> None:
+        """Large by default, never larger than the screen it opens on; resizable down to a usable minimum."""
+        screen = QGuiApplication.primaryScreen()
+        area = screen.availableGeometry() if screen is not None else None
+        width = min(1360, int(area.width() * 0.82)) if area else 1200
+        height = min(900, int(area.height() * 0.86)) if area else 780
+        self.resize(width, height)
+        self.setMinimumSize(min(760, (area.width() - 40) if area else 760),
+                            min(480, (area.height() - 80) if area else 480))
 
     # ------------------------------------------------------------------ rows
     def _add_row(self, parent: QTreeWidgetItem, prop: MergedProperty, group: str) -> None:
         item = QTreeWidgetItem(parent, [prop.display])
         coverage = (f"\nOffered by {len(prop.articles)} of {len(self._articles)} selected articles."
                     if len(prop.articles) < len(self._articles) else "")
-        item.setToolTip(0, f"{prop.class_name}:{prop.name}{coverage}")
-        mode_box = QComboBox(self.tree)
+        item.setToolTip(0, f"{prop.display}\n{prop.class_name}:{prop.name}{coverage}")
+        for column in range(4):
+            item.setSizeHint(column, QSize(0, _ROW_H))
+
+        def combo() -> QComboBox:
+            box = QComboBox(self.tree)
+            box.setMinimumHeight(_CONTROL_H)
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.setMinimumContentsLength(14)
+            box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            return box
+
+        mode_box = combo()
+        mode_box.setMinimumContentsLength(6)                 # "Shared" plus the arrow; the Mode column is fixed width
+        mode_box.setMinimumWidth(_MODE_W - 28)
         for mode, label in _MODES:
             mode_box.addItem(label, mode)
-        value_box = QComboBox(self.tree)
+        value_box = combo()
         value_box.addItem(f"Distribute across {len(prop.values)} value(s)", None)
         for value in prop.values:
             value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else ""), value.value)
-        source_box = QComboBox(self.tree)
+        source_box = combo()
         source_box.addItem(_NO_SOURCE, None)
         for other in self._properties:
             if other.key != prop.key:
                 source_box.addItem(f"{other.display}  ({other.class_name})", other.key)
-        holder = QWidget(self.tree)
-        holder_layout = QHBoxLayout(holder)
-        holder_layout.setContentsMargins(0, 0, 0, 0)
-        holder_layout.addWidget(value_box, 1)
-        holder_layout.addWidget(source_box, 1)
-        self.tree.setItemWidget(item, 1, mode_box)
-        self.tree.setItemWidget(item, 2, holder)
-        self.rows.append(_Row(prop, item, mode_box, value_box, source_box, group))
-        mode_box.setCurrentIndex(mode_box.findData(MODE_SHARED))          # everything starts shared
-        for box in (mode_box, value_box, source_box):                     # each row's controls follow only its own mode
+        placeholder = QLabel("All valid values are combined", self.tree)        # Vary: nothing to configure
+        placeholder.setStyleSheet(f"color: {theme.MUTED};")
+        stack = QStackedWidget(self.tree)
+        for page in (placeholder, value_box, source_box):                       # one control at a time
+            stack.addWidget(page)
+        self.tree.setItemWidget(item, 1, self._padded(mode_box))
+        self.tree.setItemWidget(item, 2, self._padded(stack))
+        self.rows.append(_Row(prop, item, mode_box, value_box, source_box, stack, group))
+        mode_box.setCurrentIndex(mode_box.findData(MODE_SHARED))                # everything starts shared
+        for box in (mode_box, value_box, source_box):                           # each row follows only its own controls
             box.currentIndexChanged.connect(lambda *_: self._refresh())
+
+    def _padded(self, widget: QWidget) -> QWidget:
+        """A cell holder that keeps a little air between a control and the cell edges / its neighbours."""
+        holder = QWidget(self.tree)
+        inner = QHBoxLayout(holder)
+        inner.setContentsMargins(theme.SPACE_2 - 2, 4, theme.SPACE_2 - 2, 4)
+        inner.addWidget(widget)
+        return holder
 
     def _apply_filter(self, text: str) -> None:
         needle = text.strip().casefold()
@@ -185,31 +293,44 @@ class PropertyVariationDialog(QDialog):
         problems = self._row_problems()
         for row in self.rows:
             mode = self.mode_of(row)
-            row.value_box.setEnabled(mode == MODE_SHARED)        # the irrelevant control is disabled, not hidden
+            # Only the control of the current mode is shown (and enabled); the others are hidden by the stack.
+            row.stack.setCurrentIndex({MODE_VARY: 0, MODE_SHARED: 1, MODE_MATCH: 2}[mode])
+            row.value_box.setEnabled(mode == MODE_SHARED)
             row.source_box.setEnabled(mode == MODE_MATCH)
             key = row.prop.key
             if key in problems:
                 status = problems[key]
             elif mode == MODE_VARY:
-                status = f"varies across {len(row.prop.values)} value(s)"
+                status = f"varies · {len(row.prop.values)} value(s)"
             elif mode == MODE_MATCH:
                 status = f"follows {row.source_box.currentText().split('  (')[0]}"
             elif row.value_box.currentData() is None:
-                status = "distributed across its valid values"
+                status = f"distributed · {len(row.prop.values)} value(s)"
             else:
-                status = f"pinned to {row.value_box.currentData()}"
+                status = f"pinned · {row.value_box.currentData()}"
             row.item.setText(3, status)
-            row.item.setForeground(3, Qt.GlobalColor.red if key in problems else self.tree.palette().text())
+            row.item.setToolTip(3, status)
+            bad = key in problems
+            row.item.setForeground(3, QBrush(QColor(theme.COLOR_ERROR if bad else theme.INK_SOFT)))
+            row.item.setBackground(3, QBrush(QColor(theme.ERROR_SOFT)) if bad else QBrush())
+            font = row.item.font(3)
+            font.setBold(bad)
+            row.item.setFont(3, font)
         for group, top in self.groups.items():
             members = [r for r in self.rows if r.group == group]
-            varying = sum(1 for r in members if self.mode_of(r) == MODE_VARY)
-            top.setText(0, f"{group}  —  {len(members)} propert{'y' if len(members) == 1 else 'ies'}, {varying} vary")
+            n = {mode: sum(1 for r in members if self.mode_of(r) == mode) for mode, _ in _MODES}
+            top.setText(0, f"{group}   ·   {len(members)} propert{'y' if len(members) == 1 else 'ies'}   ·   "
+                           f"{n[MODE_VARY]} Vary | {n[MODE_SHARED]} Shared | {n[MODE_MATCH]} Match")
         count = {mode: sum(1 for r in self.rows if self.mode_of(r) == mode) for mode, _ in _MODES}
-        self.summary.setText(
-            f"{len(self._properties)} properties: {count[MODE_VARY]} vary, {count[MODE_SHARED]} shared, "
-            f"{count[MODE_MATCH]} match; at most {upper_bound(self._properties, self.choices()):,} articles before "
-            f"relations are applied. Shared and matched properties add none.")
-        self.error.setText("")
+        self.summary.setText(f"{len(self._properties)} properties | {count[MODE_VARY]} Vary | "
+                             f"{count[MODE_SHARED]} Shared | {count[MODE_MATCH]} Match")
+        self.bound.setText(f"At most {upper_bound(self._properties, self.choices()):,} articles before relations are "
+                           f"applied; Shared and Match properties add none.")
+        self._show_error("")
+
+    def _show_error(self, text: str) -> None:
+        self.error.setText(text)
+        self.error.setVisible(bool(text))
 
     def rules(self) -> list[PropertyRule]:
         return list(self._rules)
@@ -217,12 +338,12 @@ class PropertyVariationDialog(QDialog):
     def _accept(self) -> None:
         problems = self._row_problems()
         if problems:
-            self.error.setText("\n".join(problems.values()))
+            self._show_error("\n".join(problems.values()))
             return
         try:
             rules = build_rules(self._properties, self.choices())
         except SelectionError as exc:
-            self.error.setText(str(exc))
+            self._show_error(str(exc))
             return
         self._rules = rules
         self.accept()

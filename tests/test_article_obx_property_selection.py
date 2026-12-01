@@ -382,8 +382,67 @@ def test_dialog_starts_all_shared_and_each_rows_controls_follow_only_its_own_mod
     assert country.value_box.isEnabled() and not country.source_box.isEnabled()      # other rows untouched
     _set_mode(depth, MODE_SHARED)                                                     # back: shared handling restored
     assert depth.value_box.isEnabled() and not depth.source_box.isEnabled()
-    assert "1 vary" in dialog.groups["Attribute"].text(0)
-    assert "6 properties: 1 vary, 5 shared, 0 match" in dialog.summary.text()         # counts span every group
+    assert "1 Vary | 2 Shared | 0 Match" in dialog.groups["Attribute"].text(0)
+    assert "6 properties | 1 Vary | 5 Shared | 0 Match" == dialog.summary.text()        # counts span every group
+
+
+def _shown(dialog):
+    dialog.show()
+    QCoreApplication.processEvents()
+    return dialog
+
+
+def test_setting_column_shows_only_the_control_of_the_rows_mode(mt):
+    dialog = _shown(_dialog(mt, ["MT1"]))
+    row = _row(dialog, "Width")
+    assert row.stack.currentWidget() is row.value_box                       # Shared (default): the distribution control
+    _set_mode(row, MODE_MATCH)
+    assert row.stack.currentWidget() is row.source_box                      # Match: only the source selector
+    assert not row.value_box.isVisible() and row.source_box.isVisible()
+    _set_mode(row, MODE_VARY)
+    assert row.stack.currentWidget() not in (row.value_box, row.source_box)   # Vary: a plain placeholder, no control
+    assert not row.value_box.isVisible() and not row.source_box.isVisible()
+    _set_mode(row, MODE_SHARED)
+    assert row.value_box.isVisible() and not row.source_box.isVisible()
+    other = _row(dialog, "Depth")                                           # other rows are not affected
+    assert other.stack.currentWidget() is other.value_box
+    dialog.close()
+
+
+def test_layout_gives_each_column_room_and_needs_no_horizontal_scrolling(mt):
+    dialog = _shown(_dialog(mt, ["MT1"]))
+    tree, header = dialog.tree, dialog.tree.header()
+    widths = [header.sectionSize(i) for i in range(4)]
+    assert widths[1] >= 140                                                 # Mode: "Vary / Shared / Match" never clipped
+    row = _row(dialog, "Width")
+    assert row.mode_box.isVisible() and row.mode_box.width() >= row.mode_box.sizeHint().width()   # not clipped
+    assert widths[0] >= 190 and widths[2] >= 250 and widths[3] >= 90        # Property, Setting and Status have room
+    assert sum(widths) <= tree.viewport().width() + 2                      # nothing runs past the viewport
+    assert not tree.horizontalScrollBar().isVisible()
+    assert dialog.width() >= 760 and dialog.minimumWidth() <= 760 and dialog.isSizeGripEnabled()   # resizable
+    dialog.resize(900, 560)                                                 # narrower: columns refit, still no scrolling
+    QCoreApplication.processEvents()
+    assert not tree.horizontalScrollBar().isVisible()
+    dialog.close()
+
+
+def test_status_and_footer_show_concise_text_and_flag_problems(mt):
+    dialog = _shown(_dialog(mt, ["MT1"]))
+    assert dialog.error.isHidden()                                          # no empty red box when all is fine
+    width, depth = _row(dialog, "Width"), _row(dialog, "Depth")
+    assert width.item.text(3) == "distributed · 3 value(s)"
+    _set_mode(width, MODE_VARY)
+    assert width.item.text(3) == "varies · 3 value(s)"
+    _set_mode(depth, MODE_MATCH)                                            # incomplete match: flagged, Generate blocked
+    assert "choose the property" in depth.item.text(3) and depth.item.font(3).bold()
+    dialog.generate_button.click()
+    assert dialog.error.isVisible() and "choose the property" in dialog.error.text()
+    assert dialog.result() != QDialog.DialogCode.Accepted
+    depth.source_box.setCurrentIndex(depth.source_box.findData(W))
+    assert dialog.error.isHidden() and not depth.item.font(3).bold()
+    assert dialog.summary.text() == "6 properties | 1 Vary | 4 Shared | 1 Match"
+    assert dialog.generate_button.isVisible() and dialog.cancel_button.isVisible()
+    dialog.close()
 
 
 def test_dialog_returns_vary_shared_and_match_rules_without_manual_values(mt):
@@ -395,7 +454,7 @@ def test_dialog_returns_vary_shared_and_match_rules_without_manual_values(mt):
     depth.source_box.setCurrentIndex(depth.source_box.findData(W))
     _set_mode(edge, MODE_MATCH)
     edge.source_box.setCurrentIndex(edge.source_box.findData(FIN))
-    assert "follows Width" in depth.item.text(3) and "6 properties: 2 vary, 2 shared, 2 match" in dialog.summary.text()
+    assert "follows Width" in depth.item.text(3) and dialog.summary.text() == "6 properties | 2 Vary | 2 Shared | 2 Match"
     dialog.generate_button.click()
     assert dialog.result() == QDialog.DialogCode.Accepted
     assert {r.key: (r.mode, r.source) for r in dialog.rules()} == {
