@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget, QSpinBox, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QSizePolicy,
+    QHeaderView, QAbstractItemView, QSizePolicy, QToolButton, QMenu,
 )
 
 from core.progress import ProgressReporter
@@ -141,12 +141,19 @@ class VarCondGenerationPanel(QWidget):
         self._filter_timer.setInterval(self.FILTER_DEBOUNCE_MS)
         self._filter_timer.timeout.connect(self._refresh_relations)
         self._filter.textChanged.connect(lambda *_: self._filter_timer.start())
-        self._exclusion_button = QPushButton("Exclusion…", self.controls_widget)
-        self._exclusion_button.clicked.connect(self._edit_exclusions)
-        controls.addWidget(self._exclusion_button)
-        self._substitution_button = QPushButton("Substitution…", self.controls_widget)
-        self._substitution_button.clicked.connect(self._edit_substitutions)
-        controls.addWidget(self._substitution_button)
+        self._actions_button = QToolButton(self.controls_widget)
+        self._actions_button.setText("Actions")
+        self._actions_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._actions_menu = QMenu(self._actions_button)
+        self._exclusion_action = self._actions_menu.addAction("Exclusion…")
+        self._exclusion_action.triggered.connect(self._edit_exclusions)
+        self._substitution_action = self._actions_menu.addAction("Substitution…")
+        self._substitution_action.triggered.connect(self._edit_substitutions)
+        self._base_to_dot_action = self._actions_menu.addAction("Base to Dot (All)")
+        self._base_to_dot_action.triggered.connect(self.reduce_relations_to_dot)
+        self._base_to_dot_action.setVisible(self._maintenance_check())
+        self._actions_button.setMenu(self._actions_menu)
+        controls.addWidget(self._actions_button)
         self._relation_length = QSpinBox(self.controls_widget)
         self._relation_length.setRange(1, 30)
         self._relation_length.setPrefix("Relation Prefix Length: ")
