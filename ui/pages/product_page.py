@@ -396,8 +396,7 @@ class ProductPage(BasePage):
     def _build_explorer(self) -> QWidget:
         box = QGroupBox("Product Explorer", self)
         outer = QVBoxLayout(box)
-        outer.setContentsMargins(8, 8, 8, 8)
-        outer.setSpacing(6)
+        standard_layout(outer, "card")
 
         search_row = QHBoxLayout()
         self._search_input = QLineEdit(box)
@@ -448,8 +447,7 @@ class ProductPage(BasePage):
         """Repository workspace first, followed by the module's engineering context."""
         box = QWidget(self)
         layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        standard_layout(layout, "section")
 
         self._repository_workspace = RepositoryWorkspace(self._context, box)
         self._repository_workspace.repository_loaded.connect(self._on_shared_repository_loaded)
