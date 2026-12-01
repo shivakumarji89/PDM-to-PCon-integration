@@ -64,6 +64,7 @@ class PropertyRule:
     mode: str = MODE_VARY
     value: str = ""                   # the OCD ``value_from`` for MODE_FIXED
     source: str = ""                  # the PropertyInfo.key a MODE_MATCH property follows
+    must_values: tuple[str, ...] = ()  # shared values prioritized for coverage
 
 
 def match_cycle(rules: Sequence["PropertyRule"]) -> list[str]:
@@ -606,8 +607,11 @@ class OcdArticleGenerator:
                     if evaluated is not None:
                         emit(config, *evaluated)
             else:
-                self._distribute(candidates(), distributed, scored, evaluate, emit,
-                                 f"{distribution_seed}:{article_number}")
+                missing_must = self._distribute(candidates(), distributed, scored, evaluate, emit,
+                                 f"{distribution_seed}:{article_number}",
+                                 {r.key: set(r.must_values) for r in rules if r.mode == MODE_SHARED and r.must_values})
+                for key, values in missing_must.items():
+                    outcome.warnings.append(article_number + ": Must value(s) not covered for " + key + ": " + ", ".join(sorted(values)) + ".")
             if unmatched:
                 outcome.warnings.append(f"{article_number}: {unmatched} configuration(s) were rejected because a matched "
                                         f"property could not take its source's value (the source has no value there).")
@@ -634,7 +638,7 @@ class OcdArticleGenerator:
         return outcome
 
     @staticmethod
-    def _distribute(configurations, distributed: frozenset, scored: frozenset, evaluate, emit, seed: str) -> None:
+    def _distribute(configurations, distributed: frozenset, scored: frozenset, evaluate, emit, seed: str, must_values=None) -> dict:
         """Spread the ``distributed`` properties' values over one SKU per varying combination.
 
         ``configurations`` are the engine's complete configurations with the shared properties still free.
@@ -645,6 +649,8 @@ class OcdArticleGenerator:
         then by scarcity (values fewer SKUs can take first), then by a seeded random tie-break. The best candidate
         that passes ``evaluate`` (the real finalize + encode) is kept; a rejected one falls through to the next.
         SKUs are emitted in the order their groups were first enumerated."""
+        must_values = must_values or {}
+        covered = {k: set() for k in must_values}
         def shared_of(config):          # what is balanced: the shared properties themselves, not their followers
             return tuple((a.prop.key, a.value.value if a.value is not None else None)
                          for a in config.assignments if a.prop.key in scored)
@@ -670,7 +676,8 @@ class OcdArticleGenerator:
         for key in visit:
             options = groups[key]
             ranked = sorted(range(len(options)),
-                            key=lambda i: (tuple(usage[k][v] for k, v in shared_of(options[i])),
+                            key=lambda i: (-sum(1 for k, v in shared_of(options[i]) if k in must_values and v in must_values[k] and v not in covered[k]),
+                                           tuple(usage[k][v] for k, v in shared_of(options[i])),
                                            tuple(available[k][v] for k, v in shared_of(options[i])), rng.random()))
             for i in ranked:
                 evaluated = evaluate(options[i])
@@ -679,11 +686,14 @@ class OcdArticleGenerator:
                 kept[key] = (options[i], evaluated)
                 for k, v in shared_of(options[i]):
                     usage[k][v] += 1
+                    if k in must_values and v in must_values[k]:
+                        covered[k].add(v)
                 break
         for key in order:
             if key in kept:
                 config, evaluated = kept[key]
                 emit(config, *evaluated)
+        return {k: vals - covered.get(k, set()) for k, vals in must_values.items() if vals - covered.get(k, set())}
 
     @staticmethod
     def _match_plan(model: m.ArticleModel, links: Mapping[str, str], warnings: list[str]) -> tuple[dict[str, str], bool]:
