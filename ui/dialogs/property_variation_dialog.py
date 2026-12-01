@@ -236,16 +236,17 @@ class PropertyVariationDialog(QDialog):
         setting_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         setting_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         setting_menu = QMenu(setting_button)
-        for idx in range(value_box.count()):
-            pin_action = setting_menu.addAction(value_box.itemText(idx))
-            pin_action.setCheckable(True)
-            pin_action.setChecked(idx == 0)
+        distribute_action = setting_menu.addAction(value_box.itemText(0))
+        distribute_action.setCheckable(True)
+        distribute_action.setChecked(True)
+        pin_menu = setting_menu.addMenu("Pin a value")
+        for idx in range(1, value_box.count()):
+            pin_action = pin_menu.addAction(value_box.itemText(idx))
             pin_action.triggered.connect(lambda checked=False, i=idx: self._select_setting(row_ref, i))
         setting_menu.addSeparator()
-        must_menu = setting_menu.addMenu("Must values — check to prioritize coverage")
         for value in prop.values:
             label = value.value + (f" — {value.label}" if value.label else "")
-            action = must_menu.addAction(label)
+            action = setting_menu.addAction(label)
             action.setCheckable(True)
             action.setChecked(False)
             action.toggled.connect(lambda checked, v=value.value: (must_values.add(v) if checked else must_values.discard(v), self._refresh()))
@@ -329,8 +330,10 @@ class PropertyVariationDialog(QDialog):
             row.setting_button.setText(row.value_box.currentText() + (f" · Must {len(row.must_values)}" if row.must_values else ""))
             row.setting_button.setToolTip("Selected Must values: " + (", ".join(sorted(row.must_values)) if row.must_values else "None"))
             actions = row.setting_button.menu().actions()
-            for index in range(row.value_box.count()):
-                actions[index].setChecked(index == row.value_box.currentIndex())
+            actions[0].setChecked(row.value_box.currentIndex() == 0)
+            pin_actions = actions[1].menu().actions()
+            for index, action in enumerate(pin_actions, start=1):
+                action.setChecked(index == row.value_box.currentIndex())
             row.source_box.setEnabled(mode == MODE_MATCH)
             key = row.prop.key
             if key in problems:
