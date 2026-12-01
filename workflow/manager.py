@@ -86,8 +86,12 @@ class WorkflowManager(QObject):
         return self._steps.index(step)
 
     def _product_loaded(self) -> bool:
+        """True when either the PDM product snapshot or imported MDB baseline has a product."""
         snapshot = self._context.active_snapshot
-        return snapshot is not None and snapshot.product is not None
+        if snapshot is not None and snapshot.product is not None:
+            return True
+        imported = getattr(self._context, "mdb_import_snapshot", None)
+        return imported is not None and imported.product is not None
 
     def is_ready(self, step: WorkflowStep) -> bool:
         return self._host.is_ready(step)
