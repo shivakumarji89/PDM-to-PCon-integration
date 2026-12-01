@@ -85,6 +85,7 @@ class Choice:
     vary: bool = False
     value: str | None = None
     source: str | None = None
+    must_values: tuple[str, ...] = ()
 
     @property
     def mode(self) -> str:
@@ -142,7 +143,7 @@ def build_rules(properties: Sequence[MergedProperty], choices: Mapping[str, Choi
         elif choice.vary:
             rules.append(PropertyRule(prop.key, MODE_VARY))
         elif choice.value is None:
-            rules.append(PropertyRule(prop.key, MODE_SHARED))
+            rules.append(PropertyRule(prop.key, MODE_SHARED, must_values=choice.must_values))
         elif choice.value in {v.value for v in prop.values}:
             rules.append(PropertyRule(prop.key, MODE_FIXED, choice.value))
         else:
