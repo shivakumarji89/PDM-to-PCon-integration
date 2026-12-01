@@ -802,6 +802,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             grid.setColumnMinimumWidth(2, 32)
         self._details_host.setVisible(shell)
 
+    def _visible_table_count(self) -> int:
+        """Count data rows currently rendered, excluding class-group headers."""
+        count = 0
+        for row in range(self._table.rowCount()):
+            item = self._table.item(row, 0)
+            if item is None or item.data(Qt.ItemDataRole.UserRole) != "__class_group_header__":
+                count += 1
+        return count
+
     def _sync_shell(self) -> None:
         """Refresh KPI cards and the detail placeholder from existing state."""
         if not self._shell_on:
@@ -809,7 +818,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         validation = self._validation
         if validation is not None:
             total, selected = int(validation.total), int(validation.selected)
-            shown = len(self._filtered)
+            shown = self._visible_table_count()
             issues = len(validation.warnings)
             self._kpi_loaded.set_value(f"{total:,}")
             self._kpi_loaded.set_tone("success" if total else "neutral")
