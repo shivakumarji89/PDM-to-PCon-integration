@@ -60,6 +60,16 @@ def normalize_workflow_sections(root: QWidget) -> None:
             layout.setSpacing(theme.CONTROL_SPACING)
 
 
+def style_workspace_container(frame: QFrame) -> None:
+    """Apply the shared single-border workspace surface to a master/detail area."""
+    frame.setObjectName("wfWorkspace")
+    frame.setStyleSheet(
+        f"QFrame#wfWorkspace {{ background: {theme.WB_SURFACE}; "
+        f"border: 1px solid {theme.WB_BORDER}; "
+        f"border-radius: {theme.RADIUS_LG}px; }}"
+    )
+
+
 def card_qss(*, tone: str = "neutral", tinted: bool = False, hover: bool = False) -> str:
     accent, soft, border = theme.tone_colors(tone)
     # Neutral cards keep the standard hairline; tone only tints on request so a
