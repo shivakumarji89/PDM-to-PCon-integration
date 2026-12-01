@@ -693,3 +693,23 @@ def test_dialog_shared_must_menu_starts_unchecked_and_returns_selection(ctry):
     actions[0].setChecked(True)
     assert country.must_values
     assert dialog.choices()[country.prop.key].must_values == tuple(sorted(country.must_values))
+
+
+def test_shared_required_value_checkbox_feedback_and_state_survives_mode_changes(ctry):
+    merged = merge_descriptions([ctry.describe("CTRY1")])
+    dialog = PropertyVariationDialog(merged, ["CTRY1"])
+    country = _row(dialog, "Country")
+    actions = country.must_button.menu().actions()
+    assert actions and all(not action.isChecked() for action in actions)
+    actions[0].setChecked(True)
+    assert country.must_values
+    assert country.must_button.text() == "Required values (1)"
+    assert "Selected:" in country.must_button.toolTip()
+    assert dialog.choices()[country.prop.key].must_values == tuple(sorted(country.must_values))
+    _set_mode(country, MODE_VARY)
+    assert country.must_values
+    _set_mode(country, MODE_SHARED)
+    assert country.must_values and country.must_button.text() == "Required values (1)"
+    dialog.generate_button.click()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert any(rule.key == country.prop.key and rule.must_values for rule in dialog.rules())
