@@ -23,7 +23,7 @@ STEPS = [WorkflowStep.PRODUCT, WorkflowStep.ARTICLES, WorkflowStep.CLASS_CREATIO
 
 
 def _product():
-    return SimpleNamespace(product=object())
+    return SimpleNamespace(product=SimpleNamespace(id="test-product"))
 
 
 def test_workflow_unlocks_all_steps_when_pdm_product_loaded():
