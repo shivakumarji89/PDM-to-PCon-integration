@@ -9,6 +9,8 @@ import json
 import time
 import xml.etree.ElementTree as ET
 
+import shiboken6
+
 from PySide6.QtCore import QDate, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QDateEdit, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
@@ -102,9 +104,28 @@ class _ObxWorker(QRunnable):
             current = getattr(current, "__cause__", None) or getattr(current, "__context__", None)
         return False
 
+    def _emit(self, name: str, payload) -> bool:
+        """Emit a worker signal unless its QObject has already been destroyed."""
+        if not shiboken6.isValid(self._signals):
+            return False
+        getattr(self._signals, name).emit(payload)
+        return True
+
     def run(self) -> None:
+        """QRunnable entry point: no exception may escape into Qt."""
+        try:
+            self._run_slice()
+        except Exception as exc:
+            # _run_slice reports validation errors itself; this only catches
+            # failures in its own signalling. Cancellation is not an error.
+            if self._control.is_cancelled() or isinstance(exc, OperationCancelled):
+                self._emit("cancelled", "Validation cancelled.")
+            else:
+                self._emit("failed", str(exc))
+
+    def _run_slice(self) -> None:
         if self._control.is_cancelled():
-            self._signals.cancelled.emit("Validation cancelled.")
+            self._emit("cancelled", "Validation cancelled.")
             return
         completed: dict[int, object] = {}
         pending = list(self._lines)
@@ -118,7 +139,7 @@ class _ObxWorker(QRunnable):
                 return
             completed[key] = result
             self._reporter.advance(f"Validated line {key}")
-            self._signals.line_done.emit(result)
+            self._emit("line_done", result)
 
         while pending:
             try:
@@ -144,7 +165,7 @@ class _ObxWorker(QRunnable):
                         line for line in pending
                         if getattr(line, "base", "") in skipped_set
                     ]
-                    self._signals.paused.emit((
+                    self._emit("paused", (
                         sites,
                         skipped_lines,
                         f"{len(skipped_lines)} line(s) skipped during worker pricing.",
@@ -161,34 +182,34 @@ class _ObxWorker(QRunnable):
             except ValidationPaused as exc:
                 reason = str(exc) or "Validation paused."
                 pending = [line for line in pending if getattr(line, "seq", None) not in completed]
-                self._signals.paused.emit((sites, pending, reason))
+                self._emit("paused", (sites, pending, reason))
                 return
             except OperationCancelled as exc:
-                self._signals.cancelled.emit(str(exc) or "Validation cancelled.")
+                self._emit("cancelled", str(exc) or "Validation cancelled.")
                 return
             except Exception as exc:
                 if self._control.is_cancelled():
-                    self._signals.cancelled.emit("Validation cancelled.")
+                    self._emit("cancelled", "Validation cancelled.")
                     return
                 if self._control.is_paused():
                     reason = "Validation paused."
                     pending = [line for line in pending if getattr(line, "seq", None) not in completed]
-                    self._signals.paused.emit((sites, pending, reason))
+                    self._emit("paused", (sites, pending, reason))
                     return
                 if not self._is_connection_error(exc):
-                    self._signals.failed.emit(str(exc))
+                    self._emit("failed", str(exc))
                     return
                 pending = [line for line in pending if getattr(line, "seq", None) not in completed]
                 recovery_attempts += 1
                 message = f"PDM connection lost. Reconnecting (attempt {recovery_attempts})..."
                 self._reporter.note(message)
-                self._signals.recovery.emit((recovery_attempts, None, message))
+                self._emit("recovery", (recovery_attempts, None, message))
 
         results = sorted(
             completed.values(),
             key=lambda result: self._seq_key(getattr(result, "seq", 0)),
         )
-        self._signals.finished.emit((sites, results))
+        self._emit("finished", (sites, results))
 
     @staticmethod
     def _seq_key(seq) -> int:
@@ -746,6 +767,9 @@ class ObxValidationPage(BasePage):
         self._progress_state.setText("VALIDATING")
         # Only globally unique articles reach the 8 + 8 workers; every unique
         # result is fanned back to its duplicate source rows in _on_unique_result.
+        reset_lookups = getattr(self._context.obx_validation_service, "reset_run_lookups", None)
+        if callable(reset_lookups):
+            reset_lookups()     # each run resolves its pricing site once, then workers reuse it
         unique_lines, self._dispatch_groups = self._context.obx_validation_service.dispatch_plan(lines)
         self._dispatch_remaining = list(unique_lines)
         self._dispatch_batch_remaining = []

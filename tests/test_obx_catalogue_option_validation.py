@@ -320,6 +320,7 @@ def test_sql_distinguishes_product_item_and_catalogue_keys(harness):
 def test_query_chunks_all_parameter_dimensions(harness, monkeypatch):
     h = harness()
     monkeypatch.setattr(PDMRepository, "_IN_CHUNK", 1)
+    monkeypatch.setattr(PDMRepository, "_SQL_PARAM_BUDGET", 0)   # no spare budget: one value per query
 
     allowed = PDMRepository(None).fetch_obx_catalogue_option_values(
         ["SKU", "SKU"], [11, 12, 12], [1, 2, 3, 3], connection=_Connection(h)
@@ -328,6 +329,18 @@ def test_query_chunks_all_parameter_dimensions(harness, monkeypatch):
     assert allowed == {("SKU", 11): {1, 2, 3}, ("SKU", 12): {1, 2, 3}}
     assert len(h.queries) == 6
     assert all(len(params) == 3 for _, params in h.queries)
+
+
+def test_option_values_fill_the_parameter_budget_in_one_round_trip(harness):
+    """A product has ~1,000 option values: they go in one query, not ceil(n / 500)."""
+    h = harness()
+    allowed = PDMRepository(None).fetch_obx_catalogue_option_values(
+        ["SKU"], [11, 12], [1, 2, 3] + list(range(1000, 1900)), connection=_Connection(h)
+    )
+
+    assert len(h.queries) == 1
+    assert len(h.queries[0][1]) == 1 + 2 + 903
+    assert allowed == {("SKU", 11): {1, 2, 3}, ("SKU", 12): {1, 2, 3}}
 
 
 @pytest.mark.parametrize("empty", [0, 1, 2])
@@ -434,6 +447,26 @@ def test_cet_sif_does_not_query_catalogue_option_scope(harness):
     assert results[0].status == "ok"
     assert h.queries == []
     assert h.priced == ["SKU"]
+
+
+def test_scope_query_only_covers_catalogues_valid_for_the_validated_items(harness):
+    """Membership is read only for an item's valid catalogues, so other site catalogues are not queried."""
+    data = _simple_data()
+    other = deepcopy(data["SKU"])
+    other["catalogues"] = {"13": next(iter(other["catalogues"].values()))}
+    data["OTHER"] = other
+    h = harness(data)
+    assert 13 in h.catalogues                     # a catalogue of the site, but not valid for SKU
+
+    result = h.validate(["SKU G 01FED"], prices=[107.0])[0]
+
+    assert result.status == "ok"
+    (_query, params), = h.queries
+    sku_catalogues = sorted(int(c) for c in _simple_data()["SKU"]["catalogues"])
+    # params = (items..., catalogues..., option values...)
+    assert list(params[1:1 + len(sku_catalogues)]) == sku_catalogues
+    assert len(params) == 1 + len(sku_catalogues) + 3        # SKU + its catalogues + 3 option values
+    assert 13 not in params
 
 
 def test_optionless_obx_does_not_query_catalogue_option_scope(harness):

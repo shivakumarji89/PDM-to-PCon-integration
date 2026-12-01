@@ -298,3 +298,58 @@ def test_destroyed_page_keeps_worker_reporter_alive_until_drained(monkeypatch):
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert not shiboken6.isValid(reporter)
     assert errors == []
+
+
+def _worker(service, signals, control):
+    return _ObxWorker(service, "GBP", [SimpleNamespace(seq=1)], 1, "2026-10-25",
+                      MagicMock(), signals, control)
+
+
+def test_worker_cancel_emits_cancelled_once_and_nothing_escapes_run():
+    class Service:
+        def validate(self, *args, **kwargs):
+            kwargs["operation_control"].cancel()
+            kwargs["operation_control"].checkpoint()
+
+    signals = MagicMock()
+    _worker(Service(), signals, ValidationControl()).run()
+    signals.cancelled.emit.assert_called_once()
+    signals.failed.emit.assert_not_called()
+    signals.finished.emit.assert_not_called()
+
+
+def test_worker_never_emits_to_destroyed_signal_object():
+    host = _ObxRunHost(QObject())
+    signals = _ObxSignals(host)
+    control = host.control
+
+    class Service:
+        def validate(self, *args, **kwargs):
+            shiboken6.delete(signals)          # signal source destroyed mid-run
+            control.cancel()
+            control.checkpoint()
+
+    _worker(Service(), signals, control).run()   # must not raise RuntimeError
+
+
+def test_worker_genuine_error_is_still_reported_as_failed():
+    class Service:
+        def validate(self, *args, **kwargs):
+            raise ValueError("boom")
+
+    signals = MagicMock()
+    _worker(Service(), signals, ValidationControl()).run()
+    signals.failed.emit.assert_called_once_with("boom")
+    signals.cancelled.emit.assert_not_called()
+
+
+def test_signalling_failure_in_run_is_reported_not_raised():
+    class Service:
+        def validate(self, *args, **kwargs):
+            kwargs["on_result"](SimpleNamespace(seq=1))
+            return {}, []
+
+    signals = MagicMock()
+    signals.finished.emit.side_effect = [RuntimeError("slot failed"), None]
+    _worker(Service(), signals, ValidationControl()).run()
+    signals.failed.emit.assert_called_once_with("slot failed")

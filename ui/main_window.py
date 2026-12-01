@@ -667,7 +667,9 @@ class MainWindow(QMainWindow):
             if step != WorkflowStep.PRODUCT and not hasattr(page, "_maintenance_reload_button"):
                 reload_button = QPushButton("↻  Reload", page)
                 reload_button.setToolTip("Reload this workflow from the current Maintenance snapshot")
-                reload_button.clicked.connect(page.refresh)
+                # A page may distinguish the explicit Reload from the automatic
+                # refresh (Pricing Relation re-reads PDM only on Reload).
+                reload_button.clicked.connect(getattr(page, "reload_source", page.refresh))
                 page._maintenance_reload_button = reload_button
             if step == WorkflowStep.PRODUCT and not hasattr(page, "_maintenance_refresh_pdm_button"):
                 refresh_pdm_button = QPushButton("↻  Refresh PDM", page)

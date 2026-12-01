@@ -134,15 +134,28 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         self._varcond_panel.refresh_from_snapshot()
 
     def refresh(self) -> None:
-        """Reload the current source; PDM refresh also reloads relation data."""
+        """Re-render the current source from what is already saved/cached.
+
+        Called automatically on navigation, snapshot changes and project open,
+        so it must never re-read PDM: missing parents are loaded by the panel,
+        saved relation sources are reused. Use :meth:`reload_source` for the
+        explicit user Reload.
+        """
+        if self._begin_refresh():
+            return
+        if self.is_mdb_view():
+            self._render_mdb()
+            return
+        self._varcond_panel.refresh_from_snapshot()
+
+    def reload_source(self) -> None:
+        """Explicit user Reload: PDM relation sources are read again."""
         if self._begin_refresh():
             return
         if self.is_mdb_view():
             self._render_mdb()
             return
         if self.is_maintenance_module():
-            # The single page-level Reload action performs the explicit PDM
-            # source refresh as well as rebuilding the relation display.
             self._varcond_panel._on_reload_relations()
         else:
             self._varcond_panel.refresh_from_snapshot()

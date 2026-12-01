@@ -1112,17 +1112,28 @@ class SifValidationService(BaseService):
             for row in option_rows:
                 option_rows_by_item.setdefault(str(getattr(row, "Item", "")), []).append(row)
 
+            # Membership is only ever read for (item, catalogue) pairs where the
+            # catalogue is valid for that item, so query just those catalogues
+            # instead of every catalogue of the site.
+            catalogue_value_items = [
+                item for item in option_data_items if item not in skipped_option_items
+            ]
+            catalogue_value_catalogues = sorted({
+                catalogue_id
+                for item in catalogue_value_items
+                for catalogue_id in valid_catalogues_by_item.get(item, [])
+            })
             obx_catalogue_values = (
                 repo.fetch_obx_catalogue_option_values(
-                    [item for item in option_data_items if item not in skipped_option_items],
-                    catalogue_ids,
+                    catalogue_value_items,
+                    catalogue_value_catalogues,
                     sorted({
                         row.OptionValueId for row in option_rows
                         if row.OptionValueId is not None
                     }),
                     connection=conn,
                 )
-                if obx and option_rows
+                if obx and option_rows and catalogue_value_catalogues
                 else {}
             )
             option_errors_by_seq: dict[int, str] = {}

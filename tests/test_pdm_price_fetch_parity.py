@@ -127,23 +127,20 @@ def test_option_increment_fetch_keeps_all_result_columns_nulls_and_duplicates():
 
 def test_article_increment_fetch_uses_pdm_inline_query_and_preserves_price_band():
     calls = []
-    source_rows = {
-        "GEWQ.": [
+    repo = PDMRepository(None)
+
+    def execute(query, params, connection=None):
+        calls.append((query, params, connection))
+        return [
             SimpleNamespace(
+                ItemCode="GEWQ.",
                 OptionValueId=300267,
                 OptionId=3827,
                 OrderCodeValue="DB3",
                 IncPrice=16.0,
                 PriceBand=None,
             ),
-        ],
-        "GEWDP.L": [],
-    }
-    repo = PDMRepository(None)
-
-    def execute(query, params, connection=None):
-        calls.append((query, params, connection))
-        return source_rows[params[-1]]
+        ]
 
     repo._execute = execute
     records = repo.fetch_article_option_increment_prices(
@@ -160,17 +157,60 @@ def test_article_increment_fetch_uses_pdm_inline_query_and_preserves_price_band(
         "GEWQ.", 300267, 3827, "DB3", 16.0,
     )
     assert row.PriceBand is None
-    assert len(calls) == 2
-    assert all("dbo.fnGetListPrice(" in query for query, _, _ in calls)
-    assert all("dbo.PDMOptionDataReportWithIncList" not in query for query, _, _ in calls)
-    assert all("SELECT DISTINCT" in query for query, _, _ in calls)
-    assert all("optval.Status = 1" in query for query, _, _ in calls)
-    assert all("INNER JOIN PriceMatrix pm" in query for query, _, _ in calls)
-    assert all("INNER JOIN Currency" in query for query, _, _ in calls)
-    assert [params for _, params, _ in calls] == [
-        ("GBP", "16-Oct-2026", 1, 1, "GBP", "GEWQ."),
-        ("GBP", "16-Oct-2026", 1, 1, "GBP", "GEWDP.L"),
+    # One set-based round trip for the whole batch (was one query per item).
+    assert len(calls) == 1
+    query = calls[0][0]
+    assert "dbo.fnGetListPrice(" in query
+    assert "dbo.PDMOptionDataReportWithIncList" not in query
+    assert "SELECT DISTINCT" in query and "Item.Item AS ItemCode" in query
+    assert "optval.Status = 1" in query
+    assert "INNER JOIN PriceMatrix pm" in query
+    assert "INNER JOIN Currency" in query
+    assert "Item.Item IN (?, ?)" in query
+    assert calls[0][1] == ("GBP", "16-Oct-2026", 1, 1, "GBP", "GEWQ.", "GEWDP.L")
+
+
+def test_article_increment_fetch_groups_rows_per_requested_item_in_input_order():
+    def rows(item_code, *value_ids):
+        return [
+            SimpleNamespace(ItemCode=item_code, OptionValueId=value, OptionId=1,
+                            OrderCodeValue=f"V{value}", IncPrice=float(value), PriceBand=None)
+            for value in value_ids
+        ]
+
+    repo = PDMRepository(None)
+    # DB order interleaves the items and differs in case / trailing blanks.
+    repo._execute = lambda query, params, connection=None: (
+        rows("b.02 ", 7) + rows("A.01", 1, 2) + rows("B.02", 8)
+    )
+    records = repo.fetch_article_option_increment_prices(
+        ["A.01", "b.02", "NONE.03"], "GBP", "16-Oct-2026", 1
+    )
+
+    assert [(r.Item, r.OptionValueId) for r in records] == [
+        ("A.01", 1), ("A.01", 2), ("b.02", 7), ("b.02", 8),
     ]
+
+
+def test_article_increment_fetch_keeps_duplicate_requests_and_chunks_large_batches():
+    calls = []
+    repo = PDMRepository(None)
+    repo._IN_CHUNK = 2
+    repo._execute = lambda query, params, connection=None: (
+        calls.append(params[5:]) or [
+            SimpleNamespace(ItemCode=item, OptionValueId=1, OptionId=1,
+                            OrderCodeValue="X", IncPrice=1.0, PriceBand=None)
+            for item in dict.fromkeys(params[5:])
+        ]
+    )
+
+    records = repo.fetch_article_option_increment_prices(
+        ["A.", "A.", "B.", "C."], "GBP", "16-Oct-2026", 1
+    )
+
+    assert calls == [("A.", "A."), ("B.", "C.")]
+    # A requested twice -> its rows twice, exactly as two per-item queries gave.
+    assert [r.Item for r in records] == ["A.", "A.", "B.", "C."]
 
 
 def test_article_increment_query_preserves_pdm_program_exclusions():

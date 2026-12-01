@@ -12,6 +12,7 @@ directly portable increment prices only.
 """
 from __future__ import annotations
 
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from core.cancellation import (
@@ -352,57 +353,89 @@ class PricingService(BaseService):
         if reporter is not None:
             reporter.note("Preparing pricing workers...")
 
-        def price_chunk(start: int, chunk: list[str], currency: str, cparams):
-            """Run one existing pricing batch on a worker-owned PDM connection."""
-            with cancellation_scope(token):
+        # Each worker thread opens its PDM connection once and reuses it for
+        # every batch it prices (a connect costs far more than a query on a
+        # remote PDM). Connections are never shared across threads and all are
+        # closed when the currency's executor has finished.
+        worker_state = threading.local()
+        opened_connections: list = []
+        opened_lock = threading.Lock()
+
+        def worker_connection():
+            entry = getattr(worker_state, "entry", None)
+            if entry is None:
                 worker_repo = PDMRepository(self.context)
                 worker_conn = worker_repo.get_connection()
+                with opened_lock:
+                    opened_connections.append(worker_conn)
+                entry = worker_state.entry = (worker_repo, worker_conn)
+            return entry
+
+        def close_worker_connections() -> None:
+            with opened_lock:
+                connections = list(opened_connections)
+                opened_connections.clear()
+            for connection in connections:
                 try:
-                    checkpoint()
-                    base_rows = worker_repo.fetch_item_base_prices(
-                        chunk,
+                    connection.close()
+                except Exception:  # noqa: BLE001 - closing must not mask the result
+                    pass
+
+        def price_chunk(start: int, chunk: list[str], currency: str, cparams):
+            """Run one existing pricing batch on this worker's PDM connection."""
+            with cancellation_scope(token):
+                worker_repo, worker_conn = worker_connection()
+                checkpoint()
+                base_rows = worker_repo.fetch_item_base_prices(
+                    chunk,
+                    currency,
+                    params.mydate,
+                    worker_conn,
+                    site_id=params.site_id,
+                )
+                # A database call cannot be interrupted safely; observe
+                # cancellation immediately when it returns, before touching
+                # its result or issuing any further query.
+                checkpoint()
+                base_by_item = {str(row.Item): row for row in base_rows}
+                # Article upcharges for the whole batch in one round trip
+                # (same SQL and rows as the per-item query, grouped by item).
+                article_items = [i for i in chunk if i not in super_codes]
+                article_inc_by_item: dict[str, list] = {}
+                if article_items:
+                    for inc_row in worker_repo.fetch_article_option_increment_prices(
+                        article_items,
                         currency,
                         params.mydate,
+                        params.site_id,
                         worker_conn,
-                        site_id=params.site_id,
-                    )
-                    # A database call cannot be interrupted safely; observe
-                    # cancellation immediately when it returns, before touching
-                    # its result or issuing any further query.
+                        program_code=program_code,
+                    ):
+                        article_inc_by_item.setdefault(str(inc_row.Item), []).append(inc_row)
                     checkpoint()
-                    base_by_item = {str(row.Item): row for row in base_rows}
-                    completed = []
-                    for item in chunk:
-                        checkpoint()
-                        if item in super_codes:
-                            inc_rows = worker_repo.fetch_global_option_increment_prices(
-                                [item], currency, params.mydate, params.site_id,
-                                worker_conn,
-                                catalogue_id=self._global_catalogue(snapshot, params),
-                                program_code=program_code,
-                            )
-                        else:
-                            inc_rows = worker_repo.fetch_article_option_increment_prices(
-                                [item],
-                                currency,
-                                params.mydate,
-                                params.site_id,
-                                worker_conn,
-                                program_code=program_code,
-                            )
-                        checkpoint()
-                        base_row = base_by_item.get(str(item))
-                        records, unres = self.build_records(
-                            [base_row] if base_row is not None else [],
-                            inc_rows,
-                            super_codes,
-                            prefix_by_item,
-                            cparams,
+                completed = []
+                for item in chunk:
+                    checkpoint()
+                    if item in super_codes:
+                        inc_rows = worker_repo.fetch_global_option_increment_prices(
+                            [item], currency, params.mydate, params.site_id,
+                            worker_conn,
+                            catalogue_id=self._global_catalogue(snapshot, params),
+                            program_code=program_code,
                         )
-                        completed.append((item, records, unres))
-                    return start, completed
-                finally:
-                    worker_conn.close()
+                    else:
+                        inc_rows = article_inc_by_item.get(str(item), [])
+                    checkpoint()
+                    base_row = base_by_item.get(str(item))
+                    records, unres = self.build_records(
+                        [base_row] if base_row is not None else [],
+                        inc_rows,
+                        super_codes,
+                        prefix_by_item,
+                        cparams,
+                    )
+                    completed.append((item, records, unres))
+                return start, completed
 
         for cur_index, cur in enumerate(currencies):
             checkpoint()
@@ -421,43 +454,46 @@ class PricingService(BaseService):
             # executor.map yields in submission order. Workers may finish in
             # a different order, but records and UI batches remain in the
             # original PDM item order.
-            with ThreadPoolExecutor(max_workers=worker_count) as executor:
-                futures = executor.map(
-                    lambda batch: price_chunk(
-                        batch[0], batch[1], cur, cparams
-                    ),
-                    chunks,
-                )
-                for start, completed in futures:
-                    checkpoint()
-                    for offset, (item, records, unres) in enumerate(completed):
-                        item_no = start + offset + 1
-                        all_records.extend(records)
-                        unresolved.extend(unres)
+            try:
+                with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                    futures = executor.map(
+                        lambda batch: price_chunk(
+                            batch[0], batch[1], cur, cparams
+                        ),
+                        chunks,
+                    )
+                    for start, completed in futures:
+                        checkpoint()
+                        for offset, (item, records, unres) in enumerate(completed):
+                            item_no = start + offset + 1
+                            all_records.extend(records)
+                            unresolved.extend(unres)
 
-                        # Preserve item-granular UI streaming and progress.
-                        if on_batch is not None and records:
-                            on_batch(records)
+                            # Preserve item-granular UI streaming and progress.
+                            if on_batch is not None and records:
+                                on_batch(records)
 
-                        pid = product_by_item.get(item)
-                        if pid:
-                            products_seen.add(pid)
+                            pid = product_by_item.get(item)
+                            if pid:
+                                products_seen.add(pid)
 
-                        if reporter is not None:
-                            overall_processed = cur_index * n + item_no
-                            reporter.advance(
-                                f"Pricing {cur} {item_no}/{n} items..."
-                            )
-                            reporter.set_metrics([
-                                ("items", "Items Priced",
-                                 overall_processed, f" / {n * ncur}"),
-                                ("records", "Price Records",
-                                 len(all_records), ""),
-                                ("products", "Products",
-                                 len(products_seen), f" / {total_products}"),
-                                ("unresolved", "Unresolved",
-                                 len(unresolved), ""),
-                            ])
+                            if reporter is not None:
+                                overall_processed = cur_index * n + item_no
+                                reporter.advance(
+                                    f"Pricing {cur} {item_no}/{n} items..."
+                                )
+                                reporter.set_metrics([
+                                    ("items", "Items Priced",
+                                     overall_processed, f" / {n * ncur}"),
+                                    ("records", "Price Records",
+                                     len(all_records), ""),
+                                    ("products", "Products",
+                                     len(products_seen), f" / {total_products}"),
+                                    ("unresolved", "Unresolved",
+                                     len(unresolved), ""),
+                                ])
+            finally:
+                close_worker_connections()
 
         if all_records:
             checkpoint()

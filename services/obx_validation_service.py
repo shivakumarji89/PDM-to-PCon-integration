@@ -507,6 +507,10 @@ class ObxValidationService(BaseService):
             self._obx_lookup_cache = cache
         return cache
 
+    def reset_run_lookups(self) -> None:
+        """Forget the per-run pricing-site memo; called when a validation run starts."""
+        self._lookup_cache().pop("site", None)
+
     def _validation_cache(self) -> dict[tuple[str, str, str, int | None], SifResult]:
         """Return the in-memory validation-session result cache."""
         cache = getattr(self, "_obx_validation_cache", None)
@@ -580,17 +584,27 @@ class ObxValidationService(BaseService):
             else PDMRepository(self.context)
         )
         conn = None
+
+        def connection():
+            """Open the lookup connection on first use only: with a validation
+            date and an already resolved site nothing here needs the database
+            (pricing opens its own connection)."""
+            nonlocal conn
+            if conn is None:
+                conn = repo.get_connection()
+            return conn
+
         try:
             check()
-            conn = repo.get_connection()
             mydate = pricing._normalise_pricing_date(
-                validation_date or pricing._server_date(repo, conn)
+                validation_date or pricing._server_date(repo, connection())
             )
             groups: dict[str, list[ObxLine]] = {}
             for line in unique_lines:
                 groups.setdefault(line.currency or currency, []).append(line)
 
             cache = self._validation_cache()
+            site_memo = self._lookup_cache().setdefault("site", {})
             sites: dict[str, int | None] = {}
             for cur, group in groups.items():
                 if operation_control is not None:
@@ -598,9 +612,15 @@ class ObxValidationService(BaseService):
                 calibration_date = next(
                     (line.source_date for line in group if line.source_date), mydate
                 )
-                resolved = self._resolve_site(
-                    cur, group, pricing, repo, conn, calibration_date
-                )
+                # The pricing site depends only on the currency, so each worker
+                # of a run reuses it instead of looking it up again.
+                resolved = site_memo.get(cur)
+                if resolved is None:
+                    resolved = self._resolve_site(
+                        cur, group, pricing, repo, connection(), calibration_date
+                    )
+                    if resolved is not None:
+                        site_memo[cur] = resolved
                 sites[cur] = resolved
 
                 misses: list[ObxLine] = []

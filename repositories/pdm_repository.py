@@ -580,6 +580,8 @@ class PDMRepository(BaseRepository):
     # caller can index results per product. Large id sets are chunked to stay
     # under the SQL Server parameter limit.
     _IN_CHUNK = 500
+    #: Stay well below SQL Server's 2,100-parameter RPC limit.
+    _SQL_PARAM_BUDGET = 2000
 
     @staticmethod
     def _placeholders(count: int) -> str:
@@ -1361,13 +1363,19 @@ class PDMRepository(BaseRepository):
     ) -> dict[tuple[str, int], set[int]]:
         """Return OBX option membership minus catalogue product/item exclusions."""
         allowed: dict[tuple[str, int], set[int]] = {}
+        value_ids = list(dict.fromkeys(option_value_ids))
         for item_chunk in self._chunked(list(dict.fromkeys(items)), self._IN_CHUNK):
             for catalogue_chunk in self._chunked(
                 list(dict.fromkeys(catalogue_ids)), self._IN_CHUNK
             ):
-                for value_chunk in self._chunked(
-                    list(dict.fromkeys(option_value_ids)), self._IN_CHUNK
-                ):
+                # Fill the rest of the SQL parameter budget with option values:
+                # a product has ~1,000 values, so one round trip instead of
+                # ceil(n / 500) (same rows; the filter is a plain IN list).
+                value_size = max(
+                    self._IN_CHUNK,
+                    self._SQL_PARAM_BUDGET - len(item_chunk) - len(catalogue_chunk),
+                )
+                for value_chunk in self._chunked(value_ids, value_size):
                     checkpoint()
                     rows = self._execute(
                         "SELECT DISTINCT i.Item, cov.CatalogueId, cov.OptionValueId "
@@ -1915,11 +1923,18 @@ class PDMRepository(BaseRepository):
         connection: Any = None,
         program_code: str = "",
     ) -> list[Any]:
-        """Fetch Article Price increments using PDM's inline SQL and filters."""
+        """Fetch Article Price increments using PDM's inline SQL and filters.
+
+        One set-based query per ``_IN_CHUNK`` items instead of one round trip
+        per item: ``Item.Item`` is selected so the DISTINCT rows stay per item,
+        and the rows are returned grouped per requested item in input order,
+        each exactly as the per-item query produced them.
+        """
         vals = [str(item) for item in items if item]
         rows: list[Any] = []
-        query = """
+        query_template = """
             SELECT DISTINCT
+                Item.Item AS ItemCode,
                 optval.OptionValueId,
                 optval.OptionId,
                 optval.OrderCodeValue AS OrderCodeValue,
@@ -1971,21 +1986,31 @@ class PDMRepository(BaseRepository):
                 ON itov.OptionValueId = fb.OptionValueId
                 AND fb.Application = 1
             WHERE optval.Status = 1
-                AND Item.Item = ?
+                AND Item.Item IN ({placeholders})
         """
+        suffix = ""
         if program_code == "lf":
-            query += " AND Product.Product NOT LIKE 'MRF7%'"
+            suffix = " AND Product.Product NOT LIKE 'MRF7%'"
         elif program_code == "av":
-            query += " AND Product.Product NOT LIKE 'AS7%'"
+            suffix = " AND Product.Product NOT LIKE 'AS7%'"
 
-        for item in vals:
-            params = (currency, mydate, site_id, site_id, currency, item)
-            rows.extend(
-                _ArticleIncPriceRow(item, row)
-                for row in self._execute(
-                    query, params, connection=connection
-                )
+        for chunk in self._chunked(vals, self._IN_CHUNK):
+            query = (
+                query_template.replace("{placeholders}", self._placeholders(len(chunk)))
+                + suffix
             )
+            params = (currency, mydate, site_id, site_id, currency) + tuple(chunk)
+            # SQL Server compares Item case- and trailing-space-insensitively;
+            # route each returned row back to the item(s) that requested it.
+            requested: dict[str, list[str]] = {}
+            for item in dict.fromkeys(chunk):
+                requested.setdefault(item.rstrip().casefold(), []).append(item)
+            by_item: dict[str, list[Any]] = {item: [] for item in chunk}
+            for row in self._execute(query, params, connection=connection):
+                for item in requested.get(str(row.ItemCode).rstrip().casefold(), ()):
+                    by_item[item].append(row)
+            for item in chunk:
+                rows.extend(_ArticleIncPriceRow(item, row) for row in by_item[item])
         return rows
 
     def fetch_category_master_notes(
