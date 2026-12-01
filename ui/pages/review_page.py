@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from ui import theme
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 from services.xocd_export_service import XocdExportService
 from ui.workers.background_task import BackgroundTask
 
@@ -109,7 +110,7 @@ class ReviewPage(BasePage):
     def _build_generation_summary(self) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        standard_layout(layout, "section")
 
         info_box = QGroupBox("Generation Information", container)
         info_layout = QVBoxLayout(info_box)
@@ -132,8 +133,7 @@ class ReviewPage(BasePage):
 
         development_box = QGroupBox("Development Summary", container)
         development_grid = QGridLayout(development_box)
-        development_grid.setContentsMargins(8, 8, 8, 8)
-        development_grid.setSpacing(8)
+        standard_layout(development_grid, "compact")
         development_metrics = (
             "Articles", "Classes", "Properties", "Property Values",
             "Options", "Option Values", "Permutations", "Texts",
@@ -148,7 +148,7 @@ class ReviewPage(BasePage):
         mdb_box = QGroupBox("MDB Generation Preview", container)
         mdb_layout = QVBoxLayout(mdb_box)
         mdb_grid = QGridLayout()
-        mdb_grid.setSpacing(8)
+        standard_layout(mdb_grid, "compact")
         mdb_metrics = (
             "Articles to generate", "Classes to generate",
             "Properties to generate", "Property Values to generate",
