@@ -23,11 +23,19 @@ BUTTON_ROLES = ("primary", "secondary", "danger", "ghost")
 
 
 def normalize_workflow_sections(root: QWidget) -> None:
-    """Apply shared spacing metrics to section/card containers in a workflow.
+    """Apply the single shared spacing rule to a workflow content subtree.
 
-    Pages retain ownership of content and behavior. This only standardizes
-    layout spacing and card inset so nested workflow sections don't drift.
+    The root content layout and section layouts use zero inset and the shared
+    section gap. Card layouts alone own the standard card inset. This prevents
+    ad-hoc layout margins from accumulating across nested workflow containers.
+    Presentation only; widget sizing policies and business behavior are left
+    untouched.
     """
+    root_layout = root.layout()
+    if root_layout is not None:
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(theme.SECTION_SPACING)
+
     sections = list(root.findChildren(QGroupBox))
     if isinstance(root, QGroupBox):
         sections.append(root)
@@ -47,9 +55,9 @@ def normalize_workflow_sections(root: QWidget) -> None:
         layout = card.layout()
         if layout is not None:
             layout.setContentsMargins(
-                theme.SPACE_3, theme.SPACE_2, theme.SPACE_3, theme.SPACE_2
+                theme.SPACE_2, theme.SPACE_2, theme.SPACE_2, theme.SPACE_2
             )
-            layout.setSpacing(theme.SPACE_2)
+            layout.setSpacing(theme.CONTROL_SPACING)
 
 
 def card_qss(*, tone: str = "neutral", tinted: bool = False, hover: bool = False) -> str:
