@@ -668,7 +668,7 @@ def test_without_any_rule_the_automatic_fabric_reduction_is_unchanged(tmp_path):
 def test_shared_must_values_are_prioritized_without_multiplying_skus(ctry):
     merged, base_rules = _rules(ctry, ["CTRY1"], CT__Size=VARY, CT__Finish=VARY)
     country = next(p for p in merged if p.name == "Country")
-    rules = build_rules(merged, {**initial_choices(merged), country.key: Choice(must_values=("G", "F"))})
+    choices = initial_choices(merged)\n    choices[next(p.key for p in merged if p.name == "Size")] = VARY\n    choices[next(p.key for p in merged if p.name == "Finish")] = VARY\n    choices[country.key] = Choice(must_values=("G", "F"))\n    rules = build_rules(merged, choices)
     outcome = _generate(ctry, ["CTRY1"], rules)
     assert len(outcome.skus) == 24  # only Size x Finish vary; Must coverage does not add SKUs
     values = {_vals(s)["Country"] for s in outcome.skus}
