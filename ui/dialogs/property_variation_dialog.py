@@ -58,7 +58,7 @@ class _Row:
     source_box: QComboBox         # Match: the property to follow
     stack: QStackedWidget         # shows only the control that belongs to the current mode
     group: str
-    must_button: QToolButton
+    setting_button: QToolButton
     must_values: set[str]
 
 
@@ -325,11 +325,12 @@ class PropertyVariationDialog(QDialog):
             # Only the control of the current mode is shown (and enabled); the others are hidden by the stack.
             row.stack.setCurrentIndex({MODE_VARY: 0, MODE_SHARED: 1, MODE_MATCH: 2}[mode])
             row.value_box.setEnabled(mode == MODE_SHARED)
-            row.must_button.setEnabled(mode == MODE_SHARED and row.value_box.currentData() is None)
-            row.must_button.setText(f"Required values ({len(row.must_values)})")
-            selected = ", ".join(sorted(row.must_values))
-            row.must_button.setToolTip("Select values to prioritize coverage across generated SKUs. " +
-                                      (f"Selected: {selected}" if selected else "None selected."))
+            row.setting_button.setEnabled(mode == MODE_SHARED)
+            row.setting_button.setText(row.value_box.currentText() + (f" · Must {len(row.must_values)}" if row.must_values else ""))
+            row.setting_button.setToolTip("Selected Must values: " + (", ".join(sorted(row.must_values)) if row.must_values else "None"))
+            actions = row.setting_button.menu().actions()
+            for index in range(row.value_box.count()):
+                actions[index].setChecked(index == row.value_box.currentIndex())
             row.source_box.setEnabled(mode == MODE_MATCH)
             key = row.prop.key
             if key in problems:
