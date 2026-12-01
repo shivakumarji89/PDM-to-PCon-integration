@@ -520,7 +520,7 @@ class ProductPage(BasePage):
         snapshot_section = QGroupBox("Snapshot", page)
         snapshot_form = QFormLayout(snapshot_section)
         standard_layout(snapshot_form, "compact")
-        snapshot_form.setSpacing(4)
+        standard_layout(snapshot_form, "compact")
         self._status_labels: dict[str, QLabel] = {}
         for label, _attr in self._STATUS_ROWS:
             value = QLabel("-", snapshot_section)
@@ -536,8 +536,7 @@ class ProductPage(BasePage):
         """Show repository-backed source details and Product-specific linking."""
         page = QWidget(self)
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        standard_layout(layout, "section")
 
         # Maintenance compares the two independently loaded sources visually.
         # This is informational only: it does not validate either snapshot or
