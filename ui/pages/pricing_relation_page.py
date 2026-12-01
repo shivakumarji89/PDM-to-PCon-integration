@@ -62,15 +62,13 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
             "Set every article's reduced base to the characters before its first dot."
         )
         self._dot_base_button.clicked.connect(self._on_base_to_dot_all)
-        self._source_controls_row = SharedSourceToolbarRow(
-            self._source_tabs, self._varcond_panel.controls_widget, self
-        )
-        # Keep Base to Dot on the same horizontal line as Filter,
-        # Exclusion, Substitution and Relation Prefix Length.
+        # Keep source tabs and the relation controls on separate rows so the
+        # long control toolbar never overlaps or squeezes the PDM/MDB tabs.
         self._varcond_panel.controls_widget.layout().addWidget(
             self._dot_base_button
         )
-        self.add_content(self._source_controls_row)
+        self.add_content(self._source_tabs)
+        self.add_content(self._varcond_panel.controls_widget)
         self.add_content(self._toolbar)
         self.add_content(self._view)
         self.add_content(self._varcond_workflow)
