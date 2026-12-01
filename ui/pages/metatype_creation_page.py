@@ -106,8 +106,7 @@ class MetatypeCreationPage(BasePage):
         ):
             page = QWidget(self.workspace_stack)
             page_layout = QVBoxLayout(page)
-            page_layout.setContentsMargins(8, 8, 8, 8)
-            page_layout.setSpacing(8)
+            standard_layout(page_layout, "section")
             self.workspace_stack.addWidget(page)
             self._workspace_pages[key] = page
             self._workspace_layouts[key] = page_layout
