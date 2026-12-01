@@ -230,23 +230,33 @@ class PropertyVariationDialog(QDialog):
         value_box.addItem(f"Distribute across {len(prop.values)} value(s)", None)
         for value in prop.values:
             value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else ""), value.value)
-        must_button = QToolButton(self.tree)
-        must_button.setText("Required values (0)")
-        must_button.setToolTip("Tick values that the generator should prioritize covering across the generated SKUs.")
         must_values: set[str] = set()
-        menu = QMenu(must_button)
+        setting_button = QToolButton(self.tree)
+        setting_button.setMinimumHeight(_CONTROL_H)
+        setting_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        setting_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        setting_menu = QMenu(setting_button)
+        for idx in range(value_box.count()):
+            pin_action = setting_menu.addAction(value_box.itemText(idx))
+            pin_action.setCheckable(True)
+            pin_action.setChecked(idx == 0)
+            pin_action.triggered.connect(lambda checked=False, i=idx: self._select_setting(row_ref, i))
+        setting_menu.addSeparator()
+        must_menu = setting_menu.addMenu("Must values — check to prioritize coverage")
         for value in prop.values:
-            action = menu.addAction(value.value + (f" — {value.label}" if value.label else ""))
+            label = value.value + (f" — {value.label}" if value.label else "")
+            action = must_menu.addAction(label)
             action.setCheckable(True)
             action.setChecked(False)
             action.toggled.connect(lambda checked, v=value.value: (must_values.add(v) if checked else must_values.discard(v), self._refresh()))
-        must_button.setMenu(menu)
+        setting_button.setMenu(setting_menu)
+        setting_button.setToolTip("Choose distribution or pin a value. Check Must values in this dropdown to prioritize coverage.")
         shared_page = QWidget(self.tree)
         shared_layout = QHBoxLayout(shared_page)
         shared_layout.setContentsMargins(0, 0, 0, 0)
         shared_layout.setSpacing(4)
-        shared_layout.addWidget(value_box, 1)
-        shared_layout.addWidget(must_button)
+        shared_layout.addWidget(setting_button, 1)
+        row_ref = None
         source_box = combo()
         source_box.addItem(_NO_SOURCE, None)
         for other in self._properties:
@@ -259,12 +269,12 @@ class PropertyVariationDialog(QDialog):
             stack.addWidget(page)
         self.tree.setItemWidget(item, 1, self._padded(mode_box))
         self.tree.setItemWidget(item, 2, self._padded(stack))
-        self.rows.append(_Row(prop, item, mode_box, value_box, source_box, stack, group, must_button, must_values))
+        row_ref = _Row(prop, item, mode_box, value_box, source_box, stack, group, setting_button, must_values)\n        self.rows.append(row_ref)\n        setting_button.setText(value_box.currentText())
         mode_box.setCurrentIndex(mode_box.findData(MODE_SHARED))                # everything starts shared
         for box in (mode_box, value_box, source_box):                           # each row follows only its own controls
             box.currentIndexChanged.connect(lambda *_: self._refresh())
 
-    def _padded(self, widget: QWidget) -> QWidget:
+    def _select_setting(self, row: _Row, index: int) -> None:\n        row.value_box.setCurrentIndex(index)\n        self._refresh()\n\n    def _padded(self, widget: QWidget):
         """A cell holder that keeps a little air between a control and the cell edges / its neighbours."""
         holder = QWidget(self.tree)
         inner = QHBoxLayout(holder)
