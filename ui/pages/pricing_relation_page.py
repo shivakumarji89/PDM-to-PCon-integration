@@ -57,16 +57,8 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         self._toolbar = self._build_toolbar()
         self._view = self._build_view()
         self._varcond_workflow = self._build_varcond_workflow(context)
-        self._dot_base_button = QPushButton("Base to Dot (All)", self)
-        self._dot_base_button.setToolTip(
-            "Set every article's reduced base to the characters before its first dot."
-        )
-        self._dot_base_button.clicked.connect(self._on_base_to_dot_all)
         # Match the shared workflow layout: source tabs on the left and
         # workflow controls on the same row, with the shared toolbar sizing.
-        self._varcond_panel.controls_widget.layout().addWidget(
-            self._dot_base_button
-        )
         self._source_controls_row = SharedSourceToolbarRow(
             self._source_tabs, self._varcond_panel.controls_widget, self
         )
@@ -117,9 +109,6 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         self._varcond_workflow.setVisible(not mdb)
         self._varcond_panel.setEnabled(not mdb)
         self._varcond_panel.controls_widget.setVisible(not mdb)
-        self._dot_base_button.setVisible(
-            not mdb and self.is_maintenance_module()
-        )
 
     #: on_enter() does not call refresh() for the PDM view (it regenerates the relations).
     ENTER_IS_PLAIN_REFRESH = False
@@ -259,10 +248,6 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
                 "\r\n" + (r.body or "")
             )
         self._editor.setPlainText("\r\n\r\n".join(blocks) or "(nothing generated)")
-
-    def _on_base_to_dot_all(self) -> None:
-        """Reduce the Pricing Relation left list to each article's pre-dot base."""
-        self._varcond_panel.reduce_relations_to_dot()
 
     def _on_copy(self) -> None:
         QApplication.clipboard().setText(self._editor.toPlainText())
