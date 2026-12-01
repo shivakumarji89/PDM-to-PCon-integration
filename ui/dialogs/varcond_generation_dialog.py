@@ -924,7 +924,8 @@ class VarCondGenerationPanel(QWidget):
             self._selected_exclusions = {name for name, row in rows.items() if row.checkState() == Qt.CheckState.Checked}
             self._exclusions.setText(",".join(sorted(self._selected_exclusions, key=str.casefold)))
             self._rules_by_relation.clear()
-            self._generate_all()
+            self._output.setRowCount(0)
+            self._summary.setText("Settings updated. Click Compute Relation to regenerate.")
 
     def _extract_relation_substitution_names(self, parent_codes: list[str]) -> list[str]:
         """Return generated VARCOND property names plus option-increment names."""
