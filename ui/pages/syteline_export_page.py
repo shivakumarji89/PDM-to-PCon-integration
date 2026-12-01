@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 from core.application_context import ApplicationContext
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 
 
 class SyteLineExportPage(BasePage):
@@ -63,7 +64,7 @@ class SyteLineExportPage(BasePage):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout()
-        root.setSpacing(6)
+        standard_layout(root, "section")
 
         title_row = QHBoxLayout()
         title_row.addWidget(QLabel("Export PDM Data   v1.0.9686.24988"))
