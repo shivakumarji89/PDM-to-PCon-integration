@@ -19,7 +19,9 @@ from PySide6.QtWidgets import (
 )
 
 from ui import theme
-from ui.components.workflow_styles import divider_qss, label, set_button_role
+from ui.components.workflow_styles import (
+    divider_qss, label, normalize_workflow_sections, set_button_role,
+)
 
 
 class StatusPill(QLabel):
@@ -278,6 +280,7 @@ class WorkflowPageLayout(QWidget):
         self._summary.add(widget)
 
     def add_main(self, widget: QWidget, stretch: int = 0) -> None:
+        normalize_workflow_sections(widget)
         self._main.add(widget, stretch)
 
     def add_footer(self, widget: QWidget) -> None:
