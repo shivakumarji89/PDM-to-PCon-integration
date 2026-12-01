@@ -150,15 +150,19 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         self._actions_combo.activated.connect(self._on_actions_activated)
         self._actions_combo.view().setMinimumWidth(190)
+        # Match the compact Actions selector used in the Articles toolbar.
+        self._actions_combo.setFixedSize(110, self._actions_combo.sizeHint().height())
         controls.addWidget(self._actions_combo)
+
+        self._relation_length_label = QLabel("Relation Prefix Length:", self.controls_widget)
+        controls.addWidget(self._relation_length_label)
         self._relation_length = QSpinBox(self.controls_widget)
         self._relation_length.setRange(1, 30)
-        self._relation_length.setPrefix("Relation Prefix Length: ")
         self._relation_length.setToolTip(
             "Unique relation names are built from the first N characters of each "
             "parent article. Articles sharing that prefix are generated together."
         )
-        self._relation_length.setMinimumWidth(220)
+        self._relation_length.setFixedWidth(72)
         self._relation_length.valueChanged.connect(self._refresh_relations)
         controls.addWidget(self._relation_length)
         self._compute_button = QPushButton("Compute Relation", self.controls_widget)
@@ -273,7 +277,7 @@ class VarCondGenerationPanel(QWidget):
         self._base_to_dot = False
         self._relation_length.blockSignals(True)
         self._relation_length.setRange(1, 30)
-        self._relation_length.setPrefix("Relation Prefix Length: ")
+        self._relation_length_label.setText("Relation Prefix Length:")
         self._relation_length.setToolTip(
             "Unique relation names are built from the first N characters of each "
             "parent article. Articles sharing that prefix are generated together."
@@ -294,7 +298,7 @@ class VarCondGenerationPanel(QWidget):
         self._relation_length.blockSignals(True)
         self._relation_length.setRange(-30, 30)
         self._relation_length.setValue(0)
-        self._relation_length.setPrefix("Base Length Offset: ")
+        self._relation_length_label.setText("Base Length Offset:")
         self._relation_length.setToolTip(
             "Adjust each article's own pre-dot base length. 0 = stop before the "
             "dot; +1/+2 extend by that many characters; -1/-2 shorten it."
