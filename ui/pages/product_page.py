@@ -49,6 +49,7 @@ from models.product import Product
 from core.modules import WorkbenchModule, snapshot_source_for_module
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 from ui.widgets.repository_workspace import RepositoryWorkspace
 
 
@@ -457,13 +458,11 @@ class ProductPage(BasePage):
 
         engineering_section = QGroupBox("Engineering Context", box)
         engineering_layout = QVBoxLayout(engineering_section)
-        engineering_layout.setContentsMargins(8, 8, 8, 8)
-        engineering_layout.setSpacing(6)
+        standard_layout(engineering_layout, "card")
 
         product_section = QGroupBox("Product", engineering_section)
         product_form = QFormLayout(product_section)
-        product_form.setContentsMargins(8, 4, 8, 6)
-        product_form.setSpacing(4)
+        standard_layout(product_form, "compact")
 
         self._info_name = QLabel("-", product_section)
         self._info_code = QLabel("-", product_section)
@@ -522,7 +521,7 @@ class ProductPage(BasePage):
         layout.setContentsMargins(0, 0, 0, 0)
         snapshot_section = QGroupBox("Snapshot", page)
         snapshot_form = QFormLayout(snapshot_section)
-        snapshot_form.setContentsMargins(8, 4, 8, 8)
+        standard_layout(snapshot_form, "compact")
         snapshot_form.setSpacing(4)
         self._status_labels: dict[str, QLabel] = {}
         for label, _attr in self._STATUS_ROWS:
@@ -549,7 +548,7 @@ class ProductPage(BasePage):
         self._maintenance_source_section = source_section
         source_section.setVisible(False)
         source_layout = QVBoxLayout(source_section)
-        source_layout.setContentsMargins(8, 6, 8, 8)
+        standard_layout(source_layout, "compact")
         self._maintenance_source_table = QTableWidget(source_section)
         self._maintenance_source_table.setObjectName("maintenanceSourceTableSummary")
         self._maintenance_source_table.setColumnCount(3)
