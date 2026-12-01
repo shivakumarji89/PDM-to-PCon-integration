@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 from ui.workers.background_task import ReportedTask
 
 
@@ -59,12 +60,11 @@ class CetSifValidationPage(BasePage):
     def _build_controls(self) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE_2)
+        standard_layout(layout, "section")
         layout.addWidget(SectionHeader(
             "Order file", "Load a CET SIF file, then launch item entry to validate every line against PDM."))
         row = QHBoxLayout()
-        row.setSpacing(theme.SPACE_2)
+        standard_layout(row, "compact")
         self._load_btn = QPushButton("Load SIF File...", container)
         self._load_btn.clicked.connect(self._on_load)
         self._folder_btn = QPushButton("Load Folder...", container)
