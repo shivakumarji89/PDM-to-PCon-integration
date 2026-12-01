@@ -793,8 +793,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 idx = usage_combo.findText(cls_prop.usage)
                 usage_combo.setCurrentIndex(max(0, idx))
             else:
-                usage_combo.addItem("Configurator")
-                usage_combo.setCurrentText("Configurator")
+                # Persist the standard MDB usage default.
+                usage_combo.setCurrentText("Configuration")
+                if cls_prop is not None:
+                    cls_prop.usage = "Configuration"
             usage_combo.currentTextChanged.connect(
                 lambda text, p=prop, g=group_name, b=backing:
                 self._on_visible_attr_usage(p, g, b, text)
