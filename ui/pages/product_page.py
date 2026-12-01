@@ -520,7 +520,6 @@ class ProductPage(BasePage):
         snapshot_section = QGroupBox("Snapshot", page)
         snapshot_form = QFormLayout(snapshot_section)
         standard_layout(snapshot_form, "compact")
-        standard_layout(snapshot_form, "compact")
         self._status_labels: dict[str, QLabel] = {}
         for label, _attr in self._STATUS_ROWS:
             value = QLabel("-", snapshot_section)
