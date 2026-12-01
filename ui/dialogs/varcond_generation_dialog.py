@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget, QSpinBox, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QSizePolicy, QToolButton, QMenu,
+    QHeaderView, QAbstractItemView, QSizePolicy, QComboBox,
 )
 
 from core.progress import ProgressReporter
@@ -141,19 +141,16 @@ class VarCondGenerationPanel(QWidget):
         self._filter_timer.setInterval(self.FILTER_DEBOUNCE_MS)
         self._filter_timer.timeout.connect(self._refresh_relations)
         self._filter.textChanged.connect(lambda *_: self._filter_timer.start())
-        self._actions_button = QToolButton(self.controls_widget)
-        self._actions_button.setText("Actions")
-        self._actions_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._actions_menu = QMenu(self._actions_button)
-        self._exclusion_action = self._actions_menu.addAction("Exclusion…")
-        self._exclusion_action.triggered.connect(self._edit_exclusions)
-        self._substitution_action = self._actions_menu.addAction("Substitution…")
-        self._substitution_action.triggered.connect(self._edit_substitutions)
-        self._base_to_dot_action = self._actions_menu.addAction("Base to Dot (All)")
-        self._base_to_dot_action.triggered.connect(self.reduce_relations_to_dot)
-        self._base_to_dot_action.setVisible(self._maintenance_check())
-        self._actions_button.setMenu(self._actions_menu)
-        controls.addWidget(self._actions_button)
+        # Use the same compact Actions selector pattern as the Articles toolbar.
+        self._actions_combo = QComboBox(self.controls_widget)
+        self._actions_combo.addItem("Actions", None)
+        self._actions_combo.addItem("Exclusion…", "exclusion")
+        self._actions_combo.addItem("Substitution…", "substitution")
+        self._actions_combo.addItem("Base to Dot (All)", "base_to_dot")
+        self._actions_combo.setToolTip("Choose a Pricing Relation action.")
+        self._actions_combo.activated.connect(self._on_actions_activated)
+        self._actions_combo.view().setMinimumWidth(190)
+        controls.addWidget(self._actions_combo)
         self._relation_length = QSpinBox(self.controls_widget)
         self._relation_length.setRange(1, 30)
         self._relation_length.setPrefix("Relation Prefix Length: ")
@@ -390,6 +387,20 @@ class VarCondGenerationPanel(QWidget):
         if self._relation_store is None:
             self._relation_store = RelationSourceStore()
         service.bind_store(self._relation_store, scope)
+
+    def _on_actions_activated(self, index: int) -> None:
+        action = self._actions_combo.itemData(index)
+        handlers = {
+            "exclusion": self._edit_exclusions,
+            "substitution": self._edit_substitutions,
+            "base_to_dot": self.reduce_relations_to_dot,
+        }
+        handler = handlers.get(action)
+        if handler is not None and (action != "base_to_dot" or self._maintenance_check()):
+            handler()
+        self._actions_combo.blockSignals(True)
+        self._actions_combo.setCurrentIndex(0)
+        self._actions_combo.blockSignals(False)
 
     def _on_compute_relation(self) -> None:
         """Explicitly load missing Maintenance sources or compute the selected relation."""
