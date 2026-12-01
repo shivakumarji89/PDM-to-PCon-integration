@@ -8,7 +8,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
-    QSizePolicy, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QSizePolicy, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QToolButton, QMenu,
 )
 
 from services.ocd_engine.generator import MODE_MATCH, MODE_SHARED, MODE_VARY, PropertyRule
@@ -58,6 +58,8 @@ class _Row:
     source_box: QComboBox         # Match: the property to follow
     stack: QStackedWidget         # shows only the control that belongs to the current mode
     group: str
+    must_button: QToolButton
+    must_values: set[str]
 
 
 class PropertyVariationDialog(QDialog):
@@ -228,6 +230,22 @@ class PropertyVariationDialog(QDialog):
         value_box.addItem(f"Distribute across {len(prop.values)} value(s)", None)
         for value in prop.values:
             value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else ""), value.value)
+        must_button = QToolButton(self.tree)
+        must_button.setText("Must values…")
+        must_values: set[str] = set()
+        menu = QMenu(must_button)
+        for value in prop.values:
+            action = menu.addAction(value.value + (f" — {value.label}" if value.label else ""))
+            action.setCheckable(True)
+            action.setChecked(False)
+            action.toggled.connect(lambda checked, v=value.value: (must_values.add(v) if checked else must_values.discard(v), self._refresh()))
+        must_button.setMenu(menu)
+        shared_page = QWidget(self.tree)
+        shared_layout = QHBoxLayout(shared_page)
+        shared_layout.setContentsMargins(0, 0, 0, 0)
+        shared_layout.setSpacing(4)
+        shared_layout.addWidget(value_box, 1)
+        shared_layout.addWidget(must_button)
         source_box = combo()
         source_box.addItem(_NO_SOURCE, None)
         for other in self._properties:
@@ -236,11 +254,11 @@ class PropertyVariationDialog(QDialog):
         placeholder = QLabel("All valid values are combined", self.tree)        # Vary: nothing to configure
         placeholder.setStyleSheet(f"color: {theme.MUTED};")
         stack = QStackedWidget(self.tree)
-        for page in (placeholder, value_box, source_box):                       # one control at a time
+        for page in (placeholder, shared_page, source_box):                       # one control at a time
             stack.addWidget(page)
         self.tree.setItemWidget(item, 1, self._padded(mode_box))
         self.tree.setItemWidget(item, 2, self._padded(stack))
-        self.rows.append(_Row(prop, item, mode_box, value_box, source_box, stack, group))
+        self.rows.append(_Row(prop, item, mode_box, value_box, source_box, stack, group, must_button, must_values))
         mode_box.setCurrentIndex(mode_box.findData(MODE_SHARED))                # everything starts shared
         for box in (mode_box, value_box, source_box):                           # each row follows only its own controls
             box.currentIndexChanged.connect(lambda *_: self._refresh())
@@ -274,7 +292,7 @@ class PropertyVariationDialog(QDialog):
             elif mode == MODE_VARY:
                 out[row.prop.key] = Choice(vary=True)
             else:
-                out[row.prop.key] = Choice(value=row.value_box.currentData())
+                out[row.prop.key] = Choice(value=row.value_box.currentData(), must_values=tuple(sorted(row.must_values)) if row.value_box.currentData() is None else ())
         return out
 
     def _row_problems(self) -> dict[str, str]:
@@ -296,6 +314,7 @@ class PropertyVariationDialog(QDialog):
             # Only the control of the current mode is shown (and enabled); the others are hidden by the stack.
             row.stack.setCurrentIndex({MODE_VARY: 0, MODE_SHARED: 1, MODE_MATCH: 2}[mode])
             row.value_box.setEnabled(mode == MODE_SHARED)
+            row.must_button.setEnabled(mode == MODE_SHARED and row.value_box.currentData() is None)
             row.source_box.setEnabled(mode == MODE_MATCH)
             key = row.prop.key
             if key in problems:
@@ -305,7 +324,7 @@ class PropertyVariationDialog(QDialog):
             elif mode == MODE_MATCH:
                 status = f"follows {row.source_box.currentText().split('  (')[0]}"
             elif row.value_box.currentData() is None:
-                status = f"distributed · {len(row.prop.values)} value(s)"
+                status = f"distributed · {len(row.prop.values)} value(s)" + (f" · Must {len(row.must_values)}" if row.must_values else "")
             else:
                 status = f"pinned · {row.value_box.currentData()}"
             row.item.setText(3, status)
