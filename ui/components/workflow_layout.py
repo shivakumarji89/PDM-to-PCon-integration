@@ -106,8 +106,7 @@ class WorkflowHeader(QWidget):
             f"border-radius: 12px; }}"
         )
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(theme.SPACE_3, 8, theme.SPACE_3, 8)
-        outer.setSpacing(theme.SPACE_3)
+        standard_layout(outer, "toolbar")
         glyph = glyph or workflow_glyph(title)
         if glyph:
             from ui.components.workflow_cards import IconBadge
@@ -157,8 +156,7 @@ class ActionBar(QFrame):
             f"border-radius: {theme.RADIUS_LG}px; }}"
         )
         self._row = QHBoxLayout(self)
-        self._row.setContentsMargins(theme.SPACE_3, theme.SPACE_2, theme.SPACE_3, theme.SPACE_2)
-        self._row.setSpacing(theme.SPACE_2)
+        standard_layout(self._row, "compact")
         self._groups = 0
 
     def add_group(self, *widgets: QWidget, role: str | None = None) -> None:
@@ -188,8 +186,7 @@ class CardRow(QWidget):
         self._cards: list[QWidget] = []
         self._cols = 0
         self._grid = QGridLayout(self)
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setSpacing(theme.SPACE_3)
+        standard_layout(self._grid, "section")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
     def add_card(self, card: QWidget) -> None:
