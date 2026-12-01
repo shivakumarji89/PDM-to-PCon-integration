@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from ui import theme
 from ui.components.workflow_styles import (
-    divider_qss, label, normalize_workflow_sections, set_button_role,
+    divider_qss, label, normalize_workflow_sections, standard_layout, set_button_role,
 )
 
 
@@ -233,8 +233,7 @@ class _Region(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(0, 0, 0, 0)
-        self.layout_.setSpacing(theme.SECTION_SPACING)
+        standard_layout(self.layout_, "section")
         self.setVisible(False)
 
     def add(self, widget: QWidget, stretch: int = 0) -> None:
@@ -250,8 +249,7 @@ class WorkflowPageLayout(QWidget):
         super().__init__(parent)
         self.setObjectName("wfPage")
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(theme.SECTION_SPACING)
+        standard_layout(root, "page")
 
         self.header = WorkflowHeader(title, description, self, glyph)
         self._toolbar = _Region(self)
