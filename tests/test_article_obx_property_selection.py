@@ -662,3 +662,34 @@ def test_without_any_rule_the_automatic_fabric_reduction_is_unchanged(tmp_path):
     gen, _, _ = _fabric(tmp_path)
     outcome = gen.generate(["FO1"], [], price=False)               # legacy "no rules": everything varies, as before
     assert len(outcome.skus) == 8 and {_cover_shade(s)[1] for s in outcome.skus} == {"A1", "B1"}
+
+
+# ----------------------------------------------------- Must shared-value coverage
+def test_shared_must_values_are_prioritized_without_multiplying_skus(ctry):
+    merged, base_rules = _rules(ctry, ["CTRY1"], CT__Size=VARY, CT__Finish=VARY)
+    country = next(p for p in merged if p.name == "Country")
+    rules = build_rules(merged, {**initial_choices(merged), country.key: Choice(must_values=("G", "F"))})
+    outcome = _generate(ctry, ["CTRY1"], rules)
+    assert len(outcome.skus) == 24  # only Size x Finish vary; Must coverage does not add SKUs
+    values = {_vals(s)["Country"] for s in outcome.skus}
+    assert "G" in values and "F" in values
+    assert not any("Must value(s) not covered" in warning for warning in outcome.warnings)
+
+
+def test_shared_must_coverage_reports_values_that_constraints_prevent(ctry):
+    merged, _ = _rules(ctry, ["CTRY1"])
+    country = next(p for p in merged if p.name == "Country")
+    rules = build_rules(merged, {**initial_choices(merged), country.key: Choice(must_values=("G", "Z"))})
+    outcome = _generate(ctry, ["CTRY1"], rules)
+    assert any("Must value(s) not covered" in warning and "Z" in warning for warning in outcome.warnings)
+
+
+def test_dialog_shared_must_menu_starts_unchecked_and_returns_selection(ctry):
+    merged = merge_descriptions([ctry.describe("CTRY1")])
+    dialog = PropertyVariationDialog(merged, ["CTRY1"])
+    country = _row(dialog, "Country")
+    actions = country.must_button.menu().actions()
+    assert actions and all(not action.isChecked() for action in actions)
+    actions[0].setChecked(True)
+    assert country.must_values
+    assert dialog.choices()[country.prop.key].must_values == tuple(sorted(country.must_values))
