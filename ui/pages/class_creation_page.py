@@ -754,6 +754,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     width = 0
             width_item = QTableWidgetItem(str(width))
             width_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            width_item.setFlags(
+                Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+                | Qt.ItemFlag.ItemIsEditable
+            )
+            width_item.setToolTip(
+                "Automatically populated from PDM when available. Edit only if the "
+                "variant-code property width is missing or incorrect."
+            )
             width_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
             self._attr_master.setItem(row, 1, width_item)
 
@@ -779,7 +788,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 type_combo.setCurrentIndex(max(0, idx))
             else:
                 type_combo.setCurrentIndex(max(0, type_combo.findData("C")));
-# Usage defaults to Configurator.
+# Type defaults to C when the class assignment has no type.
             type_combo.currentIndexChanged.connect(
                 lambda _idx, p=prop, g=group_name, b=backing, c=type_combo:
                 self._on_visible_attr_type(p, g, b, c.currentData())
