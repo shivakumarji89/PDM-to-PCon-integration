@@ -115,7 +115,7 @@ class WorkflowHeader(QWidget):
             outer.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignVCenter)
 
         text = QVBoxLayout()
-        text.setSpacing(0)
+        standard_layout(text, "compact")
         self.title_label = label(title, "wf_title", theme.WB_NAVY, size=21, parent=self)
         self.title_label.setObjectName("pageTitle")
         text.addWidget(self.title_label)
