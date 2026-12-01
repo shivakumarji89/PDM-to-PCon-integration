@@ -38,6 +38,7 @@ from services.engineering.engineering_relation_service import validate_relation_
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 from ui.widgets.maintenance_source_tabs import (
     MaintenanceSourceMixin,
     read_only_in_mdb,
@@ -149,7 +150,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
     def _build_body(self) -> QWidget:
         row = QWidget(self)
         layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 0, 0, 0)
+        standard_layout(layout, "section")
 
         self._table = QTableWidget(0, 8, row)
         self._table.setObjectName("relationTable")
