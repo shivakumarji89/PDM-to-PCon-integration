@@ -107,6 +107,7 @@ class VarCondGenerationPanel(QWidget):
         self._maintenance_snapshot = None
         self._maintenance_load_task = None
         self._maintenance_pending_refresh = False
+        self._compute_after_load = False
         self._maintenance_load_snapshot = None
         self._maintenance_reporter = None
         self._maintenance_monitor = None
@@ -153,6 +154,9 @@ class VarCondGenerationPanel(QWidget):
         self._relation_length.setMinimumWidth(220)
         self._relation_length.valueChanged.connect(self._refresh_relations)
         controls.addWidget(self._relation_length)
+        self._compute_button = QPushButton("Compute Relation", self.controls_widget)
+        self._compute_button.clicked.connect(self._on_compute_relation)
+        controls.addWidget(self._compute_button)
 
         split = QHBoxLayout()
         left = QVBoxLayout()
@@ -215,15 +219,8 @@ class VarCondGenerationPanel(QWidget):
         self._relation_length.setRange(1, max_length)
         self._relation_length.setValue(max_length)
         self._refresh_relations()
-        self._summary.setText(
-            f"{len(self._article_rows)} parent articles with BOM in the snapshot. "
-            "Loading source data for all relations..."
-        )
         self._current_parent_codes = [row[0] for row in self._article_rows]
-        if self._maintenance_check() and self._current_parent_codes:
-            self._load_maintenance_sources_async(self._current_parent_codes, refresh=False)
-        else:
-            self._generate_all()
+        self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
 
     def refresh_from_snapshot(self) -> None:
         """Refresh the article-code scope after a product snapshot is loaded."""
@@ -262,10 +259,7 @@ class VarCondGenerationPanel(QWidget):
         self._refresh_relations()
         self._current_parent_codes = [row[0] for row in self._article_rows]
         self._summary.setText(f"{len(self._article_rows)} parent articles available.")
-        if self._maintenance_check() and self._current_parent_codes:
-            self._load_maintenance_sources_async(self._current_parent_codes, refresh=False)
-        else:
-            self._generate_all()
+        self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
 
     def _reset_base_to_dot_mode(self) -> None:
         """Restore absolute prefix-length behaviour for a newly loaded snapshot."""
@@ -342,26 +336,13 @@ class VarCondGenerationPanel(QWidget):
             self._relations.setCurrentItem(match[0])
         self._relations.blockSignals(False)
         self._relation_count.setText(f"{self._relations.count()} Price Relation(s)")
-        if hasattr(self, "_output") and (
-            not self._maintenance_check()
-            or (self._maintenance_service is not None and self._maintenance_service.has_sources(
-                [row[0] for row in self._article_rows]
-            ))
-        ):
-            self._generate_all()
+        self._output.setRowCount(0)
+        self._summary.setText("Selection updated. Click Compute Relation to generate.")
 
     def _on_relation_changed(self, current, _previous) -> None:
-        if current is None:
-            self._output.setRowCount(0)
-            return
-        name = current.text()
-        if name not in self._rules_by_relation:
-            # Only the selected relation is ever generated, so selecting another one must request
-            # its rules (Development: live PDM worker; Maintenance: local, from the cached sources).
-            self._display_relation_rules(name)
-            self._generate_all()
-            return
-        self._display_relation_rules(name)
+        self._output.setRowCount(0)
+        if current is not None:
+            self._summary.setText(f"{current.text()} selected. Click Compute Relation to generate.")
 
     def _display_relation_rules(self, relation_name: str) -> None:
         """Show only the rules belonging to the currently selected relation."""
@@ -399,6 +380,22 @@ class VarCondGenerationPanel(QWidget):
         if self._relation_store is None:
             self._relation_store = RelationSourceStore()
         service.bind_store(self._relation_store, scope)
+
+    def _on_compute_relation(self) -> None:
+        """Explicitly load missing Maintenance sources or compute the selected relation."""
+        if self._maintenance_check():
+            if self._maintenance_load_task is not None:
+                return
+            service = self._ensure_maintenance_service()
+            codes = [row[0] for row in self._article_rows]
+            if not codes:
+                self._summary.setText("No parent articles available to compute.")
+                return
+            if not service.has_sources(codes):
+                self._compute_after_load = True
+                self._load_maintenance_sources_async(codes, refresh=False)
+                return
+        self._generate_all()
 
     def _on_reload_relations(self) -> None:
         """Explicit user action: read the relation sources from PDM again."""
@@ -592,12 +589,16 @@ class VarCondGenerationPanel(QWidget):
             "All completed relations are ready"
         )
         self._finish_maintenance_progress(True, "VARCOND source data ready")
+        if self._compute_after_load:
+            self._compute_after_load = False
+            self._generate_all()
 
     def _on_maintenance_sources_failed(self, message: str) -> None:
         was_reload = self._reload_requested
         self._reload_requested = False
         self._finish_maintenance_load()
         self._maintenance_load_snapshot = None
+        self._compute_after_load = False
         self._finish_maintenance_progress(False, "Price relation load failed")
         service = self._maintenance_service
         codes = [row[0] for row in self._article_rows]
