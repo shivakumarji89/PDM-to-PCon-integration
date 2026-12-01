@@ -231,7 +231,8 @@ class PropertyVariationDialog(QDialog):
         for value in prop.values:
             value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else ""), value.value)
         must_button = QToolButton(self.tree)
-        must_button.setText("Required values (0)")\n        must_button.setToolTip("Tick values that the generator should prioritize covering across the generated SKUs.")
+        must_button.setText("Required values (0)")
+        must_button.setToolTip("Tick values that the generator should prioritize covering across the generated SKUs.")
         must_values: set[str] = set()
         menu = QMenu(must_button)
         for value in prop.values:
@@ -314,7 +315,11 @@ class PropertyVariationDialog(QDialog):
             # Only the control of the current mode is shown (and enabled); the others are hidden by the stack.
             row.stack.setCurrentIndex({MODE_VARY: 0, MODE_SHARED: 1, MODE_MATCH: 2}[mode])
             row.value_box.setEnabled(mode == MODE_SHARED)
-            row.must_button.setEnabled(mode == MODE_SHARED and row.value_box.currentData() is None)\n            row.must_button.setText(f"Required values ({len(row.must_values)})")\n            row.must_button.setToolTip("Select values to prioritize coverage across generated SKUs. " +\n                                      (f"Selected: {\u0027, \u0027.join(sorted(row.must_values))}" if row.must_values else "None selected."))
+            row.must_button.setEnabled(mode == MODE_SHARED and row.value_box.currentData() is None)
+            row.must_button.setText(f"Required values ({len(row.must_values)})")
+            selected = ", ".join(sorted(row.must_values))
+            row.must_button.setToolTip("Select values to prioritize coverage across generated SKUs. " +
+                                      (f"Selected: {selected}" if selected else "None selected."))
             row.source_box.setEnabled(mode == MODE_MATCH)
             key = row.prop.key
             if key in problems:
