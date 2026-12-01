@@ -395,17 +395,19 @@ def _shown(dialog):
 def test_setting_column_shows_only_the_control_of_the_rows_mode(mt):
     dialog = _shown(_dialog(mt, ["MT1"]))
     row = _row(dialog, "Width")
-    assert row.stack.currentWidget() is row.value_box                       # Shared (default): the distribution control
+    # Shared (default): the Setting dropdown button; ``value_box`` is only its hidden backing combo.
+    assert row.stack.currentWidget() is row.setting_button.parentWidget()
+    assert row.setting_button.isVisible() and not row.value_box.isVisible()
     _set_mode(row, MODE_MATCH)
     assert row.stack.currentWidget() is row.source_box                      # Match: only the source selector
-    assert not row.value_box.isVisible() and row.source_box.isVisible()
+    assert not row.setting_button.isVisible() and row.source_box.isVisible()
     _set_mode(row, MODE_VARY)
-    assert row.stack.currentWidget() not in (row.value_box, row.source_box)   # Vary: a plain placeholder, no control
-    assert not row.value_box.isVisible() and not row.source_box.isVisible()
+    assert row.stack.currentWidget() not in (row.setting_button.parentWidget(), row.source_box)   # Vary: a plain placeholder
+    assert not row.setting_button.isVisible() and not row.source_box.isVisible()
     _set_mode(row, MODE_SHARED)
-    assert row.value_box.isVisible() and not row.source_box.isVisible()
+    assert row.setting_button.isVisible() and not row.source_box.isVisible()
     other = _row(dialog, "Depth")                                           # other rows are not affected
-    assert other.stack.currentWidget() is other.value_box
+    assert other.stack.currentWidget() is other.setting_button.parentWidget()
     dialog.close()
 
 

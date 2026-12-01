@@ -9,13 +9,14 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from models.metatype_scan import EntryKind, MetatypeScanResult, ScanStatus
 from models.metatype_relationships import MetatypeRelationshipReport
 from models.metatype_tables import MetatypeFamilyTables
 from ui.components._styles import primary_button_qss, secondary_button_qss
+from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 from ui.pages.base_page import BasePage
 
 _COLUMNS = ("Entry", "Kind", "Status", "Rule", "Numbered dirs", "Warnings", "Errors")
@@ -43,7 +44,8 @@ class MetatypeRepositoryPage(BasePage):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        row = QHBoxLayout()
+        toolbar = SharedToolbar(panel)
+        row = toolbar.controls_layout
         self._root_edit = QLineEdit(self._service.default_root, panel)
         self._root_edit.setObjectName("metatypeRootEdit")
         self._root_edit.setPlaceholderText("HMX repository root")
@@ -64,7 +66,8 @@ class MetatypeRepositoryPage(BasePage):
         row.addWidget(browse)
         row.addWidget(self.scan_button)
         row.addWidget(self.export_button)
-        layout.addLayout(row)
+        toolbar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)  # carries the root-path field
+        layout.addWidget(toolbar)
 
         self.summary_label = QLabel("No scan has been run.", panel)
         self.summary_label.setObjectName("metatypeScanSummary")
@@ -80,7 +83,8 @@ class MetatypeRepositoryPage(BasePage):
         layout.addWidget(self.table, 1)
         self.table.itemSelectionChanged.connect(self._update_load_button)
 
-        load_row = QHBoxLayout()
+        load_toolbar = SharedToolbar(panel)
+        load_row = load_toolbar.controls_layout
         self.load_button = QPushButton("Load Tables", panel)
         self.load_button.setObjectName("metatypeLoadButton")
         self.load_button.setStyleSheet(secondary_button_qss("metatypeLoadButton"))
@@ -102,8 +106,7 @@ class MetatypeRepositoryPage(BasePage):
         self.inspect_button.setEnabled(False)
         self.inspect_button.clicked.connect(self.inspect_selected_series)
         load_row.addWidget(self.inspect_button)
-        load_row.addStretch(1)
-        layout.addLayout(load_row)
+        layout.addWidget(SharedSourceToolbarRow(None, load_toolbar, panel))
 
         pattern_row = QHBoxLayout()
         pattern_row.addWidget(QLabel("Kind of Metatype:", panel))

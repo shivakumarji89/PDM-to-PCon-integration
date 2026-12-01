@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
+from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import ReportedTask
 
@@ -64,6 +65,14 @@ def _item(value):
     return item
 
 
+def _action_toolbar(parent, *buttons) -> QWidget:
+    """Shared toolbar row holding a bulk page's action buttons."""
+    toolbar = SharedToolbar(parent)
+    for button in buttons:
+        toolbar.controls_layout.addWidget(button)
+    return SharedSourceToolbarRow(None, toolbar, parent)
+
+
 class _BulkPage(BasePage):
     def __init__(self, title, description, context, parent=None):
         super().__init__(title, description, parent, show_placeholder=False)
@@ -110,7 +119,6 @@ class BulkPriceUpdatePage(_BulkPage):
         form.addRow("PDM price date", self._effective)
         root.addLayout(form)
 
-        actions = QHBoxLayout()
         scan = QPushButton("Discover Series", self)
         scan.clicked.connect(self._scan)
         select_all = QPushButton("Select All", self)
@@ -123,10 +131,7 @@ class BulkPriceUpdatePage(_BulkPage):
         export_tab.clicked.connect(self._export_active)
         export_all = QPushButton("Export All Ready Tabs", self)
         export_all.clicked.connect(self._export_all)
-        for button in (scan, select_all, clear, update, export_tab, export_all):
-            actions.addWidget(button)
-        actions.addStretch(1)
-        root.addLayout(actions)
+        root.addWidget(_action_toolbar(self, scan, select_all, clear, update, export_tab, export_all))
 
         self._status = QLabel("Discover linked published series to begin.", self)
         root.addWidget(self._status)
@@ -385,7 +390,6 @@ class BulkVersionUpdatePage(_BulkPage):
         self._version.setPlaceholderText("Major.Minor.Build, e.g. 1.34.0")
         form.addRow("Target version", self._version)
         root.addLayout(form)
-        actions = QHBoxLayout()
         scan = QPushButton("Discover Series", self)
         scan.clicked.connect(self._scan)
         all_btn = QPushButton("Select All", self)
@@ -394,10 +398,7 @@ class BulkVersionUpdatePage(_BulkPage):
         clear.clicked.connect(lambda: self._set_all(False))
         apply = QPushButton("Apply Selected", self)
         apply.clicked.connect(self._apply)
-        for button in (scan, all_btn, clear, apply):
-            actions.addWidget(button)
-        actions.addStretch(1)
-        root.addLayout(actions)
+        root.addWidget(_action_toolbar(self, scan, all_btn, clear, apply))
         self._status = QLabel("Discover series to inspect current OCD and ODB versions.", self)
         root.addWidget(self._status)
         self._table = _table(self, ["Apply", "Series", "OCD version", "ODB version", "Files", "Folder", "Result"])
@@ -535,10 +536,9 @@ class BulkRepositoryLinkPage(_BulkPage):
         repo_row, self._repo = _repo_field(self, defaults)
         form.addRow("Repository roots", repo_row)
         root.addLayout(form)
-        actions = QHBoxLayout()
         scan = QPushButton("Discover Series", self); scan.clicked.connect(self._scan)
         link = QPushButton("Link Selected to Loaded PDM Product", self); link.clicked.connect(self._link_selected)
-        actions.addWidget(scan); actions.addWidget(link); actions.addStretch(1); root.addLayout(actions)
+        root.addWidget(_action_toolbar(self, scan, link))
         self._product = QLabel("Loaded PDM product: checking…", self); root.addWidget(self._product)
         self._status = QLabel("Discover repository series to begin.", self); root.addWidget(self._status)
         self._table = _table(self, ["Select", "Series", "Program Code", "Version", "PDM Link", "Linked Product", "Alignment"])

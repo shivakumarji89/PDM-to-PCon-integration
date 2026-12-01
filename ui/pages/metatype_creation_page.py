@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
-    QPushButton, QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QPushButton, QSizePolicy, QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import Qt
+from ui.components.shared_toolbar import SharedToolbar
 from ui.components.workflow_styles import standard_layout
 
 from models.metatype_creation import (
@@ -62,7 +63,9 @@ class MetatypeCreationPage(BasePage):
         self.root_label.setWordWrap(True)
         layout.addWidget(self.root_label)
 
-        row = QHBoxLayout()
+        toolbar = SharedToolbar(panel)
+        toolbar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)  # carries the series selector
+        row = toolbar.controls_layout
         self.series_combo = QComboBox(panel)
         self.series_combo.setObjectName("metatypeSeriesCombo")
         self.series_combo.setEditable(False)
@@ -81,7 +84,7 @@ class MetatypeCreationPage(BasePage):
         row.addWidget(self.series_combo, 1)
         row.addWidget(self.load_button)
         row.addWidget(self.start_scratch_button)
-        layout.addLayout(row)
+        layout.addWidget(toolbar)
 
         self.status_output = QPlainTextEdit(panel)
         self.status_output.setObjectName("metatypeStageStatus")
@@ -341,7 +344,9 @@ class MetatypeCreationPage(BasePage):
             "Create Metatype", "metatypeArticlesCreateButton", self.create_from_articles, primary=True,
             tip="Creates the property in the authorised staging copy after review and confirmation; "
                 "when a prerequisite is missing, click to see why.")
-        bar = QHBoxLayout()
+        articles_toolbar = SharedToolbar(group)
+        articles_toolbar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)  # carries the search field
+        bar = articles_toolbar.controls_layout
         for widget in (self.articles_refresh_button, self.articles_search, self.articles_filter,
                        self.articles_validate_button, self.articles_review_button, self.articles_discard_button,
                        self.articles_owner_button, self.articles_apply_button, self.articles_create_button):
@@ -377,7 +382,7 @@ class MetatypeCreationPage(BasePage):
         self.articles_diagnostics.setReadOnly(True)
         self.articles_diagnostics.setMaximumHeight(120)
         self.articles_table.selectionModel().selectionChanged.connect(self._show_selected_row_diagnostics)
-        box.addLayout(bar)
+        box.addWidget(articles_toolbar)
         box.addWidget(self.articles_load_status)
         box.addWidget(self.articles_owner_label)
         box.addWidget(self.articles_counts)

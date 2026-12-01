@@ -59,11 +59,14 @@ class SharedToolbar(QFrame):
 class SharedSourceToolbarRow(QWidget):
     """Uniform source-tab and workflow-control row used by ProductStudio pages."""
 
-    def __init__(self, source_tabs: QWidget, toolbar: QWidget, parent: QWidget | None = None) -> None:
+    def __init__(self, source_tabs: QWidget | None, toolbar: QWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("sharedSourceToolbarRow")
         row = QHBoxLayout(self)
         standard_layout(row, "section")
-        row.addWidget(source_tabs)
+        if source_tabs is not None:
+            row.addWidget(source_tabs)
         row.addStretch(1)
         row.addWidget(toolbar)
+        # A row never claims vertical space: only the workspace below grows.
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)

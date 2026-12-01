@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
+from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
 from ui.workers.background_task import ReportedTask
@@ -63,8 +64,8 @@ class CetSifValidationPage(BasePage):
         standard_layout(layout, "section")
         layout.addWidget(SectionHeader(
             "Order file", "Load a CET SIF file, then launch item entry to validate every line against PDM."))
-        row = QHBoxLayout()
-        standard_layout(row, "compact")
+        toolbar = SharedToolbar(container)
+        row = toolbar.controls_layout
         self._load_btn = QPushButton("Load SIF File...", container)
         self._load_btn.clicked.connect(self._on_load)
         self._folder_btn = QPushButton("Load Folder...", container)
@@ -81,8 +82,7 @@ class CetSifValidationPage(BasePage):
         self._validation_date.setCalendarPopup(True)
         self._validation_date.setDate(QDate.currentDate())
         row.addWidget(self._validation_date)
-        row.addStretch(1)
-        layout.addLayout(row)
+        layout.addWidget(SharedSourceToolbarRow(None, toolbar, container))
         self._file_label = QLabel("No file loaded.", container)
         self._file_label.setStyleSheet(f"color: {theme.MUTED};")
         layout.addWidget(self._file_label)

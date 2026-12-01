@@ -230,6 +230,7 @@ class PropertyVariationDialog(QDialog):
         value_box.addItem(f"Distribute across {len(prop.values)} value(s)", None)
         for value in prop.values:
             value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else ""), value.value)
+        value_box.hide()                                     # backing store only; the Setting button is the visible control
         must_values: set[str] = set()
         setting_button = QToolButton(self.tree)
         setting_button.setMinimumHeight(_CONTROL_H)
@@ -239,6 +240,7 @@ class PropertyVariationDialog(QDialog):
         distribute_action = setting_menu.addAction(value_box.itemText(0))
         distribute_action.setCheckable(True)
         distribute_action.setChecked(True)
+        distribute_action.triggered.connect(lambda checked=False: self._select_setting(row_ref, 0))
         pin_menu = setting_menu.addMenu("Pin a value")
         for idx in range(1, value_box.count()):
             pin_action = pin_menu.addAction(value_box.itemText(idx))

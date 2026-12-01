@@ -34,7 +34,7 @@ from core.application_context import ApplicationContext
 from core.config import AppConfig
 from core.workflow import WORKFLOW_ITEMS, WorkflowStep
 from ui import theme
-from ui.navigation.workflow_navigator import WorkflowNavigator
+from ui.components.workflow_footer import WorkflowFooterNav
 from core.modules import MODULE_ITEMS, WorkbenchModule, is_active_module, module_title, module_workflows
 from ui.pages.articles_page import ArticlesPage
 from ui.pages.base_page import BasePage
@@ -67,7 +67,6 @@ from ui.widgets.page_viewport import CurrentPageStack
 from ui.widgets.assistant_panel import AssistantPanel
 from ui.widgets.background_status import BackgroundStatusIndicator
 from ui.components.workflow_shell import AppHeaderBar, WorkflowSidebar
-from ui.components.workflow_styles import set_button_role
 from ui.widgets.data_table import standardize_table
 from ui.widgets.explorer_tree import standardize_tree
 
@@ -117,7 +116,6 @@ class MainWindow(QMainWindow):
             self._context.config.xocd_svn_path = saved_xocd
 
         self._pages: dict[WorkflowStep, BasePage] = {}
-        self._navigator = WorkflowNavigator(self)
         self._active_module: WorkbenchModule | None = None
         self._stack = CurrentPageStack(self)
         self._module_home = ModuleHomePage(self._context, self)
@@ -144,7 +142,6 @@ class MainWindow(QMainWindow):
         self._build_status_bar()
         self._apply_design_standards()
 
-        self._navigator.set_manager(self._manager)
         self._manager.step_changed.connect(self._on_step_changed)
 
         # Restore the user's saved layout (panel sizes, dock positions,
@@ -509,16 +506,6 @@ class MainWindow(QMainWindow):
         if active:
             self._database_selector.setCurrentText(active)
         self._database_selector.currentTextChanged.connect(self._on_database_changed)
-        module_label = QLabel("Module", container)
-        module_label.setObjectName("activeModuleLabel")
-        layout.addWidget(module_label)
-        self._active_module_label = module_label
-
-        self._legacy_nav_spacer = QWidget(container)
-        self._legacy_nav_spacer.setFixedHeight(theme.SECTION_SPACING)
-        layout.addWidget(self._legacy_nav_spacer)
-        layout.addWidget(self._navigator, 1)
-
         # Workflow shell sidebar (module identity + vertical steps + tips). It
         # reads state from the same manager and navigates via manager.jump_to.
         self._sidebar = WorkflowSidebar(container)
@@ -542,7 +529,6 @@ class MainWindow(QMainWindow):
         if module != WorkbenchModule.SYTELINE_EXPORT:
             self._product_page.set_module(module)
         steps = list(module_workflows(module))
-        self._active_module_label.setText(module_title(module))
 
         self._module_home.hide()
         self._module_placeholder.hide()
@@ -560,13 +546,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
             return
 
-        # Preserve the module's declared workflow order. Filtering the
-        # global WORKFLOW_ITEMS tuple alone would incorrectly force its legacy
-        # Articles-before-Class-Creation order onto Development.
-        items_by_step = {item.step: item for item in WORKFLOW_ITEMS}
-        self._navigator.set_workflow_items(tuple(
-            items_by_step[step] for step in steps if step in items_by_step
-        ))
+        # The manager takes the module's declared workflow order directly.
         self._manager.set_steps(steps)
         self._apply_shell_chrome(module, steps)
         self._configure_maintenance_page_actions(steps)
@@ -590,9 +570,6 @@ class MainWindow(QMainWindow):
         shell = module in self._SHELL_MODULES and bool(steps)
         self._app_header.setVisible(shell)
         self._sidebar.setVisible(shell)
-        self._navigator.setVisible(not shell)
-        self._legacy_nav_spacer.setVisible(not shell)
-        self._active_module_label.setVisible(not shell)
 
         # PDM database selection is kept on the module home page as a
         # one-time application setting; it is not repeated in workflow chrome.
@@ -631,12 +608,6 @@ class MainWindow(QMainWindow):
             f"QMenuBar {{ background: {theme.WB_SURFACE}; color: {theme.WB_NAVY}; padding: 0 6px; }} "
             f"QMenuBar::item {{ background: transparent; padding: 3px 10px; border-radius: 4px; }} "
             f"QMenuBar::item:selected {{ background: {theme.WB_GREEN_SOFT}; }}" if shell else "")
-        for button, role in ((self._continue_btn, "primary"), (self._back_btn, "secondary"),
-                             (self._modules_btn, "secondary")):
-            if shell:
-                set_button_role(button, role)
-            else:
-                button.setStyleSheet("")
         if shell:
             items_by_step = {item.step: item for item in WORKFLOW_ITEMS}
             description = next(
@@ -827,8 +798,7 @@ class MainWindow(QMainWindow):
     def _build_center_panel(self) -> QWidget:
         """Center workspace: the active page plus the shared Back / Continue
         navigation footer that drives the workflow for whichever page is shown."""
-        from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout
-        from ui.components._styles import secondary_button_qss
+        from PySide6.QtWidgets import QVBoxLayout
 
         container = QWidget()
         container.setObjectName("centerPanel")
@@ -859,28 +829,13 @@ class MainWindow(QMainWindow):
         self._page_scroll.setWidget(self._stack)
         layout.addWidget(self._page_scroll, 1)
 
-        footer_widget = QWidget(container)
-        footer = QHBoxLayout(footer_widget)
-        footer.setContentsMargins(0, 0, 0, 0)
-        self._modules_btn = QPushButton("\u2190 Modules", footer_widget)
-        self._modules_btn.setObjectName("backToModulesButton")
-        self._modules_btn.setToolTip("Return to the module selection")
-        self._modules_btn.setStyleSheet(secondary_button_qss("backToModulesButton"))
+        footer_widget = WorkflowFooterNav(container)
+        self._modules_btn = footer_widget.modules_button
+        self._back_btn = footer_widget.back_button
+        self._continue_btn = footer_widget.continue_button
         self._modules_btn.clicked.connect(self._show_module_home)
-        footer.addWidget(self._modules_btn)
-
-        self._back_btn = QPushButton("\u2190 Back", footer_widget)
-        self._back_btn.setObjectName("navBackButton")
-        self._back_btn.setToolTip("Go to the previous workflow step")
         self._back_btn.clicked.connect(self._on_nav_back)
-        footer.addWidget(self._back_btn)
-        footer.addStretch(1)
-        self._continue_btn = QPushButton("Continue \u2192", footer_widget)
-        self._continue_btn.setObjectName("navContinueButton")
-        self._continue_btn.setDefault(True)
-        self._continue_btn.setToolTip("Continue to the next workflow step")
         self._continue_btn.clicked.connect(self._on_nav_continue)
-        footer.addWidget(self._continue_btn)
         self._nav_footer = footer_widget
         layout.addWidget(footer_widget)
 
@@ -895,16 +850,11 @@ class MainWindow(QMainWindow):
         self._manager.next()
 
     def _update_nav_buttons(self) -> None:
-        self._back_btn.setEnabled(self._manager.can_go_back())
-        self._continue_btn.setEnabled(self._manager.can_continue())
         steps = self._manager.steps()
-        current = self._manager.current_step()
-        index = steps.index(current)
-        if index + 1 < len(steps):
-            next_title = self._manager.title(steps[index + 1])
-            self._continue_btn.setText(f"Continue to {next_title} \u2192")
-        else:
-            self._continue_btn.setText("Continue \u2192")
+        index = steps.index(self._manager.current_step())
+        next_title = self._manager.title(steps[index + 1]) if index + 1 < len(steps) else ""
+        self._nav_footer.set_navigation_state(
+            self._manager.can_go_back(), self._manager.can_continue(), next_title)
 
     def _build_menu_bar(self) -> None:
         menu_bar: QMenuBar = self.menuBar()

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from core.application_context import ApplicationContext
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
+from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 
 
 class SyteLineExportPage(BasePage):
@@ -66,9 +67,9 @@ class SyteLineExportPage(BasePage):
         root = QVBoxLayout()
         standard_layout(root, "section")
 
-        title_row = QHBoxLayout()
+        title_toolbar = SharedToolbar()
+        title_row = title_toolbar.controls_layout
         title_row.addWidget(QLabel("Export PDM Data   v1.0.9686.24988"))
-        title_row.addStretch(1)
         self.scheduler = QPushButton("Scheduler")
         self.scheduler.setEnabled(False)
         self.scheduler.setToolTip("Scheduler integration awaits the legacy workflow port.")
@@ -83,7 +84,7 @@ class SyteLineExportPage(BasePage):
         self.load_database_choices = QPushButton("Load DB Choices")
         self.load_database_choices.clicked.connect(self._load_database_choices)
         title_row.addWidget(self.load_database_choices)
-        root.addLayout(title_row)
+        root.addWidget(SharedSourceToolbarRow(None, title_toolbar))
 
         header = QLabel("Specify the export parameters:")
         root.addWidget(header)
@@ -261,11 +262,11 @@ class SyteLineExportPage(BasePage):
         ], include_pbom=True)
         root.addWidget(self.tabs, 1)
 
-        buttons = QHBoxLayout()
+        buttons_toolbar = SharedToolbar()
+        buttons = buttons_toolbar.controls_layout
         self.validate_setup = QPushButton("Validate Setup")
         self.validate_setup.clicked.connect(self._validate_setup)
         buttons.addWidget(self.validate_setup)
-        buttons.addStretch(1)
         self.queue = QPushButton("Queue")
         self.export = QPushButton("Export")
         self.cancel_export = QPushButton("Cancel")
@@ -278,7 +279,7 @@ class SyteLineExportPage(BasePage):
         buttons.addWidget(self.queue)
         buttons.addWidget(self.cancel_export)
         buttons.addWidget(self.export)
-        root.addLayout(buttons)
+        root.addWidget(SharedSourceToolbarRow(None, buttons_toolbar))
 
         footer = QHBoxLayout()
         self.status = QLabel("Ready — load database choices before configuring a legacy export.")

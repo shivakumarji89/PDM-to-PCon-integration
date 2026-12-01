@@ -22,6 +22,7 @@ from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
 from ui import theme
+from ui.components.shared_toolbar import SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import task_host
 
@@ -294,10 +295,10 @@ class ObxValidationPage(BasePage):
         self._update_bottom_status()
 
     def _build_controls(self) -> QWidget:
-        container = QWidget(self)
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE_2)
+        # Shared toolbar surface; stretched because it carries the live progress bar.
+        container = SharedToolbar(self)
+        container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        layout = container.controls_layout
         self._load_btn = QToolButton(container)
         self._load_btn.setText("Load OBX...")
         self._load_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)

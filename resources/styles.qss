@@ -58,13 +58,6 @@ QMenu::item:selected {
     border-radius: 10px;
 }
 
-#panelHeader {
-    font-size: 14px;
-    font-weight: 600;
-    color: #1B2433;
-    padding: 4px 2px 8px 2px;
-}
-
 /* ---- Group boxes (workspace sections) ---- */
 QGroupBox {
     background-color: #ffffff;
@@ -81,36 +74,6 @@ QGroupBox::title {
     left: 12px;
     padding: 0 6px;
     color: #5E6B7D;
-}
-
-/* ---- Workflow navigator ---- */
-#workflowList {
-    background: transparent;
-    border: 0;
-    outline: 0;
-}
-
-#workflowList::item {
-    padding: 10px 12px;
-    margin: 3px 0;
-    border-radius: 6px;
-    border-left: 3px solid transparent;
-    color: #33404f;
-}
-
-#workflowList::item:hover {
-    background-color: #F4F8EE;
-}
-
-#workflowList::item:selected {
-    background-color: #EAF4DC;
-    border-left: 3px solid #6DAE1F;
-    color: #1f2733;
-}
-
-#workflowList::item:disabled {
-    color: #aab4c0;
-    background: transparent;
 }
 
 /* ---- Pages ---- */
@@ -527,33 +490,4 @@ QDialogButtonBox QPushButton {
     min-width: 84px;
     padding: 5px 14px;
 }
-
-/* ---- Workspace navigation footer (Back / Continue) ---- */
-#navBackButton,
-#navContinueButton {
-    min-width: 96px;
-    padding: 7px 16px;
-}
-
-#navContinueButton {
-    background-color: #6DAE1F;
-    color: #ffffff;
-    border-color: #6DAE1F;
-}
-
-#navContinueButton:hover {
-    background-color: #4D941D;
-    border-color: #4D941D;
-}
-
-#navContinueButton:pressed {
-    background-color: #3E7817;
-}
-
-#navContinueButton:disabled {
-    background-color: #f6f8fa;
-    color: #a9b3bf;
-    border-color: #e1e6ec;
-}
-
 

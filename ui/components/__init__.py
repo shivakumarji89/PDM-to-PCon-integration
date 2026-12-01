@@ -38,6 +38,7 @@ from ui.components.workflow_shell import (
     WorkflowStepNav,
     WorkflowTipsCard,
 )
+from ui.components.workflow_footer import WorkflowFooterNav
 from ui.components.workflow_styles import set_button_role, style_progress_bar, style_table
 
 __all__ = [
@@ -60,6 +61,7 @@ __all__ = [
     "ProgressStatusCard",
     "StatusCard",
     "StatusPill",
+    "WorkflowFooterNav",
     "WorkflowHeader",
     "WorkflowPageLayout",
     "set_button_role",

@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from ui import theme
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
+from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 from services.xocd_export_service import XocdExportService
 from ui.workers.background_task import BackgroundTask
 
@@ -82,14 +83,10 @@ class ReviewPage(BasePage):
         self.refresh()
 
     def _build_toolbar(self) -> QWidget:
-        box = QGroupBox("Toolbar", self)
-        # This is a compact toolbar, not a content panel. Prevent it from
-        # claiming the full vertical space when the Review page is resized.
-        box.setSizePolicy(
-            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
-        )
-        layout = QHBoxLayout(box)
-        layout.addStretch(1)
+        # Shared toolbar surface (compact, fixed height) - never a titled
+        # group box - so Review matches every other workflow's toolbar.
+        box = SharedToolbar(self)
+        layout = box.controls_layout
         self._refresh_btn = QPushButton("Refresh Review", box)
         # Explicit user refresh includes the potentially expensive MDB/XOCD
         # generation preview. Normal workspace finalization only refreshes the
@@ -105,7 +102,7 @@ class ReviewPage(BasePage):
         self._mdb_preview_progress.setFixedHeight(8)
         self._mdb_preview_progress.hide()
         layout.addWidget(self._mdb_preview_progress)
-        return box
+        return SharedSourceToolbarRow(None, box, self)
 
     def _build_generation_summary(self) -> QWidget:
         container = QWidget(self)

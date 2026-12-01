@@ -236,7 +236,7 @@ def test_main_window_class_creation_subnav_renders_and_routes(app):
         app.processEvents()
         nav = window._sidebar.nav
         group = nav.subnav(WorkflowStep.CLASS_CREATION)
-        assert window._sidebar.isVisible() and not window._navigator.isVisible()
+        assert window._sidebar.isVisible()
         assert group.isVisible() and all(b.isVisible() and b.height() > 0 for b in group.buttons)
         page = window._pages[WorkflowStep.CLASS_CREATION]
         group.buttons[1].click()
