@@ -9,6 +9,8 @@ from __future__ import annotations
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
+    QFrame,
+    QGroupBox,
     QLabel,
     QProgressBar,
     QTreeWidget,
@@ -18,6 +20,36 @@ from PySide6.QtWidgets import (
 from ui import theme
 
 BUTTON_ROLES = ("primary", "secondary", "danger", "ghost")
+
+
+def normalize_workflow_sections(root: QWidget) -> None:
+    """Apply shared spacing metrics to section/card containers in a workflow.
+
+    Pages retain ownership of content and behavior. This only standardizes
+    layout spacing and card inset so nested workflow sections don't drift.
+    """
+    sections = list(root.findChildren(QGroupBox))
+    if isinstance(root, QGroupBox):
+        sections.append(root)
+    for section in sections:
+        layout = section.layout()
+        if layout is not None:
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(theme.SECTION_SPACING)
+
+    cards = [
+        frame for frame in root.findChildren(QFrame)
+        if frame.objectName() == "wfCard"
+    ]
+    if isinstance(root, QFrame) and root.objectName() == "wfCard":
+        cards.append(root)
+    for card in cards:
+        layout = card.layout()
+        if layout is not None:
+            layout.setContentsMargins(
+                theme.SPACE_3, theme.SPACE_2, theme.SPACE_3, theme.SPACE_2
+            )
+            layout.setSpacing(theme.SPACE_2)
 
 
 def card_qss(*, tone: str = "neutral", tinted: bool = False, hover: bool = False) -> str:
