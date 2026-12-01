@@ -63,7 +63,7 @@ _PROPOSAL = "proposal"
 from ui import theme
 from ui.components.flow_layout import FlowFrame
 from ui.components import CardRow, DataCard, DetailTabs, KpiCard, WorkflowHeader
-from ui.components.workflow_styles import set_button_role, style_table
+from ui.components.workflow_styles import set_button_role, style_table, standard_layout
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
 from ui.widgets.maintenance_source_tabs import (
@@ -717,8 +717,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             f"QCheckBox::indicator:checked {{ background: {theme.WB_GREEN}; border-color: {theme.WB_GREEN}; }}"
         )
         self._shell_toolbar_flow = QHBoxLayout(self._shell_toolbar)
-        self._shell_toolbar_flow.setContentsMargins(theme.SPACE_3, 6, theme.SPACE_3, 6)
-        self._shell_toolbar_flow.setSpacing(theme.SPACE_2)
+        standard_layout(self._shell_toolbar_flow, "toolbar")
         self._shell_toolbar_flow.addStretch(1)
         # Related controls travel together when the toolbar wraps.
         loose = [w for w, _ in self._toolbar_widgets]
@@ -758,8 +757,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._shell_card = DataCard("Articles", "", parent=self)
         # The count line replaces the card title; the KPI cards already name the table.
         self._shell_card.title_label.setVisible(False)
-        self._shell_card.body.setContentsMargins(theme.SPACE_2, 6, theme.SPACE_2, theme.SPACE_2)
-        self._shell_card.body.setSpacing(4)
+        standard_layout(self._shell_card.body, "card")
         self._shell_card.set_content(self._shell_vsplit)
 
         # The Articles shell header is created lazily on first Maintenance
