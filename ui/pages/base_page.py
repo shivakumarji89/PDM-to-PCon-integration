@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from ui import theme
 from ui.components.workflow_layout import WorkflowHeader, WorkflowPageLayout
-from ui.components.workflow_styles import normalize_workflow_sections
+from ui.components.workflow_styles import normalize_workflow_sections, standard_layout
 
 
 class BasePage(QWidget):
@@ -59,8 +59,7 @@ class BasePage(QWidget):
         root = QVBoxLayout(self)
         # The center panel owns the outer padding; the page adds none, so page
         # content aligns with the left panel's content (a single PANEL_INSET).
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(theme.SECTION_SPACING)
+        standard_layout(root, "page")
 
         if workflow_layout:
             # Shared page frame is the default: header / toolbar / summary /
@@ -86,7 +85,7 @@ class BasePage(QWidget):
         # top-aligned with a trailing stretch. This keeps a single reusable
         # scaffold for every workspace.
         self._content = QVBoxLayout()
-        self._content.setSpacing(theme.SECTION_SPACING)
+        standard_layout(self._content, "section")
 
         placeholder = QLabel(f"{title} Workspace", self)
         placeholder.setObjectName("pagePlaceholder")
