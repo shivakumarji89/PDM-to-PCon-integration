@@ -648,6 +648,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         value_label = QLabel("Values", value_toolbar)
         value_layout.addWidget(value_label)
         value_layout.addStretch(1)
+        add_value_btn = QPushButton("Add value", value_toolbar)
+        add_value_btn.clicked.connect(self._add_manual_attribute_value)
+        value_layout.addWidget(add_value_btn)
         # Values are configured directly in the Sliced cell.
         values_panel = QWidget(self)
         values_layout = QVBoxLayout(values_panel)
@@ -772,6 +775,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.type:
                 idx = type_combo.findData(cls_prop.type)
                 type_combo.setCurrentIndex(max(0, idx))
+            else:
+                type_combo.setCurrentIndex(max(0, type_combo.findData("C")));
+// usage default Configurator
             type_combo.currentIndexChanged.connect(
                 lambda _idx, p=prop, g=group_name, b=backing, c=type_combo:
                 self._on_visible_attr_type(p, g, b, c.currentData())
@@ -784,6 +790,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.usage:
                 idx = usage_combo.findText(cls_prop.usage)
                 usage_combo.setCurrentIndex(max(0, idx))
+            else:
+                usage_combo.addItem("Configurator")
+                usage_combo.setCurrentText("Configurator")
             usage_combo.currentTextChanged.connect(
                 lambda text, p=prop, g=group_name, b=backing:
                 self._on_visible_attr_usage(p, g, b, text)
@@ -944,14 +953,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             sliced_item = QTableWidgetItem(sliced)
             sliced_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
-            if getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT:
-                sliced_item.setFlags(
-                    Qt.ItemFlag.ItemIsEnabled
-                    | Qt.ItemFlag.ItemIsSelectable
-                    | Qt.ItemFlag.ItemIsEditable
-                )
-            else:
-                sliced_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+            sliced_item.setFlags(
+                Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+                | Qt.ItemFlag.ItemIsEditable
+            )
             sliced_item.setToolTip(
                 "Development Class Creation reduction code. Edit this value directly to "
                 "change the pre-dot slice vocabulary. No Add Value action is required."
@@ -981,6 +987,37 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._attr_values.resizeRowsToContents()
         self._populating = False
 
+    def _add_manual_attribute_value(self) -> None:
+        """Add a class-only value and its sliced code without altering PDM."""
+        prop = getattr(self, "_selected_attr_prop", None)
+        group_name = getattr(self, "_selected_attr_group", None)
+        if prop is None:
+            QMessageBox.information(self, "Add value", "Select a property first.")
+            return
+        name, ok = QInputDialog.getText(self, "Add value", "Value name:")
+        if not ok or not name.strip():
+            return
+        code, ok = QInputDialog.getText(self, "Add value", "Sliced code:")
+        if not ok or not code.strip():
+            return
+        cls = self._attribute_class_for_group(group_name)
+        if cls is None:
+            QMessageBox.warning(self, "Add value", "No class is available for this property.")
+            return
+        assignment = next((a for a in cls.properties if str(a.property_id) == str(prop.id)), None)
+        if assignment is None:
+            QMessageBox.warning(self, "Add value", "The property is not assigned to this class.")
+            return
+        cv = self._context.engineering_class_service.add_value(
+            self._context.active_snapshot, cls.id, str(prop.id), code.strip(),
+            name.strip(), source="manual"
+        )
+        if cv is None:
+            return
+        cv.value_id = f"manual:{prop.id}:{code.strip()}"
+        self._context.snapshot_manager.mark_modified()
+        self._populate_visible_values(prop, group_name, None)
+
     def _on_attribute_value_selected(self) -> None:
         if self._populating:
             return
@@ -1009,11 +1046,20 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if cv is None:
             self._commit_property_inferred(value, group_name)
             cv = self._class_value_for(str(prop.id), str(value.id), group_name)
+            if cv is None and new_code:
+                cls = self._attribute_class_for_group(group_name)
+                assignment = next((a for a in (cls.properties if cls else [])
+                                  if str(a.property_id) == str(prop.id)), None)
+                if assignment is not None:
+                    cv = self._context.engineering_class_service.add_value(
+                        self._context.active_snapshot, cls.id, str(prop.id),
+                        new_code, getattr(value, "value", "") or "", source="manual"
+                    )
+                    if cv is not None:
+                        cv.value_id = str(value.id)
         if cv is not None:
             cv.code = new_code
         else:
-            # No class value exists yet; keep the PDM source untouched and stop
-            # rather than silently changing source data.
             self._populate_visible_values(prop, group_name, None)
             return
         self._user_edited_props.add(str(prop.id))
@@ -2209,8 +2255,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 node.setExpanded(True)
 
     def _class_value_for(self, prop_id: str, value_id: str, group_name: str | None = None):
-        if getattr(self.window(), "_active_module", None) != WorkbenchModule.DEVELOPMENT:
-            return None
         cls = self._attribute_class_for_group(group_name)
         if cls is None:
             return None
