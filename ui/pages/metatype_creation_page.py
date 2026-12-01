@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton, QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import Qt
+from ui.components.workflow_styles import standard_layout
 
 from models.metatype_creation import (
     BranchResult, IdentityResult, PolymorphicStageStatus, SpecificationResult, StepState, SwitchScope, TranslationKind, TranslationResult,
