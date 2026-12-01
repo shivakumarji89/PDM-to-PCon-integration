@@ -150,8 +150,7 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         self._actions_combo.activated.connect(self._on_actions_activated)
         self._actions_combo.view().setMinimumWidth(190)
-        # Match the compact Actions selector used in the Articles toolbar.
-        self._actions_combo.setFixedSize(110, self._actions_combo.sizeHint().height())
+        self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         controls.addWidget(self._actions_combo)
 
         self._relation_length_label = QLabel("Relation Prefix Length:", self.controls_widget)
@@ -162,7 +161,7 @@ class VarCondGenerationPanel(QWidget):
             "Unique relation names are built from the first N characters of each "
             "parent article. Articles sharing that prefix are generated together."
         )
-        self._relation_length.setFixedWidth(72)
+        self._relation_length.setMaximumWidth(72)
         self._relation_length.valueChanged.connect(self._refresh_relations)
         controls.addWidget(self._relation_length)
         self._compute_button = QPushButton("Compute Relation", self.controls_widget)
