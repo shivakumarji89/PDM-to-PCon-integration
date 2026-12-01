@@ -821,7 +821,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "neutral" if not total else ("danger" if issues else "success"),
                 "!" if issues else "\u2713",
             )
-            self._shell_card.set_subtitle(f"{shown:,} of {total:,} articles shown")
+            self._shell_card.set_subtitle(f"{shown:,} articles shown")
 
 
     def _build_status_group(self) -> QWidget:
