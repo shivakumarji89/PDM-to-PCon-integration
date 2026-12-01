@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget, QSpinBox, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView,
+    QHeaderView, QAbstractItemView, QSizePolicy,
 )
 
 from core.progress import ProgressReporter
@@ -129,8 +129,13 @@ class VarCondGenerationPanel(QWidget):
             "Filter article-code prefixes. Use * for any number of characters; "
             "? or _ for exactly one character. Example: RY?XS or RY*XS."
         )
-        self._filter.setMinimumWidth(170)
+        # Allow the filter to shrink on narrower workspace widths without
+        # disappearing behind adjacent toolbar controls.
+        self._filter.setMinimumWidth(90)
         self._filter.setMaximumWidth(230)
+        self._filter.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         # Typing rebuilds the relation list (and, in Development, regenerates from PDM): wait for a
         # pause instead of doing it per keystroke.
         self._filter_timer = QTimer(self)
