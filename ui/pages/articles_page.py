@@ -313,14 +313,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _build_body(self) -> QWidget:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        standard_layout(layout, "section")
 
         self._body_layout = layout
         top_row = QWidget(container)
         self._top_row = top_row
         top_layout = QHBoxLayout(top_row)
         self._top_layout = top_layout
-        top_layout.setContentsMargins(0, 0, 0, 0)
+        standard_layout(top_layout, "compact")
         top_layout.addWidget(self._build_family_panel(), 1)
         self._sets_box = self._build_sets_panel()
         top_layout.addWidget(self._sets_box, 1)
@@ -744,7 +744,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._detail_keys = {}
         self._details_host = QWidget(self._details_box)
         self._details_grid = QGridLayout(self._details_host)
-        self._details_grid.setContentsMargins(0, 0, 0, 0)
+        standard_layout(self._details_grid, "compact")
         self._details_grid.setHorizontalSpacing(theme.SPACE_3)
         self._details_grid.setVerticalSpacing(6)
         self._details_host.hide()
