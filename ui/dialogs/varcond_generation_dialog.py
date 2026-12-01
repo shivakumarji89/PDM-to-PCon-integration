@@ -13,7 +13,7 @@ import re
 from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QFrame,
     QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget, QSpinBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QSizePolicy, QComboBox,
@@ -172,17 +172,32 @@ class VarCondGenerationPanel(QWidget):
         self._compute_button.clicked.connect(self._on_compute_relation)
         controls.addWidget(self._compute_button)
 
+        # Match the standard workflow card treatment for both sides of the
+        # relation workspace instead of leaving the list/table unframed.
+        from ui.components.workflow_styles import card_qss
         split = QHBoxLayout()
-        left = QVBoxLayout()
-        self._relations = QListWidget(self)
+        split.setSpacing(8)
+
+        left_card = QFrame(self)
+        left_card.setObjectName("wfCard")
+        left_card.setStyleSheet(card_qss())
+        left = QVBoxLayout(left_card)
+        left.setContentsMargins(8, 8, 8, 8)
+        left.setSpacing(6)
+        self._relations = QListWidget(left_card)
         self._relations.setMinimumWidth(300)
         self._relations.currentItemChanged.connect(self._on_relation_changed)
         left.addWidget(self._relations, 1)
-        self._relation_count = QLabel("", self)
+        self._relation_count = QLabel("", left_card)
         left.addWidget(self._relation_count)
-        split.addLayout(left, 1)
+        split.addWidget(left_card, 1)
 
-        right = QVBoxLayout()
+        right_card = QFrame(self)
+        right_card.setObjectName("wfCard")
+        right_card.setStyleSheet(card_qss())
+        right = QVBoxLayout(right_card)
+        right.setContentsMargins(8, 8, 8, 8)
+        right.setSpacing(6)
         # Hidden fields retain applied dialog values for relation generation.
         self._exclusions = QLineEdit(self)
         self._exclusions.setReadOnly(True)
@@ -204,7 +219,7 @@ class VarCondGenerationPanel(QWidget):
         # Keep the relation list and VARCOND table aligned at the top;
         # place the status/details line beneath the table.
         right.addWidget(self._summary)
-        split.addLayout(right, 4)
+        split.addWidget(right_card, 4)
         root.addLayout(split, 1)
 
         self._article_rows: list[tuple[str, str, str]] = []
