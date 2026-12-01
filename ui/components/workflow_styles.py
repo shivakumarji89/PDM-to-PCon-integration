@@ -22,6 +22,22 @@ from ui import theme
 BUTTON_ROLES = ("primary", "secondary", "danger", "ghost")
 
 
+LAYOUT_STANDARDS = {
+    "page": ((0, 0, 0, 0), theme.SECTION_SPACING),
+    "section": ((0, 0, 0, 0), theme.SECTION_SPACING),
+    "card": ((theme.SPACE_2, theme.SPACE_2, theme.SPACE_2, theme.SPACE_2), theme.CONTROL_SPACING),
+    "toolbar": ((theme.SPACE_3, 6, theme.SPACE_3, 6), theme.SPACE_2),
+    "compact": ((0, 0, 0, 0), theme.SPACE_1),
+}
+
+
+def standard_layout(layout, role: str = "section") -> None:
+    """Apply centrally controlled spacing/insets to a shared layout role."""
+    margins, spacing = LAYOUT_STANDARDS.get(role, LAYOUT_STANDARDS["section"])
+    layout.setContentsMargins(*margins)
+    layout.setSpacing(spacing)
+
+
 def normalize_workflow_sections(root: QWidget) -> None:
     """Apply the single shared spacing rule to a workflow content subtree.
 
@@ -33,8 +49,7 @@ def normalize_workflow_sections(root: QWidget) -> None:
     """
     root_layout = root.layout()
     if root_layout is not None:
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(theme.SECTION_SPACING)
+        standard_layout(root_layout, "section")
 
     sections = list(root.findChildren(QGroupBox))
     if isinstance(root, QGroupBox):
@@ -42,8 +57,7 @@ def normalize_workflow_sections(root: QWidget) -> None:
     for section in sections:
         layout = section.layout()
         if layout is not None:
-            layout.setContentsMargins(0, 0, 0, 0)
-            layout.setSpacing(theme.SECTION_SPACING)
+            standard_layout(layout, "section")
 
     cards = [
         frame for frame in root.findChildren(QFrame)
@@ -54,10 +68,7 @@ def normalize_workflow_sections(root: QWidget) -> None:
     for card in cards:
         layout = card.layout()
         if layout is not None:
-            layout.setContentsMargins(
-                theme.SPACE_2, theme.SPACE_2, theme.SPACE_2, theme.SPACE_2
-            )
-            layout.setSpacing(theme.CONTROL_SPACING)
+            standard_layout(layout, "card")
 
 
 def style_workspace_container(frame: QFrame) -> None:
