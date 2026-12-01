@@ -70,6 +70,7 @@ from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
+from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
 from ui.widgets.maintenance_source_tabs import (
     MaintenanceSourceMixin,
@@ -218,8 +219,7 @@ class _CollapsibleCard(QGroupBox):
             """
         )
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(theme.GROUP_PADDING, theme.GROUP_PADDING,
-                                  theme.GROUP_PADDING, theme.GROUP_PADDING)
+        standard_layout(layout, "card")
         self._content = content
         layout.addWidget(content, 1)
         # Hide/show the content when the title is toggled (collapse / expand).
@@ -390,8 +390,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def _build_body(self) -> QWidget:
         container = QWidget(self)
         self._body_layout = QVBoxLayout(container)
-        self._body_layout.setContentsMargins(0, 0, 0, 0)
-        self._body_layout.setSpacing(0)
+        standard_layout(self._body_layout, "compact")
 
         cards = (self._build_attributes_card(), self._build_options_card(), self._build_visual_card())
         labels = ("Attribute Explorer", "Option Explorer", "Visual / Misc Explorer")
@@ -409,8 +408,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             card.setTitle("")
             page = QWidget(stack)
             page_layout = QVBoxLayout(page)
-            page_layout.setContentsMargins(0, 0, 0, 0)
-            page_layout.setSpacing(0)
+            standard_layout(page_layout, "compact")
             page_layout.addWidget(card)
             stack.addWidget(page)
 
