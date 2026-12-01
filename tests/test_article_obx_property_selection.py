@@ -690,19 +690,17 @@ def test_shared_setting_dropdown_contains_checkable_must_values_and_pin_choices(
     country = _row(dialog, "Country")
     menu = country.setting_button.menu()
     actions = menu.actions()
-    # Setting popup contains the distribution and pin options followed by a Must-values submenu.
     assert actions[0].text().startswith("Distribute across")
-    must_menu = actions[-1].menu()
-    assert must_menu is not None and must_menu.actions()
-    assert all(action.isCheckable() and not action.isChecked() for action in must_menu.actions())
-    must_menu.actions()[0].setChecked(True)
+    pin_menu = actions[1].menu()
+    assert pin_menu is not None and pin_menu.actions()
+    must_actions = actions[3:]
+    assert must_actions and all(action.isCheckable() and not action.isChecked() for action in must_actions)
+    must_actions[0].setChecked(True)
     assert country.must_values
     assert dialog.choices()[country.prop.key].must_values == tuple(sorted(country.must_values))
-    # Pin options are selectable from the same Setting dropdown.
-    actions[0].trigger()
-    assert country.value_box.currentData() is None
-    actions[1].trigger()
+    # Pin selection remains available as a submenu, independent of Must checkboxes.
+    pin_menu.actions()[0].trigger()
     assert country.value_box.currentData() == country.prop.values[0].value
     assert dialog.choices()[country.prop.key].must_values == ()
-    actions[0].trigger()
+    menu.actions()[0].trigger()
     assert dialog.choices()[country.prop.key].must_values
