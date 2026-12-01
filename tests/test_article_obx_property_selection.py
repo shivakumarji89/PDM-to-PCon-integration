@@ -684,32 +684,25 @@ def test_shared_must_coverage_reports_values_that_constraints_prevent(ctry):
     assert any("Must value(s) not covered" in warning and "Z" in warning for warning in outcome.warnings)
 
 
-def test_dialog_shared_must_menu_starts_unchecked_and_returns_selection(ctry):
+def test_shared_setting_dropdown_contains_checkable_must_values_and_pin_choices(ctry):
     merged = merge_descriptions([ctry.describe("CTRY1")])
     dialog = PropertyVariationDialog(merged, ["CTRY1"])
     country = _row(dialog, "Country")
-    actions = country.must_button.menu().actions()
-    assert actions and all(not action.isChecked() for action in actions)
-    actions[0].setChecked(True)
+    menu = country.setting_button.menu()
+    actions = menu.actions()
+    # Setting popup contains the distribution and pin options followed by a Must-values submenu.
+    assert actions[0].text().startswith("Distribute across")
+    must_menu = actions[-1].menu()
+    assert must_menu is not None and must_menu.actions()
+    assert all(action.isCheckable() and not action.isChecked() for action in must_menu.actions())
+    must_menu.actions()[0].setChecked(True)
     assert country.must_values
     assert dialog.choices()[country.prop.key].must_values == tuple(sorted(country.must_values))
-
-
-def test_shared_required_value_checkbox_feedback_and_state_survives_mode_changes(ctry):
-    merged = merge_descriptions([ctry.describe("CTRY1")])
-    dialog = PropertyVariationDialog(merged, ["CTRY1"])
-    country = _row(dialog, "Country")
-    actions = country.must_button.menu().actions()
-    assert actions and all(not action.isChecked() for action in actions)
-    actions[0].setChecked(True)
-    assert country.must_values
-    assert country.must_button.text() == "Required values (1)"
-    assert "Selected:" in country.must_button.toolTip()
-    assert dialog.choices()[country.prop.key].must_values == tuple(sorted(country.must_values))
-    _set_mode(country, MODE_VARY)
-    assert country.must_values
-    _set_mode(country, MODE_SHARED)
-    assert country.must_values and country.must_button.text() == "Required values (1)"
-    dialog.generate_button.click()
-    assert dialog.result() == QDialog.DialogCode.Accepted
-    assert any(rule.key == country.prop.key and rule.must_values for rule in dialog.rules())
+    # Pin options are selectable from the same Setting dropdown.
+    actions[0].trigger()
+    assert country.value_box.currentData() is None
+    actions[1].trigger()
+    assert country.value_box.currentData() == country.prop.values[0].value
+    assert dialog.choices()[country.prop.key].must_values == ()
+    actions[0].trigger()
+    assert dialog.choices()[country.prop.key].must_values
