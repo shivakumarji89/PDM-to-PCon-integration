@@ -79,9 +79,11 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         return box
 
     def _build_varcond_workflow(self, context) -> QWidget:
-        """Embed legacy-style article VARCOND generation in the Pricing Relation workspace."""
-        box = QGroupBox("Article VARCOND Relations", self)
+        """Embed the relation cards without an unnecessary outer group border."""
+        box = QWidget(self)
         layout = _v(box)
+        heading = QLabel("Article VARCOND Relations", box)
+        layout.addWidget(heading)
         self._varcond_panel = VarCondGenerationPanel(
             context, box, maintenance_check=self.is_maintenance_module
         )
