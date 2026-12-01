@@ -65,6 +65,7 @@ from ui.components._styles import primary_button_qss, secondary_button_qss
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.dialogs.property_variation_dialog import PropertyVariationDialog
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 from ui.pages.sku_results_model import SkuResultsModel
 from ui.workers.background_task import ReportedTask
 
