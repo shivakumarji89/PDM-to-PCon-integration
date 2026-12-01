@@ -55,7 +55,7 @@ class MetatypeCreationPage(BasePage):
 
         panel = QWidget(self)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(0, 0, 0, 0)
+        standard_layout(layout, "section")
 
         self.root_label = QLabel(f"Repository: {self._service.root}", panel)
         self.root_label.setObjectName("metatypeCreationRoot")
