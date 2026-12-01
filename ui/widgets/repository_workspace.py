@@ -277,7 +277,7 @@ class RepositoryWorkspace(QWidget):
             folder_dialog.setWindowTitle("Select Repository Folder")
             folder_dialog.setFileMode(QFileDialog.FileMode.Directory)
             folder_dialog.setOption(QFileDialog.Option.ShowDirsOnly, True)
-            folder_dialog.resize(850, 550)
+            folder_dialog.resize(425, 550)
             if folder_dialog.exec():
                 selected_files = folder_dialog.selectedFiles()
                 selected = selected_files[0] if selected_files else ""
