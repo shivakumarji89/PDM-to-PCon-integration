@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from ui import theme
 from ui.components.workflow_layout import WorkflowHeader, WorkflowPageLayout
+from ui.components.workflow_styles import normalize_workflow_sections
 
 
 class BasePage(QWidget):
@@ -116,17 +117,8 @@ class BasePage(QWidget):
 
     @staticmethod
     def _normalize_group_boxes(widget: QWidget) -> None:
-        """Make every group box rely on the shared QSS card padding for its
-        border-to-content gap. Ad-hoc layout margins are cleared so the inset
-        is a consistent 8px everywhere and never doubled on top of the padding.
-        """
-        boxes = list(widget.findChildren(QGroupBox))
-        if isinstance(widget, QGroupBox):
-            boxes.append(widget)
-        for box in boxes:
-            layout = box.layout()
-            if layout is not None:
-                layout.setContentsMargins(0, 0, 0, 0)
+        """Apply the shared section/card metrics to content added to any page."""
+        normalize_workflow_sections(widget)
 
     # -- workspace lifecycle (hooks for the workflow framework) -----------
     # Default implementations are intentionally no-ops so hosting a page in the
