@@ -136,10 +136,6 @@ class VarCondGenerationPanel(QWidget):
         self._filter.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
-        # These widgets must be added to the toolbar layout; otherwise Qt
-        # leaves them floating at the default position and later controls overlap.
-        controls.addWidget(self._filter_label)
-        controls.addWidget(self._filter)
         # Typing rebuilds the relation list (and, in Development, regenerates from PDM): wait for a
         # pause instead of doing it per keystroke.
         self._filter_timer = QTimer(self)
