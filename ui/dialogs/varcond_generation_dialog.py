@@ -121,8 +121,6 @@ class VarCondGenerationPanel(QWidget):
         # Use the shared workflow toolbar shell; this panel contributes controls only.
         self.controls_widget = SharedToolbar(self)
         controls = self.controls_widget.controls_layout
-        self._filter_label = QLabel("Filter:", self.controls_widget)
-        controls.addWidget(self._filter_label)
         self._filter = QLineEdit(self.controls_widget)
         self._filter.setPlaceholderText("Article code... (* = any, ? or _ = one)")
         self._filter.setToolTip(
