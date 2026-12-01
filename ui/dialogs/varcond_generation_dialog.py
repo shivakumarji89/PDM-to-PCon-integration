@@ -1011,5 +1011,6 @@ class VarCondGenerationPanel(QWidget):
                 f"{old}={new}" for old, new in sorted(updated.items(), key=lambda pair: pair[0].casefold())
             ))
             self._rules_by_relation.clear()
-            self._generate_all()
+            self._output.setRowCount(0)
+            self._summary.setText("Settings updated. Click Compute Relation to regenerate.")
 
