@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from services.pricing_relation_service import PricingRelationService
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
+from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
 from ui.dialogs.varcond_generation_dialog import VarCondGenerationPanel
 from ui.widgets.maintenance_source_tabs import (
@@ -33,7 +34,7 @@ from ui.widgets.maintenance_source_tabs import (
 def _v(parent: QWidget) -> QVBoxLayout:
     """A zero-margin vertical layout."""
     layout = QVBoxLayout(parent)
-    layout.setContentsMargins(0, 0, 0, 0)
+    standard_layout(layout, "compact")
     return layout
 
 
