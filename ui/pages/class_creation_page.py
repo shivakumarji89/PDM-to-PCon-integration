@@ -779,7 +779,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 type_combo.setCurrentIndex(max(0, idx))
             else:
                 type_combo.setCurrentIndex(max(0, type_combo.findData("C")));
-// usage default Configurator
+# Usage defaults to Configurator.
             type_combo.currentIndexChanged.connect(
                 lambda _idx, p=prop, g=group_name, b=backing, c=type_combo:
                 self._on_visible_attr_type(p, g, b, c.currentData())
