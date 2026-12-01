@@ -285,6 +285,9 @@ class RepositoryWorkspace(QWidget):
                     browsed_path["value"] = selected
                     current_label.setText(f"Selected folder: {selected}")
                     tree.clearSelection()
+                    # Clearing an unselected tree may not emit itemSelectionChanged;
+                    # explicitly refresh the Connect button for the Browse path.
+                    update_open_state()
 
         browse_button.clicked.connect(browse_for_path)
         buttons = QDialogButtonBox(
