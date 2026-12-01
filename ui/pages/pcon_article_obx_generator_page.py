@@ -152,8 +152,7 @@ class PconArticleObxGeneratorPage(BasePage):
             section.setTitle("")
             section.setStyleSheet("QGroupBox { border: 0; margin: 0; padding: 0; }")
             workspace_layout.addWidget(section)
-        workspace_layout.setContentsMargins(8, 6, 8, 6)
-        workspace_layout.setSpacing(4)
+        standard_layout(workspace_layout, "card")
         self._normalize_group_boxes(workspace)
         self._content.addWidget(workspace, 1)
 
