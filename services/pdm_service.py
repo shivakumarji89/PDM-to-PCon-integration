@@ -29,6 +29,7 @@ from models.snapshot import Snapshot, SnapshotMetadata
 from repositories.legacy_pdm_compat_repository import LegacyPDMCompatRepository
 from repositories.pdm_repository import PDMRepository
 from services.base_service import BaseService
+from services.session_article_scope import filter_session_articles
 
 
 @dataclass
@@ -459,6 +460,10 @@ class PDMService(BaseService):
             if connection is not None:
                 connection.close()
 
+        # BOM component-only articles are not session articles (the BOM itself
+        # stays in snapshot.article_components).
+        filter_session_articles(snapshot, [product])
+
         # Derived article-set table (property/option structure per group).
         self.context.engineering_reduction_service.materialize_article_sets(snapshot)
 
@@ -466,7 +471,7 @@ class PDMService(BaseService):
         property_values = load_data.property_values
         options = load_data.options
         option_values = load_data.option_values
-        articles = load_data.articles
+        articles = snapshot.articles
 
         warnings: list[str] = []
         if not properties and not options:
@@ -1370,6 +1375,9 @@ class PDMService(BaseService):
         )
         snapshot.article_varcond_terms = self._index_item_varcond_terms(link_rows)
         snapshot.article_components = self._index_item_components(component_rows)
+        # Session scope: BOM component-only articles leave the article list;
+        # every relationship map above/below stays whole.
+        filter_session_articles(snapshot, products)
         snapshot.component_head_attrs = component_head_attrs
         snapshot.option_increments = option_increments
         snapshot.article_prefix_length = self._index_article_prefix_lengths(
