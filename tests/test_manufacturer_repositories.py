@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QSettings, QThreadPool
+from PySide6.QtCore import QCoreApplication, QEvent, QSettings, Qt, QThreadPool
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core.application_context import ApplicationContext
@@ -112,7 +112,9 @@ def test_status_is_independent_of_active_repository_and_pdm(workspaces, tmp_path
     config = config_for(hm, knoll)
     config.repository_browser_roots = {"Seating": str(tmp_path / "no_seating")}      # Active Repository unavailable
     page = home(config)
-    assert page._repository_status._second.text().startswith("Not linked")
+    # Not linked: the status line carries the reason, which names the unavailable Active Repository folder.
+    assert "Folder not found" in page._repository_status._second.text()
+    assert str(tmp_path / "no_seating") in page._repository_status._second.text()
     assert shown(page._hm_repository_status) == "Connected"
     assert shown(page._knoll_repository_status) == "Connected"
     assert page._pdm_status._first.text() == "PDM Database"                           # separate item, untouched
@@ -181,7 +183,7 @@ def test_home_workspace_status_launches_existing_open_repository_selector(worksp
     page._choose_workspace_location()
     assert calls == [context]
     assert page._home_repository_workspace._context is context
-    assert page._repository_status._first.text() == "Workspace location"
+    assert page._repository_status._first.text() == "Repository location"
 
 
 
@@ -197,11 +199,11 @@ def test_product_repository_workspace_open_button_launches_selector(monkeypatch)
     opened = []
     monkeypatch.setattr(QDialog, "exec", lambda self: opened.append(self.windowTitle()) or 0)
     QTest.mouseClick(widget._open_repository_btn, Qt.MouseButton.LeftButton)
-    assert opened == ["Open Repository"]
+    assert opened == ["Open Workspace"]       # renamed in 52e047e; same selector dialog
 
     # Clear remains independent and does not open the selector.
     QTest.mouseClick(widget._clear_repository_btn, Qt.MouseButton.LeftButton)
-    assert opened == ["Open Repository"]
+    assert opened == ["Open Workspace"]       # renamed in 52e047e; same selector dialog
 
 # ------------------------------------------------------------------ QA page
 def _boxes(monkeypatch):
@@ -222,6 +224,8 @@ def dispose(widget) -> None:
     widget._catalogue_poll.stop()
     widget.deleteLater()
     drain()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # processEvents() alone never deletes
+    QCoreApplication.processEvents()
 
 
 @pytest.fixture

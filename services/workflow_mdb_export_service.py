@@ -19,6 +19,7 @@ class WorkflowMdbExportService(BaseService):
     """Dispatch workflow exports into one active product MDB session."""
 
     WORKFLOWS = {
+        "product",
         "articles",
         "class_creation",
         "properties_values",
@@ -53,6 +54,9 @@ class WorkflowMdbExportService(BaseService):
 
     def _service(self, workflow: str):
         """Create the specialist exporter lazily so unrelated workflows stay unloaded."""
+        if workflow == "product":
+            from services.product_mdb_export_service import ProductMdbExportService
+            return ProductMdbExportService(self.context)
         if workflow == "articles":
             from services.article_mdb_export_service import ArticleMdbExportService
             return ArticleMdbExportService(self.context)

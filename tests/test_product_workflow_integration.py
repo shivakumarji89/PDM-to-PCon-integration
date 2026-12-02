@@ -1,0 +1,196 @@
+"""Product Workflow: per-field approval, supporting OfmlType rows, labels and session binding."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from services.mdb_export_session_service import ExportSessionError
+from services.product_mdb_export_service import (
+    ProductIdentity, ProductMdbExportService, ProductTargetError, T_GRP, T_OFML, T_PKG)
+from tests.test_product_mdb_export_service import FakeMdb, IDENT, _pkg, _service, _tables
+
+
+@pytest.fixture(autouse=True)
+def _file(monkeypatch):
+    monkeypatch.setattr("services.product_mdb_export_service.Path.is_file", lambda self: True)
+
+
+def _existing_product_tables(with_ofml=False):
+    tables = _tables()
+    tables[T_GRP].append({"com_ComGroupID": 60, "com_ManufacturerID": 1, "com_ComGroupCode": "RATIODESKS",
+                          "com_ComGroupLabel": "RATIODESKS"})
+    tables[T_PKG].append(_pkg(246, "ratiodesks", 60, label="Old label"))
+    if with_ofml:
+        tables[T_OFML] += [
+            {"com_OfmlTypeID": 516, "com_PackageID": 246, "com_OfmlTypeLabel": "ANY", "com_OfmlTypeMF": "ofml",
+             "com_OfmlTypePK": "xoi", "com_OfmlTypeName": "xOiAnyArticle", "com_StatusInfoID": None},
+            {"com_OfmlTypeID": 517, "com_PackageID": 246, "com_OfmlTypeLabel": "ODB", "com_OfmlTypeMF": "ofml",
+             "com_OfmlTypePK": "oi", "com_OfmlTypeName": "OiOdbPlElement", "com_StatusInfoID": None}]
+    return tables
+
+
+def test_labels_follow_the_reference_convention():
+    snap = SimpleNamespace(
+        product=SimpleNamespace(range_name="Ratio Desks", name="n", code="RD"), generation_program="",
+        generation_series="", export_manufacturer_override="", material_manufacturer_code="",
+        material_package_code="")
+    ident = ProductIdentity.from_snapshot(snap)
+    assert (ident.manufacturer_code, ident.comgroup_code, ident.comgroup_label) == ("hmx", "RATIODESKS", "RATIODESKS")
+    assert (ident.program_code, ident.program_label) == ("ratiodesks", "Ratio Desks")
+
+
+def test_each_difference_is_approved_individually():
+    mdb = FakeMdb(_existing_product_tables(with_ofml=True))
+    svc = _service(mdb)
+    out = svc.export("x.mdb", IDENT, approved_differences={(T_GRP, "RATIODESKS", "com_ComGroupLabel")})
+    assert out["ok"] and out["fields_updated"] == 1 and out["pending_overwrite"] == 1
+    assert mdb.tables[T_GRP][-1]["com_ComGroupLabel"] == "Ratio Desks"
+    assert mdb.tables[T_PKG][-1]["reg_ProgramLabel"] == "Old label"          # not approved -> untouched
+    out = svc.export("x.mdb", IDENT, approved_differences={(T_PKG, "other", "reg_ProgramLabel")})
+    assert out["fields_updated"] == 0 and mdb.tables[T_PKG][-1]["reg_ProgramLabel"] == "Old label"
+
+
+def test_missing_ofml_types_on_existing_package_need_confirmation_and_are_not_duplicated():
+    mdb = FakeMdb(_existing_product_tables(with_ofml=False))
+    svc = _service(mdb)
+    plan = svc.preview("x.mdb", IDENT)
+    assert plan.status[T_OFML] == "missing" and plan.summary()["supporting_missing"] == 2
+    assert [r["com_OfmlTypeLabel"] for r in plan.supporting[0]["rows"]] == ["ANY", "ODB"]
+    declined = svc.export("x.mdb", IDENT)
+    assert declined["ok"] and declined["supporting_pending"] == 2 and mdb.batches == 0
+    before_ids = [o["com_OfmlTypeID"] for o in mdb.tables[T_OFML]]
+    ok = svc.export("x.mdb", IDENT, approve_supporting=True)
+    assert ok["ok"] and ok["inserted"] == 2
+    assert sorted(o["com_OfmlTypeLabel"] for o in mdb.tables[T_OFML] if o["com_PackageID"] == 246) == ["ANY", "ODB"]
+    assert [o["com_OfmlTypeID"] for o in mdb.tables[T_OFML]][:len(before_ids)] == before_ids
+    again = svc.export("x.mdb", IDENT, approve_supporting=True)
+    assert again["ok"] and again["inserted"] == 0
+    assert len([o for o in mdb.tables[T_OFML] if o["com_PackageID"] == 246]) == 2
+
+
+def test_partial_ofml_package_gets_only_the_missing_label():
+    tables = _existing_product_tables(with_ofml=True)
+    tables[T_OFML] = [o for o in tables[T_OFML] if not (o["com_PackageID"] == 246 and o["com_OfmlTypeLabel"] == "ODB")]
+    plan = _service(FakeMdb(tables)).preview("x.mdb", IDENT)
+    assert [r["com_OfmlTypeLabel"] for r in plan.supporting[0]["rows"]] == ["ODB"]
+
+
+class FakeSessions:
+    def __init__(self, session=None):
+        self.session, self.attached, self.saved, self.initialized = session, [], 0, []
+
+    def get_active(self, _snapshot):
+        return self.session
+
+    def load(self, _snapshot):
+        return self.session
+
+    def discard(self, _snapshot):
+        self.session = None
+
+    def attach_existing(self, snapshot, mdb, template_kind="", sole_package_fallback=True):
+        self.attached.append((str(mdb), sole_package_fallback))
+        self.session = SimpleNamespace(mdb_path=str(mdb), package_id=246, comgroup_id=60, workflow_status={},
+                                       program_code="ratiodesks", series_id="RATIODESKS", manufacturer_id="hmx")
+        return self.session
+
+    def initialize(self, snapshot, folder, template_path=None):
+        self.initialized.append((str(folder), str(template_path)))
+        self.session = SimpleNamespace(mdb_path=str(folder) + "/p.mdb", package_id=1, comgroup_id=1,
+                                       workflow_status={}, program_code="", series_id="", manufacturer_id="hmx")
+        return self.session
+
+    def record_workflow(self, session, workflow, counts=None, status="exported"):
+        session.workflow_status[workflow] = {"status": status, "counts": counts}
+
+    def save(self, _session):
+        self.saved += 1
+
+
+def test_bind_session_attaches_by_program_code_and_comgroup_without_fallback():
+    svc = _service(FakeMdb(_existing_product_tables()))
+    sessions = FakeSessions()
+    session = svc.bind_session(sessions, object(), "x.mdb", IDENT)
+    assert sessions.attached == [("x.mdb", False)] and session.package_id == 246
+
+
+def test_bind_session_rejects_near_miss_wrong_comgroup_and_unknown_manufacturer():
+    svc = _service(FakeMdb(_existing_product_tables()))
+    near = ProductIdentity("hmx", "RATIODESKS", "ratiodesk", "RATIODESKS", "Ratio Desks")
+    with pytest.raises(ProductTargetError):
+        svc.bind_session(FakeSessions(), object(), "x.mdb", near)
+    wrong_line = ProductIdentity("hmx", "OTHER", "ratiodesks", "OTHER", "Ratio Desks")
+    with pytest.raises(ProductTargetError, match="linked to product line"):
+        svc.bind_session(FakeSessions(), object(), "x.mdb", wrong_line)
+    wrong_mf = ProductIdentity("zzz", "RATIODESKS", "ratiodesks", "RATIODESKS", "Ratio Desks")
+    with pytest.raises(ProductTargetError, match="manufacturer"):
+        svc.bind_session(FakeSessions(), object(), "x.mdb", wrong_mf)
+
+
+def test_bind_session_refreshes_existing_session_and_guards_rebinding():
+    svc = _service(FakeMdb(_existing_product_tables()))
+    stale = SimpleNamespace(mdb_path="x.mdb", package_id=1, comgroup_id=1, workflow_status={},
+                            program_code="", series_id="", manufacturer_id="")
+    sessions = FakeSessions(stale)
+    out = svc.bind_session(sessions, object(), "x.mdb", IDENT)
+    assert (out.package_id, out.comgroup_id, out.program_code, out.series_id) == (246, 60, "ratiodesks", "RATIODESKS")
+    assert "product" in out.workflow_status and sessions.saved == 1
+    busy = SimpleNamespace(mdb_path="x.mdb", package_id=1, comgroup_id=1, program_code="", series_id="",
+                           manufacturer_id="", workflow_status={"articles": {}})
+    with pytest.raises(ExportSessionError, match="cannot be rebound"):
+        svc.bind_session(FakeSessions(busy), object(), "x.mdb", IDENT)
+    other_file = SimpleNamespace(mdb_path="y.mdb", package_id=246, comgroup_id=60, workflow_status={})
+    with pytest.raises(ExportSessionError, match="different MDB"):
+        svc.bind_session(FakeSessions(other_file), object(), "x.mdb", IDENT)
+
+
+def test_describe_and_prepare_target_sequence(tmp_path):
+    svc = _service(FakeMdb(_tables()))
+    mdb_file = tmp_path / "t.mdb"
+    mdb_file.write_bytes(b"x")
+    with pytest.raises(ProductTargetError, match="Open Repository"):
+        svc.describe_target(object(), FakeSessions(), None)
+    existing = svc.describe_target(object(), FakeSessions(), {"ocd_path": str(mdb_file)})
+    assert existing["kind"] == "existing"
+    assert svc.prepare_target(object(), FakeSessions(), existing)["created"] is False
+    template = svc.describe_target(object(), FakeSessions(), {"ocd_path": str(mdb_file), "is_template": True})
+    assert template["kind"] == "template"
+    with pytest.raises(ProductTargetError, match="output folder"):
+        svc.prepare_target(object(), FakeSessions(), template)
+    sessions = FakeSessions()
+    made = svc.prepare_target(object(), sessions, template, tmp_path / "out")
+    assert made["kind"] == "session" and made["created"] and sessions.initialized
+    # a stored session for the product's own file is reused
+    live = FakeSessions(SimpleNamespace(mdb_path=str(mdb_file)))
+    assert svc.describe_target(object(), live, {"ocd_path": str(mdb_file)})["kind"] == "session"
+
+
+def test_selected_workspace_beats_a_stale_session_bound_to_another_mdb(tmp_path, monkeypatch):
+    import os
+    monkeypatch.setattr("services.product_mdb_export_service.Path.is_file", lambda self: os.path.isfile(str(self)))
+    """Ratio selected, but the product's stored session points at Ratio_Rebuild: Ratio must win."""
+    svc = _service(FakeMdb(_existing_product_tables()))
+    ratio = tmp_path / "Ratio" / "pcr_data_com_ocd.mdb"
+    rebuild = tmp_path / "Ratio_Rebuild" / "pcr_data_com_ocd.mdb"
+    for f in (ratio, rebuild):
+        f.parent.mkdir()
+        f.write_bytes(b"x")
+    stale = SimpleNamespace(mdb_path=str(rebuild), package_id=1, comgroup_id=1, workflow_status={},
+                            program_code="", series_id="", manufacturer_id="")
+    sessions = FakeSessions(stale)
+    target = svc.describe_target(object(), sessions, {"ocd_path": str(ratio), "name": "Ratio"})
+    assert target["mdb_path"] == str(ratio) and target["kind"] == "existing" and target["rebind"]
+    prepared = svc.prepare_target(object(), sessions, target)
+    assert prepared["mdb_path"] == str(ratio)
+    bound = svc.bind_session(sessions, object(), prepared["mdb_path"], IDENT, rebind=True)
+    assert bound.mdb_path == str(ratio) and sessions.attached == [(str(ratio), False)]
+    # another workspace resolves to its own MDB dynamically
+    other = tmp_path / "Other" / "pcr_data_com_ocd.mdb"
+    other.parent.mkdir()
+    other.write_bytes(b"x")
+    assert svc.describe_target(object(), sessions, {"ocd_path": str(other)})["mdb_path"] == str(other)
+    # an unresolvable selection stops with an error rather than falling back to the session
+    sessions.session = stale
+    with pytest.raises(ProductTargetError, match="selected workspace MDB was not found"):
+        svc.describe_target(object(), sessions, {"ocd_path": str(tmp_path / "Gone" / "x.mdb")})

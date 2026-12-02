@@ -13,7 +13,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QCoreApplication, QThreadPool
+from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from services.ocd_engine.catalogue import OcdCatalogueService, forget_loaded, recall_loaded
@@ -84,6 +84,10 @@ def close(page):
         dialog.hide()
     page.deleteLater()
     drain()
+    # processEvents() never delivers DeferredDelete outside an event loop: without this the page (and its
+    # timers/dialogs) would outlive the test and be destroyed at an arbitrary later point.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    QCoreApplication.processEvents()
 
 
 def programs(page):

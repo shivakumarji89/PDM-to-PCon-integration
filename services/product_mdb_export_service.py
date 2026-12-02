@@ -1,0 +1,688 @@
+"""Product Workflow: Manufacturer verification, ComGroup and Package creation/resolution.
+
+Owns exactly four tables of an OCD ``pcr_data_com_ocd.mdb``:
+
+* ``tCOMd_Manufacturer``  verify only (matched by ``reg_ManufacturerCode``); never created here.
+* ``tCOMd_ComGroup``      the product line, matched by ``(com_ManufacturerID, com_ComGroupCode)``.
+* ``tCOMd_Package``       the program, matched by ``reg_ProgramCode``.
+* ``tCOMd_OfmlType``      the two per-package type rows, created only for a *new* package.
+
+Rules (all verified against the reference ``Ratio_Rebuild`` MDB):
+
+* IDs are never matched on and never changed; new IDs are MAX+1.
+* Existing rows are never overwritten implicitly. A differing label / material / ComGroup
+  link is reported field by field and only written when ``approve_overwrite=True``.
+* Rows absent from the identity (other ComGroups / Packages) are never touched or deleted.
+* A repeated export finds the rows by key and writes nothing.
+* A new Package is built from a *donor* package of the same manufacturer (lowest
+  ``com_PackageID``): its flags, region, language and validity are copied, so the new
+  package is a valid sibling. Version is ``1.0.0`` and the release date is today.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+import os
+from pathlib import Path
+from typing import Any
+
+from services.base_service import BaseService
+
+T_MF, T_GRP, T_PKG, T_OFML, T_REGION = (
+    "tCOMd_Manufacturer", "tCOMd_ComGroup", "tCOMd_Package", "tCOMd_OfmlType",
+    "tCOMd_DistributionRegion",
+)
+_DEFAULT_MANUFACTURER = "hmx"
+_DEFAULT_MATERIAL_PACKAGE = "basics"
+#: Package columns that are never copied from the donor.
+_PKG_NOT_COPIED = {
+    "com_PackageID", "reg_ProgramCode", "reg_ProgramLabel", "com_ComGroupID",
+    "reg_VersionMajor", "reg_VersionMinor", "reg_VersionBuild", "reg_ReleaseDate",
+    "reg_ReleaseDescription", "com_StatusInfoID", "com_MaterialMF", "com_MaterialPK",
+}
+_BRIDGE_DATE = re.compile(r"^/Date\((-?\d+)\)/$")
+
+
+@dataclass(frozen=True)
+class ProductIdentity:
+    """The Product panel's identity; the single input of this workflow."""
+
+    manufacturer_code: str
+    comgroup_code: str          # Product Line
+    program_code: str
+    comgroup_label: str
+    program_label: str
+    material_mf: str = _DEFAULT_MANUFACTURER
+    material_pk: str = _DEFAULT_MATERIAL_PACKAGE
+    #: True only when the Product panel carries an explicit manufacturer override. Session-bound
+    #: (coordinator) exports re-point the package/group manufacturer only in that case.
+    manufacturer_explicit: bool = False
+
+    @classmethod
+    def from_snapshot(cls, snapshot) -> "ProductIdentity":
+        """Same derivation as the Product panel / ``initialize()``: no new override."""
+        from services.xocd_export_service import XocdExportService
+        product = snapshot.product
+        program = (snapshot.generation_program or XocdExportService.program_key(product)).strip()
+        series = (snapshot.generation_series or XocdExportService.series_id(product)).strip()
+        label = (getattr(product, "range_name", "") or getattr(product, "name", "") or program).strip()
+        return cls(
+            manufacturer_code=(snapshot.export_manufacturer_override or "").strip() or _DEFAULT_MANUFACTURER,
+            # Reference convention: Product Line label == its code; Program label == range name.
+            comgroup_code=series, program_code=program,
+            comgroup_label=series, program_label=label,
+            material_mf=(snapshot.material_manufacturer_code or "").strip() or _DEFAULT_MANUFACTURER,
+            material_pk=(snapshot.material_package_code or "").strip() or _DEFAULT_MATERIAL_PACKAGE,
+            manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
+        )
+
+    def problems(self) -> list[str]:
+        out = []
+        for name, value in (("Manufacturer", self.manufacturer_code), ("Product Line", self.comgroup_code),
+                            ("Program Code", self.program_code)):
+            if not str(value or "").strip():
+                out.append(f"{name} is empty.")
+        return out
+
+
+@dataclass
+class ProductPlan:
+    identity: ProductIdentity
+    mdb_path: str
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    manufacturer: dict[str, Any] = field(default_factory=dict)
+    #: table -> "unchanged" | "new" | "different"
+    status: dict[str, str] = field(default_factory=dict)
+    #: field-level differences of existing rows: {table, key, field, existing, incoming}
+    differences: list[dict[str, Any]] = field(default_factory=list)
+    inserts: list[tuple[str, list[dict[str, Any]]]] = field(default_factory=list)
+    #: Supporting records missing from an EXISTING package (created only when approved).
+    supporting: list[dict[str, Any]] = field(default_factory=list)
+    mdb_only: dict[str, int] = field(default_factory=dict)
+    #: Non-empty when the target has no package of this manufacturer and the defaults (package
+    #: flags, region, language, validity, OfmlTypes) come from this template MDB (read only).
+    defaults_from: str = ""
+    comgroup_id: Any = None
+    package_id: Any = None
+
+    @property
+    def pending_overwrite(self) -> int:
+        return len(self.differences)
+
+    def updates_for(self, approved: Any) -> list[dict[str, Any]]:
+        """Bridge update ops for the approved differences only (one op per record).
+
+        ``approved`` is ``True`` (all) or a set of ``(table, record key, field)``.
+        """
+        grouped: dict[tuple, dict[str, Any]] = {}
+        for d in self.differences:
+            if approved is not True and (d["table"], d["key"], d["field"]) not in (approved or ()):
+                continue
+            op = grouped.setdefault((d["table"], tuple(sorted(d["where"].items()))), {
+                "op": "update", "table": d["table"], "set": {}, "where": d["where"]})
+            op["set"][d["field"]] = d["incoming"]
+        return list(grouped.values())
+
+    @property
+    def updates(self) -> list[dict[str, Any]]:
+        return self.updates_for(True)
+
+    workflow = "product"
+
+    def counts(self) -> dict[str, dict[str, int]]:
+        """Per-table ``insert`` / ``unchanged`` / ``update`` counts (the coordinator's preview shape)."""
+        inserts = {t: len(r) for t, r in self.inserts}
+        updates: dict[str, int] = {}
+        for op in self.updates:
+            updates[op["table"]] = updates.get(op["table"], 0) + 1
+        tables = [t for t in (T_MF, T_GRP, T_PKG, T_OFML, T_REGION)
+                  if t in self.status or t in inserts or t in updates]
+        return {t: {"insert": inserts.get(t, 0), "update": updates.get(t, 0),
+                    "unchanged": 1 if self.status.get(t) == "unchanged" else 0} for t in tables}
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "status": dict(self.status),
+            "inserts": {t: len(r) for t, r in self.inserts},
+            "differences": len(self.differences),
+            "supporting_missing": sum(len(x["rows"]) for x in self.supporting),
+            "mdb_only": dict(self.mdb_only),
+        }
+
+
+def _norm(value: Any) -> str:
+    return str(value if value is not None else "").strip().lower()
+
+
+def _date_literal(value: Any) -> Any:
+    """Bridge read format ``/Date(ms)/`` -> Access literal the bridge accepts for writes."""
+    if isinstance(value, str):
+        m = _BRIDGE_DATE.match(value)
+        if m:
+            # Epoch arithmetic, not fromtimestamp(): a 9999-12-31 validity end overflows it on Windows.
+            offset = datetime.now().astimezone().utcoffset() or timedelta(0)
+            try:
+                day = datetime(1970, 1, 1) + timedelta(milliseconds=int(m.group(1))) + offset
+            except OverflowError:
+                return "#9999-12-31 00:00:00#"
+            return f"#{day:%Y-%m-%d} 00:00:00#"
+    return value
+
+
+class ProductMdbExportService(BaseService):
+    """Preview and perform the Product Workflow's incremental MDB export."""
+
+    #: Read-only category template MDB used for defaults when the target has no package of the
+    #: manufacturer to copy from (set by the caller; see :meth:`default_template`).
+    template_path: str | Path | None = None
+
+    def default_template(self, snapshot, repository_info: dict | None) -> str | None:
+        """The template that supplies defaults: the selected repository template, else the bundled
+        category template. ``None`` when neither exists (nothing is invented)."""
+        repo = repository_info or {}
+        selected = str(repo.get("ocd_path") or "")
+        if repo.get("is_template") and selected and Path(selected).is_file():
+            return selected
+        from services import ocd_export_service as _ocd
+        product = getattr(snapshot, "product", None)
+        kind = (getattr(snapshot, "generation_template", "") or (
+            _ocd.OcdExportService._infer_template(product) if product is not None else "")).strip().lower()
+        found = _ocd._template_for_kind(kind) if kind else None
+        return str(found) if found is not None and Path(found).is_file() else None
+
+    def _defaults(self, plan: ProductPlan) -> dict[str, list[dict[str, Any]]] | None:
+        """Template tables (read only, never written), or ``None`` when unavailable."""
+        if not self.template_path or not Path(self.template_path).is_file():
+            return None
+        try:
+            return self.context.mdb_service.read_tables(self.template_path, {
+                "mf": f"SELECT * FROM [{T_MF}]", "grp": f"SELECT * FROM [{T_GRP}]",
+                "pkg": f"SELECT * FROM [{T_PKG}]", "ofml": f"SELECT * FROM [{T_OFML}]",
+                "region": f"SELECT * FROM [{T_REGION}]"})
+        except Exception as exc:
+            plan.warnings.append(f"The template could not be read for defaults: {exc}")
+            return None
+
+    # -- planning (read only) ---------------------------------------------
+
+    def preview(self, mdb_path: str | Path, identity: ProductIdentity,
+                bound: tuple[Any, Any] | None = None) -> ProductPlan:
+        """Compare ``identity`` with the MDB (read only).
+
+        ``bound=(package_id, comgroup_id)`` is the coordinator mode: the export session already
+        owns a Package / ComGroup, so those rows are matched by their IDs (retained, never changed)
+        and only their Product-owned fields are compared. Without it, rows are found by identity
+        (manufacturer / product line / program code) and created when absent.
+        """
+        plan = ProductPlan(identity=identity, mdb_path=str(mdb_path))
+        plan.errors.extend(identity.problems())
+        if plan.errors:
+            return plan
+        if not Path(mdb_path).is_file():
+            plan.errors.append(f"The MDB does not exist: {mdb_path}")
+            return plan
+        try:
+            data = self.context.mdb_service.read_tables(mdb_path, {
+                "mf": f"SELECT * FROM [{T_MF}]", "grp": f"SELECT * FROM [{T_GRP}]",
+                "pkg": f"SELECT * FROM [{T_PKG}]", "ofml": f"SELECT * FROM [{T_OFML}]",
+                "region": f"SELECT com_DistributionRegionID FROM [{T_REGION}]",
+            })
+        except Exception as exc:  # provider or schema problem: never read as "empty"
+            plan.errors.append(f"Could not read the MDB: {exc}")
+            return plan
+        if bound is not None:
+            self._plan_bound(plan, data, *bound)
+        else:
+            self._plan(plan, data)
+        return plan
+
+    def _plan_bound(self, plan: ProductPlan, data, package_id, comgroup_id) -> None:
+        """Session-bound comparison: Product-owned fields of the session's own Package / ComGroup."""
+        from services.mdb_manufacturer import ManufacturerLookupError, resolve_package_manufacturer
+        ident = plan.identity
+        pkgs = [p for p in data["pkg"] if str(p.get("com_PackageID")) == str(package_id)]
+        if len(pkgs) != 1:
+            plan.errors.append(f"Expected one Package row for ID {package_id}; found {len(pkgs)}.")
+            return
+        pkg = pkgs[0]
+        group_id = comgroup_id if comgroup_id is not None else pkg.get("com_ComGroupID")
+        groups = [g for g in data["grp"] if str(g.get("com_ComGroupID")) == str(group_id)]
+        if comgroup_id is not None and len(groups) != 1:
+            plan.errors.append(f"Expected one ComGroup row for ID {comgroup_id}; found {len(groups)}.")
+            return
+        plan.package_id, plan.comgroup_id = pkg["com_PackageID"], group_id
+        plan.status[T_PKG] = "unchanged"
+        wanted_pkg = {
+            "reg_ProgramCode": ident.program_code, "reg_ProgramLabel": ident.program_label,
+            "com_MaterialMF": ident.material_mf, "com_MaterialPK": ident.material_pk,
+        }
+        wanted_grp = {"com_ComGroupCode": ident.comgroup_code, "com_ComGroupLabel": ident.comgroup_label}
+        if ident.manufacturer_explicit:
+            try:
+                found = resolve_package_manufacturer(
+                    self.context.mdb_service, plan.mdb_path, [pkg], data["grp"])
+            except ManufacturerLookupError as exc:
+                plan.errors.append(str(exc))
+                return
+            mf_rows = [m for m in data["mf"]
+                       if _norm(m.get("reg_ManufacturerCode")) == _norm(ident.manufacturer_code)]
+            if len(mf_rows) == 1:
+                mf_id = mf_rows[0]["com_ManufacturerID"]
+                if found.layout == "A":
+                    wanted_pkg["com_ManufacturerID"] = mf_id
+                elif found.layout == "B" and groups:
+                    wanted_grp["com_ManufacturerID"] = mf_id
+        self._diff(plan, T_PKG, ident.program_code, pkg, wanted_pkg, where={"com_PackageID": plan.package_id})
+        if groups:
+            plan.status[T_GRP] = "unchanged"
+            self._diff(plan, T_GRP, ident.comgroup_code, groups[0], wanted_grp,
+                       where={"com_ComGroupID": group_id})
+        plan.mdb_only[T_GRP] = sum(1 for g in data["grp"] if str(g.get("com_ComGroupID")) != str(group_id))
+        plan.mdb_only[T_PKG] = sum(1 for p in data["pkg"] if str(p.get("com_PackageID")) != str(package_id))
+
+    def _plan(self, plan: ProductPlan, data: dict[str, list[dict[str, Any]]]) -> None:
+        ident = plan.identity
+        # 1. Manufacturer: verify only.
+        mfs = [m for m in data["mf"] if _norm(m.get("reg_ManufacturerCode")) == _norm(ident.manufacturer_code)]
+        if len(mfs) > 1:
+            plan.errors.append(f"Manufacturer {ident.manufacturer_code!r} is ambiguous in tCOMd_Manufacturer.")
+            return
+        if mfs:
+            plan.manufacturer = dict(mfs[0])
+            mf_id = mfs[0]["com_ManufacturerID"]
+            plan.status[T_MF] = "unchanged"
+        else:
+            # Empty target: the manufacturer row is taken from the template, never invented.
+            tpl = self._defaults(plan)
+            tmf = [m for m in (tpl or {}).get("mf", [])
+                   if _norm(m.get("reg_ManufacturerCode")) == _norm(ident.manufacturer_code)]
+            if len(tmf) != 1:
+                plan.errors.append(
+                    f"Manufacturer {ident.manufacturer_code!r} is not present in tCOMd_Manufacturer and "
+                    "no template supplies it. Missing: the manufacturer row (select a manufacturer "
+                    "template in Open Repository).")
+                return
+            mf_id = max((m.get("com_ManufacturerID") or 0 for m in data["mf"]), default=0) + 1
+            row = {k: v for k, v in tmf[0].items() if not str(k).startswith("sys_tmp")}
+            row["com_ManufacturerID"] = mf_id
+            plan.manufacturer = dict(row)
+            plan.status[T_MF] = "new"
+            plan.inserts.append((T_MF, [row]))
+            plan.defaults_from = str(self.template_path)
+
+        # 2. ComGroup by (manufacturer, code).
+        groups = [g for g in data["grp"] if g.get("com_ManufacturerID") == mf_id]
+        hit = [g for g in groups if _norm(g.get("com_ComGroupCode")) == _norm(ident.comgroup_code)]
+        if len(hit) > 1:
+            plan.errors.append(f"tCOMd_ComGroup has {len(hit)} rows for {ident.comgroup_code!r}; ambiguous.")
+            return
+        new_group_id = None
+        if hit:
+            plan.comgroup_id = hit[0]["com_ComGroupID"]
+            plan.status[T_GRP] = "unchanged"
+            self._diff(plan, T_GRP, ident.comgroup_code, hit[0], {"com_ComGroupLabel": ident.comgroup_label},
+                       where={"com_ComGroupID": plan.comgroup_id})
+        else:
+            new_group_id = max((g.get("com_ComGroupID") or 0 for g in data["grp"]), default=0) + 1
+            plan.comgroup_id = new_group_id
+            plan.status[T_GRP] = "new"
+            plan.inserts.append((T_GRP, [{
+                "com_ComGroupID": new_group_id, "com_ManufacturerID": mf_id,
+                "com_ComGroupCode": ident.comgroup_code, "com_ComGroupLabel": ident.comgroup_label,
+            }]))
+
+        # 3. Package by program code.
+        hits = [p for p in data["pkg"] if _norm(p.get("reg_ProgramCode")) == _norm(ident.program_code)]
+        if len(hits) > 1:
+            plan.errors.append(f"tCOMd_Package has {len(hits)} rows for {ident.program_code!r}; ambiguous.")
+            return
+        wanted = {
+            "reg_ProgramLabel": ident.program_label, "com_ComGroupID": plan.comgroup_id,
+            "com_MaterialMF": ident.material_mf, "com_MaterialPK": ident.material_pk,
+        }
+        if hits:
+            plan.package_id = hits[0]["com_PackageID"]
+            plan.status[T_PKG] = "unchanged"
+            # A link to another product line shows up as a com_ComGroupID difference.
+            self._diff(plan, T_PKG, ident.program_code, hits[0], wanted,
+                       where={"com_PackageID": plan.package_id})
+            self._plan_supporting(plan, data, mf_id)
+        else:
+            self._plan_new_package(plan, data, mf_id, wanted)
+
+        # 4. Everything else in the MDB is out of scope and left untouched.
+        plan.mdb_only[T_GRP] = sum(1 for g in data["grp"] if g.get("com_ComGroupID") != plan.comgroup_id)
+        plan.mdb_only[T_PKG] = sum(1 for p in data["pkg"] if p.get("com_PackageID") != plan.package_id)
+        plan.mdb_only[T_MF] = sum(1 for m in data["mf"] if m.get("com_ManufacturerID") != mf_id)
+
+    def _diff(self, plan: ProductPlan, table: str, key: str, existing: dict[str, Any],
+              wanted: dict[str, Any], where: dict[str, Any]) -> None:
+        changed = {}
+        for name, incoming in wanted.items():
+            current = existing.get(name)
+            same = (current == incoming) if name == "com_ComGroupID" else (str(current if current is not None else "") == str(incoming))
+            if not same:
+                changed[name] = incoming
+                plan.differences.append({"table": table, "key": key, "field": name,
+                                         "existing": current, "incoming": incoming, "where": dict(where)})
+        if changed:
+            plan.status[table] = "different"
+
+    def _plan_new_package(self, plan: ProductPlan, data, mf_id, wanted) -> None:
+        group_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in data["grp"]}
+        donors = sorted((p for p in data["pkg"] if group_mf.get(p.get("com_ComGroupID")) == mf_id),
+                        key=lambda p: p.get("com_PackageID") or 0)
+        src, src_mf, region_rows = None, None, []
+        if not donors:
+            # No package of this manufacturer in the target: take the defaults from the template.
+            tpl = self._defaults(plan)
+            if tpl is not None:
+                code = _norm(plan.identity.manufacturer_code)
+                tids = {m.get("com_ManufacturerID") for m in tpl["mf"]
+                        if _norm(m.get("reg_ManufacturerCode")) == code}
+                tgroup_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in tpl["grp"]}
+                donors = sorted((p for p in tpl["pkg"] if tgroup_mf.get(p.get("com_ComGroupID")) in tids),
+                                key=lambda p: p.get("com_PackageID") or 0)
+                if donors:
+                    src, src_mf, region_rows = tpl, next(iter(tids)), tpl["region"]
+                    plan.defaults_from = str(self.template_path)
+            if not donors:
+                plan.errors.append(
+                    "No existing package of this manufacturer to copy defaults from, and no usable "
+                    f"template is available ({self.template_path or 'none selected'}). Missing: package "
+                    "defaults (region, language, validity, flags) and the OfmlType rows. Select a "
+                    "manufacturer template in Open Repository.")
+                return
+        donor = donors[0]
+        region = donor.get("com_DistributionRegionID")
+        region_insert = None
+        if region is None or region not in {r.get("com_DistributionRegionID") for r in data["region"]}:
+            region_insert = [r for r in region_rows if region is not None
+                             and r.get("com_DistributionRegionID") == region]
+            if len(region_insert) != 1:
+                plan.errors.append(f"The donor package's distribution region {region!r} does not exist.")
+                return
+        new_id = max((p.get("com_PackageID") or 0 for p in data["pkg"]), default=0) + 1
+        row = {k: v for k, v in donor.items() if k not in _PKG_NOT_COPIED and not str(k).startswith("sys_tmp")}
+        for k in ("com_DataValidFrom", "com_DataValidTo"):
+            row[k] = _date_literal(row.get(k))
+        row.update({
+            "com_PackageID": new_id, "reg_ProgramCode": plan.identity.program_code,
+            "reg_ProgramLabel": plan.identity.program_label, "com_ComGroupID": plan.comgroup_id,
+            "com_MaterialMF": plan.identity.material_mf, "com_MaterialPK": plan.identity.material_pk,
+            "reg_VersionMajor": 1, "reg_VersionMinor": 0, "reg_VersionBuild": 0,
+            "reg_ReleaseDate": f"#{datetime.now():%Y-%m-%d} 00:00:00#",
+        })
+        plan.package_id = new_id
+        plan.status[T_PKG] = "new"
+        if region_insert:
+            plan.inserts.append((T_REGION, [{k: v for k, v in region_insert[0].items()
+                                             if not str(k).startswith("sys_tmp")}]))
+        plan.inserts.append((T_PKG, [row]))
+        rows = self._missing_types(data, mf_id, new_id, src, src_mf)
+        if rows:
+            plan.status[T_OFML] = "new"
+            plan.inserts.append((T_OFML, rows))
+        else:
+            plan.warnings.append("No package of this manufacturer has tCOMd_OfmlType rows to copy.")
+
+    @staticmethod
+    def _donor_types(data, mf_id, package_id) -> list[dict[str, Any]]:
+        """OfmlType rows of the lowest-ID package of this manufacturer that has any (never the target)."""
+        group_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in data["grp"]}
+        for pkg in sorted((p for p in data["pkg"] if group_mf.get(p.get("com_ComGroupID")) == mf_id
+                           and p.get("com_PackageID") != package_id),
+                          key=lambda p: p.get("com_PackageID") or 0):
+            types = [o for o in data["ofml"] if o.get("com_PackageID") == pkg["com_PackageID"]]
+            if types:
+                return sorted(types, key=lambda o: o.get("com_OfmlTypeID") or 0)
+        return []
+
+    def _missing_types(self, data, mf_id, package_id, src=None, src_mf=None) -> list[dict[str, Any]]:
+        """Donor types whose label (the per-package key) the package does not yet have; new IDs only."""
+        have = {_norm(o.get("com_OfmlTypeLabel")) for o in data["ofml"] if o.get("com_PackageID") == package_id}
+        next_id = max((o.get("com_OfmlTypeID") or 0 for o in data["ofml"]), default=0) + 1
+        rows = []
+        donor_types = (self._donor_types(src, src_mf, None) if src is not None
+                       else self._donor_types(data, mf_id, package_id))
+        for o in donor_types:
+            if _norm(o.get("com_OfmlTypeLabel")) in have:
+                continue
+            r = {k: v for k, v in o.items() if not str(k).startswith("sys_tmp")}
+            r.update({"com_OfmlTypeID": next_id + len(rows), "com_PackageID": package_id, "com_StatusInfoID": None})
+            rows.append(r)
+        return rows
+
+    def _plan_supporting(self, plan: ProductPlan, data, mf_id) -> None:
+        """Types the manufacturer's other packages all carry but this EXISTING package lacks.
+
+        Key: (com_PackageID, com_OfmlTypeLabel). Existing rows are never compared or changed,
+        so their IDs and the article references to them stay as they are.
+        """
+        rows = self._missing_types(data, mf_id, plan.package_id)
+        if rows:
+            plan.status[T_OFML] = "missing"
+            plan.supporting.append({"table": T_OFML, "package_id": plan.package_id, "rows": rows})
+
+    # -- execution -----------------------------------------------------------
+
+    def export(self, mdb_path: str | Path, identity: ProductIdentity,
+               approve_overwrite: bool = False,
+               approved_differences: Any = None,
+               approve_supporting: bool = False,
+               bound: tuple[Any, Any] | None = None) -> dict[str, Any]:
+        """Insert missing identity rows; write only the differences / supporting rows approved.
+
+        ``approved_differences`` is a set of ``(table, record key, field)`` exactly as shown by the
+        preview; approving one never approves another. ``approve_overwrite=True`` approves all
+        (programmatic use). Missing supporting rows of an EXISTING package need
+        ``approve_supporting``. One transaction, then a read-back check; a repeat writes nothing.
+        """
+        plan = self.preview(mdb_path, identity, bound)
+        result: dict[str, Any] = {"ok": False, "mdb_path": str(mdb_path), "summary": plan.summary(),
+                                  "differences": plan.differences, "warnings": plan.warnings}
+        if plan.errors:
+            result["error"] = "; ".join(plan.errors)
+            return result
+        approved: Any = True if approve_overwrite else set(approved_differences or ())
+        ops: list[dict[str, Any]] = [{"op": "insert", "table": t, "rows": rows} for t, rows in plan.inserts]
+        applied_updates = plan.updates_for(approved)
+        ops.extend(applied_updates)
+        supporting = list(plan.supporting) if approve_supporting else []
+        ops.extend({"op": "insert", "table": x["table"], "rows": x["rows"]} for x in supporting)
+        applied_fields = sum(len(u["set"]) for u in applied_updates)
+        result.update(
+            inserted=sum(len(r) for _, r in plan.inserts) + sum(len(x["rows"]) for x in supporting),
+            updated=len(applied_updates), fields_updated=applied_fields,
+            pending_overwrite=plan.pending_overwrite - applied_fields,
+            supporting_pending=0 if approve_supporting else sum(len(x["rows"]) for x in plan.supporting),
+            comgroup_id=plan.comgroup_id, package_id=plan.package_id)
+        if not ops:
+            result["ok"] = True
+            return result
+        batch = self.context.mdb_service.execute_batch(mdb_path, ops, transaction=True)
+        if not batch.ok:
+            result.update(error=batch.first_error() or "MDB transaction failed.", inserted=0, updated=0,
+                          fields_updated=0)
+            return result
+        check = self.preview(mdb_path, identity, bound)
+        left = {(d["table"], d["key"], d["field"]) for d in check.differences}
+        wrongly_open = [k for k in left if approved is True or k in approved]
+        remaining = bool(check.errors or check.inserts or wrongly_open
+                         or (approve_supporting and check.supporting))
+        if remaining:
+            result.update(error="Write completed but read-back verification failed: "
+                          + "; ".join(check.errors or ["rows differ or are missing"]),
+                          verification_failed=True)
+            return result
+        result.update(ok=True, verified=True)
+        return result
+
+    # -- coordinator contract (WorkflowMdbExportService) ------------------------
+
+    def build_plan(self, snapshot, session) -> ProductPlan:
+        """Read-only plan against the export session's own Package / ComGroup (matched by ID)."""
+        if snapshot is None or getattr(snapshot, "product", None) is None:
+            plan = ProductPlan(identity=ProductIdentity("", "", "", "", ""), mdb_path=str(session.mdb_path))
+            plan.errors.append("Load a product before exporting Product metadata.")
+            return plan
+        identity = ProductIdentity.from_snapshot(snapshot)
+        if session.package_id in (None, ""):
+            plan = ProductPlan(identity=identity, mdb_path=str(session.mdb_path))
+            plan.errors.append("The MDB export session has no Package ID.")
+            return plan
+        return self.preview(session.mdb_path, identity, bound=(session.package_id, session.comgroup_id))
+
+    def export_to_session(
+        self, snapshot, session, selected_article_ids: set[str] | None = None,
+        dry_run: bool = False, overwrite_existing: bool = False,
+    ) -> dict[str, Any]:
+        """Coordinator entry: preview (``dry_run``) or write Product-owned fields of the session's rows.
+
+        Differing existing fields are written only with ``overwrite_existing``; nothing is deleted.
+        """
+        plan = self.build_plan(snapshot, session)
+        if plan.errors:
+            return {"ok": False, "error": "; ".join(plan.errors), "counts": {}}
+        counts = plan.counts()
+        if dry_run:
+            return {"ok": True, "dry_run": True, "counts": counts,
+                    "conflicts": len(plan.updates), "plan": plan}
+        result = self.export(session.mdb_path, ProductIdentity.from_snapshot(snapshot),
+                             approve_overwrite=overwrite_existing,
+                             bound=(session.package_id, session.comgroup_id))
+        result["counts"] = counts
+        if result.get("ok"):
+            result["unchanged"] = sum(c["unchanged"] for c in counts.values())
+            if not result.get("pending_overwrite"):
+                sessions = self.context.mdb_export_session_service
+                sessions.record_workflow(session, "product", {
+                    "inserted": result.get("inserted", 0), "updated": result.get("updated", 0),
+                    "unchanged": result["unchanged"],
+                })
+                sessions.save(session)
+        return result
+
+    # -- target resolution and session binding ---------------------------------
+
+    def describe_target(self, snapshot, sessions, repository_info: dict | None) -> dict[str, Any]:
+        """Step 1: where does this product's MDB live?
+
+        ``kind`` is ``session`` (the product already has one), ``template`` (a new MDB must be
+        created from the selected template; the UI supplies the output folder) or ``existing``
+        (an existing series repository MDB, resolved by program code). Raises
+        :class:`ProductTargetError` when no target can be identified.
+        """
+        repo = repository_info or {}
+        selected = str(repo.get("ocd_path") or "")
+        if selected and not repo.get("is_template"):
+            # The workspace the user selected is authoritative. A stored per-product session that
+            # points at some other MDB must never override it; it is rebound after a successful export.
+            if not Path(selected).is_file():
+                raise ProductTargetError(f"The selected workspace MDB was not found: {selected}")
+            stored = None
+            try:
+                stored = sessions.load(snapshot)
+            except Exception:
+                stored = None            # unreadable stale binding: the selection still wins
+            same = stored is not None and (os.path.normcase(os.path.abspath(stored.mdb_path))
+                                           == os.path.normcase(os.path.abspath(selected)))
+            if same:
+                return {"kind": "session", "mdb_path": stored.mdb_path, "session": stored}
+            return {"kind": "existing", "mdb_path": selected, "session": None,
+                    "template_kind": str(repo.get("name") or ""), "rebind": stored is not None}
+        session = sessions.get_active(snapshot)      # ExportSessionError propagates (missing file)
+        if session is not None:
+            return {"kind": "session", "mdb_path": session.mdb_path, "session": session}
+        repo = repository_info or {}
+        source = str(repo.get("ocd_path") or "")
+        if not source:
+            raise ProductTargetError("Open Repository and select a manufacturer template or series first.")
+        if not Path(source).is_file():
+            raise ProductTargetError(f"The selected repository MDB was not found:\n{source}")
+        return {"kind": "template" if repo.get("is_template") else "existing", "mdb_path": source,
+                "session": None, "template_kind": str(repo.get("name") or "")}
+
+    def prepare_target(self, snapshot, sessions, target: dict[str, Any],
+                       output_folder: str | Path | None = None) -> dict[str, Any]:
+        """Step 2: initialize a new MDB from the template, or leave an existing one as it is."""
+        if target["kind"] == "template":
+            if not output_folder:
+                raise ProductTargetError("Choose an output folder for the new MDB.")
+            session = sessions.initialize(snapshot, output_folder, template_path=target["mdb_path"])
+            return {**target, "kind": "session", "session": session, "mdb_path": session.mdb_path,
+                    "created": True}
+        return {**target, "created": False}
+
+    def verify_identity(self, mdb_path: str | Path, identity: ProductIdentity) -> dict[str, Any]:
+        """Resolve the package by Program Code AND check its ComGroup relationship (never by position)."""
+        from services.mdb_manufacturer import ManufacturerLookupError, select_package
+        try:
+            data = self.context.mdb_service.read_tables(mdb_path, {
+                "pkg": f"SELECT * FROM [{T_PKG}]", "grp": f"SELECT * FROM [{T_GRP}]",
+                "mf": f"SELECT * FROM [{T_MF}]"})
+        except Exception as exc:
+            raise ProductTargetError(f"Could not read the MDB: {exc}") from exc
+        try:
+            package = select_package(data["pkg"], identity.program_code)
+        except ManufacturerLookupError as exc:
+            raise ProductTargetError(str(exc)) from exc
+        groups = [g for g in data["grp"] if g.get("com_ComGroupID") == package.get("com_ComGroupID")]
+        if len(groups) != 1 or _norm(groups[0].get("com_ComGroupCode")) != _norm(identity.comgroup_code):
+            found = groups[0].get("com_ComGroupCode") if groups else None
+            raise ProductTargetError(
+                f"Package {identity.program_code!r} is linked to product line {found!r}, "
+                f"not {identity.comgroup_code!r}.")
+        mf = [m for m in data["mf"] if m.get("com_ManufacturerID") == groups[0].get("com_ManufacturerID")]
+        if len(mf) != 1 or _norm(mf[0].get("reg_ManufacturerCode")) != _norm(identity.manufacturer_code):
+            raise ProductTargetError(
+                f"Product line {identity.comgroup_code!r} does not belong to manufacturer "
+                f"{identity.manufacturer_code!r}.")
+        return {"package_id": package["com_PackageID"], "comgroup_id": groups[0]["com_ComGroupID"],
+                "manufacturer_id": mf[0]["reg_ManufacturerCode"]}
+
+    def bind_session(self, sessions, snapshot, mdb_path: str | Path, identity: ProductIdentity,
+                     template_kind: str = "", rebind: bool = False):
+        """Step 6/7: attach (or refresh) the export session so later workflows use this identity.
+
+        An existing session is refreshed in place; it is rebound to a different package only while
+        no other workflow has exported through it. Without a session, the MDB is attached by
+        Program Code (no sole-package fallback).
+        """
+        import os
+        from services.mdb_export_session_service import ExportSessionError
+        resolved = self.verify_identity(mdb_path, identity)
+        if rebind:
+            # The user explicitly selected this workspace; drop the stale binding to another MDB
+            # (the other MDB file itself is never touched).
+            sessions.discard(snapshot)
+            session = None
+        else:
+            session = sessions.get_active(snapshot)
+        if session is None:
+            return sessions.attach_existing(snapshot, mdb_path, template_kind=template_kind,
+                                            sole_package_fallback=False)
+        same_file = (os.path.normcase(os.path.abspath(session.mdb_path))
+                     == os.path.normcase(os.path.abspath(str(mdb_path))))
+        if not same_file:
+            raise ExportSessionError("The export session belongs to a different MDB.")
+        changed = (session.package_id, session.comgroup_id) != (resolved["package_id"], resolved["comgroup_id"])
+        if changed and any(name != "product" for name in session.workflow_status):
+            raise ExportSessionError(
+                "This session already exported other workflows under a different package; "
+                "it cannot be rebound to another package.")
+        session.package_id = resolved["package_id"]
+        session.comgroup_id = resolved["comgroup_id"]
+        session.manufacturer_id = resolved["manufacturer_id"]
+        session.program_code = identity.program_code
+        session.series_id = identity.comgroup_code
+        sessions.record_workflow(session, "product", {"package_id": session.package_id,
+                                                      "comgroup_id": session.comgroup_id})
+        sessions.save(session)
+        return session
+
+
+class ProductTargetError(RuntimeError):
+    """The Product workflow's target MDB / identity cannot be resolved."""

@@ -23,7 +23,8 @@ from tests.test_pcon_sdk_obx_page import (  # noqa: F401  (fixtures and helpers 
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.pages.sku_results_model import HEADERS, SkuResultsModel
 
-TOTAL = 254_043
+TOTAL = 254_043                  # the LN10 scale the page must handle (performance tests only)
+SMALL_TOTAL = 50                 # enough rows for every functional assertion
 
 
 def make_skus(count: int) -> list[GeneratedSku]:
@@ -34,17 +35,28 @@ def make_skus(count: int) -> list[GeneratedSku]:
             for i in range(1, count + 1)]
 
 
-def test_model_publishes_a_full_result_set_in_constant_time():
+def _check_model_publishes_full_result_set(total, time_limit=None):
     model = SkuResultsModel()
-    skus = make_skus(TOTAL)
+    skus = make_skus(total)
     started = time.perf_counter()
     model.set_results(skus)
     elapsed = time.perf_counter() - started
-    assert model.rowCount() == TOTAL and elapsed < 0.5          # a reference swap, not a per-cell build
-    assert model.sku_at(TOTAL - 1) is skus[-1]
-    assert model.text(TOTAL - 1, 2) == f"LN10NUU BK {TOTAL:06d}"
+    assert model.rowCount() == total
+    if time_limit is not None:
+        assert elapsed < time_limit                             # a reference swap, not a per-cell build
+    assert model.sku_at(total - 1) is skus[-1]
+    assert model.text(total - 1, 2) == f"LN10NUU BK {total:06d}"
     assert model.text(0, 5) == "1.50 GBP" and model.text(1, 5) == "" and model.text(1, 6) == "unpriced: no price"
     assert model.columnCount() == len(HEADERS) == 7 and model.text(0, 3) == "BK 000001"
+
+
+def test_model_publishes_a_full_result_set():
+    _check_model_publishes_full_result_set(SMALL_TOTAL)         # same contract; timing needs the full scale
+
+
+@pytest.mark.performance
+def test_model_publishes_a_full_result_set_in_constant_time():
+    _check_model_publishes_full_result_set(TOTAL, time_limit=0.5)
 
 
 def test_model_is_empty_after_clear_and_ignores_bad_rows():
@@ -54,10 +66,9 @@ def test_model_is_empty_after_clear_and_ignores_bad_rows():
     assert model.rowCount() == 0 and model.sku_at(0) is None and not model.index(0, 0).isValid()
 
 
-def test_the_page_shows_the_complete_set_with_no_cap_and_no_widget_item_per_cell(gen_page, monkeypatch):
-    widget = gen_page
-    skus = make_skus(TOTAL)
-    outcome = GenerationOutcome(skus=skus, nodes=3_112_077, configurations=TOTAL)
+def _check_page_shows_complete_set(widget, monkeypatch, total, time_limit=None):
+    skus = make_skus(total)
+    outcome = GenerationOutcome(skus=skus, nodes=total * 12, configurations=total)
     seen = {}
 
     def fake_generate(self, numbers, rules=(), **kwargs):
@@ -69,16 +80,26 @@ def test_the_page_shows_the_complete_set_with_no_cap_and_no_widget_item_per_cell
     _pick(widget, "chair1")
     started = time.perf_counter()
     _generate(widget)
-    assert time.perf_counter() - started < 5
+    if time_limit is not None:
+        assert time.perf_counter() - started < time_limit
     assert seen["kwargs"]["max_configurations"] is None          # complete generation, no 500 / display cap
-    assert widget._result_model.rowCount() == TOTAL
+    assert widget._result_model.rowCount() == total
     assert not hasattr(widget._result_table, "item")             # a view over the model, not a QTableWidget
-    assert f"Generated {TOTAL:,} valid unique SKU(s) from {TOTAL:,} configuration(s)" in widget._generation_status.text()
+    assert f"Generated {total:,} valid unique SKU(s) from {total:,} configuration(s)" in widget._generation_status.text()
     assert widget._export_action.isEnabled()
     assert not widget._diagnostics_button.isEnabled()             # "Price Selected" needs a selected SKU
     widget._result_table.selectRow(5)
     assert [i.row() for i in widget._result_table.selectionModel().selectedRows()] == [5]
     assert widget._diagnostics_button.isEnabled()
+
+
+def test_the_page_shows_the_complete_set_with_no_cap_and_no_widget_item_per_cell(gen_page, monkeypatch):
+    _check_page_shows_complete_set(gen_page, monkeypatch, SMALL_TOTAL)
+
+
+@pytest.mark.performance
+def test_the_page_shows_a_full_254k_set_within_the_time_budget(gen_page, monkeypatch):
+    _check_page_shows_complete_set(gen_page, monkeypatch, TOTAL, time_limit=5)
 
 
 def test_completion_is_reported_only_after_the_results_are_published(gen_page, monkeypatch):

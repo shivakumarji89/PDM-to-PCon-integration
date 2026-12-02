@@ -485,6 +485,15 @@ class ProductPage(BasePage):
         self._info_program = QLineEdit(product_section)
         self._info_material = QLineEdit(product_section)
         self._info_range_id = QLineEdit(product_section)
+        # Derived, read-only: the Product Line label equals its code; the Program label is the
+        # readable Product Range (reference MDB convention). Not manual inputs.
+        self._info_line_label = QLabel("-", product_section)
+        self._info_program_label = QLabel("-", product_section)
+        self._export_product_btn = QPushButton("Export Product to MDB...", product_section)
+        self._export_product_btn.setToolTip(
+            "Compare this product's Manufacturer, Product Line and Program with the target MDB, "
+            "review the differences, then create or update only what you approve.")
+        self._export_product_btn.clicked.connect(self._on_export_product_to_mdb)
         for edit in (self._info_manufacturer, self._info_product_line, self._info_program,
                      self._info_material, self._info_range_id):
             edit.setPlaceholderText("Export value")
@@ -506,9 +515,12 @@ class ProductPage(BasePage):
         product_form.addRow("New Product:", self._info_new)
         product_form.addRow("Manufacturer:", self._info_manufacturer)
         product_form.addRow("Product Line:", self._info_product_line)
+        product_form.addRow("Product Line Label:", self._info_line_label)
         product_form.addRow("Program Code:", self._info_program)
+        product_form.addRow("Program Label:", self._info_program_label)
         product_form.addRow("Material Package:", self._info_material)
         product_form.addRow("PDM Range ID:", self._info_range_id)
+        product_form.addRow(self._export_product_btn)
         engineering_layout.addWidget(product_section)
 
         self._context_stack = QStackedWidget(engineering_section)
@@ -546,45 +558,6 @@ class ProductPage(BasePage):
         layout = QVBoxLayout(page)
         standard_layout(layout, "section")
 
-        # Maintenance compares the two independently loaded sources visually.
-        # This is informational only: it does not validate either snapshot or
-        # block the workflow when tables are empty or absent.
-        source_section = QGroupBox("Loaded Source Tables", page)
-        self._maintenance_source_section = source_section
-        source_section.setVisible(False)
-        source_layout = QVBoxLayout(source_section)
-        standard_layout(source_layout, "compact")
-        self._maintenance_source_table = QTableWidget(source_section)
-        self._maintenance_source_table.setObjectName("maintenanceSourceTableSummary")
-        self._maintenance_source_table.setColumnCount(3)
-        self._maintenance_source_table.setHorizontalHeaderLabels(
-            ["Table / Data", "PDM Snapshot", "MDB Snapshot"]
-        )
-        self._maintenance_source_table.setRowCount(len(self._STATUS_ROWS))
-        self._maintenance_source_table.verticalHeader().setVisible(False)
-        self._maintenance_source_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
-        )
-        self._maintenance_source_table.setSelectionMode(
-            QAbstractItemView.SelectionMode.NoSelection
-        )
-        self._maintenance_source_table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.Stretch
-        )
-        self._maintenance_source_table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Stretch
-        )
-        self._maintenance_source_table.horizontalHeader().setSectionResizeMode(
-            2, QHeaderView.ResizeMode.Stretch
-        )
-        for row, (label, _attr) in enumerate(self._STATUS_ROWS):
-            self._maintenance_source_table.setItem(row, 0, QTableWidgetItem(label))
-            self._maintenance_source_table.setItem(row, 1, QTableWidgetItem("Not loaded"))
-            self._maintenance_source_table.setItem(row, 2, QTableWidgetItem("Not loaded"))
-        source_layout.addWidget(self._maintenance_source_table)
-        layout.addWidget(source_section)
-        self._refresh_maintenance_source_table()
-
         link_section = QGroupBox("Product Link", page)
         link_section.hide()
         link_layout = QHBoxLayout(link_section)
@@ -600,7 +573,6 @@ class ProductPage(BasePage):
     def _on_shared_repository_loaded(self, snapshot) -> None:
         self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
-        self._refresh_maintenance_source_table()
         if self._context_module == WorkbenchModule.MAINTENANCE:
             message = (
                 "MDB repository loaded. Ready to establish PDM ↔ MDB link."
@@ -614,7 +586,6 @@ class ProductPage(BasePage):
         self._context.register_maintenance_snapshot(None)
         self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
-        self._refresh_maintenance_source_table()
         self.snapshot_changed.emit()
 
     def _refresh_engineering_context_from_available_source(self) -> None:
@@ -640,7 +611,7 @@ class ProductPage(BasePage):
                 self._info_catalogue, self._info_range, self._info_status,
                 self._info_super, self._info_new, self._info_manufacturer,
                 self._info_product_line, self._info_program, self._info_material,
-                self._info_range_id,
+                self._info_range_id, self._info_line_label, self._info_program_label,
             ):
                 widget.setText("-")
             self._update_status_rows(None)
@@ -658,6 +629,150 @@ class ProductPage(BasePage):
             self._display_product_info(None)
         self._refresh_export_metadata(product, snapshot_override=snapshot)
         self._update_status_rows(snapshot)
+
+    # -- Product Workflow: identity export to the target MDB ----------------
+
+    def _product_runner(self):
+        runner = getattr(self, "_product_export_runner", None)
+        if runner is None:
+            from ui.workers.export_runner import ExportRunner
+            runner = self._product_export_runner = ExportRunner(self)
+        return runner
+
+    def _on_export_product_to_mdb(self) -> None:
+        """Identify target -> initialize/attach -> compare -> preview -> confirm -> export -> bind session."""
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from services.mdb_export_session_service import ExportSessionError
+        from services.product_mdb_export_service import (
+            ProductIdentity, ProductMdbExportService, ProductTargetError)
+        from ui.dialogs.product_export_dialog import ProductExportDialog
+        from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
+
+        title = "Export Product to MDB"
+        snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
+                    else self._context.active_snapshot)
+        product = self._repository_link_product()
+        if (snapshot is None or snapshot.product is None or product is None
+                or snapshot.product.code != product.code):
+            QMessageBox.information(self, title, "Load a product first.")
+            return
+        runner = self._product_runner()
+        if not runner.begin(title):
+            QMessageBox.information(self, title, "An export is already running.")
+            return
+        sessions = self._context.mdb_export_session_service
+        service = ProductMdbExportService(self._context)
+        try:
+            service.template_path = service.default_template(snapshot, self._context.maintenance_repository_info)
+        except Exception:
+            service.template_path = None      # defaults are optional; the plan reports what is missing
+        try:
+            self._save_export_identity_edits()          # the panel values are the single source
+            identity = ProductIdentity.from_snapshot(snapshot)
+            target = service.describe_target(snapshot, sessions, self._context.maintenance_repository_info)
+            if target["kind"] == "session" and not ensure_workspace_type_known(
+                    self, sessions, target["session"], title):
+                runner.end()
+                return
+            folder = None
+            if target["kind"] == "template":
+                folder = QFileDialog.getExistingDirectory(
+                    self, "Choose a product-specific output folder for the new MDB (created from the template)")
+                if not folder:
+                    runner.end()
+                    return
+        except (ExportSessionError, ProductTargetError) as exc:
+            runner.end()
+            QMessageBox.warning(self, title, str(exc))
+            return
+        except Exception:
+            runner.end()
+            raise
+
+        def prepare(emit):
+            emit("Preparing the target MDB...")
+            prepared = service.prepare_target(snapshot, sessions, target, folder)
+            emit("Comparing the product with the MDB...")
+            return prepared, service.preview(prepared["mdb_path"], identity)
+
+        def prepared_ok(result) -> None:
+            runner.end()
+            prepared, plan = result
+            if plan.errors:
+                QMessageBox.warning(self, title, "The comparison could not be completed:\n\n"
+                                    + "\n".join(plan.errors))
+                return
+            if plan.defaults_from and not plan.differences and not plan.supporting:
+                # Direct creation: nothing in the target MDB to compare with.
+                created = ", ".join(f"{len(rows)} {table.replace('tCOMd_', '')}" for table, rows in plan.inserts)
+                if QMessageBox.question(
+                        self, title,
+                        "The MDB has no package of this manufacturer yet, so there is nothing to compare."
+                        f"{chr(10)}{chr(10)}Create the product directly in:{chr(10)}{prepared['mdb_path']}"
+                        f"{chr(10)}{chr(10)}Rows to create: {created}{chr(10)}Defaults are copied from the template:"
+                        f"{chr(10)}{plan.defaults_from}{chr(10)}{chr(10)}No existing record is changed or deleted.",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                    return
+                approved, support = set(), False
+            else:
+                dialog = ProductExportDialog(plan, self, prepared["mdb_path"])
+                if dialog.exec() != dialog.DialogCode.Accepted:
+                    return
+                approved = dialog.approved_differences()
+                support = dialog.approve_supporting()
+            if not runner.begin(title):
+                return
+
+            def write(emit):
+                emit("Writing the product to the MDB...")
+                outcome = service.export(prepared["mdb_path"], identity,
+                                         approved_differences=approved, approve_supporting=support)
+                if not outcome.get("ok"):
+                    return outcome, None, None
+                emit("Binding the export session...")
+                try:
+                    session = service.bind_session(sessions, snapshot, prepared["mdb_path"], identity,
+                                                   template_kind=str(prepared.get("template_kind") or ""),
+                                                   rebind=bool(prepared.get("rebind")))
+                except Exception as exc:  # the write is committed; say so precisely
+                    return outcome, None, str(exc)
+                return outcome, session, None
+
+            def written(res) -> None:
+                runner.end()
+                outcome, session, bind_error = res
+                if not outcome.get("ok"):
+                    QMessageBox.critical(self, title, "Export failed. The MDB was not changed by this export.\n\n"
+                                         f"{outcome.get('error', 'unknown error')}")
+                    return
+                text = (f"MDB: {prepared['mdb_path']}\n\n"
+                        f"Rows inserted: {outcome['inserted']}\n"
+                        f"Fields overwritten (approved): {outcome.get('fields_updated', 0)}\n"
+                        f"Differences left unchanged: {outcome.get('pending_overwrite', 0)}\n"
+                        f"Supporting rows not created: {outcome.get('supporting_pending', 0)}")
+                if session is not None:
+                    text += (f"\n\nExport session ready: package {session.package_id}, "
+                             f"product line {session.comgroup_id}, program '{session.program_code}'.")
+                if bind_error:
+                    QMessageBox.warning(self, title, text + "\n\nThe rows were written, but the export "
+                                        f"session could not be bound:\n{bind_error}")
+                else:
+                    QMessageBox.information(self, title, text)
+                self.snapshot_changed.emit()
+                self._refresh_export_metadata(product)
+
+            def write_failed(message: str) -> None:
+                runner.end()
+                QMessageBox.critical(self, title, f"Export failed.\n\n{message}")
+
+            runner.run(write, finished=written, failed=write_failed)
+
+        def prepare_failed(message: str) -> None:
+            runner.end()
+            QMessageBox.warning(self, title, f"Could not prepare the MDB:\n{message}")
+
+        runner.run(prepare, finished=prepared_ok, failed=prepare_failed)
 
     def _on_establish_repository(self) -> None:
         """Persist the Product <-> Repository relationship for the shared workspace."""
@@ -729,10 +844,10 @@ class ProductPage(BasePage):
         self._context.activate_snapshot_source(snapshot_source_for_module(module))
         self._repository_workspace.setVisible(repository_context)
         self._context_stack.setCurrentIndex(1 if repository_context else 0)
-        if hasattr(self, "_maintenance_source_section"):
-            self._maintenance_source_section.setVisible(
-                module == WorkbenchModule.MAINTENANCE
-            )
+        # Repository-backed workflows currently have no secondary context
+        # content here. Hide the empty stacked page instead of leaving a
+        # large blank panel beneath the Product fields.
+        self._context_stack.setVisible(not repository_context)
         if repository_context:
             self._repository_workspace.refresh()
         self._refresh_engineering_context_from_available_source()
@@ -747,7 +862,6 @@ class ProductPage(BasePage):
                 self._context.mdb_import_snapshot,
             )
         self._update_repository_actions()
-        self._refresh_maintenance_source_table()
 
     # -- search ------------------------------------------------------------
     def _on_search_text_changed(self, text: str) -> None:
@@ -1184,7 +1298,8 @@ class ProductPage(BasePage):
         product = product or self._repository_link_product()
         if product is None:
             for label in (self._info_manufacturer, self._info_product_line,
-                          self._info_program, self._info_material, self._info_range_id):
+                          self._info_program, self._info_material, self._info_range_id,
+                          self._info_line_label, self._info_program_label):
                 label.setText("-")
             return
         snapshot = snapshot_override
@@ -1214,13 +1329,32 @@ class ProductPage(BasePage):
         self._info_manufacturer.setText(manufacturer or "-")
         self._info_product_line.setText(line or "-")
         self._info_program.setText(program or "-")
-        self._info_material.setText(material or "")
-        self._info_range_id.setText((snapshot.export_pdm_range_id_override if same else "") or product.series_id or "")
+        self._info_material.setText(material or "-")
+        self._info_range_id.setText((snapshot.export_pdm_range_id_override if same else "") or product.series_id or "-")
         if same:
-            self._info_manufacturer.setText(snapshot.export_manufacturer_override or manufacturer or "")
+            self._info_manufacturer.setText(snapshot.export_manufacturer_override or manufacturer or "-")
             self._info_product_line.setText(snapshot.generation_series or line or "")
             self._info_program.setText(snapshot.generation_program or program or "")
-            self._info_material.setText(f"{snapshot.material_manufacturer_code}/{snapshot.material_package_code}")
+            mf, pk = snapshot.material_manufacturer_code, snapshot.material_package_code
+            self._info_material.setText(f"{mf}/{pk}" if (mf or pk) else "-")
+        self._update_derived_labels(product)
+
+    def _update_derived_labels(self, product: Product | None) -> None:
+        """Product Line label == its code; Program label == the readable range name."""
+        line = self._info_product_line.text().strip()
+        self._info_line_label.setText(line if line and line != "-" else "-")
+        program = self._info_program.text().strip()
+        label = ""
+        if product is not None:
+            label = (product.range_name or product.name or "").strip()
+        label = label or (program if program != "-" else "")
+        self._info_program_label.setText(label or "-")
+
+    @staticmethod
+    def _identity_text(edit) -> str:
+        """The edit's value; the '-' placeholder shown for an unresolved value is not a value."""
+        text = edit.text().strip()
+        return "" if text == "-" else text
 
     def _save_export_identity_edits(self) -> None:
         """Persist Engineering Context edits on the active snapshot for export."""
@@ -1234,10 +1368,10 @@ class ProductPage(BasePage):
             return
         if snapshot.product.code != product.code:
             return
-        snapshot.export_manufacturer_override = self._info_manufacturer.text().strip()
-        snapshot.generation_series = self._info_product_line.text().strip()
-        snapshot.generation_program = self._info_program.text().strip()
-        material = self._info_material.text().strip()
+        snapshot.export_manufacturer_override = self._identity_text(self._info_manufacturer)
+        snapshot.generation_series = self._identity_text(self._info_product_line)
+        snapshot.generation_program = self._identity_text(self._info_program)
+        material = self._identity_text(self._info_material)
         if "/" in material:
             mf, pk = material.split("/", 1)
             snapshot.material_manufacturer_code = mf.strip()
@@ -1245,7 +1379,8 @@ class ProductPage(BasePage):
         elif material:
             # A single value is treated as package code, preserving manufacturer.
             snapshot.material_package_code = material
-        snapshot.export_pdm_range_id_override = self._info_range_id.text().strip()
+        snapshot.export_pdm_range_id_override = self._identity_text(self._info_range_id)
+        self._update_derived_labels(product)
 
     def _selected_product(self) -> Product | None:
         item = self._current_item()
@@ -1838,34 +1973,6 @@ class ProductPage(BasePage):
 
         ready, _reason = self._compute_readiness(snapshot)
         self._readiness.setText("READY" if ready else "INCOMPLETE")
-        self._refresh_maintenance_source_table()
-
-    def _refresh_maintenance_source_table(self) -> None:
-        """Display PDM and MDB table counts independently for Maintenance."""
-        table = getattr(self, "_maintenance_source_table", None)
-        if table is None:
-            return
-        snapshots = (self._context.pdm_snapshot, self._context.mdb_import_snapshot)
-        for row, (label, attr) in enumerate(self._STATUS_ROWS):
-            for column, snapshot in enumerate(snapshots, start=1):
-                if snapshot is None:
-                    value = "Not loaded"
-                elif label == "Product":
-                    value = "Loaded" if snapshot.product is not None else "Empty"
-                elif label == "Metadata":
-                    value = (
-                        "Loaded"
-                        if snapshot.metadata and snapshot.metadata.source
-                        else "Empty"
-                    )
-                else:
-                    count = len(getattr(snapshot, attr, []) or [])
-                    value = f"Loaded ({count})" if count else "Empty (0)"
-                item = table.item(row, column)
-                if item is None:
-                    item = QTableWidgetItem()
-                    table.setItem(row, column, item)
-                item.setText(value)
 
     def _compute_readiness(self, snapshot) -> tuple[bool, str]:
         if snapshot is None or snapshot.product is None:
@@ -1880,6 +1987,7 @@ class ProductPage(BasePage):
             self._info_catalogue, self._info_range,
             self._info_manufacturer, self._info_product_line, self._info_program,
             self._info_material, self._info_range_id,
+            self._info_line_label, self._info_program_label,
         ):
             label.setText("-")
         self._update_status_rows(None)

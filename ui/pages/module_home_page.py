@@ -204,7 +204,7 @@ class _StatusItem(QWidget):
     """Icon + status dot + label + value, used in the header and the footer."""
 
     clicked = Signal(str)
-    _GOOD = {"connected", "available", "loaded", "ready"}
+    _GOOD = {"connected", "available", "loaded", "ready", "linked"}
 
     def __init__(self, icon: str, label: str, value: str, *, icon_color: str = "#4A5565",
                  icon_size: int = 34, font_size: int = 12, show_value: bool = True,
@@ -733,25 +733,6 @@ class ModuleHomePage(QWidget):
             self._application_status,
         ))
         root.addWidget(strip)
-
-        # --- additional tools ----------------------------------------------
-        utility_row = QHBoxLayout()
-        note = QLabel("Additional tools")
-        note.setStyleSheet(f"color:{_MUTED}; font-size:11px; font-weight:700; background:transparent;")
-        utility_row.addWidget(note)
-        syte_line = QPushButton("SyteLine Export  →")
-        syte_line.setObjectName("syteLineExportButton")
-        syte_line.setCursor(Qt.CursorShape.PointingHandCursor)
-        syte_line.setFlat(True)
-        syte_line.setStyleSheet(
-            f"QPushButton {{ color:{_MUTED}; background:transparent; border:0; padding:3px 8px; "
-            "font-size:11px; font-weight:700; } QPushButton:hover { color:#4D941D; }"
-        )
-        syte_line.clicked.connect(lambda: self.module_selected.emit(WorkbenchModule.SYTELINE_EXPORT))
-        utility_row.addWidget(syte_line)
-        utility_row.addStretch(1)
-        root.addLayout(utility_row)
-        self._syteline_button = syte_line
 
         self.refresh_status()
 

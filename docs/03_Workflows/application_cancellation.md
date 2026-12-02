@@ -37,9 +37,8 @@ longer have a consumer, without destroying objects still used by its worker.
 - [`ProgressReporter`](../../core/progress.py) owns the token; `begin()` cannot
   erase an early request. Worker progress boundaries observe the scoped token.
   Cancellation/failure does not force the progress bar to 100%.
-- OBX's pause-aware `ValidationControl` and SyteLine's `ExportJob` retain their
-  public APIs while using the shared cancellation primitive.
-
+- OBX's pause-aware `ValidationControl` retains its
+  public API while using the shared cancellation primitive.
 Example for a service caller outside a Qt worker:
 
 ```python
@@ -65,7 +64,6 @@ Cancelling until a terminal outcome, then becomes Close.
 | Article OBX Generator / Build Permutations popup Cancel | [`article_obx_generator_page.py`](../../ui/pages/article_obx_generator_page.py), `ReportedTask` | [`ArticlePermutationService`](../../services/article_obx/article_permutation_service.py): recursive property choices, option combinations, articles, and result return |
 | CET SIF validation popup Cancel | [`cet_sif_validation_page.py`](../../ui/pages/cet_sif_validation_page.py), `ReportedTask` | [`SifValidationService`](../../services/sif_validation_service.py): currency groups, query windows, records and streamed results; connection closed on every outcome |
 | OBX Validation Cancel, including while paused | [`obx_validation_page.py`](../../ui/pages/obx_validation_page.py), `_on_cancel`, worker rounds | [`obx_validation_service.py`](../../services/obx_validation_service.py), [`cancellable_sif_validation_service.py`](../../services/cancellable_sif_validation_service.py), [`cancellable_pdm_repository.py`](../../repositories/cancellable_pdm_repository.py): shared control, active cursor cancellation, worker drain and queued-result guards |
-| SyteLine export Cancel / closing its active page | [`syteline_export_page.py`](../../ui/pages/syteline_export_page.py), export worker | [`ExportJob`](../../services/syteline_export/job.py) and [`pipeline`](../../services/syteline_export/pipeline/): queries, records, helper loops and stages; cancellation before publish discards staging |
 | Price roll-over Scan / Apply popup Cancel | [`price_rollover_dialog.py`](../../ui/dialogs/price_rollover_dialog.py), `ReportedTask` | [`PriceUpdateService`](../../services/price_update_service.py): discovery, files, PDM lookup batches and rows, staged package writes; completed packages retained and counted |
 | Base Length Check popup Cancel | [`base_length_check_dialog.py`](../../ui/dialogs/base_length_check_dialog.py), `ReportedTask` | Same service: packages, PDM lookups and records; cancellation prevents registry-write follow-up |
 | Scan Versions / Update Version popup Cancel | [`version_update_dialog.py`](../../ui/dialogs/version_update_dialog.py), `ReportedTask` | [`VersionUpdateService`](../../services/version_update_service.py): folders, files, series and staged writes; committed series retained and counted |
@@ -92,7 +90,6 @@ They intentionally do not cancel a different, already-running operation.
 | Article-range exclusion Cancel | [`articles_page.py`](../../ui/pages/articles_page.py): do not apply pending exclusions |
 | Class code-edit Cancel | [`class_creation_page.py`](../../ui/pages/class_creation_page.py): do not apply pending code edits |
 | Review generation-options Cancel | [`review_page.py`](../../ui/pages/review_page.py): leave generation overrides unchanged |
-| SyteLine configuration-choice Cancel | [`syteline_export_page.py`](../../ui/pages/syteline_export_page.py): discard pending configuration choice, not the separate active export |
 | Repository browser Cancel and class-classification rejection | [`repository_workspace.py`](../../ui/widgets/repository_workspace.py): do not start extraction / do not publish the newly extracted snapshot |
 | Native open/save/directory dialogs throughout import/export and project workflows | Empty/rejected selection exits before the selected read/write stage; previously committed stages are not rolled back |
 
@@ -135,9 +132,6 @@ runner so closing/destroying the dialog cannot destroy a running thread.
   reports completed counts rather than claiming that nothing was written.
   Individual replacements are atomic; a multi-file package replacement group
   is not power-loss atomic, and cancellation is deferred across that group.
-- SyteLine writes to staging, releases its site lock and database sessions on
-  unwind, and never publishes cancelled staging output. Final publication has an
-  explicit non-interruptible commit boundary.
 - Task-owned reporters, timers and signals survive destroyed widgets until their
   workers drain. No cleanup path kills a Python or Qt worker thread.
 
@@ -155,8 +149,7 @@ New deterministic cancellation coverage:
 - [`test_price_version_cancellation.py`](../../tests/test_price_version_cancellation.py)
   and [`test_maintenance_dialog_cancellation.py`](../../tests/test_maintenance_dialog_cancellation.py):
   package/series cancellation, staged-file integrity and dialog lifecycle.
-- [`test_obx_cancellation.py`](../../tests/test_obx_cancellation.py) and
-  [`test_syteline_cancellation.py`](../../tests/test_syteline_cancellation.py):
+- [`test_obx_cancellation.py`](../../tests/test_obx_cancellation.py):
   pause/cancel, worker draining, cursor tracking, pre-start cancellation,
   query/helper-loop checkpoints and publication races.
 - Existing pricing lifecycle tests now expect real cancellation, not continued
@@ -199,38 +192,8 @@ Additional shared and supporting changes:
   cancellable engineering/member and article-set construction on staged snapshots.
 - [`repositories/pdm_repository.py`](../../repositories/pdm_repository.py):
   ordinary read-query cancellation boundaries without changing SQL/pricing rules.
-- [`ui/pages/syteline_export_worker.py`](../../ui/pages/syteline_export_worker.py):
-  task-owned signals and guarded queued delivery.
 - [`ui/dialogs/pdm_changes_dialog.py`](../../ui/dialogs/pdm_changes_dialog.py):
   safe background ownership for a monitor that permits work to continue on Close.
-- SyteLine pipeline plumbing:
-  [`db.py`](../../services/syteline_export/pipeline/db.py),
-  [`run.py`](../../services/syteline_export/pipeline/run.py),
-  [`run_base.py`](../../services/syteline_export/pipeline/run_base.py),
-  [`bom_export.py`](../../services/syteline_export/pipeline/bom_export.py),
-  [`helpers_fabric.py`](../../services/syteline_export/pipeline/helpers_fabric.py),
-  [`helpers_misc.py`](../../services/syteline_export/pipeline/helpers_misc.py),
-  [`io_output.py`](../../services/syteline_export/pipeline/io_output.py),
-  [`netsem.py`](../../services/syteline_export/pipeline/netsem.py).
-- SyteLine stage checkpoints:
-  [`stage_p00_setup.py`](../../services/syteline_export/pipeline/stage_p00_setup.py),
-  [`stage_p01_item_head.py`](../../services/syteline_export/pipeline/stage_p01_item_head.py),
-  [`stage_p02_option_rows.py`](../../services/syteline_export/pipeline/stage_p02_option_rows.py),
-  [`stage_p03_materials.py`](../../services/syteline_export/pipeline/stage_p03_materials.py),
-  [`stage_p04_feature_templates.py`](../../services/syteline_export/pipeline/stage_p04_feature_templates.py),
-  [`stage_p05_item_row.py`](../../services/syteline_export/pipeline/stage_p05_item_row.py),
-  [`stage_p06_item_tail.py`](../../services/syteline_export/pipeline/stage_p06_item_tail.py),
-  [`stage_p07_converted_rows.py`](../../services/syteline_export/pipeline/stage_p07_converted_rows.py),
-  [`stage_p08_postprocess.py`](../../services/syteline_export/pipeline/stage_p08_postprocess.py),
-  [`stage_p09_patches.py`](../../services/syteline_export/pipeline/stage_p09_patches.py),
-  [`stage_p10_bom.py`](../../services/syteline_export/pipeline/stage_p10_bom.py),
-  [`stage_p11_finish.py`](../../services/syteline_export/pipeline/stage_p11_finish.py).
 - Existing regression expectations updated where cancellation is now observed
   earlier: [`test_sif_obx_validation_parity.py`](../../tests/test_sif_obx_validation_parity.py),
-  [`test_syteline_export_page_run.py`](../../tests/test_syteline_export_page_run.py),
-  [`test_syteline_job.py`](../../tests/test_syteline_job.py),
-  [`test_syteline_pipeline_end_to_end.py`](../../tests/test_syteline_pipeline_end_to_end.py),
-  [`test_syteline_pipeline_helpers_fabric.py`](../../tests/test_syteline_pipeline_helpers_fabric.py),
-  [`test_syteline_pipeline_stage_p00.py`](../../tests/test_syteline_pipeline_stage_p00.py),
-  [`test_syteline_pipeline_stage_p11.py`](../../tests/test_syteline_pipeline_stage_p11.py),
   and [`test_pricing_worker_lifecycle.py`](../../tests/test_pricing_worker_lifecycle.py).

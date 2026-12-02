@@ -10,7 +10,7 @@ Usage (repo root)::
     python tools/perf_phase1_baseline.py --only materialize,articles --sizes 1000,3000
     python tools/perf_phase1_baseline.py --only bridge --bridge-rows 5000,20000,50000
 
-Sections: ``materialize``, ``articles``, ``classcreation``, ``syteline``, ``json``, ``bridge``.
+Sections: ``materialize``, ``articles``, ``classcreation``, ``json``, ``bridge``.
 """
 from __future__ import annotations
 
@@ -153,33 +153,6 @@ def bench_classcreation(sizes, width_values=90):
     return rows
 
 
-# -- SyteLine -------------------------------------------------------------------
-def bench_syteline(list_sizes=(20_000, 100_000), calls=100, items=5000):
-    from services.syteline_export.pipeline.netsem import list_contains
-    rows = []
-    for size in list_sizes:
-        ints = list(range(size))
-        strs = [f"{i}~{i}" for i in range(size)]
-        seconds_i, _ = _timed(lambda: [list_contains(ints, -1 - k) for k in range(calls)])
-        seconds_s, _ = _timed(lambda: [list_contains(strs, f"x{k}") for k in range(calls)])
-        rows.append({"list_size": size, "miss_lookups": calls,
-                     "int_list_s": round(seconds_i, 3), "str_list_s": round(seconds_s, 3)})
-        print("syteline list", rows[-1], flush=True)
-    from tests.test_syteline_pipeline_stage_p00 import ITEM_Q, make, sql_calls
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        h = make(Path(tmp), items=[{"LongItem": f"ITEM{i:06d}"} for i in range(items)])
-        seconds, _ = _timed(h.p00_setup)
-        rows.append({"p00_items": items, "p00_seconds": round(seconds, 4),
-                     "item_query_executions": len(sql_calls(h, ITEM_Q)),
-                     "arrayList23_len": len(h.v.arrayList23), "item_rows": len(h.v.item_rows)})
-        for name in list(vars(h.v)):
-            writer = getattr(h.v, name)
-            if name.startswith("streamWriter") and hasattr(writer, "close"):
-                writer.close()
-        print("syteline p00", rows[-1], flush=True)
-    return rows
-
-
 # -- JSON cache writers --------------------------------------------------------
 def bench_json(sizes):
     from services.pdm_service import PDMService
@@ -254,7 +227,7 @@ def bench_bridge(row_counts, op_counts=(50, 200, 400)):
     return rows
 
 
-SECTIONS = ("materialize", "articles", "classcreation", "syteline", "json", "bridge")
+SECTIONS = ("materialize", "articles", "classcreation", "json", "bridge")
 
 
 def main(argv=None) -> int:
@@ -271,7 +244,6 @@ def main(argv=None) -> int:
         "materialize": lambda: bench_materialize(sizes, structures=1),
         "articles": lambda: bench_articles(sizes),
         "classcreation": lambda: bench_classcreation(sizes),
-        "syteline": lambda: bench_syteline(),
         "json": lambda: bench_json(sizes),
         "bridge": lambda: bench_bridge([int(v) for v in args.bridge_rows.split(",") if v]),
     }

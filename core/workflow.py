@@ -45,8 +45,6 @@ WORKFLOW_ITEMS: tuple[WorkflowItem, ...] = (
                  "Review and update OCD and ODB export versions for selected series."),
     WorkflowItem(WorkflowStep.BULK_REPOSITORY_LINK, "Repository Link",
                  "Discover published series and establish their PDM product links."),
-    WorkflowItem(WorkflowStep.SYTELINE_EXPORT, "SyteLine Export",
-                 "Configure the standalone legacy SyteLine export module."),
     # Metatype module: independent of the CET SIF feature flag below.
     WorkflowItem(WorkflowStep.METATYPE_CREATION, "Create Metatype",
                  "Create a polymorphic Metatype for a series in the HMX repository."),

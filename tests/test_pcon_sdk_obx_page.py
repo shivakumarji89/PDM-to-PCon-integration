@@ -7,7 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QDate, QItemSelectionModel, QThreadPool
+import shiboken6
+from PySide6.QtCore import QCoreApplication, QDate, QEvent, QItemSelectionModel, QThreadPool
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core.enums import WorkflowStep
@@ -37,13 +38,36 @@ def drain(timeout_ms: int = 10000) -> None:
 
 
 def dispose(widget) -> None:
-    """Hide the page's progress dialog and delete the page, then flush pending deletes."""
+    """Idempotently dispose a page and flush its pending Qt deletions."""
+    # A fixture finalizer may run after a test has explicitly disposed its page.
+    # Accessing attributes on an already-deleted PySide wrapper raises RuntimeError
+    # and can destabilize Qt teardown, so validate the wrapper before touching it.
+    if not shiboken6.isValid(widget):
+        return
     dialog = getattr(widget, "_progress_dialog", None)
     if dialog is not None:
         dialog.hide()
     widget._article_dialog.hide()
     widget.deleteLater()
     drain()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # processEvents() alone never deletes
+    QCoreApplication.processEvents()
+
+
+def test_dispose_is_safe_when_called_twice():
+    widget = PconArticleObxGeneratorPage(context=None)
+    dispose(widget)
+    dispose(widget)  # repeated cleanup must not touch an invalid C++ wrapper
+
+
+def test_failure_popup_is_non_blocking_and_safe_when_page_is_deleted_during_the_failure():
+    """Regression: a failed startup load used a modal QMessageBox.critical (nested exec) inside the worker
+    callback; deleting the page meanwhile destroyed it mid-exec (0xc0000374). Real dialog path, not mocked."""
+    widget = PconArticleObxGeneratorPage(context=None)     # no repository configured -> the startup load fails
+    widget.deleteLater()
+    drain()                                                # must return, not block in a modal exec
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not shiboken6.isValid(widget)
 
 
 def test_step_is_registered_under_qa_and_in_workflow_items():
@@ -55,7 +79,7 @@ def test_step_is_registered_under_qa_and_in_workflow_items():
     assert WorkflowStep.PCON_ARTICLE_OBX_GENERATOR in qa and WorkflowStep.ARTICLE_OBX_GENERATOR not in qa   # legacy removed
     # Other modules are untouched.
     for module in (WorkbenchModule.DEVELOPMENT, WorkbenchModule.MAINTENANCE, WorkbenchModule.METATYPE,
-                   WorkbenchModule.BULK_UPDATE, WorkbenchModule.SYTELINE_EXPORT, WorkbenchModule.OAP):
+                   WorkbenchModule.BULK_UPDATE, WorkbenchModule.OAP):
         assert WorkflowStep.PCON_ARTICLE_OBX_GENERATOR not in module_workflows(module)
 
 
@@ -134,7 +158,7 @@ def _program(widget, name):
 def _boxes(monkeypatch):
     monkeypatch.setattr(page_module.QMessageBox, "information", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "warning", Mock())
-    monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_show_error", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "question", Mock(return_value=QMessageBox.StandardButton.Yes))
     monkeypatch.setattr(page_module.QMessageBox, "exec", Mock(return_value=0))   # the Price Diagnostics dialog
     # The Property Selection popup is modal; these tests exercise the engine path, so they answer it with
@@ -331,7 +355,7 @@ def test_basket_validation_button_is_disabled_while_a_task_runs(page):
     widget._run = None
     widget._update_controls()
     assert widget._basket_validation_button.isEnabled()
-    dispose(widget)
+    # The page fixture owns cleanup; do not dispose it here as well.
 
 
 def test_page_module_has_no_pcon_runtime_dependency(monkeypatch):
@@ -462,7 +486,7 @@ def test_currency_must_be_chosen_when_the_repository_has_several(gen_page):
     widget._price_generated_skus()
     drain()
     assert "Choose a currency (EUR, GBP)" in widget._generation_status.text()
-    page_module.QMessageBox.critical.assert_called_once()
+    PconArticleObxGeneratorPage._show_error.assert_called_once()
     assert _results(widget, 5) == ["", "", ""]
     assert widget._diagnostics_button.isEnabled()      # can be retried
 
@@ -472,7 +496,7 @@ def test_malformed_article_data_is_reported_and_the_page_recovers(gen_page):
     _pick(widget, "broken")
     _generate(widget)
     assert "Malformed OCD data for article BROKEN" in widget._generation_status.text()
-    assert page_module.QMessageBox.critical.call_count == 1
+    assert PconArticleObxGeneratorPage._show_error.call_count == 1
     assert generation_available(widget) and not widget._obx_actions_button.isEnabled()
 
 
@@ -532,7 +556,7 @@ def test_export_failure_is_reported(gen_page, tmp_path, monkeypatch):
     widget._export_obx()
     drain()
     assert "Exporting OBX failed: Cannot write" in widget._generation_status.text()
-    page_module.QMessageBox.critical.assert_called_once()
+    PconArticleObxGeneratorPage._show_error.assert_called_once()
 
 
 def test_export_requires_priced_skus(gen_page, tmp_path):
@@ -641,7 +665,7 @@ def test_changing_the_selection_clears_loaded_articles(page):
     drain()
     widget._article_table.selectRow(0)
     assert generation_available(widget)
-    page_module.QMessageBox.critical.assert_not_called()
+    PconArticleObxGeneratorPage._show_error.assert_not_called()
     _select(widget._series, "DX")                     # the change reloads the list for the new selection
     assert widget._article_table.rowCount() == 0      # ...and drops the old one at once
     assert widget._article_count.text() == "0 of 0 articles"
@@ -700,7 +724,7 @@ def test_filter_matches_number_or_label_and_keeps_the_data(page):
 
 
 def test_empty_catalogue_is_reported_as_empty(tmp_path, monkeypatch):
-    monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_show_error", Mock())
     root = tmp_path / "empty_hmx"
     (root / "nothing").mkdir(parents=True)
     widget = PconArticleObxGeneratorPage(context=None, catalogue=OcdCatalogueService(root))
@@ -710,24 +734,24 @@ def test_empty_catalogue_is_reported_as_empty(tmp_path, monkeypatch):
     assert "No OCD catalogue data found" in widget._catalogue_status.text()
     assert not widget._manufacturer.isEnabled()
     assert not widget._program.isEnabled()
-    page_module.QMessageBox.critical.assert_not_called()      # empty is not a failure
+    PconArticleObxGeneratorPage._show_error.assert_not_called()      # empty is not a failure
     dispose(widget)
 
 
 def test_missing_repository_is_reported_as_a_failure(tmp_path, monkeypatch):
-    monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_show_error", Mock())
     missing = tmp_path / "does_not_exist"
     widget = PconArticleObxGeneratorPage(context=None, catalogue=OcdCatalogueService(missing))
     widget._load_catalogue()
     drain()
     text = widget._catalogue_status.text()
     assert "Loading catalogue failed" in text and str(missing) in text
-    page_module.QMessageBox.critical.assert_called_once()
+    PconArticleObxGeneratorPage._show_error.assert_called_once()
     dispose(widget)
 
 
 def test_unconfigured_repository_is_reported_as_a_failure(monkeypatch):
-    monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_show_error", Mock())
     widget = PconArticleObxGeneratorPage(context=None)         # nothing configured
     widget._load_catalogue()
     drain()
@@ -747,7 +771,7 @@ def test_failed_article_load_is_reported_and_keeps_the_catalogue(page, monkeypat
     widget._load_articles()                               # demo is already the first program, so load explicitly
     drain()
     assert "Loading articles failed: disk unplugged" in widget._catalogue_status.text()
-    page_module.QMessageBox.critical.assert_called()
+    PconArticleObxGeneratorPage._show_error.assert_called()
     assert widget._manufacturer.count() == 2 and widget._program.isEnabled()
 
 
@@ -760,7 +784,7 @@ def test_series_without_articles_is_reported_as_empty(page, monkeypatch):
     drain()
     assert "No articles found for demo" in widget._catalogue_status.text()
     assert widget._article_table.rowCount() == 0
-    page_module.QMessageBox.critical.assert_not_called()
+    PconArticleObxGeneratorPage._show_error.assert_not_called()
 
 
 def test_catalogue_uses_the_configured_repository_root(ocd_root):

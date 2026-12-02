@@ -10,6 +10,8 @@ from typing import Callable
 from dataclasses import dataclass, field
 import re
 
+import shiboken6
+
 from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
@@ -485,8 +487,7 @@ class VarCondGenerationPanel(QWidget):
         self._relations.setEnabled(False)
         self._filter.setEnabled(False)
         self._relation_length.setEnabled(False)
-        self._exclusion_button.setEnabled(False)
-        self._substitution_button.setEnabled(False)
+        self._actions_combo.setEnabled(False)       # exclusion/substitution/base-to-dot wait for the load
         stream_prefix_length = self._relation_length.value()
         stream_filter_text = self._filter.text().strip().casefold()
         stream_exclusions = self._exclusions.text()
@@ -585,8 +586,7 @@ class VarCondGenerationPanel(QWidget):
         self._relations.setEnabled(True)
         self._filter.setEnabled(True)
         self._relation_length.setEnabled(True)
-        self._exclusion_button.setEnabled(True)
-        self._substitution_button.setEnabled(True)
+        self._actions_combo.setEnabled(True)
 
     def _on_maintenance_source_progress(self, payload) -> None:
         """Cache completed relation rules and display only the selected relation."""
@@ -749,6 +749,10 @@ class VarCondGenerationPanel(QWidget):
 
         task = BackgroundTask(work)
         self._live_task = task
+        # The worker and its signals are host-owned, so they can outlive this
+        # panel. Cancel when the panel is destroyed and make the Python-lambda
+        # callbacks harmless if completion races with QObject teardown.
+        self.destroyed.connect(lambda *_args, running=task: running.cancel())
         task.signals.finished.connect(
             lambda result, seq=seq, name=relation_name: self._on_live_generated(seq, name, result))
         task.signals.failed.connect(
@@ -756,7 +760,7 @@ class VarCondGenerationPanel(QWidget):
         QThreadPool.globalInstance().start(task)
 
     def _on_live_generated(self, seq: int, relation_name: str, result) -> None:
-        if seq != self._live_seq:
+        if not shiboken6.isValid(self) or seq != self._live_seq:
             return                          # superseded by a newer generation
         self._live_task = None
         self._rules_by_relation[relation_name] = [rule.rule for rule in result.rules]
@@ -766,7 +770,7 @@ class VarCondGenerationPanel(QWidget):
             self._display_relation_rules(relation_name)     # only the selected relation is shown
 
     def _on_live_failed(self, seq: int, relation_name: str, message: str) -> None:
-        if seq != self._live_seq:
+        if not shiboken6.isValid(self) or seq != self._live_seq:
             return
         self._live_task = None
         selected = self._relations.currentItem()

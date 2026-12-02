@@ -68,7 +68,6 @@ _WORKFLOW_GLYPHS = {
     "article obx generator (ocd engine)": "◈",
     "pcon article obx generator": "◈",
     "export pdm data": "↗",
-    "syteline export": "⇧",
     # Metatype workflows
     "create metatype": "⌗",
     "repository analysis": "⌕",

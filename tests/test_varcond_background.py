@@ -363,6 +363,11 @@ def _select(panel, name):
     raise AssertionError(name)
 
 
+def _compute(panel):
+    """Generation is user-triggered: the Compute Relation button is the only entry point."""
+    panel._compute_button.click()
+
+
 def _table_rules(panel):
     return [panel._output.item(r, 0).text() for r in range(panel._output.rowCount())]
 
@@ -379,6 +384,21 @@ def panel(app):
     QCoreApplication.processEvents()
 
 
+def test_destroying_panel_cancels_inflight_development_generation(app, monkeypatch):
+    live = LiveRecorder(monkeypatch)
+    gate = live.gates[1] = threading.Event()
+    panel = _panel()
+    _select(panel, "PA_GESCRNNU.105508F")
+    _compute(panel)
+    assert pump(lambda: len(live.calls) == 1)
+
+    panel.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gate.set()
+    assert QThreadPool.globalInstance().waitForDone(10000)
+    QCoreApplication.processEvents()
+
+
 def test_opening_the_panel_does_not_generate_until_a_relation_is_selected(panel, monkeypatch):
     live = LiveRecorder(monkeypatch)
     panel.refresh_from_snapshot()
@@ -386,43 +406,51 @@ def test_opening_the_panel_does_not_generate_until_a_relation_is_selected(panel,
     assert live.calls == []
 
 
-def test_typing_in_the_filter_regenerates_once_after_a_pause_on_a_worker(panel, monkeypatch):
+def test_typing_in_the_filter_rebuilds_once_after_a_pause_and_never_generates_by_itself(panel, monkeypatch):
     live = LiveRecorder(monkeypatch)
     _select(panel, "PA_GESCRNNS.105508F")
-    assert pump(lambda: len(live.calls) == 1 and _table_rules(panel))   # selecting generates the relation
+    _compute(panel)
+    assert pump(lambda: len(live.calls) == 1 and _table_rules(panel))   # Compute Relation generates the relation
     for text in ("G", "GE", "GES", "GESC", "GESCR", "GESCRN", "GESCRNN"):
         panel._filter.setText(text)
     assert len(live.calls) == 1, "no generation per keystroke"
     assert panel._relations.count() == 5, "the list is rebuilt only after the pause"
 
-    assert pump(lambda: len(live.calls) == 2 and _table_rules(panel) == ["call2: $VARCOND = 'GESCRNNS.105508F' IF"])
+    assert pump(lambda: panel._relations.count() == 2)
     pump(lambda: False, timeout=0.15)
+    assert len(live.calls) == 1, "a filter change never starts a generation on its own"
+    assert panel._filter.text() == "GESCRNN" and _table_rules(panel) == []   # stale table cleared, user recomputes
 
-    assert len(live.calls) == 2 and live.calls[1]["on_gui"] is False
-    assert panel._relations.count() == 2 and panel._filter.text() == "GESCRNN"
-    assert live.calls[1]["codes"] == ["GESCRNNS.105508F"]
-    assert _table_rules(panel) == ["call2: $VARCOND = 'GESCRNNS.105508F' IF"]
+    _compute(panel)
+    assert pump(lambda: len(live.calls) == 2 and _table_rules(panel) == ["call2: $VARCOND = 'GESCRNNS.105508F' IF"])
+    assert live.calls[1]["on_gui"] is False and live.calls[1]["codes"] == ["GESCRNNS.105508F"]
 
 
-def test_reentering_the_panel_asks_twice_but_generates_once(panel, monkeypatch):
+def test_reentering_the_panel_generates_nothing_and_repeated_computes_generate_once(panel, monkeypatch):
     live = LiveRecorder(monkeypatch)
     _select(panel, "PA_GESCRNNU.105508F")
 
-    panel.refresh_from_snapshot()                    # _refresh_relations + the explicit _generate_all
+    panel.refresh_from_snapshot()                    # re-entering never starts a generation by itself
+    pump(lambda: False, timeout=0.1)
+    assert live.calls == [] and _table_rules(panel) == []
+
+    _compute(panel)
+    _compute(panel)                                  # a double click in the same event-loop turn is coalesced
 
     assert pump(lambda: live.calls and _table_rules(panel))
     pump(lambda: False, timeout=0.1)
-    assert len(live.calls) == 1 and live.calls[0]["on_gui"] is False        # two sync calls before
+    assert len(live.calls) == 1 and live.calls[0]["on_gui"] is False
 
 
 def test_the_table_shows_only_the_selected_relations_rules(panel, monkeypatch):
     live = LiveRecorder(monkeypatch)
     gate = live.gates[1] = threading.Event()
     _select(panel, "PA_GESCRNNU.105508F")
-    panel._generate_all()
+    _compute(panel)
     assert pump(lambda: live.calls)
 
     _select(panel, "PA_RYTWKRNU.220110F")           # the user moves on while PDM is still working
+    _compute(panel)                                 # selecting alone shows nothing; the new relation is computed
     gate.set()
     assert pump(lambda: panel._live_task is None)
 
@@ -430,7 +458,8 @@ def test_the_table_shows_only_the_selected_relations_rules(panel, monkeypatch):
     assert pump(lambda: _table_rules(panel))
     assert _table_rules(panel) == ["call2: $VARCOND = 'RYTWKRNU.220110F' IF"]
     assert all("GESCRNNU" not in rule for rule in _table_rules(panel))
-    _select(panel, "PA_GESCRNNU.105508F")           # coming back regenerates it: the first run was superseded
+    _select(panel, "PA_GESCRNNU.105508F")           # coming back and computing regenerates it: the first run was superseded
+    _compute(panel)
     assert pump(lambda: _table_rules(panel) == ["call3: $VARCOND = 'GESCRNNU.105508F' IF"])
     assert pump(lambda: panel._live_task is None)
 
