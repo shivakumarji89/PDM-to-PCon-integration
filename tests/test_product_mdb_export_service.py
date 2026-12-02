@@ -42,13 +42,17 @@ def _pkg(pid, code, gid, label="x"):
             "com_ComGroupID": gid, "reg_ProgramLabel": label, "reg_VersionMajor": 1, "reg_VersionMinor": 31,
             "reg_VersionBuild": 1, "reg_ReleaseDate": "/Date(1717698600000)/", "reg_ReleaseDescription": None,
             "com_DataValidFrom": "/Date(1578249000000)/", "com_DataValidTo": "/Date(253402194600000)/",
-            "com_RelLanguageCode": "OCD_4", "com_NeedsAddPrices": True, "com_StatusInfoID": None,
-            "com_MaterialMF": "hmx", "com_MaterialPK": "basics"}
+            "com_RelLanguageCode": "OCD_4", "com_ExportOAMVersion": "1.0.0",
+            "com_ExportOCDVersion": "4.2.0", "com_ExportProgInfo": True,
+            "com_ExportEpdfProductdb": True, "com_PlaceHolderOn": False,
+            "com_NeedsAddPrices": True, "com_NeedSumOrder": True, "com_ArtSpecMode": 1,
+            "com_StatusInfoID": None, "com_MaterialMF": "hmx", "com_MaterialPK": "basics"}
 
 
 def _tables():
     return {
-        T_MF: [{"com_ManufacturerID": 1, "reg_ManufacturerCode": "hmx"}],
+        T_MF: [{"com_ManufacturerID": 1, "reg_ManufacturerCode": "hmx",
+                "reg_SalesManufacturerCode": "HM", "reg_ManufacturerLabel": "Herman Miller"}],
         T_REGION: [{
             "com_DistributionRegionID": 5, "com_ManufacturerID": 1,
             "reg_DistributionRegionCode": "ANY", "reg_DistributionRegionLabel": "Master data",
