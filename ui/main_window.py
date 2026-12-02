@@ -1930,7 +1930,8 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, title, value)
                 return
             export_snapshot = copy(snapshot)
-            service = RelationMdbExportService(self._context)
+            from services.workflow_mdb_export_service import WorkflowMdbExportService
+            coordinator = WorkflowMdbExportService(self._context)
             if not runner.begin(title + " Preview"):
                 self._export_already_running(title)
                 return
@@ -1985,9 +1986,9 @@ class MainWindow(QMainWindow):
                     )
 
                 runner.run(
-                    lambda _emit: service.export_to_session(
-                        export_snapshot, session, selected_article_ids=selected_ids,
-                        workflow="pricing_relations",
+                    lambda _emit: coordinator.export(
+                        export_snapshot, session, "pricing_relation",
+                        selected_article_ids=selected_ids,
                     ),
                     finished=write_finished,
                     failed=failed,
@@ -1995,9 +1996,9 @@ class MainWindow(QMainWindow):
 
             def preview_work(_emit):
                 prepare_price_relation_export(self._context, export_snapshot, value)
-                return service.export_to_session(
-                    export_snapshot, session, selected_article_ids=selected_ids,
-                    dry_run=True, workflow="pricing_relations",
+                return coordinator.export(
+                    export_snapshot, session, "pricing_relation",
+                    selected_article_ids=selected_ids, dry_run=True,
                 )
 
             runner.run(preview_work, finished=preview_finished, failed=failed)
