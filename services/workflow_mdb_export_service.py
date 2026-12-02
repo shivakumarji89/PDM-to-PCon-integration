@@ -1,0 +1,150 @@
+"""Workflow-scoped entry point for incremental ProductStudio MDB exports.
+
+The coordinator deliberately does not implement generic row matching. Each workflow
+owns its natural keys, conflict rules, related-table scope and ID mapping in its
+specialist exporter. This service provides one validated API for preview/export,
+routes to the correct owner, and keeps the legacy full-template rebuild separate.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable
+
+from models.mdb_export_session import MdbExportSession
+from models.snapshot import Snapshot
+from services.base_service import BaseService
+
+
+class WorkflowMdbExportService(BaseService):
+    """Dispatch workflow exports into one active product MDB session."""
+
+    WORKFLOWS = {
+        "articles",
+        "class_creation",
+        "properties_values",
+        "text",
+        "relations",
+        "pricing_relation",
+        "pricing",
+    }
+
+    def _validate(
+        self, snapshot: Snapshot, session: MdbExportSession, workflow: str
+    ) -> str | None:
+        if workflow not in self.WORKFLOWS:
+            return (
+                f"Unknown MDB export workflow '{workflow}'. "
+                f"Supported workflows: {', '.join(sorted(self.WORKFLOWS))}."
+            )
+        if snapshot is None or snapshot.product is None:
+            return "Load a product before exporting to MDB."
+        try:
+            sessions = self.context.mdb_export_session_service
+            if sessions.product_key(snapshot) != session.product_key:
+                return "The export session belongs to a different product."
+        except Exception as exc:
+            return str(exc)
+        mdb = Path(session.mdb_path)
+        if not mdb.is_file():
+            return f"The session MDB does not exist: {mdb}"
+        if session.package_id in (None, ""):
+            return "The export session has no package ID."
+        return None
+
+    def _service(self, workflow: str):
+        """Create the specialist exporter lazily so unrelated workflows stay unloaded."""
+        if workflow == "articles":
+            from services.article_mdb_export_service import ArticleMdbExportService
+            return ArticleMdbExportService(self.context)
+        if workflow == "class_creation":
+            from services.class_creation_mdb_export_service import ClassCreationMdbExportService
+            return ClassCreationMdbExportService(self.context)
+        if workflow == "properties_values":
+            from services.properties_values_mdb_export_service import PropertiesValuesMdbExportService
+            return PropertiesValuesMdbExportService(self.context)
+        if workflow == "text":
+            from services.text_mdb_export_service import TextMdbExportService
+            return TextMdbExportService(self.context)
+        if workflow in ("relations", "pricing_relation"):
+            from services.relation_mdb_export_service import RelationMdbExportService
+            return RelationMdbExportService(self.context)
+        if workflow == "pricing":
+            from services.price_mdb_export_service import PriceMdbExportService
+            return PriceMdbExportService(self.context)
+        raise ValueError(f"Unsupported MDB export workflow: {workflow}")
+
+    def preview(
+        self,
+        snapshot: Snapshot,
+        session: MdbExportSession,
+        workflow: str,
+        selected_article_ids: set[str] | None = None,
+        **options: Any,
+    ) -> dict[str, Any]:
+        """Run the owning workflow's comparison/planning path without writing."""
+        return self.export(
+            snapshot, session, workflow,
+            selected_article_ids=selected_article_ids,
+            dry_run=True, **options,
+        )
+
+    def export(
+        self,
+        snapshot: Snapshot,
+        session: MdbExportSession,
+        workflow: str,
+        selected_article_ids: set[str] | None = None,
+        dry_run: bool = False,
+        **options: Any,
+    ) -> dict[str, Any]:
+        """Preview or execute exactly one workflow's owned export.
+
+        The specialist exporter remains the authority for comparison and conflict
+        policy. The coordinator never falls back to OcdExportService.export(), which
+        rebuilds the complete MDB from a template.
+        """
+        error = self._validate(snapshot, session, workflow)
+        if error:
+            return {
+                "ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                "mdb_path": str(getattr(session, "mdb_path", "") or ""),
+                "error": error,
+            }
+
+        exporter = self._service(workflow)
+        try:
+            if workflow == "pricing":
+                # Pricing's established writer accepts the MDB path rather than a session.
+                result = exporter.export(
+                    snapshot, session.mdb_path, dry_run=dry_run, **options
+                )
+            else:
+                call_options = dict(options)
+                if workflow in ("relations", "pricing_relation"):
+                    call_options["workflow"] = workflow
+                result = exporter.export_to_session(
+                    snapshot,
+                    session,
+                    selected_article_ids=selected_article_ids,
+                    dry_run=dry_run,
+                    **call_options,
+                )
+        except Exception as exc:
+            return {
+                "ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                "mdb_path": session.mdb_path,
+                "error": str(exc),
+            }
+
+        if not isinstance(result, dict):
+            return {
+                "ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                "mdb_path": session.mdb_path,
+                "error": "The workflow exporter returned an invalid result.",
+            }
+        return {
+            **result,
+            "workflow": workflow,
+            "dry_run": bool(dry_run),
+            "mdb_path": session.mdb_path,
+        }
