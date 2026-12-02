@@ -642,21 +642,36 @@ class ProductMdbExportService(BaseService):
                 "com_MaterialPK": ident.material_pk,
             })
         wanted_grp = {"com_ComGroupCode": ident.comgroup_code, "com_ComGroupLabel": ident.comgroup_label}
+        try:
+            found = resolve_package_manufacturer(
+                self.context.mdb_service, plan.mdb_path, [pkg], data["grp"])
+        except ManufacturerLookupError as exc:
+            plan.errors.append(str(exc))
+            return
+        resolved_code = ident.manufacturer_code if ident.manufacturer_explicit else found.manufacturer_code
+        mf_rows = [m for m in data["mf"]
+                   if _norm(m.get("reg_ManufacturerCode")) == _norm(resolved_code)]
+        if len(mf_rows) != 1:
+            plan.errors.append(
+                f"Bound Product package resolves to manufacturer {resolved_code!r}, "
+                f"but tCOMd_Manufacturer contains {len(mf_rows)} matching rows.")
+            return
+        plan.manufacturer = dict(mf_rows[0])
+        plan.status[T_MF] = "unchanged"
+        required_mf_fields = ("reg_ManufacturerCode", "reg_SalesManufacturerCode", "reg_ManufacturerLabel")
+        missing_mf_fields = [field for field in required_mf_fields
+                             if not str(plan.manufacturer.get(field) or "").strip()]
+        if missing_mf_fields:
+            plan.errors.append(
+                "Bound Product manufacturer master record is missing mandatory fields: "
+                + ", ".join(missing_mf_fields))
+            return
         if ident.manufacturer_explicit:
-            try:
-                found = resolve_package_manufacturer(
-                    self.context.mdb_service, plan.mdb_path, [pkg], data["grp"])
-            except ManufacturerLookupError as exc:
-                plan.errors.append(str(exc))
-                return
-            mf_rows = [m for m in data["mf"]
-                       if _norm(m.get("reg_ManufacturerCode")) == _norm(ident.manufacturer_code)]
-            if len(mf_rows) == 1:
-                mf_id = mf_rows[0]["com_ManufacturerID"]
-                if found.layout == "A":
-                    wanted_pkg["com_ManufacturerID"] = mf_id
-                elif found.layout == "B" and groups:
-                    wanted_grp["com_ManufacturerID"] = mf_id
+            mf_id = mf_rows[0]["com_ManufacturerID"]
+            if found.layout == "A":
+                wanted_pkg["com_ManufacturerID"] = mf_id
+            elif found.layout == "B" and groups:
+                wanted_grp["com_ManufacturerID"] = mf_id
         self._diff(plan, T_PKG, ident.program_code, pkg, wanted_pkg, where={"com_PackageID": plan.package_id})
         if groups:
             plan.status[T_GRP] = "unchanged"
