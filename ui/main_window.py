@@ -2125,18 +2125,45 @@ class MainWindow(QMainWindow):
         if snapshot is None:
             QMessageBox.information(self, "Export MDB", "Load a product first.")
             return
-        directory = QFileDialog.getExistingDirectory(
-            self, "Export MDB to folder (a pcr_data_com_ocd.mdb is written inside)"
+        # Reuse an already-opened series MDB as the export destination. A
+        # selected repository template is deliberately excluded: it is a shared
+        # source and must never be overwritten by a product export.
+        repository = self._context.maintenance_repository_info or {}
+        workspace_mdb = str(repository.get("ocd_path") or "").strip()
+        reuse_workspace = bool(
+            workspace_mdb
+            and not repository.get("is_template")
         )
-        if not directory:
-            return
-        # A full export builds a new MDB; never replace an existing file without being told.
+        if reuse_workspace:
+            destination = Path(workspace_mdb)
+            if not destination.is_file():
+                QMessageBox.warning(
+                    self, "Export MDB",
+                    f"The opened workspace MDB is no longer available:\\n{workspace_mdb}",
+                )
+                return
+        else:
+            directory = QFileDialog.getExistingDirectory(
+                self, "Export MDB to folder (a pcr_data_com_ocd.mdb is written inside)"
+            )
+            if not directory:
+                return
+            destination = Path(directory) / "pcr_data_com_ocd.mdb"
+
+        # Full export replaces the destination database. Always ask before
+        # replacing an existing file, including the currently opened workspace.
         overwrite = False
-        if (Path(directory) / "pcr_data_com_ocd.mdb").exists():
+        if destination.exists():
+            prompt = (
+                f"{destination} already exists.\\n\\n"
+                "A full export replaces the MDB contents with the generated product data. "
+                "This is the currently opened workspace database. Continue and overwrite?"
+                if reuse_workspace
+                else f"{destination} already exists.\\n\\nThe export creates a new full MDB "
+                     "and would replace it. Overwrite?"
+            )
             if QMessageBox.question(
-                self, "Export MDB",
-                f"{Path(directory) / 'pcr_data_com_ocd.mdb'} already exists.\n\nThe export creates a "
-                "new full MDB and would replace it. Overwrite?",
+                self, "Export MDB", prompt,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             ) != QMessageBox.StandardButton.Yes:
@@ -2179,7 +2206,7 @@ class MainWindow(QMainWindow):
             emit("Writing the MDB export...")
             options = {"overwrite": True} if overwrite else {}
             return service.export(
-                export_snapshot, directory, kind,
+                export_snapshot, destination, kind,
                 selected_article_ids=selected_article_ids, **options,
             )
 
