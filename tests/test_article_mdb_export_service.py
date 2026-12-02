@@ -126,11 +126,15 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(result["verified"], 1)
 
     def test_existing_article_id_is_preserved(self):
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
         self.db.rows["articles"] = [{
             "com_ArticleID": 91, "com_ArticleCode": "BASE",
             "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 20,
-            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": None,
-            "com_LongTextID": None, "com_Discountable": True, "com_OrderUnitCode": "C62",
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": True, "com_OrderUnitCode": "C62",
         }]
         result = self.service.export(self.snapshot, self.path)
         self.assertTrue(result["ok"], result)
@@ -158,10 +162,14 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
             self.db.rows["relobj_links"] = [{
                 "com_RelObjID": existing_relobj, "com_RelationID": 7, "com_RelObjTypeCode": "3",
                 "com_RelObjDomainCode": "P", "com_RelationOrder": 100}]
+        self.db.rows["texts"] = [
+            {"com_TextID": 101, "com_TextName": code, "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 102, "com_TextName": code, "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
         self.db.rows["articles"] = [{
             "com_ArticleID": 20281, "com_ArticleCode": code, "com_ArticleTypeCode": "C", "com_PackageID": 10,
             "com_ComGroupID": 20, "com_CodeSchemeID": 30, "com_RelObjID": existing_relobj,
-            "com_ShortTextID": None, "com_LongTextID": None, "com_Discountable": True, "com_OrderUnitCode": "C62",
+            "com_ShortTextID": 101, "com_LongTextID": 102, "com_Discountable": True, "com_OrderUnitCode": "C62",
         }]
 
     def _article_row(self):
@@ -292,11 +300,15 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(self.db.ops, [])
 
     def test_unchanged_links_produce_no_rebinding_warning(self):
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
         self.db.rows["articles"] = [{
             "com_ArticleID": 91, "com_ArticleCode": "BASE",
             "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 20,
-            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": None,
-            "com_LongTextID": None, "com_Discountable": True, "com_OrderUnitCode": "C62",
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": True, "com_OrderUnitCode": "C62",
         }]
         result = self.service.export(self.snapshot, self.path, dry_run=True)
         self.assertFalse([w for w in result["warnings"] if "will be changed" in w])
