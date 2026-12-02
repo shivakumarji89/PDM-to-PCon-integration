@@ -1424,7 +1424,11 @@ class ProductPage(BasePage):
             else self._context.active_snapshot
         )
         line = self._info_product_line.text().strip()
-        line_label = (getattr(snapshot, "generation_series_label", "") or line).strip()
+        line_label = (
+            getattr(snapshot, "generation_series_label", "")
+            or (product.range_name or product.name if product is not None else "")
+            or line
+        ).strip()
         program = self._info_program.text().strip()
         program_label = (getattr(snapshot, "generation_program_label", "") or "").strip()
         if not program_label and product is not None:
