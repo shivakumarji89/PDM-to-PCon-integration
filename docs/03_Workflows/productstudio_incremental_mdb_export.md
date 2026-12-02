@@ -3,6 +3,29 @@
 **Rule: one product → one MDB → each workflow adds its own data.** The template is
 copied once; later workflows never re-copy it, never wipe it and never renumber keys.
 
+## Workflow export coordinator
+
+`services/workflow_mdb_export_service.py` is the common entry point for workflow-scoped
+preview and export. Call `preview(snapshot, session, workflow, ...)` for a read-only
+comparison/plan, or `export(snapshot, session, workflow, ...)` to execute that same
+workflow's write path. Both return the workflow name, dry-run state and destination MDB
+alongside the specialist exporter's result.
+
+The coordinator validates the product/session identity, destination file and package
+before dispatch. It routes each workflow to its owning exporter; it does not own natural
+keys, merge rules, conflict decisions or table writes. Those remain with the workflow
+exporter because Article identity, CodeScheme sharing, production text preservation,
+relation bindings and price-list targeting have different semantics. Pricing Relation
+uses the Relations exporter with its own workflow scope.
+
+The coordinator intentionally has no "all tables" workflow and never calls
+`OcdExportService.export()`. The legacy full-template rebuild remains a separate
+initialization/rebuild operation, not a fallback for a workflow export.
+
+**Next implementation step:** migrate each workflow UI action to this coordinator, then
+review its comparison scope and conflict choices individually. Do not broaden a workflow's
+table ownership to make the common API appear uniform.
+
 ## Components
 
 | Piece | Role |
