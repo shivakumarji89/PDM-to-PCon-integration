@@ -187,3 +187,48 @@ def test_product_lifecycle_is_owned_by_workflow_coordinator(monkeypatch, tmp_pat
     assert [item if isinstance(item, str) else item[0] for item in calls] == [
         "resolve_defaults", "describe_target", "prepare_target", "preview", "write", "bind",
     ]
+
+
+def test_path_based_articles_export_uses_workflow_owner(monkeypatch, tmp_path):
+    mdb = tmp_path / "articles.mdb"
+    mdb.write_bytes(b"test")
+    snapshot = SimpleNamespace(product=SimpleNamespace(id="p-1"))
+    calls = []
+
+    class Owner:
+        def export(self, snapshot_arg, path, **kwargs):
+            calls.append((snapshot_arg, path, kwargs))
+            return {"ok": True, "inserted": 4}
+
+    coordinator = WorkflowMdbExportService(SimpleNamespace())
+    coordinator._service = lambda workflow: Owner()
+    result = coordinator.export_to_path(snapshot, mdb, "articles", dry_run=True)
+
+    assert result["ok"] is True and result["workflow"] == "articles"
+    assert calls == [(snapshot, mdb, {"dry_run": True})]
+
+
+def test_articles_session_preparation_is_centralized(monkeypatch, tmp_path):
+    source = tmp_path / "template.mdb"
+    source.write_bytes(b"template")
+    snapshot = SimpleNamespace(product=SimpleNamespace(id="p-1"))
+    calls = []
+
+    class Sessions:
+        def get_active(self, _snapshot):
+            return None
+
+        def initialize(self, snapshot_arg, folder, template_path):
+            calls.append(("initialize", snapshot_arg, folder, template_path))
+            return "created-session"
+
+        def attach_existing(self, snapshot_arg, path, template_kind=""):
+            calls.append(("attach", snapshot_arg, path, template_kind))
+            return "attached-session"
+
+    coordinator = WorkflowMdbExportService(SimpleNamespace())
+    result = coordinator.prepare_articles_session(
+        snapshot, Sessions(), {"ocd_path": str(source), "is_template": True}, tmp_path / "out"
+    )
+    assert result == {"session": "created-session", "created": True}
+    assert calls == [("initialize", snapshot, tmp_path / "out", str(source))]
