@@ -73,6 +73,41 @@ class WorkflowMdbExportService(BaseService):
             return PriceMdbExportService(self.context)
         raise ValueError(f"Unsupported MDB export workflow: {workflow}")
 
+    def build_plan(self, snapshot: Snapshot, session: MdbExportSession, workflow: str, tables):
+        """Build a common comparison plan for an explicitly scoped workflow table set."""
+        error = self._validate(snapshot, session, workflow)
+        if error:
+            from services.mdb_export_foundation_service import MdbExportPlan
+            return MdbExportPlan(workflow=workflow, mdb_path=session.mdb_path, tables=list(tables),
+                                 errors=[error])
+        return self.context.mdb_export_foundation_service.build_plan(
+            workflow, session, tables
+        )
+
+    def execute_plan(
+        self, snapshot: Snapshot, session: MdbExportSession, plan,
+        overwrite_existing: bool = False,
+    ) -> dict[str, Any]:
+        """Execute a previously reviewed plan after explicit overwrite approval."""
+        error = self._validate(snapshot, session, plan.workflow)
+        if error:
+            return {"ok": False, "workflow": plan.workflow, "error": error}
+        if plan.mdb_path != session.mdb_path:
+            return {"ok": False, "workflow": plan.workflow,
+                    "error": "Export plan belongs to a different MDB session."}
+        result = self.context.mdb_export_foundation_service.execute_plan(
+            session, plan, overwrite_existing=overwrite_existing
+        )
+        if result.get("ok") and not result.get("pending_overwrite"):
+            sessions = self.context.mdb_export_session_service
+            sessions.record_workflow(session, plan.workflow, {
+                "inserted": result.get("inserted", 0),
+                "updated": result.get("updated", 0),
+                "unchanged": result.get("unchanged", 0),
+            })
+            sessions.save(session)
+        return result
+
     def preview(
         self,
         snapshot: Snapshot,
