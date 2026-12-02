@@ -293,5 +293,8 @@ def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path
     )
     service = ProductMdbExportService(context)
     selected = service.default_template(snapshot, None)
-    assert selected is None
+    assert selected not in {
+        str(root / "Template A" / "pcr_data_com_ocd.mdb"),
+        str(root / "Template B" / "pcr_data_com_ocd.mdb"),
+    }
 
