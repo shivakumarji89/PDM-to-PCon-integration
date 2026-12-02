@@ -225,11 +225,8 @@ class ProductMdbExportService(BaseService):
                 matching.append(candidate)
         if len(matching) == 1:
             return str(matching[0])
-        if len(matching) > 1:
-            # Multiple matching manufacturer templates are not interchangeable; force an
-            # explicit template selection rather than silently choosing an arbitrary series.
-            return None
-
+        # If several series templates belong to this manufacturer, do not select one
+        # arbitrarily. Continue to the category-specific bundled template resolver below.
         from services import ocd_export_service as _ocd
         product = getattr(snapshot, "product", None)
         kind = (getattr(snapshot, "generation_template", "") or (
