@@ -624,6 +624,7 @@ class ProductPage(BasePage):
             ):
                 widget.setText("-")
             self._update_status_rows(None)
+            self._refresh_required_defaults(None)
             return
 
         self._info_name.setText(product.name or "-")
@@ -1237,11 +1238,18 @@ class ProductPage(BasePage):
             self._info_catalogue.setText(product.description or "-")
             self._info_range.setText(product.range_name or "-")
             self._refresh_export_metadata(product)
+            active_snapshot = (
+                self._context.pdm_snapshot
+                if self._context_module == WorkbenchModule.MAINTENANCE
+                else self._context.active_snapshot
+            )
+            self._refresh_required_defaults(active_snapshot)
             self._request_product_info(product)
         else:
             self._info_status.setText("-")
             self._info_super.setText("-")
             self._info_new.setText("-")
+            self._refresh_required_defaults(None)
         self._update_repository_actions()
 
     def _request_product_info(self, product: Product) -> None:
