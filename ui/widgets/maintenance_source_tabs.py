@@ -403,9 +403,11 @@ class MaintenanceSourceMixin:
             from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
             if not ensure_workspace_type_known(self, sessions, session, "Export Class Creation"):
                 return
-            from services.class_creation_mdb_export_service import ClassCreationMdbExportService
-            service = ClassCreationMdbExportService(self._context)
-            preview = service.export_to_session(snapshot, session, selected_article_ids=selected_article_ids, dry_run=True)
+            from services.workflow_mdb_export_service import WorkflowMdbExportService
+            coordinator = WorkflowMdbExportService(self._context)
+            preview = coordinator.export(
+                snapshot, session, "class_creation",
+                selected_article_ids=selected_article_ids, dry_run=True)
             if not preview.get("ok"):
                 QMessageBox.warning(self, "Export Class Creation", preview.get("error", "Preview failed."))
                 return
@@ -424,7 +426,8 @@ class MaintenanceSourceMixin:
                 QMessageBox.StandardButton.No,
             ) != QMessageBox.StandardButton.Yes:
                 return
-            result = service.export_to_session(snapshot, session, selected_article_ids=selected_article_ids)
+            result = coordinator.export(
+                snapshot, session, "class_creation", selected_article_ids=selected_article_ids)
             if not result.get("ok"):
                 QMessageBox.critical(self, "Export Class Creation", result.get("error", "Export failed."))
                 return
@@ -438,10 +441,8 @@ class MaintenanceSourceMixin:
             return
         if component in ("Text", "Relation Object"):
             title = "Text" if component == "Text" else "Relations"
-            if component == "Text":
-                from services.text_mdb_export_service import TextMdbExportService as ExportService
-            else:
-                from services.relation_mdb_export_service import RelationMdbExportService as ExportService
+            workflow = "text" if component == "Text" else "relations"
+            from services.workflow_mdb_export_service import WorkflowMdbExportService
             snapshot = self._context.active_snapshot
             if snapshot is None:
                 QMessageBox.warning(self, f"Export {title}", "Load the PDM product first.")
@@ -506,8 +507,8 @@ class MaintenanceSourceMixin:
                 QMessageBox.StandardButton.No,
             ) != QMessageBox.StandardButton.Yes:
                 return
-            result = service.export_to_session(
-                snapshot, session, selected_article_ids=selected_article_ids
+            result = coordinator.export(
+                snapshot, session, workflow, selected_article_ids=selected_article_ids
             )
             if not result.get("ok"):
                 QMessageBox.critical(self, f"Export {title}", result.get("error", "Export failed."))
@@ -541,10 +542,10 @@ class MaintenanceSourceMixin:
         )
         if not mdb_path:
             return
-        from services.article_mdb_export_service import ArticleMdbExportService
+        from services.workflow_mdb_export_service import WorkflowMdbExportService
 
-        service = ArticleMdbExportService(self._context)
-        preview = service.export(snapshot, mdb_path, dry_run=True)
+        coordinator = WorkflowMdbExportService(self._context)
+        preview = coordinator.export_to_path(snapshot, mdb_path, "articles", dry_run=True)
         if not preview.get("ok"):
             QMessageBox.warning(self, "Export Articles", preview.get("error", "Preview failed."))
             return
@@ -567,7 +568,7 @@ class MaintenanceSourceMixin:
             QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return
-        result = service.export(snapshot, mdb_path)
+        result = coordinator.export_to_path(snapshot, mdb_path, "articles")
         if not result.get("ok"):
             QMessageBox.critical(self, "Export Articles", result.get("error", "Export failed."))
             return
