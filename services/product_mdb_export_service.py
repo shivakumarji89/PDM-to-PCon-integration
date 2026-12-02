@@ -421,9 +421,8 @@ class ProductMdbExportService(BaseService):
             donor.get("com_ExportOCDVersion"), donor.get("com_ExportProgInfo"),
             donor.get("com_ExportEpdfProductdb"), donor.get("com_PlaceHolderOn"),
             donor.get("com_NeedsAddPrices"), donor.get("com_NeedSumOrder"),
-            donor.get("com_ArtSpecMode"), donor.get("com_MaterialMF"),
-            donor.get("com_MaterialPK"),
-        ) if donor else (None,) * 17
+            donor.get("com_ArtSpecMode"),
+        ) if donor else (None,) * 15
         package_ok = bool(donor and all(v is not None and str(v).strip() != "" for v in package_fields))
         package_value = (
             f"Valid {fmt(donor.get('com_DataValidFrom'))} → {fmt(donor.get('com_DataValidTo'))}; "
