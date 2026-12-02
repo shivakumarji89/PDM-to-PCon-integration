@@ -688,6 +688,10 @@ class ProductPage(BasePage):
         self._context.activate_snapshot_source(snapshot_source_for_module(module))
         self._repository_workspace.setVisible(repository_context)
         self._context_stack.setCurrentIndex(1 if repository_context else 0)
+        # Repository-backed workflows currently have no secondary context
+        # content here. Hide the empty stacked page instead of leaving a
+        # large blank panel beneath the Product fields.
+        self._context_stack.setVisible(not repository_context)
         if repository_context:
             self._repository_workspace.refresh()
         self._refresh_engineering_context_from_available_source()
