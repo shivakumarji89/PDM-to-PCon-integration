@@ -30,7 +30,7 @@ class SharedToolbar(QFrame):
             f"QCheckBox::indicator:checked {{ background: {theme.WB_GREEN}; "
             f"border-color: {theme.WB_GREEN}; }}"
         )
-        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._layout = QHBoxLayout(self)
         standard_layout(self._layout, "toolbar")
 
@@ -66,7 +66,6 @@ class SharedSourceToolbarRow(QWidget):
         standard_layout(row, "section")
         if source_tabs is not None:
             row.addWidget(source_tabs)
-        row.addStretch(1)
-        row.addWidget(toolbar)
+        row.addWidget(toolbar, 1)
         # A row never claims vertical space: only the workspace below grows.
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
