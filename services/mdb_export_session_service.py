@@ -342,23 +342,22 @@ class MdbExportSessionService(BaseService):
                     proto.pop(col, None)
                 prototypes[table] = proto
 
-            picking = getattr(self.context, "material_picking_service", None)
-            if picking is not None:
-                picking.ensure_package_defaults(snapshot)
-            program_code = (snapshot.generation_program or XocdExportService.program_key(product)).strip()
-            series_id = (snapshot.generation_series or XocdExportService.series_id(product)).strip()
-            label = product.range_name or product.name or program_code
+            from services.product_mdb_export_service import ProductIdentity
+            identity = ProductIdentity.from_snapshot(snapshot)
+            program_code = identity.program_code
+            series_id = identity.comgroup_code
             package_set = {
                 "reg_ProgramCode": program_code,
-                "reg_ProgramLabel": label,
-                "com_MaterialMF": snapshot.material_manufacturer_code or _ocd._MATERIAL_MANUFACTURER,
-                "com_MaterialPK": snapshot.material_package_code or _ocd._MATERIAL_PACKAGE,
+                "reg_ProgramLabel": identity.program_label,
+                "com_MaterialMF": identity.material_mf,
+                "com_MaterialPK": identity.material_pk,
             }
             if manufacturer_override_db_id is not None and found.layout == "A":
                 package_set["com_ManufacturerID"] = manufacturer_override_db_id
-            # Reference convention: the Product Line label equals its code; the
-            # Program label stays the readable range name.
-            group_set = {"com_ComGroupCode": series_id, "com_ComGroupLabel": series_id}
+            group_set = {
+                "com_ComGroupCode": series_id,
+                "com_ComGroupLabel": identity.comgroup_label,
+            }
             if manufacturer_override_db_id is not None and found.layout == "B":
                 group_set["com_ManufacturerID"] = manufacturer_override_db_id
 
