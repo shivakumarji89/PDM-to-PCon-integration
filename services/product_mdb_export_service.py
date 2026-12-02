@@ -387,18 +387,26 @@ class ProductMdbExportService(BaseService):
         region_ok = bool(region and all(v is not None and str(v).strip() != "" for v in region_fields))
         region_value = " · ".join(fmt(v) for v in region_fields[:2]) if region else "—"
         package_fields = (
+            donor.get("com_DistributionRegionID"), donor.get("com_ComGroupID"),
+            donor.get("reg_ProgramCode"), donor.get("reg_ProgramLabel"),
             donor.get("com_DataValidFrom"), donor.get("com_DataValidTo"),
             donor.get("com_RelLanguageCode"), donor.get("com_ExportOAMVersion"),
             donor.get("com_ExportOCDVersion"), donor.get("com_ExportProgInfo"),
             donor.get("com_ExportEpdfProductdb"), donor.get("com_PlaceHolderOn"),
             donor.get("com_NeedsAddPrices"), donor.get("com_NeedSumOrder"),
-            donor.get("com_ArtSpecMode"),
-        ) if donor else (None,) * 11
+            donor.get("com_ArtSpecMode"), donor.get("com_MaterialMF"),
+            donor.get("com_MaterialPK"),
+        ) if donor else (None,) * 17
         package_ok = bool(donor and all(v is not None and str(v).strip() != "" for v in package_fields))
         package_value = (
             f"Valid {fmt(donor.get('com_DataValidFrom'))} → {fmt(donor.get('com_DataValidTo'))}; "
-            f"{fmt(donor.get('com_RelLanguageCode'))}; OAM {fmt(donor.get('com_ExportOAMVersion'))}; "
-            f"OCD {fmt(donor.get('com_ExportOCDVersion'))}"
+            f"Language {fmt(donor.get('com_RelLanguageCode'))}; "
+            f"OAM {fmt(donor.get('com_ExportOAMVersion'))}; "
+            f"OCD {fmt(donor.get('com_ExportOCDVersion'))}; "
+            f"Flags PInfo/Epdf/AddPrices/SumOrder/ArtSpec "
+            f"{fmt(donor.get('com_ExportProgInfo'))}/{fmt(donor.get('com_ExportEpdfProductdb'))}/"
+            f"{fmt(donor.get('com_NeedsAddPrices'))}/{fmt(donor.get('com_NeedSumOrder'))}/"
+            f"{fmt(donor.get('com_ArtSpecMode'))}"
         ) if donor else "—"
         ofml_labels = sorted({str(row.get("com_OfmlTypeLabel") or "").strip()
                               for row in ofml_rows if row.get("com_OfmlTypeLabel")})
@@ -420,7 +428,7 @@ class ProductMdbExportService(BaseService):
             item("Manufacturer master record", manufacturer_value,
                  manufacturer_source or active_source,
                  manufacturer_ok if manufacturer_checked else None),
-            item("Product Line label", line_label, "Derived from Product Range",
+            item("Product Line label", line_label, "Engineering Context",
                  bool(identity.comgroup_code and line_label)),
             item("Package donor", donor.get("reg_ProgramCode") if donor else None,
                  donor_source, True if donor else (False if target_read or template_read else None)),
