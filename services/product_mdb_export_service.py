@@ -272,21 +272,32 @@ class ProductMdbExportService(BaseService):
             except Exception:
                 tables = {}
 
+        # Prefer the actual target/package source. A separate manufacturer template
+        # is only a fallback; it must never hide a valid manufacturer row already
+        # present in the target MDB.
         manufacturer_rows = tables.get("mf", [])
         manufacturer_source = package_path
         manufacturer_read = package_read
-        if manufacturer_path and Path(manufacturer_path).is_file():
-            try:
-                manufacturer_rows = self.context.mdb_service.read_table(
-                    manufacturer_path, f"SELECT * FROM [{T_MF}]")
-                manufacturer_source = str(manufacturer_path)
-                manufacturer_read = True
-            except Exception:
-                manufacturer_read = False
         matching_manufacturers = [
             row for row in manufacturer_rows
             if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
         ]
+        if not matching_manufacturers and manufacturer_path and Path(manufacturer_path).is_file():
+            try:
+                fallback_rows = self.context.mdb_service.read_table(
+                    manufacturer_path, f"SELECT * FROM [{T_MF}]")
+                fallback_matches = [
+                    row for row in fallback_rows
+                    if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
+                ]
+                if fallback_matches:
+                    manufacturer_rows = fallback_rows
+                    matching_manufacturers = fallback_matches
+                    manufacturer_source = str(manufacturer_path)
+                    manufacturer_read = True
+            except Exception:
+                # A failed fallback is not proof that the target row is missing.
+                pass
         package_manufacturer_ids = {
             row.get("com_ManufacturerID") for row in tables.get("mf", [])
             if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
@@ -321,6 +332,17 @@ class ProductMdbExportService(BaseService):
                     "source": source or "Source not configured"}
 
         manufacturer = matching_manufacturers[0] if len(matching_manufacturers) == 1 else None
+        manufacturer_value = identity.manufacturer_code
+        if manufacturer is not None:
+            # Display all populated identifying fields from the real master row.
+            details = []
+            for key, value in manufacturer.items():
+                if value in (None, "") or key == "com_ManufacturerID":
+                    continue
+                if "manufacturer" in key.casefold() or key in ("tmpID", "tmpTag"):
+                    details.append(str(value))
+            if details:
+                manufacturer_value = " · ".join(details)
         ofml_labels = ", ".join(sorted({
             str(row.get("com_OfmlTypeLabel")) for row in ofml_rows
             if row.get("com_OfmlTypeLabel")
@@ -331,7 +353,7 @@ class ProductMdbExportService(BaseService):
             item("Manufacturer", identity.manufacturer_code, "Product Engineering Context",
                  True if identity.manufacturer_code else False),
             item("Manufacturer master record", (
-                manufacturer.get("reg_ManufacturerCode") if manufacturer else identity.manufacturer_code
+                manufacturer_value if manufacturer else identity.manufacturer_code
             ), manufacturer_source_label,
                  (len(matching_manufacturers) == 1) if manufacturer_read else None),
             item("Product Line", identity.comgroup_code, "Product Engineering Context",
