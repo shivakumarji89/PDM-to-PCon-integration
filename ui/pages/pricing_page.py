@@ -41,7 +41,7 @@ from core.progress import ProgressReporter
 from models.price_record import PriceRecord
 from services.pricing_program import program_from_linked_repository, program_from_workspace_path
 from services.pricing_service import PriceParams, PricingService, pricing_requires_recompute
-from services.price_mdb_export_service import PriceMdbExportService
+from services.workflow_mdb_export_service import WorkflowMdbExportService
 from services.price_text_blocks import (
     ISSUE_STATUSES, STATUS_CREATED, STATUS_NEW, STATUS_NA, record_result_key,
     row_result_key, text_block_cells,
@@ -686,7 +686,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._set_header_export_enabled(False)
         self._summary.setText("Reading price lists from the MDB...")
         self._lists_task = BackgroundTask(
-            lambda _progress: PriceMdbExportService(self._context).read_price_lists(mdb_path)
+            lambda _progress: WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
         )
         self._lists_task.signals.finished.connect(self._on_lists_read)
         self._lists_task.signals.failed.connect(self._on_price_export_failed)
@@ -719,8 +719,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._wf["targets"] = targets
         self._summary.setText("Building export preview (nothing is written)...")
         self._preview_task = BackgroundTask(
-            lambda _progress: PriceMdbExportService(self._context).export(
-                snapshot, mdb_path, dry_run=True, list_targets=targets)
+            lambda _progress: WorkflowMdbExportService(self._context).export_to_path(
+                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets)
         )
         self._preview_task.signals.finished.connect(self._on_preview_finished)
         self._preview_task.signals.failed.connect(self._on_price_export_failed)
@@ -746,8 +746,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._set_header_export_enabled(False)
         self._summary.setText("Exporting prices to MDB... the application remains available.")
         self._export_task = BackgroundTask(
-            lambda _progress: PriceMdbExportService(self._context).export(
-                snapshot, mdb_path, list_targets=targets, expected_plan=digest)
+            lambda _progress: WorkflowMdbExportService(self._context).export_to_path(
+                snapshot, mdb_path, "pricing", list_targets=targets, expected_plan=digest)
         )
         self._export_task.signals.finished.connect(
             lambda res: self._on_price_export_finished(res, mdb_path)
