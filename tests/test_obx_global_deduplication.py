@@ -139,9 +139,9 @@ class WorkerAndProgressTests(unittest.TestCase):
             n for n in ast.walk(tree)
             if isinstance(n, ast.ClassDef) and n.name == "_ObxWorker"
         )
-        run = next(n for n in worker.body if isinstance(n, ast.FunctionDef) and n.name == "run")
+        # The validate call lives in the slice runner that run() delegates to; check the whole worker class.
         calls = [
-            n for n in ast.walk(run)
+            n for n in ast.walk(worker)
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
             and n.func.attr == "validate"
         ]

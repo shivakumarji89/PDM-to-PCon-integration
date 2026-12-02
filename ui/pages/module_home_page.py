@@ -204,7 +204,7 @@ class _StatusItem(QWidget):
     """Icon + status dot + label + value, used in the header and the footer."""
 
     clicked = Signal(str)
-    _GOOD = {"connected", "available", "loaded", "ready"}
+    _GOOD = {"connected", "available", "loaded", "ready", "linked"}
 
     def __init__(self, icon: str, label: str, value: str, *, icon_color: str = "#4A5565",
                  icon_size: int = 34, font_size: int = 12, show_value: bool = True,

@@ -262,9 +262,15 @@ class FakeMdb:
             table = sql.split("[")[1].split("]")[0]
             n = self.count_override if self.count_override is not None else 2
             return [{"n": n}]
+        if "tCOMd_Manufacturer" in sql:                    # the template's manufacturer code lookup
+            return [{"reg_ManufacturerCode": "HM"}]
         if "tCOMd_Package" in sql and "reg_ManufacturerCode" not in sql:
             return [{"com_PackageID": 1, "com_ComGroupID": 1, "com_ManufacturerID": 1}]
         return []
+
+    def read_tables(self, mdb, queries):
+        """MdbService.read_tables: several named queries answered by the same single-query reader."""
+        return {name: self.read_table(mdb, sql) for name, sql in queries.items()}
 
     def execute_batch(self, mdb, ops, transaction=False):
         self.batches.append((Path(mdb), transaction, [o["op"] for o in ops]))

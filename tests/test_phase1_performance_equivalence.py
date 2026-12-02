@@ -306,17 +306,26 @@ def test_set_code_helpers_give_the_same_answer_with_a_prebuilt_code_map(qapp):
 
 
 def _reference_linked_articles(snapshot, value):
-    """The expression ``_populate_visible_values`` evaluated per value before the change."""
+    """The per-value scan ``_populate_visible_values`` used before the single pass, under the agreed value-link
+    rule (services/engineering/article_value_links.py): an article carries its own links; the product menu
+    applies only when no article of that product has article-level links."""
     article_codes = {str(a.id): a.code for a in snapshot.articles}
     article_values = snapshot.article_property_value_ids or {}
     product_values = snapshot.product_property_value_ids or {}
+    linked_products = {str(a.product_id or "") for a in snapshot.articles if article_values.get(str(a.id))}
+
+    def carried(article):
+        own = article_values.get(str(article.id)) or []
+        if own:
+            return [str(v) for v in own]
+        if str(article.product_id or "") in linked_products:
+            return []
+        return [str(v) for v in product_values.get(str(article.product_id), [])]
+
     return [
         article_codes[str(article.id)]
         for article in snapshot.articles
-        if str(value.id) in (
-            article_values.get(str(article.id))
-            or product_values.get(str(article.product_id), [])
-        )
+        if str(value.id) in carried(article)
     ] if article_values or product_values else []
 
 
@@ -325,7 +334,7 @@ def test_class_creation_value_panel_links_match_the_original_scan(qapp):
     from ui.pages.class_creation_page import ClassCreationPage
 
     ctx, snapshot = _context(160, structures=3, products=3, width_values=12)
-    # Articles without their own value links fall back to the product-level list; a duplicated
+    # Articles without their own links get nothing once their product has article-level links; a duplicated
     # article id must keep appending the *last* code once per occurrence.
     for index in range(0, 160, 5):
         snapshot.article_property_value_ids.pop(f"a{index}", None)

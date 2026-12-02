@@ -312,7 +312,7 @@ def test_other_computer_without_the_paths_shows_unavailable_not_connected(app, t
     context = ApplicationContext(config)
     page = ModuleHomePage(context)
     text = _status_text(page._repository_status)
-    assert text.startswith("Not connected")
+    assert text.startswith("Folder not found")             # Not linked: the line carries the reason
     assert not page._repository_status._dot.styleSheet().startswith("background:#27A032")
     assert "Folder not found" in page._repository_status.toolTip()
     # configured paths are reported, never rewritten
