@@ -218,3 +218,18 @@ def test_engineering_context_shows_inline_product_mdb_defaults(monkeypatch):
     assert page._required_default_labels["Product Line label"].text() == "Ratio Desks   ✓ Available"
     assert "template.mdb" in page._required_default_labels["OFML Types"].toolTip()
     assert page.findChildren(QScrollArea)
+
+
+def test_product_identity_labels_round_trip_in_snapshot_serialization():
+    from services.snapshot_serialization import snapshot_from_dict, snapshot_to_dict
+
+    snapshot = Snapshot(product=Product(code="AE1", name="Aeron", range_name="Aeron"))
+    snapshot.generation_series = "AERON"
+    snapshot.generation_series_label = "Aeron"
+    snapshot.generation_program = "aeron"
+    snapshot.generation_program_label = "Aeron Collection"
+
+    restored = snapshot_from_dict(snapshot_to_dict(snapshot))
+
+    assert restored.generation_series_label == "Aeron"
+    assert restored.generation_program_label == "Aeron Collection"
