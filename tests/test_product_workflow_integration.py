@@ -194,3 +194,58 @@ def test_selected_workspace_beats_a_stale_session_bound_to_another_mdb(tmp_path,
     sessions.session = stale
     with pytest.raises(ProductTargetError, match="selected workspace MDB was not found"):
         svc.describe_target(object(), sessions, {"ocd_path": str(tmp_path / "Gone" / "x.mdb")})
+
+def test_default_template_resolves_configured_manufacturer_template(tmp_path, monkeypatch):
+    from services.product_mdb_export_service import ProductMdbExportService
+
+    root = tmp_path / "Herman Miller Templates"
+    template_dir = root / "HMX_Default"
+    template_dir.mkdir(parents=True)
+    template = template_dir / "pcr_data_com_ocd.mdb"
+    template.write_bytes(b"read-only template")
+
+    class Mdb:
+        def read_table(self, path, _query):
+            assert str(path) == str(template)
+            return [{"reg_ManufacturerCode": "hmx"}]
+
+    context = SimpleNamespace(
+        config=SimpleNamespace(template_browser_roots={"Herman Miller": str(root)}),
+        mdb_service=Mdb(),
+    )
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        generation_program="", generation_series="", export_manufacturer_override="",
+        material_manufacturer_code="hmx", material_package_code="basics",
+        generation_template="",
+    )
+    service = ProductMdbExportService(context)
+    assert service.default_template(snapshot, None) == str(template)
+
+
+def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path):
+    from services.product_mdb_export_service import ProductMdbExportService
+
+    root = tmp_path / "Herman Miller Templates"
+    for name in ("Template A", "Template B"):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "pcr_data_com_ocd.mdb").write_bytes(b"template")
+
+    class Mdb:
+        def read_table(self, _path, _query):
+            return [{"reg_ManufacturerCode": "hmx"}]
+
+    context = SimpleNamespace(
+        config=SimpleNamespace(template_browser_roots={"Herman Miller": str(root)}),
+        mdb_service=Mdb(),
+    )
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        generation_program="", generation_series="", export_manufacturer_override="",
+        material_manufacturer_code="hmx", material_package_code="basics",
+        generation_template="",
+    )
+    service = ProductMdbExportService(context)
+    assert service.default_template(snapshot, None) is None
+
