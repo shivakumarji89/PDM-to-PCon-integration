@@ -70,6 +70,9 @@ def test_execute_plan_requires_explicit_overwrite_and_uses_transaction(tmp_path)
             calls.append((operations, transaction))
             return SimpleNamespace(ok=True, first_error=lambda: None)
 
+        def read_tables(self, path, queries):
+            return {"tExample": [{"code": "A", "name": "new"}]}
+
     service = MdbExportFoundationService(SimpleNamespace(mdb_service=Writer()))
     session = MdbExportSession("id:p", str(mdb), package_id=1)
     spec = MdbTableExportSpec(
@@ -101,6 +104,9 @@ def test_execute_plan_inserts_missing_rows_without_deleting_destination_only_row
         def execute_batch(self, path, operations, transaction=False):
             calls.append(operations)
             return SimpleNamespace(ok=True, first_error=lambda: None)
+
+        def read_tables(self, path, queries):
+            return {"tExample": [{"code": "keep"}, {"code": "new"}]}
 
     service = MdbExportFoundationService(SimpleNamespace(mdb_service=Writer()))
     session = MdbExportSession("id:p", str(mdb), package_id=1)
