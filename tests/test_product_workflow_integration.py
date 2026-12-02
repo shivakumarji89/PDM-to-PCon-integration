@@ -326,3 +326,36 @@ def test_product_insert_plan_rejects_foreign_key_cycles():
     ]
     with pytest.raises(ValueError, match="dependency cycle"):
         ProductMdbExportService._dependency_ordered_inserts(inserts, foreign_keys)
+
+
+def test_selected_generic_category_template_can_supply_package_defaults(tmp_path):
+    from services.product_mdb_export_service import ProductMdbExportService
+
+    template_dir = tmp_path / "Tables_Template"
+    template_dir.mkdir()
+    template = template_dir / "pcr_data_com_ocd.mdb"
+    template.write_bytes(b"generic category template")
+    tables = _usable_template_tables()
+    tables["mf"][0]["reg_ManufacturerCode"] = "generic"
+
+    class Mdb:
+        def read_tables(self, path, _queries):
+            return tables
+
+        def read_table(self, _path, _sql):
+            return []
+
+    context = SimpleNamespace(
+        config=SimpleNamespace(template_browser_roots={}),
+        mdb_service=Mdb(),
+    )
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        generation_program="", generation_series="", export_manufacturer_override="",
+        material_manufacturer_code="hmx", material_package_code="basics",
+        generation_template="",
+    )
+    service = ProductMdbExportService(context)
+    assert service.default_template(snapshot, {
+        "ocd_path": str(template), "is_template": True,
+    }) == str(template)
