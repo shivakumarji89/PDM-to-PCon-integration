@@ -119,6 +119,43 @@ class WorkflowMdbExportService(BaseService):
             return {"outcome": outcome, "session": None, "bind_error": str(exc)}
         return {"outcome": outcome, "session": session, "bind_error": None}
 
+    def export_to_path(self, snapshot: Snapshot, mdb_path: str | Path, workflow: str,
+                       dry_run: bool = False, **options: Any) -> dict[str, Any]:
+        """Route path-based workflows through the same specialist dispatch point."""
+        if workflow not in self.WORKFLOWS:
+            return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                    "mdb_path": str(mdb_path), "error": f"Unknown MDB export workflow '{workflow}'."}
+        if snapshot is None or snapshot.product is None:
+            return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                    "mdb_path": str(mdb_path), "error": "Load a product before exporting to MDB."}
+        if not Path(mdb_path).is_file():
+            return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                    "mdb_path": str(mdb_path), "error": f"The MDB does not exist: {mdb_path}"}
+        try:
+            exporter = self._service(workflow)
+            if workflow == "pricing":
+                result = exporter.export(snapshot, mdb_path, dry_run=dry_run, **options)
+            elif workflow == "articles":
+                result = exporter.export(snapshot, mdb_path, dry_run=dry_run, **options)
+            else:
+                return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                        "mdb_path": str(mdb_path),
+                        "error": f"Workflow '{workflow}' requires an active export session."}
+        except Exception as exc:
+            return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                    "mdb_path": str(mdb_path), "error": str(exc)}
+        if not isinstance(result, dict):
+            return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                    "mdb_path": str(mdb_path), "error": "The workflow exporter returned an invalid result."}
+        return {**result, "workflow": workflow, "dry_run": bool(dry_run), "mdb_path": str(mdb_path)}
+
+    def read_price_lists(self, mdb_path: str | Path) -> dict[str, Any]:
+        """Read price-list metadata through the central workflow dispatcher."""
+        try:
+            return self._service("pricing").read_price_lists(mdb_path)
+        except Exception as exc:
+            return {"error": str(exc)}
+
     def build_plan(self, snapshot: Snapshot, session: MdbExportSession, workflow: str, tables):
         """Build a common comparison plan for an explicitly scoped workflow table set."""
         error = self._validate(snapshot, session, workflow)
