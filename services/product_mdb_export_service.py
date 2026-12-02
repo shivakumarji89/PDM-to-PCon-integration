@@ -1,11 +1,15 @@
-"""Product Workflow: Manufacturer verification, ComGroup and Package creation/resolution.
+"""Product Workflow: dependency-aware Manufacturer, ComGroup and Package creation/resolution.
 
-Owns exactly four tables of an OCD ``pcr_data_com_ocd.mdb``:
+Owns the Product identity tables in an OCD ``pcr_data_com_ocd.mdb``:
 
-* ``tCOMd_Manufacturer``  verify only (matched by ``reg_ManufacturerCode``); never created here.
+* ``tCOMd_Manufacturer``  matched by ``reg_ManufacturerCode``; copied from a trusted template when absent.
 * ``tCOMd_ComGroup``      the product line, matched by ``(com_ManufacturerID, com_ComGroupCode)``.
 * ``tCOMd_Package``       the program, matched by ``reg_ProgramCode``.
-* ``tCOMd_OfmlType``      the two per-package type rows, created only for a *new* package.
+* ``tCOMd_OfmlType``      the per-package type rows, created only for a *new* package.
+
+New records are planned with explicit parent IDs and are ordered using the destination MDB's
+actual foreign-key metadata before the transaction is executed. Distribution regions are
+reused or copied from the trusted template when required.
 
 Rules (all verified against the reference ``Ratio_Rebuild`` MDB):
 
