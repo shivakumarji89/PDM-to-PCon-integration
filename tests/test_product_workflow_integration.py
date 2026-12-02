@@ -298,3 +298,31 @@ def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path
         str(root / "Template B" / "pcr_data_com_ocd.mdb"),
     }
 
+
+
+def test_product_insert_plan_uses_foreign_key_parent_before_child_order():
+    inserts = [
+        (T_OFML, [{"com_PackageID": 8}]),
+        (T_PKG, [{"com_ComGroupID": 7}]),
+        (T_GRP, [{"com_ManufacturerID": 6}]),
+        ("tCOMd_Manufacturer", [{"com_ManufacturerID": 6}]),
+    ]
+    foreign_keys = [
+        {"FK_TABLE_NAME": T_OFML, "PK_TABLE_NAME": T_PKG},
+        {"FK_TABLE_NAME": T_PKG, "PK_TABLE_NAME": T_GRP},
+        {"FK_TABLE_NAME": T_GRP, "PK_TABLE_NAME": "tCOMd_Manufacturer"},
+    ]
+    ordered = ProductMdbExportService._dependency_ordered_inserts(inserts, foreign_keys)
+    assert [table for table, _ in ordered] == [
+        "tCOMd_Manufacturer", T_GRP, T_PKG, T_OFML,
+    ]
+
+
+def test_product_insert_plan_rejects_foreign_key_cycles():
+    inserts = [(T_GRP, [{}]), (T_PKG, [{}])]
+    foreign_keys = [
+        {"FK_TABLE_NAME": T_GRP, "PK_TABLE_NAME": T_PKG},
+        {"FK_TABLE_NAME": T_PKG, "PK_TABLE_NAME": T_GRP},
+    ]
+    with pytest.raises(ValueError, match="dependency cycle"):
+        ProductMdbExportService._dependency_ordered_inserts(inserts, foreign_keys)
