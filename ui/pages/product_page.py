@@ -492,8 +492,13 @@ class ProductPage(BasePage):
         self._info_range_id = QLineEdit(product_section)
         # Derived, read-only: the Product Line label equals its code; the Program label is the
         # readable Product Range (reference MDB convention). Not manual inputs.
-        self._info_line_label = QLabel("-", product_section)
-        self._info_program_label = QLabel("-", product_section)
+        self._info_line_label = QLineEdit(product_section)
+        self._info_program_label = QLineEdit(product_section)
+        self._info_line_label.setPlaceholderText("Product Line label")
+        self._info_program_label.setPlaceholderText("Program label")
+        for edit in (self._info_line_label, self._info_program_label):
+            edit.setClearButtonEnabled(True)
+            edit.editingFinished.connect(self._save_export_identity_edits)
         for edit in (self._info_manufacturer, self._info_product_line, self._info_program,
                      self._info_material, self._info_range_id):
             edit.setPlaceholderText("Export value")
@@ -1403,15 +1408,20 @@ class ProductPage(BasePage):
             label.setToolTip(f"Source: {entry['source']}")
 
     def _update_derived_labels(self, product: Product | None) -> None:
-        """Product Line label == its code; Program label == the readable range name."""
+        """Show persisted manual labels, falling back to Product Range-derived values."""
+        snapshot = (
+            self._context.pdm_snapshot
+            if self._context_module == WorkbenchModule.MAINTENANCE
+            else self._context.active_snapshot
+        )
         line = self._info_product_line.text().strip()
-        self._info_line_label.setText(line if line and line != "-" else "-")
+        line_label = (getattr(snapshot, "generation_series_label", "") or line).strip()
         program = self._info_program.text().strip()
-        label = ""
-        if product is not None:
-            label = (product.range_name or product.name or "").strip()
-        label = label or (program if program != "-" else "")
-        self._info_program_label.setText(label or "-")
+        program_label = (getattr(snapshot, "generation_program_label", "") or "").strip()
+        if not program_label and product is not None:
+            program_label = (product.range_name or product.name or program).strip()
+        self._info_line_label.setText(line_label or "-")
+        self._info_program_label.setText(program_label or "-")
 
     @staticmethod
     def _identity_text(edit) -> str:
@@ -1433,7 +1443,9 @@ class ProductPage(BasePage):
             return
         snapshot.export_manufacturer_override = self._identity_text(self._info_manufacturer)
         snapshot.generation_series = self._identity_text(self._info_product_line)
+        snapshot.generation_series_label = self._identity_text(self._info_line_label)
         snapshot.generation_program = self._identity_text(self._info_program)
+        snapshot.generation_program_label = self._identity_text(self._info_program_label)
         material = self._identity_text(self._info_material)
         if "/" in material:
             mf, pk = material.split("/", 1)
