@@ -59,6 +59,7 @@ class ProductIdentity:
     program_label: str
     material_mf: str = _DEFAULT_MANUFACTURER
     material_pk: str = _DEFAULT_MATERIAL_PACKAGE
+    material_explicit: bool = False
     #: True only when the Product panel carries an explicit manufacturer override. Session-bound
     #: (coordinator) exports re-point the package/group manufacturer only in that case.
     manufacturer_explicit: bool = False
@@ -78,6 +79,10 @@ class ProductIdentity:
             comgroup_label=series, program_label=label,
             material_mf=(snapshot.material_manufacturer_code or "").strip() or _DEFAULT_MANUFACTURER,
             material_pk=(snapshot.material_package_code or "").strip() or _DEFAULT_MATERIAL_PACKAGE,
+            material_explicit=bool(
+                (snapshot.material_manufacturer_code or "").strip()
+                or (snapshot.material_package_code or "").strip()
+            ),
             manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
         )
 
@@ -490,7 +495,7 @@ class ProductMdbExportService(BaseService):
             data = self.context.mdb_service.read_tables(mdb_path, {
                 "mf": f"SELECT * FROM [{T_MF}]", "grp": f"SELECT * FROM [{T_GRP}]",
                 "pkg": f"SELECT * FROM [{T_PKG}]", "ofml": f"SELECT * FROM [{T_OFML}]",
-                "region": f"SELECT com_DistributionRegionID FROM [{T_REGION}]",
+                "region": f"SELECT * FROM [{T_REGION}]",
             })
         except Exception as exc:  # provider or schema problem: never read as "empty"
             plan.errors.append(f"Could not read the MDB: {exc}")
@@ -664,30 +669,66 @@ class ProductMdbExportService(BaseService):
                     "manufacturer template in Open Repository.")
                 return
         donor = donors[0]
-        region = donor.get("com_DistributionRegionID")
+        donor_region_id = donor.get("com_DistributionRegionID")
+        source_regions = region_rows if src is not None else data["region"]
+        donor_regions = [r for r in source_regions
+                         if r.get("com_DistributionRegionID") == donor_region_id]
+        if donor_region_id is None or len(donor_regions) != 1:
+            plan.errors.append(
+                f"The donor package's distribution region {donor_region_id!r} "
+                "does not resolve to exactly one region record.")
+            return
+        donor_region = donor_regions[0]
+        region_code = _norm(donor_region.get("reg_DistributionRegionCode"))
+        target_regions = data["region"]
+        matching_regions = [
+            r for r in target_regions
+            if r.get("com_ManufacturerID") == mf_id
+            and _norm(r.get("reg_DistributionRegionCode")) == region_code
+        ]
+        if len(matching_regions) > 1:
+            plan.errors.append(
+                f"Target MDB has multiple distribution regions for manufacturer "
+                f"{plan.identity.manufacturer_code!r} and code "
+                f"{donor_region.get('reg_DistributionRegionCode')!r}.")
+            return
         region_insert = None
-        if region is None or region not in {r.get("com_DistributionRegionID") for r in data["region"]}:
-            region_insert = [r for r in region_rows if region is not None
-                             and r.get("com_DistributionRegionID") == region]
-            if len(region_insert) != 1:
-                plan.errors.append(f"The donor package's distribution region {region!r} does not exist.")
-                return
+        if matching_regions:
+            target_region_id = matching_regions[0].get("com_DistributionRegionID")
+        else:
+            target_region_id = max(
+                (r.get("com_DistributionRegionID") or 0 for r in target_regions), default=0
+            ) + 1
+            region_row = {
+                k: v for k, v in donor_region.items()
+                if not str(k).startswith("sys_tmp")
+            }
+            region_row.update({
+                "com_DistributionRegionID": target_region_id,
+                "com_ManufacturerID": mf_id,
+            })
+            region_insert = [region_row]
         new_id = max((p.get("com_PackageID") or 0 for p in data["pkg"]), default=0) + 1
         row = {k: v for k, v in donor.items() if k not in _PKG_NOT_COPIED and not str(k).startswith("sys_tmp")}
         for k in ("com_DataValidFrom", "com_DataValidTo"):
             row[k] = _date_literal(row.get(k))
+        material_mf = plan.identity.material_mf
+        material_pk = plan.identity.material_pk
+        if not plan.identity.material_explicit:
+            material_mf = str(donor.get("com_MaterialMF") or material_mf)
+            material_pk = str(donor.get("com_MaterialPK") or material_pk)
         row.update({
             "com_PackageID": new_id, "reg_ProgramCode": plan.identity.program_code,
             "reg_ProgramLabel": plan.identity.program_label, "com_ComGroupID": plan.comgroup_id,
-            "com_MaterialMF": plan.identity.material_mf, "com_MaterialPK": plan.identity.material_pk,
+            "com_DistributionRegionID": target_region_id,
+            "com_MaterialMF": material_mf, "com_MaterialPK": material_pk,
             "reg_VersionMajor": 1, "reg_VersionMinor": 0, "reg_VersionBuild": 0,
             "reg_ReleaseDate": f"#{datetime.now():%Y-%m-%d} 00:00:00#",
         })
         plan.package_id = new_id
         plan.status[T_PKG] = "new"
         if region_insert:
-            plan.inserts.append((T_REGION, [{k: v for k, v in region_insert[0].items()
-                                             if not str(k).startswith("sys_tmp")}]))
+            plan.inserts.append((T_REGION, region_insert))
         plan.inserts.append((T_PKG, [row]))
         rows = self._missing_types(data, mf_id, new_id, src, src_mf, src_package_id)
         if rows:
