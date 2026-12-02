@@ -24,7 +24,7 @@ class FakeMDB:
                 "com_ODBName": "W_WRONG", "com_TransferFilterString": "WRONG",
             }],
             "text_proto": [{
-                "com_TextID": None, "com_TextName": None, "com_TextTypeCode": None,
+                "com_TextName": None, "com_TextTypeCode": None,
                 "com_PackageID": None, "com_Text_1_en": "DONOR TEXT",
             }],
             "articles": [],
