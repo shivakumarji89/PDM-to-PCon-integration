@@ -193,9 +193,11 @@ class ProductMdbExportService(BaseService):
         # The selected Open Repository template is the strongest package-default source.
         # It need not contain this manufacturer: manufacturer master data is resolved separately.
         if repo.get("is_template") and selected and Path(selected).is_file():
-            if self._template_has_package_defaults(selected):
-                self.manufacturer_template_path = self._resolve_manufacturer_template(code, selected)
-                return selected
+            # Preserve the explicitly selected source even when it is only partially populated.
+            # The planner validates each required dependency and reports the exact missing table;
+            # rejecting it here collapses every failure into the misleading "(none selected)" error.
+            self.manufacturer_template_path = self._resolve_manufacturer_template(code, selected)
+            return selected
 
         manufacturer_source = self._resolve_manufacturer_template(code)
         if manufacturer_source:
