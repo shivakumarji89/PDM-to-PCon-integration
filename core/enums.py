@@ -28,8 +28,6 @@ class WorkflowStep(Enum):
     BULK_PRICE_UPDATE = "bulk_price_update"
     BULK_VERSION_UPDATE = "bulk_version_update"
     BULK_REPOSITORY_LINK = "bulk_repository_link"
-    #: Standalone legacy-compatible SyteLine export module.
-    SYTELINE_EXPORT = "syteline_export"
     #: Standalone CET SIF validation tool (self-contained, disconnectable).
     CET_SIF_VALIDATION = "cet_sif_validation"
     #: Standalone OBX validation tool.

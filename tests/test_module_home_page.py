@@ -84,13 +84,6 @@ def test_click_in_shadow_margin_does_not_select(page):
     assert received == []
 
 
-def test_syteline_export_stays_in_additional_tools(page):
-    received = []
-    page.module_selected.connect(received.append)
-    page._syteline_button.click()
-    assert received == [WorkbenchModule.SYTELINE_EXPORT]
-
-
 @pytest.mark.parametrize("size", [(800, 420), (1000, 640), (1360, 760), (1900, 1000)])
 def test_tiles_keep_inside_stage_and_do_not_overlap(app, page, size):
     page.resize(*size)

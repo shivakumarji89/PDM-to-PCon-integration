@@ -151,7 +151,7 @@ def test_every_registered_workflow_has_a_distinct_glyph():
     titles = (
         "Product", "Articles", "Class Creation", "Text", "Relation Object",
         "Pricing", "Pricing Relation", "Review", "Generate", "Engineering",
-        "PDM ↔ MDB Comparison", "Bulk Update", "SyteLine Export",
+        "PDM ↔ MDB Comparison", "Bulk Update",
         "Create Metatype", "Property Values", "Texts", "Setup",
         "Relations / Ordering", "Final Review", "Repository Analysis",
         "CET SIF Validation", "OBX Validation",

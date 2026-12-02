@@ -59,7 +59,6 @@ from ui.pages.metatype_repository_page import MetatypeRepositoryPage
 from ui.pages.metatype_creation_page import MetatypeCreationPage
 from ui.pages.module_home_page import ModuleHomePage
 from ui.pages.module_placeholder_page import ModulePlaceholderPage
-from ui.pages.syteline_export_page import SyteLineExportPage
 from workflow.host import WorkspaceHost
 from workflow.manager import WorkflowManager
 from ui.widgets.activity_panel import ActivityPanel
@@ -211,9 +210,7 @@ class MainWindow(QMainWindow):
             page = self._pages.get(WorkflowStep.METATYPE_CREATION)
             if page is not None:
                 page.select_workflow_stage(step)
-        if step == WorkflowStep.SYTELINE_EXPORT:
-            self.statusBar().showMessage("Ready - SyteLine Export workspace (standalone module)")
-        elif step == WorkflowStep.ARTICLE_OBX_GENERATOR:
+        if step == WorkflowStep.ARTICLE_OBX_GENERATOR:
             if self._context.ensure_qa_snapshot() is None:
                 self.statusBar().showMessage(
                     "Article OBX Generator - load a repository snapshot first"
@@ -400,7 +397,6 @@ class MainWindow(QMainWindow):
             WorkflowStep.BULK_PRICE_UPDATE: BulkPriceUpdatePage,
             WorkflowStep.BULK_VERSION_UPDATE: BulkVersionUpdatePage,
             WorkflowStep.BULK_REPOSITORY_LINK: BulkRepositoryLinkPage,
-            WorkflowStep.SYTELINE_EXPORT: SyteLineExportPage,
             # CET SIF Validation - unused when the step is disconnected in core.workflow.
             WorkflowStep.CET_SIF_VALIDATION: CetSifValidationPage,
             WorkflowStep.OBX_VALIDATION: ObxValidationPage,
@@ -526,8 +522,7 @@ class MainWindow(QMainWindow):
         if not is_active_module(module):
             return  # archived modules (e.g. Development) cannot be entered
         self._active_module = module
-        if module != WorkbenchModule.SYTELINE_EXPORT:
-            self._product_page.set_module(module)
+        self._product_page.set_module(module)
         steps = list(module_workflows(module))
 
         self._module_home.hide()
