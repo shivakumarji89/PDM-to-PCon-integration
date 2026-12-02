@@ -490,8 +490,8 @@ class ProductPage(BasePage):
         self._info_program = QLineEdit(product_section)
         self._info_material = QLineEdit(product_section)
         self._info_range_id = QLineEdit(product_section)
-        # Derived, read-only: the Product Line label equals its code; the Program label is the
-        # readable Product Range (reference MDB convention). Not manual inputs.
+        # Labels default from the readable Product Range but remain editable because
+        # reference MDBs use distinct code and label values (for example MIRRA / Mirra).
         self._info_line_label = QLineEdit(product_section)
         self._info_program_label = QLineEdit(product_section)
         self._info_line_label.setPlaceholderText("Product Line label")
