@@ -123,3 +123,61 @@ def test_export_rejects_missing_destination_before_dispatch(tmp_path):
 
     assert result["ok"] is False
     assert "does not exist" in result["error"]
+
+
+def test_product_lifecycle_is_owned_by_workflow_coordinator(monkeypatch, tmp_path):
+    from services.product_mdb_export_service import ProductIdentity, ProductPlan
+
+    calls = []
+    identity = ProductIdentity("hmx", "RATIODESKS", "ratiodesks", "RATIODESKS", "Ratio Desks")
+    plan = ProductPlan(identity=identity, mdb_path="new.mdb")
+    session = SimpleNamespace(package_id=246, comgroup_id=60, program_code="ratiodesks")
+
+    class ProductOwner:
+        def __init__(self, _context):
+            self.template_path = None
+
+        def default_template(self, snapshot, repository):
+            calls.append(("resolve_defaults", repository))
+            return "template.mdb"
+
+        def describe_target(self, snapshot, sessions, repository):
+            calls.append("describe_target")
+            return {"kind": "existing", "mdb_path": "workspace.mdb", "session": None}
+
+        def prepare_target(self, snapshot, sessions, target, folder):
+            calls.append(("prepare_target", folder))
+            return {**target, "created": False}
+
+        def preview(self, mdb_path, wanted_identity):
+            calls.append(("preview", mdb_path, wanted_identity))
+            return plan
+
+        def export(self, mdb_path, wanted_identity, **kwargs):
+            calls.append(("write", mdb_path, kwargs))
+            return {"ok": True, "inserted": 2}
+
+        def bind_session(self, sessions, snapshot, mdb_path, wanted_identity, **kwargs):
+            calls.append(("bind", mdb_path, kwargs))
+            return session
+
+    monkeypatch.setattr(
+        "services.product_mdb_export_service.ProductMdbExportService", ProductOwner
+    )
+    coordinator, snapshot, _ = _coordinator(tmp_path)
+    state = coordinator.begin_product_export(snapshot, object(), {"name": "Repository"})
+    prepared = coordinator.prepare_product_export(snapshot, object(), state)
+    result = coordinator.execute_product_export(
+        snapshot, object(), prepared, approved_differences={("table", "key", "field")},
+        approve_supporting=True,
+    )
+
+    assert prepared["plan"] is plan
+    assert result == {
+        "outcome": {"ok": True, "inserted": 2},
+        "session": session,
+        "bind_error": None,
+    }
+    assert [item if isinstance(item, str) else item[0] for item in calls] == [
+        "resolve_defaults", "describe_target", "prepare_target", "preview", "write", "bind",
+    ]
