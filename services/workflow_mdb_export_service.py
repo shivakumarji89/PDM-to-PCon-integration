@@ -119,6 +119,32 @@ class WorkflowMdbExportService(BaseService):
             return {"outcome": outcome, "session": None, "bind_error": str(exc)}
         return {"outcome": outcome, "session": session, "bind_error": None}
 
+    def prepare_articles_session(self, snapshot, sessions, repository_info: dict | None,
+                                 output_folder: str | Path | None = None):
+        """Create or attach the Articles destination through the central coordinator."""
+        from services.mdb_export_session_service import ExportSessionError
+
+        try:
+            session = sessions.get_active(snapshot)
+        except ExportSessionError:
+            raise
+        if session is not None:
+            return {"session": session, "created": False}
+        repository = repository_info or {}
+        source = str(repository.get("ocd_path") or "")
+        if not source:
+            raise ValueError("Open Repository and select a manufacturer template or series first.")
+        if not Path(source).is_file():
+            raise ValueError(f"The selected repository MDB was not found: {source}")
+        if repository.get("is_template"):
+            if not output_folder:
+                raise ValueError("Choose an output folder for the copied MDB.")
+            session = sessions.initialize(snapshot, output_folder, template_path=source)
+            return {"session": session, "created": True}
+        session = sessions.attach_existing(
+            snapshot, source, template_kind=str(repository.get("name") or ""))
+        return {"session": session, "created": False}
+
     def export_to_path(self, snapshot: Snapshot, mdb_path: str | Path, workflow: str,
                        dry_run: bool = False, **options: Any) -> dict[str, Any]:
         """Route path-based workflows through the same specialist dispatch point."""
