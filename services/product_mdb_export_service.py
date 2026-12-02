@@ -183,11 +183,13 @@ class ProductMdbExportService(BaseService):
         configured manufacturer template repository, then bundled category template."""
         repo = repository_info or {}
         selected = str(repo.get("ocd_path") or "")
-        if repo.get("is_template") and selected and Path(selected).is_file():
+        if (repo.get("is_template") and selected and Path(selected).is_file()
+                and self._template_has_package_defaults(selected, ProductIdentity.from_snapshot(snapshot).manufacturer_code)):
             return selected
 
-        # Manufacturer template repositories are configured per machine. Do not pick the
-        # first MDB in a root: inspect its manufacturer row and accept only an exact code match.
+        # A selected category template is not automatically a valid package donor. It must
+        # contain a package for this manufacturer and that package's OfmlType rows, plus the
+        # donor distribution region. Otherwise continue resolving a manufacturer template.
         identity = ProductIdentity.from_snapshot(snapshot)
         code = identity.manufacturer_code.strip().casefold()
         aliases = {
@@ -211,17 +213,7 @@ class ProductMdbExportService(BaseService):
 
         matching: list[Path] = []
         for candidate in candidates:
-            if not candidate.is_file():
-                continue
-            try:
-                rows = self.context.mdb_service.read_table(
-                    candidate,
-                    f"SELECT reg_ManufacturerCode FROM [{T_MF}]",
-                )
-            except Exception:
-                continue
-            if any(_norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
-                   for row in rows):
+            if candidate.is_file() and self._template_has_package_defaults(candidate, identity.manufacturer_code):
                 matching.append(candidate)
         if len(matching) == 1:
             return str(matching[0])
@@ -244,7 +236,44 @@ class ProductMdbExportService(BaseService):
             # Fall through to the bundled category template resolver when the root remains
             # ambiguous or has no category-named match.
         found = _ocd._template_for_kind(kind) if kind else None
-        return str(found) if found is not None and Path(found).is_file() else None
+        if found is not None and Path(found).is_file() and self._template_has_package_defaults(found, identity.manufacturer_code):
+            return str(found)
+        return None
+
+    def _template_has_package_defaults(self, path: str | Path, manufacturer_code: str) -> bool:
+        """Return True only when a read-only template can actually seed a new package."""
+        try:
+            tables = self.context.mdb_service.read_tables(path, {
+                "mf": f"SELECT * FROM [{T_MF}]",
+                "grp": f"SELECT * FROM [{T_GRP}]",
+                "pkg": f"SELECT * FROM [{T_PKG}]",
+                "ofml": f"SELECT * FROM [{T_OFML}]",
+                "region": f"SELECT * FROM [{T_REGION}]",
+            })
+        except Exception:
+            return False
+        manufacturer_ids = {
+            row.get("com_ManufacturerID") for row in tables.get("mf", [])
+            if _norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code)
+        }
+        if len(manufacturer_ids) != 1:
+            return False
+        group_ids = {
+            row.get("com_ComGroupID") for row in tables.get("grp", [])
+            if row.get("com_ManufacturerID") in manufacturer_ids
+        }
+        for package in tables.get("pkg", []):
+            if package.get("com_ComGroupID") not in group_ids:
+                continue
+            package_id = package.get("com_PackageID")
+            region_id = package.get("com_DistributionRegionID")
+            has_region = any(row.get("com_DistributionRegionID") == region_id
+                             for row in tables.get("region", []))
+            has_types = any(row.get("com_PackageID") == package_id
+                            for row in tables.get("ofml", []))
+            if region_id is not None and has_region and has_types:
+                return True
+        return False
 
     def _defaults(self, plan: ProductPlan) -> dict[str, list[dict[str, Any]]] | None:
         """Template tables (read only, never written), or ``None`` when unavailable."""
