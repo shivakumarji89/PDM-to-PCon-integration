@@ -49,7 +49,11 @@ def _pkg(pid, code, gid, label="x"):
 def _tables():
     return {
         T_MF: [{"com_ManufacturerID": 1, "reg_ManufacturerCode": "hmx"}],
-        T_REGION: [{"com_DistributionRegionID": 5}],
+        T_REGION: [{
+            "com_DistributionRegionID": 5, "com_ManufacturerID": 1,
+            "reg_DistributionRegionCode": "ANY", "reg_DistributionRegionLabel": "Master data",
+            "com_TextCat1": "1", "com_TextUseCat2": False, "sys_ISOLanguageCode": "en",
+        }],
         T_GRP: [{"com_ComGroupID": 56, "com_ManufacturerID": 1, "com_ComGroupCode": "RATIO_REBUILD",
                  "com_ComGroupLabel": "Ratio Rebuild 2023"},
                 {"com_ComGroupID": 57, "com_ManufacturerID": 1, "com_ComGroupCode": "OTHER",
@@ -211,7 +215,8 @@ def test_empty_target_creates_product_directly_from_template_defaults(tmp_path, 
     assert mf["reg_ManufacturerCode"] == "hmx" and grp["com_ManufacturerID"] == mf["com_ManufacturerID"]
     assert grp["com_ComGroupCode"] == "RATIODESKS" and pkg["com_ComGroupID"] == grp["com_ComGroupID"]
     assert pkg["reg_ProgramCode"] == "ratiodesks" and pkg["com_DistributionRegionID"] == 5
-    assert mdb.tables[T_REGION] == [{"com_DistributionRegionID": 5}]
+    assert mdb.tables[T_REGION][0]["com_DistributionRegionID"] == 5
+    assert mdb.tables[T_REGION][0]["com_ManufacturerID"] == 1
     types = mdb.tables[T_OFML]
     assert sorted(o["com_OfmlTypeLabel"] for o in types) == ["ANY", "ODB"]
     assert all(o["com_PackageID"] == pkg["com_PackageID"] for o in types)
@@ -225,7 +230,11 @@ def test_empty_target_creates_product_directly_from_template_defaults(tmp_path, 
 def test_target_with_manufacturer_but_no_package_uses_template_defaults_and_keeps_ids(tmp_path, monkeypatch):
     target = _empty_target()
     target[T_MF] = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx"}]
-    target[T_REGION] = [{"com_DistributionRegionID": 5}]
+    target[T_REGION] = [{
+        "com_DistributionRegionID": 5, "com_ManufacturerID": 9,
+        "reg_DistributionRegionCode": "ANY", "reg_DistributionRegionLabel": "Master data",
+        "com_TextCat1": "1", "com_TextUseCat2": False, "sys_ISOLanguageCode": "en",
+    }]
     mdb, svc = _direct(tmp_path, monkeypatch, target)
     out = svc.export("target.mdb", IDENT)
     assert out["ok"] and mdb.tables[T_MF] == [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx"}]
@@ -326,3 +335,43 @@ def test_coordinator_reports_missing_session_rows_without_writing():
 def test_workflow_coordinator_routes_product_to_this_exporter():
     from services.workflow_mdb_export_service import WorkflowMdbExportService
     assert isinstance(WorkflowMdbExportService(SimpleNamespace())._service("product"), ProductMdbExportService)
+
+
+def test_external_donor_region_is_remapped_to_target_manufacturer_and_new_id(tmp_path, monkeypatch):
+    target = _empty_target()
+    target[T_MF] = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx"}]
+    target[T_REGION] = [{
+        "com_DistributionRegionID": 5, "com_ManufacturerID": 9,
+        "reg_DistributionRegionCode": "EURO", "reg_DistributionRegionLabel": "Europe",
+        "com_TextCat1": "1", "com_TextUseCat2": False, "sys_ISOLanguageCode": "en",
+    }]
+    mdb, svc = _direct(tmp_path, monkeypatch, target)
+    plan = svc.preview("target.mdb", IDENT)
+    assert not plan.errors
+    assert [table for table, _ in plan.inserts] == [T_GRP, T_REGION, T_PKG, T_OFML]
+    region_row = next(rows[0] for table, rows in plan.inserts if table == T_REGION)
+    package_row = next(rows[0] for table, rows in plan.inserts if table == T_PKG)
+    assert region_row["com_DistributionRegionID"] == 6
+    assert region_row["com_ManufacturerID"] == 9
+    assert region_row["reg_DistributionRegionCode"] == "ANY"
+    assert package_row["com_DistributionRegionID"] == 6
+
+
+def test_material_defaults_are_copied_from_manufacturer_donor_when_not_explicit(tmp_path, monkeypatch):
+    template = _tables()
+    template[T_MF] = [{"com_ManufacturerID": 1, "reg_ManufacturerCode": "kno",
+                       "reg_SalesManufacturerCode": "KNO",
+                       "reg_ManufacturerLabel": "Knoll International Spa"}]
+    template[T_GRP][0]["com_ManufacturerID"] = 1
+    template[T_PKG][0]["com_MaterialMF"] = "kno"
+    template[T_PKG][0]["com_MaterialPK"] = "os_basics"
+    monkeypatch.setattr("services.product_mdb_export_service.Path.is_file", lambda self: True)
+    mdb = PathMdb(_empty_target(), template)
+    svc = _service(mdb)
+    svc.template_path = "template.mdb"
+    knoll_identity = ProductIdentity("kno", "RANGE", "os_range", "Range", "OS Range")
+    plan = svc.preview("target.mdb", knoll_identity)
+    assert not plan.errors
+    package_row = next(rows[0] for table, rows in plan.inserts if table == T_PKG)
+    assert package_row["com_MaterialMF"] == "kno"
+    assert package_row["com_MaterialPK"] == "os_basics"
