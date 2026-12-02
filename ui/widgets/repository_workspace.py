@@ -335,7 +335,7 @@ class RepositoryWorkspace(QWidget):
         template_roots = getattr(self._context.config, "template_browser_roots", {}) or {}
         selected = Path(path).resolve()
         self._selected_is_template = any(
-            selected.parent == Path(root).resolve()
+            selected == Path(root).resolve() or Path(root).resolve() in selected.parents
             for root in template_roots.values()
             if Path(root).is_dir()
         )
