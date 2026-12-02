@@ -1417,6 +1417,9 @@ class ProductPage(BasePage):
             identity = ProductIdentity.from_snapshot(snapshot)
             if not identity.material_explicit and material_entry["status"] == "Available":
                 self._info_material.setText(material_entry["value"])
+            self._info_material.setToolTip(
+                f"Source: {material_entry['source']} · Status: {material_entry['status']}"
+            )
 
     def _update_derived_labels(self, product: Product | None) -> None:
         """Show persisted manual labels, falling back to Product Range-derived values."""
