@@ -165,6 +165,12 @@ def test_product_lifecycle_is_owned_by_workflow_coordinator(monkeypatch, tmp_pat
         "services.product_mdb_export_service.ProductMdbExportService", ProductOwner
     )
     coordinator, snapshot, _ = _coordinator(tmp_path)
+    snapshot.product = SimpleNamespace(id="p-1", code="RD1", name="Desk", range_name="Ratio Desks")
+    snapshot.generation_program = ""
+    snapshot.generation_series = ""
+    snapshot.export_manufacturer_override = "hmx"
+    snapshot.material_manufacturer_code = "hmx"
+    snapshot.material_package_code = "basics"
     state = coordinator.begin_product_export(snapshot, object(), {"name": "Repository"})
     prepared = coordinator.prepare_product_export(snapshot, object(), state)
     result = coordinator.execute_product_export(
