@@ -324,6 +324,80 @@ def test_full_mdb_export_never_overwrites_an_existing_mdb_without_confirmation(w
     assert calls == [{"overwrite": True}]
 
 
+def test_full_mdb_export_reuses_opened_series_workspace_without_folder_picker(
+    window, monkeypatch, tmp_path
+):
+    dialogs = Dialogs(monkeypatch)
+    opened_mdb = tmp_path / "opened_workspace.mdb"
+    opened_mdb.write_bytes(b"existing workspace")
+    info = {"ocd_path": str(opened_mdb), "is_template": False, "name": "seating"}
+    monkeypatch.setattr(
+        type(window._context), "maintenance_repository_info",
+        property(lambda self: info),
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory",
+        staticmethod(lambda *a, **k: pytest.fail("folder picker must not appear")),
+    )
+    answers = [QMessageBox.StandardButton.No]
+    prompts = []
+    monkeypatch.setattr(
+        QMessageBox, "question",
+        staticmethod(lambda parent, title, text, *a, **k: prompts.append(text) or answers[0]),
+    )
+    destinations = []
+
+    def export(snapshot, destination, kind, selected_article_ids=None, **options):
+        destinations.append((str(destination), options))
+        return SimpleNamespace(
+            ok=True, error="", template="seating", mdb_path=str(destination),
+            table_counts={"tCOMd_Article": 1},
+        )
+
+    _install(monkeypatch, window, "ocd_export_service", SimpleNamespace(export=export))
+
+    window._on_export_mdb()
+    assert len(prompts) == 1 and "currently opened workspace database" in prompts[0]
+    assert destinations == [] and not window._exports().busy
+
+    answers[0] = QMessageBox.StandardButton.Yes
+    window._on_export_mdb()
+    assert pump(lambda: destinations and not window._exports().busy)
+    assert destinations == [(str(opened_mdb), {"overwrite": True})]
+    assert dialogs.last()[0] == "information"
+
+
+def test_full_mdb_export_does_not_reuse_a_shared_template_workspace(
+    window, monkeypatch, tmp_path
+):
+    Dialogs(monkeypatch)
+    source = tmp_path / "shared_template.mdb"
+    source.write_bytes(b"template")
+    info = {"ocd_path": str(source), "is_template": True, "name": "seating"}
+    monkeypatch.setattr(
+        type(window._context), "maintenance_repository_info",
+        property(lambda self: info),
+    )
+    target = tmp_path / "new-output"
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory",
+        staticmethod(lambda *a, **k: str(target)),
+    )
+    destinations = []
+
+    def export(snapshot, destination, kind, selected_article_ids=None, **options):
+        destinations.append(str(destination))
+        return SimpleNamespace(
+            ok=True, error="", template="seating", mdb_path=str(destination),
+            table_counts={},
+        )
+
+    _install(monkeypatch, window, "ocd_export_service", SimpleNamespace(export=export))
+    window._on_export_mdb()
+    assert pump(lambda: destinations and not window._exports().busy)
+    assert destinations == [str(target / "pcr_data_com_ocd.mdb")]
+
+
 def test_full_mdb_export_to_a_new_folder_asks_nothing_and_does_not_request_overwrite(window, monkeypatch, tmp_path):
     Dialogs(monkeypatch)
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(tmp_path)))

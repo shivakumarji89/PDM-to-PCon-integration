@@ -4,6 +4,8 @@ from __future__ import annotations
 from PySide6.QtCore import QThreadPool
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHeaderView,
     QLabel,
     QProgressBar,
     QTableWidget,
@@ -78,6 +80,35 @@ class MaintenanceComparisonPage(BasePage):
         self._mdb_identity = self._sources.add_row("MDB source", "-")
         self.wf.add_summary(self._sources)
 
+        # Source inventory is a diagnostic preflight, independent of comparison results.
+        self._source_table = QTableWidget(5, 3, self)
+        self._source_table.setObjectName("pdmMdbLoadedSourceTables")
+        self._source_table.setHorizontalHeaderLabels(
+            ["Table / Data", "PDM Snapshot", "MDB Snapshot"]
+        )
+        self._source_table.verticalHeader().setVisible(False)
+        self._source_table.setWordWrap(False)
+        self._source_table.setAlternatingRowColors(True)
+        self._source_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._source_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        for row, label in enumerate(
+            ("Properties", "Property Values", "Options", "Option Values", "Metadata")
+        ):
+            self._source_table.setItem(row, 0, QTableWidgetItem(label))
+            self._source_table.setItem(row, 1, QTableWidgetItem("Not loaded"))
+            self._source_table.setItem(row, 2, QTableWidgetItem("Not loaded"))
+        header = self._source_table.horizontalHeader()
+        for column in range(3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        style_table(self._source_table)
+        self._source_table_card = DataCard(
+            "Loaded Source Tables",
+            "Source availability and record counts before comparison.",
+            parent=self,
+        )
+        self._source_table_card.set_content(self._source_table)
+        self.add_content(self._source_table_card)
+
         self._table = QTableWidget(0, 5, self)
         self._table.setHorizontalHeaderLabels(
             ["Domain", "Status", "Comparison Key", "PDM (Selected Product)", "Released MDB (Linked Repository)"]
@@ -93,6 +124,7 @@ class MaintenanceComparisonPage(BasePage):
         self.refresh()
 
     def refresh(self) -> None:
+        self._refresh_source_table()
         state = self._context.maintenance_snapshot
         if state is None or state.pdm_snapshot is None:
             self._status.setText("Load a Maintenance PDM scope first.")
@@ -135,6 +167,46 @@ class MaintenanceComparisonPage(BasePage):
 
         self._run_comparison()
         self._sync_presentation()
+
+    def _refresh_source_table(self) -> None:
+        """Show source load state separately from comparison differences."""
+        state = self._context.maintenance_snapshot
+        pdm_snapshot = (
+            state.pdm_snapshot
+            if state is not None and state.pdm_snapshot is not None
+            else self._context.pdm_snapshot
+        )
+        mdb_snapshot = (
+            state.mdb_import_snapshot
+            if state is not None and state.mdb_import_snapshot is not None
+            else self._context.mdb_import_snapshot
+        )
+        rows = (
+            ("Properties", "properties"),
+            ("Property Values", "property_values"),
+            ("Options", "options"),
+            ("Option Values", "option_values"),
+            ("Metadata", None),
+        )
+        for row, (_label, attribute) in enumerate(rows):
+            for column, snapshot in enumerate((pdm_snapshot, mdb_snapshot), start=1):
+                if snapshot is None:
+                    value = "Not loaded"
+                elif attribute is None:
+                    metadata = getattr(snapshot, "metadata", None)
+                    value = (
+                        "Loaded"
+                        if metadata and getattr(metadata, "source", "")
+                        else "Empty (0)"
+                    )
+                else:
+                    count = len(getattr(snapshot, attribute, []) or [])
+                    value = f"Loaded ({count})" if count else "Empty (0)"
+                item = self._source_table.item(row, column)
+                if item is None:
+                    item = QTableWidgetItem()
+                    self._source_table.setItem(row, column, item)
+                item.setText(value)
 
     @staticmethod
     def _pdm_source_text(snapshot) -> str:

@@ -162,6 +162,28 @@ def test_every_registered_workflow_has_a_distinct_glyph():
     assert len(glyphs) == len(set(glyphs))
 
 
+def test_shared_toolbar_uses_full_available_width(app):
+    from PySide6.QtWidgets import QSizePolicy
+    from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
+
+    toolbar = SharedToolbar()
+    assert toolbar.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+
+    row = SharedSourceToolbarRow(None, toolbar)
+    assert row.layout().stretch(0) == 1
+
+
+def test_workflow_page_toolbar_expands_to_shared_width(app):
+    from PySide6.QtWidgets import QSizePolicy
+    from ui.components.shared_toolbar import SharedToolbar
+
+    page = BasePage("T", "D", show_placeholder=False, workflow_layout=True)
+    toolbar = SharedToolbar()
+    page.wf.add_toolbar(toolbar)
+    assert toolbar.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+    assert page.wf._toolbar.layout().stretch(0) == 1
+
+
 def test_basepage_workflow_layout_routes_add_content(app):
     page = BasePage("T", "D", show_placeholder=False, workflow_layout=True, content_stretch=True)
     assert page.wf is not None

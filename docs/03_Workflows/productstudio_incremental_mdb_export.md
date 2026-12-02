@@ -3,6 +3,29 @@
 **Rule: one product → one MDB → each workflow adds its own data.** The template is
 copied once; later workflows never re-copy it, never wipe it and never renumber keys.
 
+## Workflow export coordinator
+
+`services/workflow_mdb_export_service.py` is the common entry point for workflow-scoped
+preview and export. Call `preview(snapshot, session, workflow, ...)` for a read-only
+comparison/plan, or `export(snapshot, session, workflow, ...)` to execute that same
+workflow's write path. Both return the workflow name, dry-run state and destination MDB
+alongside the specialist exporter's result.
+
+The coordinator validates the product/session identity, destination file and package
+before dispatch. It routes each workflow to its owning exporter; it does not own natural
+keys, merge rules, conflict decisions or table writes. Those remain with the workflow
+exporter because Article identity, CodeScheme sharing, production text preservation,
+relation bindings and price-list targeting have different semantics. Pricing Relation
+uses the Relations exporter with its own workflow scope.
+
+The coordinator intentionally has no "all tables" workflow and never calls
+`OcdExportService.export()`. The legacy full-template rebuild remains a separate
+initialization/rebuild operation, not a fallback for a workflow export.
+
+**Next implementation step:** migrate each workflow UI action to this coordinator, then
+review its comparison scope and conflict choices individually. Do not broaden a workflow's
+table ownership to make the common API appear uniform.
+
 ## Components
 
 | Piece | Role |
@@ -307,3 +330,30 @@ Behaviour in an attached session: classes are matched by exact (case-insensitive
 - **Windows click-through of the packaged app** and **pCon.basket** opening of the final MDB: pending, require a human on a machine with the packaged build and pCon.basket.
 
 Value Combination tables remain explicitly out of scope. Do not use the legacy full exporter for these incremental workflows.
+
+## Shared export foundation (workflow rules remain separate)
+
+The shared foundation is now available through
+`context.mdb_export_foundation_service` and the workflow coordinator's
+`build_plan()` / `execute_plan()` methods.
+
+It provides the common lifecycle primitives:
+
+1. A workflow supplies an explicit list of `MdbTableExportSpec` entries.
+   Each entry contains its table, source rows, matching key fields and primary
+   key fields. The foundation does not decide which workflow owns a table or
+   what its natural key should be.
+2. `build_plan()` reads only those declared destination tables and classifies
+   source rows as inserts, unchanged rows or differing rows requiring approval.
+3. `execute_plan()` always inserts missing rows. Differing rows remain pending
+   unless the caller explicitly passes `overwrite_existing=True`.
+4. Approved inserts and updates run in one MDB transaction. Destination-only
+   rows are never deleted.
+5. The foundation reads the affected tables back and checks that the requested
+   source rows now match. The coordinator records workflow status only after
+   successful verification with no pending overwrite decisions.
+
+This is infrastructure only. It intentionally does not define Product
+Workflow's table list, generation rules, natural keys, cross-table ID mapping,
+or user confirmation UI. Those decisions will be made when the first workflow
+is discussed, then supplied to this shared foundation.
