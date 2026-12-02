@@ -50,7 +50,7 @@ $identities = @{}
 try {
     $payload = Get-Content -Raw -LiteralPath $InputPath | ConvertFrom-Json
     $conn = New-Object -ComObject ADODB.Connection
-    if (@($payload.ops | Where-Object { $_.op -ne "query" }).Count -eq 0) {
+    if (@($payload.ops | Where-Object { $_.op -notin @("query", "schema") }).Count -eq 0) {
         $conn.Mode = 1 # adModeRead: previews and verification cannot write.
     }
     $conn.Open("Provider=Microsoft.ACE.OLEDB.16.0;Data Source=$($payload.mdb);")
@@ -149,6 +149,29 @@ try {
                 }
                 "query" {
                     $rs = $conn.Execute($op.sql)
+                    $rows = [System.Collections.Generic.List[object]]::new()
+                    if ($null -ne $rs) {
+                        $names = @(); for ($i = 0; $i -lt $rs.Fields.Count; $i++) { $names += $rs.Fields[$i].Name }
+                        while (-not $rs.EOF) {
+                            $obj = [ordered]@{}
+                            for ($i = 0; $i -lt $rs.Fields.Count; $i++) {
+                                $v = $rs.Fields[$i].Value
+                                if ($v -is [System.DBNull]) { $v = $null }
+                                $obj[$names[$i]] = $v
+                            }
+                            $rows.Add([pscustomobject]$obj)
+                            $rs.MoveNext()
+                        }
+                        $rs.Close()
+                        [System.Runtime.InteropServices.Marshal]::ReleaseComObject($rs) | Out-Null
+                        $rs = $null
+                    }
+                    $r.rows = $rows
+                }
+                "schema" {
+                    # ADO schema rowsets: Tables=20, Columns=4, Indexes=12,
+                    # ForeignKeys=27, PrimaryKeys=28. These are read-only metadata calls.
+                    $rs = $conn.OpenSchema([int]$op.schema_id)
                     $rows = [System.Collections.Generic.List[object]]::new()
                     if ($null -ne $rs) {
                         $names = @(); for ($i = 0; $i -lt $rs.Fields.Count; $i++) { $names += $rs.Fields[$i].Name }
