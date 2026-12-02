@@ -375,3 +375,10 @@ def test_material_defaults_are_copied_from_manufacturer_donor_when_not_explicit(
     package_row = next(rows[0] for table, rows in plan.inserts if table == T_PKG)
     assert package_row["com_MaterialMF"] == "kno"
     assert package_row["com_MaterialPK"] == "os_basics"
+
+
+def test_snapshot_legacy_material_defaults_are_not_treated_as_user_overrides():
+    identity = ProductIdentity.from_snapshot(_snapshot(manufacturer="kno"))
+    assert identity.material_mf == "hmx"
+    assert identity.material_pk == "basics"
+    assert identity.material_explicit is False
