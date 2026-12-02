@@ -103,10 +103,21 @@ class ProductIdentity:
 
     def problems(self) -> list[str]:
         out = []
-        for name, value in (("Manufacturer", self.manufacturer_code), ("Product Line", self.comgroup_code),
-                            ("Program Code", self.program_code)):
-            if not str(value or "").strip():
+        required = (
+            ("Manufacturer", self.manufacturer_code, 32),
+            ("Product Line", self.comgroup_code, 16),
+            ("Product Line Label", self.comgroup_label, 64),
+            ("Program Code", self.program_code, 32),
+            ("Program Label", self.program_label, 64),
+            ("Material MF", self.material_mf, 32),
+            ("Material PK", self.material_pk, 32),
+        )
+        for name, value, limit in required:
+            text = str(value or "").strip()
+            if not text:
                 out.append(f"{name} is empty.")
+            elif len(text) > limit:
+                out.append(f"{name} exceeds the MDB limit of {limit} characters.")
         return out
 
 
