@@ -616,7 +616,12 @@ class ProductPage(BasePage):
         """
         pdm_snapshot = self._context.pdm_snapshot
         mdb_snapshot = self._context.mdb_import_snapshot
-        snapshot = pdm_snapshot or mdb_snapshot
+        # Prefer PDM only when it contains a product; an empty PDM shell must
+        # not hide a valid imported MDB source.
+        if pdm_snapshot is not None and pdm_snapshot.product is not None:
+            snapshot = pdm_snapshot
+        else:
+            snapshot = mdb_snapshot
         product = snapshot.product if snapshot is not None else None
 
         if product is None:
