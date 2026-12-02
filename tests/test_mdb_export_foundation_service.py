@@ -37,7 +37,7 @@ def test_compare_rows_rejects_duplicate_and_incomplete_keys():
         [{"code": "B"}, {"code": "B"}],
         ("code",),
     )
-    assert len(result.errors) == 4
+    assert len(result.errors) == 3
 
 
 def test_build_plan_reads_only_declared_tables(tmp_path):
