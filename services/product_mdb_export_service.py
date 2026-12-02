@@ -179,12 +179,57 @@ class ProductMdbExportService(BaseService):
     template_path: str | Path | None = None
 
     def default_template(self, snapshot, repository_info: dict | None) -> str | None:
-        """The template that supplies defaults: the selected repository template, else the bundled
-        category template. ``None`` when neither exists (nothing is invented)."""
+        """Resolve read-only defaults in priority order: selected manufacturer template,
+        configured manufacturer template repository, then bundled category template."""
         repo = repository_info or {}
         selected = str(repo.get("ocd_path") or "")
         if repo.get("is_template") and selected and Path(selected).is_file():
             return selected
+
+        # Manufacturer template repositories are configured per machine. Do not pick the
+        # first MDB in a root: inspect its manufacturer row and accept only an exact code match.
+        identity = ProductIdentity.from_snapshot(snapshot)
+        code = identity.manufacturer_code.strip().casefold()
+        aliases = {
+            "hmx": {"hmx", "herman miller", "hermanmiller", "hm"},
+            "kno": {"kno", "knoll"},
+        }
+        wanted_names = aliases.get(code, {code})
+        roots = getattr(self.context.config, "template_browser_roots", {}) or {}
+        candidates: list[Path] = []
+        for label, root_text in roots.items():
+            label_key = str(label).strip().casefold()
+            if label_key not in wanted_names and not any(name in label_key for name in wanted_names):
+                continue
+            root = Path(root_text)
+            if not root.is_dir():
+                continue
+            candidates.extend(sorted(root.glob("*/pcr_data_com_ocd.mdb")))
+            direct = root / "pcr_data_com_ocd.mdb"
+            if direct.is_file():
+                candidates.append(direct)
+
+        matching: list[Path] = []
+        for candidate in candidates:
+            if not candidate.is_file():
+                continue
+            try:
+                rows = self.context.mdb_service.read_table(
+                    candidate,
+                    f"SELECT reg_ManufacturerCode FROM [{T_MF}]",
+                )
+            except Exception:
+                continue
+            if any(_norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
+                   for row in rows):
+                matching.append(candidate)
+        if len(matching) == 1:
+            return str(matching[0])
+        if len(matching) > 1:
+            # Multiple matching manufacturer templates are not interchangeable; force an
+            # explicit template selection rather than silently choosing an arbitrary series.
+            return None
+
         from services import ocd_export_service as _ocd
         product = getattr(snapshot, "product", None)
         kind = (getattr(snapshot, "generation_template", "") or (
