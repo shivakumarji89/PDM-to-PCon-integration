@@ -122,14 +122,7 @@ class WorkflowMdbExportService(BaseService):
     def prepare_articles_session(self, snapshot, sessions, repository_info: dict | None,
                                  output_folder: str | Path | None = None):
         """Create or attach the Articles destination through the central coordinator."""
-        from services.mdb_export_session_service import ExportSessionError
-
-        try:
-            session = sessions.get_active(snapshot)
-        except ExportSessionError:
-            raise
-        if session is not None:
-            return {"session": session, "created": False}
+        # The UI calls this only after confirming there is no active session.
         repository = repository_info or {}
         source = str(repository.get("ocd_path") or "")
         if not source:
