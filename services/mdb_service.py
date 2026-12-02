@@ -275,6 +275,33 @@ class MDBService(BaseService):
             for index, name in enumerate(names)
         }
 
+    def read_schema(self, mdb_path: str | Path) -> dict[str, list[dict[str, Any]]]:
+        """Read Access table, column, index, primary-key and foreign-key metadata.
+
+        Uses ADO OpenSchema through the same 32-bit bridge as normal MDB reads.
+        The returned rowsets preserve provider column names so callers can inspect
+        the exact constraints instead of inferring relationships from column names.
+        """
+        schema_ids = {
+            "tables": 20,       # adSchemaTables
+            "columns": 4,       # adSchemaColumns
+            "indexes": 12,      # adSchemaIndexes
+            "foreign_keys": 27, # adSchemaForeignKeys
+            "primary_keys": 28, # adSchemaPrimaryKeys
+        }
+        ops = [{"op": "schema", "schema_id": schema_id} for schema_id in schema_ids.values()]
+        batch = self.execute_batch(mdb_path, ops)
+        if not batch.ok:
+            raise RuntimeError(batch.first_error() or "MDB schema inspection failed.")
+        if len(batch.results) != len(schema_ids):
+            raise RuntimeError("MDB schema inspection returned an incomplete result.")
+        output = {}
+        for name, result in zip(schema_ids, batch.results):
+            if not result.ok:
+                raise RuntimeError(f"MDB {name} metadata query failed: {result.error or 'unknown error'}")
+            output[name] = result.rows
+        return output
+
     def clear_tables(self, mdb_path: str | Path, tables: list[str]) -> MDBBatchResult:
         """DELETE all rows from each named table."""
         return self.execute_batch(mdb_path, [{"op": "delete", "table": t} for t in tables])
