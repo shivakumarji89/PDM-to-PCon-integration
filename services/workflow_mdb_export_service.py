@@ -8,7 +8,7 @@ routes to the correct owner, and keeps the legacy full-template rebuild separate
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
