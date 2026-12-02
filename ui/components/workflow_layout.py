@@ -265,10 +265,10 @@ class WorkflowPageLayout(QWidget):
         return self._main.layout_
 
     def add_toolbar(self, widget: QWidget) -> None:
-        # Keep the Toolbar surface compact and aligned to the right, matching
-        # the Articles workflow rather than stretching it across the page.
-        widget.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        self._toolbar.layout_.addWidget(widget, 0, Qt.AlignmentFlag.AlignRight)
+        # Shared workflow toolbars use the same full available width on every
+        # page; control groups remain compact within the common toolbar shell.
+        widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._toolbar.layout_.addWidget(widget, 1)
         self._toolbar.setVisible(True)
 
     def add_summary(self, widget: QWidget) -> None:
