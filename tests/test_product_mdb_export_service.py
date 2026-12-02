@@ -242,14 +242,16 @@ def test_target_with_manufacturer_but_no_package_uses_template_defaults_and_keep
     }]
     mdb, svc = _direct(tmp_path, monkeypatch, target)
     out = svc.export("target.mdb", IDENT)
-    assert out["ok"] and mdb.tables[T_MF] == [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx"}]
+    assert out["ok"] and mdb.tables[T_MF] == target[T_MF]
     assert mdb.tables[T_GRP][0]["com_ManufacturerID"] == 9
     assert T_REGION not in [t for t, _ in svc.preview("target.mdb", IDENT).inserts]
 
 
 def test_no_template_and_no_donor_lists_exactly_what_is_missing(tmp_path, monkeypatch):
     mdb, svc = _direct(tmp_path, monkeypatch, {**_empty_target(), T_MF: [{"com_ManufacturerID": 1,
-                                                                          "reg_ManufacturerCode": "hmx"}]})
+                                                                          "reg_ManufacturerCode": "hmx",
+                                                                          "reg_SalesManufacturerCode": "HM",
+                                                                          "reg_ManufacturerLabel": "Herman Miller"}]})
     svc.template_path = None
     out = svc.export("target.mdb", IDENT)
     assert not out["ok"] and "Missing: package defaults" in out["error"] and mdb.batches == 0
