@@ -418,7 +418,9 @@ def test_ocd_build_accepts_selected_article_ids():
 def test_engineering_context_overrides_are_written_to_package_and_group(env):
     snap = make_snapshot()
     snap.generation_program = "EDITED_PROGRAM"
+    snap.generation_program_label = "Edited Program Label"
     snap.generation_series = "EDITED_LINE"
+    snap.generation_series_label = "Edited Line Label"
     snap.material_manufacturer_code = "edited-mf"
     snap.material_package_code = "edited-pkg"
     snap.export_manufacturer_override = "alt"
@@ -433,7 +435,9 @@ def test_engineering_context_overrides_are_written_to_package_and_group(env):
     package = rows(env, session.mdb_path, "SELECT * FROM tCOMd_Package")[0]
     group = rows(env, session.mdb_path, "SELECT * FROM tCOMd_ComGroup")[0]
     assert package["reg_ProgramCode"] == "EDITED_PROGRAM"
+    assert package["reg_ProgramLabel"] == "Edited Program Label"
     assert package["com_MaterialMF"] == "edited-mf"
     assert package["com_MaterialPK"] == "edited-pkg"
     assert package["com_ManufacturerID"] == 2
     assert group["com_ComGroupCode"] == "EDITED_LINE"
+    assert group["com_ComGroupLabel"] == "Edited Line Label"
