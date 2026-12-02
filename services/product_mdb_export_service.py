@@ -71,7 +71,8 @@ class ProductIdentity:
         product = snapshot.product
         program = (snapshot.generation_program or XocdExportService.program_key(product)).strip()
         series = (snapshot.generation_series or XocdExportService.series_id(product)).strip()
-        label = (getattr(product, "range_name", "") or getattr(product, "name", "") or program).strip()
+        label = (getattr(snapshot, "generation_program_label", "") or
+                 getattr(product, "range_name", "") or getattr(product, "name", "") or program).strip()
         manufacturer_code = (snapshot.export_manufacturer_override or "").strip() or _DEFAULT_MANUFACTURER
         raw_material_mf = (snapshot.material_manufacturer_code or "").strip()
         raw_material_pk = (snapshot.material_package_code or "").strip()
@@ -88,7 +89,8 @@ class ProductIdentity:
             manufacturer_code=manufacturer_code,
             # Reference convention retained until editable label fields are introduced.
             comgroup_code=series, program_code=program,
-            comgroup_label=series, program_label=label,
+            comgroup_label=(getattr(snapshot, "generation_series_label", "") or series).strip(),
+            program_label=label,
             material_mf=material_mf, material_pk=material_pk,
             material_explicit=not legacy_default,
             manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
