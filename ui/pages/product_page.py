@@ -1423,14 +1423,18 @@ class ProductPage(BasePage):
             if self._context_module == WorkbenchModule.MAINTENANCE
             else self._context.active_snapshot
         )
+        same = (
+            snapshot is not None and snapshot.product is not None
+            and product is not None and snapshot.product.code == product.code
+        )
         line = self._info_product_line.text().strip()
         line_label = (
-            getattr(snapshot, "generation_series_label", "")
+            (getattr(snapshot, "generation_series_label", "") if same else "")
             or (product.range_name or product.name if product is not None else "")
             or line
         ).strip()
         program = self._info_program.text().strip()
-        program_label = (getattr(snapshot, "generation_program_label", "") or "").strip()
+        program_label = (getattr(snapshot, "generation_program_label", "") if same else "").strip()
         if not program_label and product is not None:
             program_label = (product.range_name or product.name or program).strip()
         self._info_line_label.setText(line_label or "-")
