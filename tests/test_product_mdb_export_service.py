@@ -382,3 +382,14 @@ def test_snapshot_legacy_material_defaults_are_not_treated_as_user_overrides():
     assert identity.material_mf == "kno"
     assert identity.material_pk == "os_basics"
     assert identity.material_explicit is False
+
+
+def test_snapshot_identity_uses_editable_labels_and_knoll_material_defaults():
+    snapshot = _snapshot(manufacturer="kno")
+    snapshot.generation_series_label = "Knoll Range"
+    snapshot.generation_program_label = "Knoll Collection"
+    identity = ProductIdentity.from_snapshot(snapshot)
+    assert identity.comgroup_label == "Knoll Range"
+    assert identity.program_label == "Knoll Collection"
+    assert identity.material_mf == "kno"
+    assert identity.material_pk == "os_basics"
