@@ -194,7 +194,7 @@ class ProductMdbExportService(BaseService):
         # It need not contain this manufacturer: manufacturer master data is resolved separately.
         if repo.get("is_template") and selected and Path(selected).is_file():
             if self._template_has_package_defaults(selected):
-                self._resolve_manufacturer_template(code, selected)
+                self.manufacturer_template_path = self._resolve_manufacturer_template(code, selected)
                 return selected
 
         manufacturer_source = self._resolve_manufacturer_template(code)
@@ -224,7 +224,7 @@ class ProductMdbExportService(BaseService):
             if path.is_file() and self._template_has_package_defaults(path)
         ]
         if len(package_candidates) == 1:
-            self._resolve_manufacturer_template(code, str(package_candidates[0]))
+            self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(package_candidates[0]))
             return str(package_candidates[0])
 
         from services import ocd_export_service as _ocd
@@ -237,12 +237,12 @@ class ProductMdbExportService(BaseService):
             narrowed = [path for path in package_candidates
                         if any(token in path.parent.name.casefold() for token in tokens)]
             if len(narrowed) == 1:
-                self._resolve_manufacturer_template(code, str(narrowed[0]))
+                self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(narrowed[0]))
                 return str(narrowed[0])
 
         found = _ocd._template_for_kind(kind) if kind else None
         if found is not None and Path(found).is_file() and self._template_has_package_defaults(found):
-            self._resolve_manufacturer_template(code, str(found))
+            self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(found))
             return str(found)
         return None
 
@@ -503,9 +503,10 @@ class ProductMdbExportService(BaseService):
         group_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in data["grp"]}
         donors = sorted((p for p in data["pkg"] if group_mf.get(p.get("com_ComGroupID")) == mf_id),
                         key=lambda p: p.get("com_PackageID") or 0)
-        src, src_mf, region_rows = None, None, []
+        src, src_mf, src_package_id, region_rows = None, None, None, []
         if not donors:
-            # No package of this manufacturer in the target: take the defaults from the template.
+            # Package defaults may come from a generic category template; manufacturer
+            # master data is resolved independently in _defaults().
             tpl = self._defaults(plan)
             if tpl is not None:
                 code = _norm(plan.identity.manufacturer_code)
@@ -514,8 +515,11 @@ class ProductMdbExportService(BaseService):
                 tgroup_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in tpl["grp"]}
                 donors = sorted((p for p in tpl["pkg"] if tgroup_mf.get(p.get("com_ComGroupID")) in tids),
                                 key=lambda p: p.get("com_PackageID") or 0)
+                if not donors:
+                    donors = sorted(tpl["pkg"], key=lambda p: p.get("com_PackageID") or 0)
                 if donors:
-                    src, src_mf, region_rows = tpl, next(iter(tids)), tpl["region"]
+                    src, src_package_id, region_rows = tpl, donors[0].get("com_PackageID"), tpl["region"]
+                    src_mf = tgroup_mf.get(donors[0].get("com_ComGroupID"))
                     plan.defaults_from = str(self.template_path)
             if not donors:
                 plan.errors.append(
@@ -550,7 +554,7 @@ class ProductMdbExportService(BaseService):
             plan.inserts.append((T_REGION, [{k: v for k, v in region_insert[0].items()
                                              if not str(k).startswith("sys_tmp")}]))
         plan.inserts.append((T_PKG, [row]))
-        rows = self._missing_types(data, mf_id, new_id, src, src_mf)
+        rows = self._missing_types(data, mf_id, new_id, src, src_mf, src_package_id)
         if rows:
             plan.status[T_OFML] = "new"
             plan.inserts.append((T_OFML, rows))
@@ -569,13 +573,18 @@ class ProductMdbExportService(BaseService):
                 return sorted(types, key=lambda o: o.get("com_OfmlTypeID") or 0)
         return []
 
-    def _missing_types(self, data, mf_id, package_id, src=None, src_mf=None) -> list[dict[str, Any]]:
+    def _missing_types(self, data, mf_id, package_id, src=None, src_mf=None, src_package_id=None) -> list[dict[str, Any]]:
         """Donor types whose label (the per-package key) the package does not yet have; new IDs only."""
         have = {_norm(o.get("com_OfmlTypeLabel")) for o in data["ofml"] if o.get("com_PackageID") == package_id}
         next_id = max((o.get("com_OfmlTypeID") or 0 for o in data["ofml"]), default=0) + 1
         rows = []
-        donor_types = (self._donor_types(src, src_mf, None) if src is not None
-                       else self._donor_types(data, mf_id, package_id))
+        if src is not None and src_package_id is not None:
+            donor_types = sorted((row for row in src["ofml"] if row.get("com_PackageID") == src_package_id),
+                                 key=lambda row: row.get("com_OfmlTypeID") or 0)
+        elif src is not None:
+            donor_types = self._donor_types(src, src_mf, None)
+        else:
+            donor_types = self._donor_types(data, mf_id, package_id)
         for o in donor_types:
             if _norm(o.get("com_OfmlTypeLabel")) in have:
                 continue
