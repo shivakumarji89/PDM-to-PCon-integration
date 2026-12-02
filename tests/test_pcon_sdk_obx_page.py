@@ -50,6 +50,8 @@ def dispose(widget) -> None:
     widget._article_dialog.hide()
     widget.deleteLater()
     drain()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # processEvents() alone never deletes
+    QCoreApplication.processEvents()
 
 
 def test_dispose_is_safe_when_called_twice():
