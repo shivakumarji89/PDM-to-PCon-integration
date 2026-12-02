@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from unittest.mock import Mock
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QCoreApplication, QDate, QItemSelectionModel, QThreadPool
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -37,7 +38,12 @@ def drain(timeout_ms: int = 10000) -> None:
 
 
 def dispose(widget) -> None:
-    """Hide the page's progress dialog and delete the page, then flush pending deletes."""
+    """Idempotently dispose a page and flush its pending Qt deletions."""
+    # A fixture finalizer may run after a test has explicitly disposed its page.
+    # Accessing attributes on an already-deleted PySide wrapper raises RuntimeError
+    # and can destabilize Qt teardown, so validate the wrapper before touching it.
+    if not shiboken6.isValid(widget):
+        return
     dialog = getattr(widget, "_progress_dialog", None)
     if dialog is not None:
         dialog.hide()
@@ -331,7 +337,7 @@ def test_basket_validation_button_is_disabled_while_a_task_runs(page):
     widget._run = None
     widget._update_controls()
     assert widget._basket_validation_button.isEnabled()
-    dispose(widget)
+    # The page fixture owns cleanup; do not dispose it here as well.
 
 
 def test_page_module_has_no_pcon_runtime_dependency(monkeypatch):
