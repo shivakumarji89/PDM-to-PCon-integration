@@ -363,6 +363,28 @@ class ProductMdbExportService(BaseService):
                     "source": source or "Source not configured"}
 
         manufacturer = manufacturer_rows[0] if len(manufacturer_rows) == 1 else None
+        active_manufacturers = matching_mf(active_tables)
+        active_mf_id = active_manufacturers[0].get("com_ManufacturerID") if len(active_manufacturers) == 1 else None
+        active_groups = [row for row in active_tables.get("grp", [])
+                         if row.get("com_ManufacturerID") == active_mf_id
+                         and _norm(row.get("com_ComGroupCode")) == _norm(identity.comgroup_code)]
+        active_packages = [row for row in active_tables.get("pkg", [])
+                           if _norm(row.get("reg_ProgramCode")) == _norm(identity.program_code)]
+        active_group_id = active_groups[0].get("com_ComGroupID") if len(active_groups) == 1 else None
+        active_package_id = active_packages[0].get("com_PackageID") if len(active_packages) == 1 else None
+        active_region_id = (
+            active_packages[0].get("com_DistributionRegionID") if len(active_packages) == 1
+            else donor.get("com_DistributionRegionID") if donor is not None and donor_tables is target_tables
+            else None
+        )
+        ofml_ids = [row.get("com_OfmlTypeID") for row in ofml_rows if row.get("com_OfmlTypeID") is not None]
+        id_values = (
+            f"Manufacturer {fmt(active_mf_id) if active_mf_id is not None else 'Generated on export'} · "
+            f"ComGroup {fmt(active_group_id) if active_group_id is not None else 'Generated on export'} · "
+            f"Package {fmt(active_package_id) if active_package_id is not None else 'Generated on export'} · "
+            f"Region {fmt(active_region_id) if active_region_id is not None else 'Resolved/generated on export'} · "
+            f"OFML {', '.join(map(str, ofml_ids)) if ofml_ids else 'Generated/copied on export'}"
+        )
         manufacturer_fields = (
             manufacturer.get("reg_ManufacturerCode"),
             manufacturer.get("reg_SalesManufacturerCode"),
@@ -440,6 +462,9 @@ class ProductMdbExportService(BaseService):
                  ofml_ok if donor is not None else (False if target_read or template_read else None)),
             item("Material MF / PK", f"{material_mf}/{material_pk}", material_source,
                  bool(material_mf and material_pk)),
+            item("Database IDs", id_values, active_source,
+                 True if active_mf_id is not None and active_group_id is not None
+                 and active_package_id is not None else None),
         ]
 
     def _resolve_manufacturer_template(self, manufacturer_code: str, exclude: str | None = None) -> str | None:
