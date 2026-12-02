@@ -265,7 +265,9 @@ class WorkflowMdbExportService(BaseService):
             else:
                 call_options = dict(options)
                 if workflow in ("relations", "pricing_relation"):
-                    call_options["workflow"] = workflow
+                    call_options["workflow"] = (
+                        "pricing_relations" if workflow == "pricing_relation" else "relations"
+                    )
                 result = exporter.export_to_session(
                     snapshot,
                     session,
