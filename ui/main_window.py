@@ -2098,98 +2098,17 @@ class MainWindow(QMainWindow):
         return True
 
     def _on_export_product_mdb_incremental(self, snapshot) -> None:
-        """Compare and update only Product-owned package/group fields in the active MDB."""
-        from PySide6.QtWidgets import QFileDialog, QMessageBox
-        from services.mdb_export_session_service import ExportSessionError
-        from services.product_mdb_export_service import ProductMdbExportService
+        """Compatibility entry point; Product owns its complete export sequence.
 
-        title = "Export Product to MDB"
-        sessions = self._context.mdb_export_session_service
-        try:
-            session = sessions.get_active(snapshot)
-        except ExportSessionError as exc:
-            QMessageBox.warning(self, title, str(exc))
+        Keep one implementation for target selection, preview/approval, writing and
+        session binding so header and page actions cannot diverge.
+        """
+        page = self._pages.get(WorkflowStep.PRODUCT)
+        if page is None:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Export Product to MDB", "Product workflow is not available.")
             return
-        if session is None:
-            repository = self._context.maintenance_repository_info or {}
-            source_mdb = str(repository.get("ocd_path") or "").strip()
-            if not source_mdb or not Path(source_mdb).is_file():
-                QMessageBox.information(self, title, "Open a product MDB workspace or initialize it through Export Articles first.")
-                return
-            try:
-                if repository.get("is_template"):
-                    directory = QFileDialog.getExistingDirectory(self, "Choose a product-specific output folder")
-                    if not directory:
-                        return
-                    session = sessions.initialize(snapshot, directory, template_path=source_mdb)
-                else:
-                    session = sessions.attach_existing(snapshot, source_mdb, template_kind=str(repository.get("name") or ""))
-            except Exception as exc:
-                QMessageBox.warning(self, title, f"Could not prepare Product MDB session:\n{exc}")
-                return
-        from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
-        if not ensure_workspace_type_known(self, sessions, session, title):
-            return
-        runner = self._exports()
-        if not runner.begin(title + " Preview"):
-            self._export_already_running(title)
-            return
-        service = ProductMdbExportService(self._context)
-
-        def failed(message: str) -> None:
-            runner.end()
-            QMessageBox.critical(self, title, message)
-
-        def preview_finished(preview: dict) -> None:
-            runner.end()
-            if not preview.get("ok"):
-                QMessageBox.warning(self, title, preview.get("error", "Product export preview failed."))
-                return
-            counts = preview.get("counts", {})
-            conflicts = sum(values.get("update", 0) for values in counts.values())
-            lines = [
-                f"{table}: {values.get('insert', 0)} insert, {values.get('unchanged', 0)} unchanged, {values.get('update', 0)} differing"
-                for table, values in counts.items()
-            ]
-            summary = (
-                f"Destination: {session.mdb_path}\n\n" + "\n".join(lines)
-                + "\n\nOnly Product-owned Package / ComGroup metadata is in scope. "
-                  "MDB-only records and all other tables are preserved."
-            )
-            summary += (
-                f"\n\n{conflicts} existing record(s) differ. Overwrite these Product metadata fields?"
-                if conflicts else "\n\nNo differing existing records require overwrite."
-            )
-            if QMessageBox.question(self, "Review " + title, summary,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
-                return
-            if not runner.begin(title):
-                self._export_already_running(title)
-                return
-
-            def write_finished(result: dict) -> None:
-                runner.end()
-                if not result.get("ok"):
-                    QMessageBox.critical(self, title, result.get("error", "Product export failed."))
-                    return
-                QMessageBox.information(
-                    self, title,
-                    "Product workflow export completed.\n\n"
-                    f"Inserted: {result.get('inserted', 0)}\n"
-                    f"Updated: {result.get('updated', 0)}\n"
-                    f"Unchanged: {result.get('unchanged', 0)}\n"
-                    f"Pending overwrite: {result.get('pending_overwrite', 0)}\n\nMDB: {session.mdb_path}",
-                )
-            runner.run(
-                lambda _emit: service.export_to_session(snapshot, session, overwrite_existing=bool(conflicts)),
-                finished=write_finished, failed=failed,
-            )
-
-        runner.run(
-            lambda _emit: service.export_to_session(snapshot, session, dry_run=True),
-            finished=preview_finished, failed=failed,
-        )
+        page._on_export_product_to_mdb()
 
     def _on_export_mdb(
         self, selected_article_ids: set[str] | None = None,
