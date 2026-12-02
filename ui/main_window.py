@@ -1866,7 +1866,6 @@ class MainWindow(QMainWindow):
         from copy import copy
         from PySide6.QtWidgets import QMessageBox
         from services.pricing_relation_service import prepare_price_relation_export
-        from services.relation_mdb_export_service import RelationMdbExportService
 
         title = "Export VARCOND Relations"
         articles_page = next(
