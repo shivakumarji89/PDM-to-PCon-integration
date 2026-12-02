@@ -250,17 +250,15 @@ class ProductMdbExportService(BaseService):
 
     def required_default_items(self, snapshot, repository_info: dict | None = None,
                                target_mdb_path: str | Path | None = None) -> list[dict[str, str]]:
-        """Describe mandatory Product export defaults and their currently discoverable source."""
+        """Return inline values and verification state for Product MDB defaults."""
         identity = ProductIdentity.from_snapshot(snapshot)
         repo = repository_info or {}
         resolved_template = self.default_template(snapshot, repo)
-        package_path = str(target_mdb_path or "")
-        source_label = "Current target MDB"
-        if not package_path:
-            package_path = resolved_template or ""
-            source_label = "Selected/category template"
+        package_path = str(target_mdb_path or resolved_template or "")
+        source_label = "Current target MDB" if target_mdb_path else "Selected/category template"
         manufacturer_path = getattr(self, "manufacturer_template_path", None)
         tables: dict[str, list[dict[str, Any]]] = {}
+        package_read = False
         if package_path and Path(package_path).is_file():
             try:
                 tables = self.context.mdb_service.read_tables(package_path, {
@@ -270,17 +268,21 @@ class ProductMdbExportService(BaseService):
                     "ofml": f"SELECT * FROM [{T_OFML}]",
                     "region": f"SELECT * FROM [{T_REGION}]",
                 })
+                package_read = True
             except Exception:
                 tables = {}
+
         manufacturer_rows = tables.get("mf", [])
         manufacturer_source = package_path
+        manufacturer_read = package_read
         if manufacturer_path and Path(manufacturer_path).is_file():
             try:
                 manufacturer_rows = self.context.mdb_service.read_table(
                     manufacturer_path, f"SELECT * FROM [{T_MF}]")
                 manufacturer_source = str(manufacturer_path)
+                manufacturer_read = True
             except Exception:
-                pass
+                manufacturer_read = False
         matching_manufacturers = [
             row for row in manufacturer_rows
             if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
@@ -301,27 +303,57 @@ class ProductMdbExportService(BaseService):
         donor = packages[0] if packages else next(iter(sorted(
             tables.get("pkg", []), key=lambda row: row.get("com_PackageID") or 0)), None)
         region_id = donor.get("com_DistributionRegionID") if donor else None
-        region_ok = donor is not None and any(
-            row.get("com_DistributionRegionID") == region_id for row in tables.get("region", [])
-        )
+        region = next((row for row in tables.get("region", [])
+                       if row.get("com_DistributionRegionID") == region_id), None)
         ofml_rows = [row for row in tables.get("ofml", [])
                      if donor is not None and row.get("com_PackageID") == donor.get("com_PackageID")]
-        package_ok = donor is not None
-        source_for_package = source_label if package_path else "No package-default source selected"
 
-        def item(name, available, source):
-            return {"name": name, "status": "Available" if available else "Missing",
-                    "source": source if available else "No matching source found"}
+        def fmt(value):
+            if value is None or value == "":
+                return "—"
+            if hasattr(value, "strftime"):
+                return value.strftime("%Y-%m-%d")
+            return str(value)
 
+        def item(name, value, source, verified):
+            status = "Available" if verified is True else "Missing" if verified is False else "Not checked"
+            return {"name": name, "value": fmt(value), "status": status,
+                    "source": source or "Source not configured"}
+
+        manufacturer = matching_manufacturers[0] if len(matching_manufacturers) == 1 else None
+        ofml_labels = ", ".join(sorted({
+            str(row.get("com_OfmlTypeLabel")) for row in ofml_rows
+            if row.get("com_OfmlTypeLabel")
+        })) or "—"
+        package_source = source_label if package_path and package_read else "Package-default source not configured"
+        manufacturer_source_label = manufacturer_source if manufacturer_read else "Manufacturer source not configured"
         return [
-            item("Manufacturer master record", len(matching_manufacturers) == 1, manufacturer_source),
-            item("Product Line identity", bool(identity.comgroup_code), "Product Engineering Context"),
-            item("Package configuration", package_ok, source_for_package),
-            item("Distribution Region", region_ok, source_for_package),
-            item("Language, validity and package flags", package_ok, source_for_package),
-            item("OFML Type records", bool(ofml_rows), source_for_package),
-            item("Material MF / PK references", bool(identity.material_mf and identity.material_pk),
-                 "Product Engineering Context"),
+            item("Manufacturer", identity.manufacturer_code, "Product Engineering Context",
+                 True if identity.manufacturer_code else False),
+            item("Manufacturer master record", (
+                manufacturer.get("reg_ManufacturerCode") if manufacturer else identity.manufacturer_code
+            ), manufacturer_source_label,
+                 (len(matching_manufacturers) == 1) if manufacturer_read else None),
+            item("Product Line", identity.comgroup_code, "Product Engineering Context",
+                 True if identity.comgroup_code else False),
+            item("Package donor", donor.get("reg_ProgramCode") if donor else "—", package_source,
+                 True if donor else (False if package_read else None)),
+            item("Distribution Region", region_id, package_source,
+                 True if region else (False if package_read else None)),
+            item("Language", donor.get("com_RelLanguageCode") if donor else None, package_source,
+                 True if donor and donor.get("com_RelLanguageCode") else (False if package_read else None)),
+            item("Validity", (
+                f"{fmt(donor.get('com_DataValidFrom'))} to {fmt(donor.get('com_DataValidTo'))}"
+                if donor else None
+            ), package_source, True if donor else (False if package_read else None)),
+            item("Package flags", (
+                f"Needs add prices: {fmt(donor.get('com_NeedsAddPrices'))}" if donor else None
+            ), package_source, True if donor else (False if package_read else None)),
+            item("OFML Types", ofml_labels, package_source,
+                 True if ofml_rows else (False if package_read else None)),
+            item("Material MF / PK", f"{identity.material_mf}/{identity.material_pk}",
+                 "Product Engineering Context",
+                 True if identity.material_mf and identity.material_pk else False),
         ]
 
     def _resolve_manufacturer_template(self, manufacturer_code: str, exclude: str | None = None) -> str | None:
