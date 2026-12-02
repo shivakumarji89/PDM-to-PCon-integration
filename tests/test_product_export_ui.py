@@ -88,7 +88,7 @@ class _SyncRunner:
         finished(result)
 
 
-def test_export_button_runs_the_whole_sequence_and_binds_the_session(monkeypatch):
+def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
     page = _page()
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     page._context.register_pdm_snapshot(Snapshot(product=product))
@@ -96,30 +96,28 @@ def test_export_button_runs_the_whole_sequence_and_binds_the_session(monkeypatch
     page._product_export_runner = _SyncRunner()
     calls = []
 
-    class FakeService:
+    class FakeCoordinator:
         def __init__(self, _ctx):
             pass
 
-        def describe_target(self, snapshot, sessions, repo):
-            calls.append("describe")
-            return {"kind": "existing", "mdb_path": "t.mdb", "session": None}
+        def begin_product_export(self, snapshot, sessions, repo):
+            calls.append("begin")
+            return {"target": {"kind": "existing"}, "identity": IDENT}
 
-        def prepare_target(self, snapshot, sessions, target, folder=None):
-            calls.append("prepare")
-            return {**target, "created": False}
+        def prepare_product_export(self, snapshot, sessions, state, folder=None):
+            calls.append(("prepare", folder))
+            return {"prepared": {"mdb_path": "t.mdb", "created": False},
+                    "plan": _plan(), "state": state}
 
-        def preview(self, mdb, identity):
-            calls.append(("preview", identity.comgroup_label, identity.program_label))
-            return _plan()
-
-        def export(self, mdb, identity, approved_differences=None, approve_supporting=False):
-            calls.append(("export", set(approved_differences), approve_supporting))
-            return {"ok": True, "inserted": 0, "fields_updated": 1, "pending_overwrite": 1,
-                    "supporting_pending": 1}
-
-        def bind_session(self, sessions, snapshot, mdb, identity, template_kind="", rebind=False):
-            calls.append("bind")
-            return SimpleNamespace(package_id=246, comgroup_id=60, program_code="ratiodesks")
+        def execute_product_export(self, snapshot, sessions, prepared_state,
+                                   approved_differences=None, approve_supporting=False):
+            calls.append(("execute", set(approved_differences), approve_supporting))
+            return {
+                "outcome": {"ok": True, "inserted": 0, "fields_updated": 1,
+                            "pending_overwrite": 1, "supporting_pending": 1},
+                "session": SimpleNamespace(package_id=246, comgroup_id=60, program_code="ratiodesks"),
+                "bind_error": None,
+            }
 
     class AutoDialog:
         class DialogCode:
@@ -137,14 +135,16 @@ def test_export_button_runs_the_whole_sequence_and_binds_the_session(monkeypatch
         def approve_supporting(self):
             return False
 
-    monkeypatch.setattr("services.product_mdb_export_service.ProductMdbExportService", FakeService)
+    monkeypatch.setattr("services.workflow_mdb_export_service.WorkflowMdbExportService", FakeCoordinator)
     monkeypatch.setattr("ui.dialogs.product_export_dialog.ProductExportDialog", AutoDialog)
     info = MagicMock()
     monkeypatch.setattr(QMessageBox, "information", info)
     with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
         page._on_export_product_to_mdb()
-    assert calls[:3] == ["describe", "prepare", ("preview", "RATIODESKS", "Ratio Desks")]
-    assert calls[3] == ("export", {(T_GRP, "RATIODESKS", "com_ComGroupLabel")}, False) and calls[4] == "bind"
+    assert calls == [
+        "begin", ("prepare", None),
+        ("execute", {(T_GRP, "RATIODESKS", "com_ComGroupLabel")}, False),
+    ]
     assert info.called and "package 246" in info.call_args[0][2]
 
 
