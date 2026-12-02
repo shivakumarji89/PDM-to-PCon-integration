@@ -551,6 +551,34 @@ class ProductMdbExportService(BaseService):
 
     # -- execution -----------------------------------------------------------
 
+    @staticmethod
+    def _dependency_ordered_inserts(inserts, foreign_keys) -> list[tuple[str, list[dict[str, Any]]]]:
+        """Topologically order planned table inserts using actual MDB foreign keys.
+
+        Only dependencies between tables in this insert plan affect ordering. Existing
+        parent rows need no insert operation and therefore do not appear in this graph.
+        """
+        by_table = {table: rows for table, rows in inserts}
+        tables = list(by_table)
+        dependencies = {table: set() for table in tables}
+        for relation in foreign_keys:
+            child = relation.get("FK_TABLE_NAME") or relation.get("FKTABLE_NAME")
+            parent = relation.get("PK_TABLE_NAME") or relation.get("PKTABLE_NAME")
+            if child in dependencies and parent in dependencies and child != parent:
+                dependencies[child].add(parent)
+
+        ordered = []
+        pending = set(tables)
+        while pending:
+            ready = [table for table in tables if table in pending and not (dependencies[table] & pending)]
+            if not ready:
+                cycle = ", ".join(table for table in tables if table in pending)
+                raise ValueError(f"Foreign-key dependency cycle detected between: {cycle}")
+            for table in ready:
+                ordered.append((table, by_table[table]))
+                pending.remove(table)
+        return ordered
+
     def export(self, mdb_path: str | Path, identity: ProductIdentity,
                approve_overwrite: bool = False,
                approved_differences: Any = None,
@@ -570,7 +598,19 @@ class ProductMdbExportService(BaseService):
             result["error"] = "; ".join(plan.errors)
             return result
         approved: Any = True if approve_overwrite else set(approved_differences or ())
-        ops: list[dict[str, Any]] = [{"op": "insert", "table": t, "rows": rows} for t, rows in plan.inserts]
+        try:
+            schema = self.context.mdb_service.read_schema(mdb_path)
+            ordered_inserts = self._dependency_ordered_inserts(
+                plan.inserts, schema.get("foreign_keys", []))
+        except AttributeError:
+            # Test doubles and older MDB adapters may not expose schema metadata; retain
+            # the planner's explicitly declared parent-before-child order.
+            ordered_inserts = list(plan.inserts)
+        except Exception as exc:
+            result["error"] = f"Could not verify MDB foreign-key dependencies: {exc}"
+            return result
+        ops: list[dict[str, Any]] = [{"op": "insert", "table": t, "rows": rows}
+                                     for t, rows in ordered_inserts]
         applied_updates = plan.updates_for(approved)
         ops.extend(applied_updates)
         supporting = list(plan.supporting) if approve_supporting else []
