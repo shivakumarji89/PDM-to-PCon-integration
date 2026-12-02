@@ -1,4 +1,4 @@
-"""Shared Repository Workspace.
+"""Shared Workspace.
 
 Provides the single repository-browser/open/extract workflow used by modules
 that consume published repository snapshots. Module-specific pages consume the
@@ -149,7 +149,7 @@ class RepositoryWorkspace(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        repository_section = QGroupBox("Repository Workspace", self)
+        repository_section = QGroupBox("Workspace", self)
         repository_layout = QVBoxLayout(repository_section)
         repository_layout.setContentsMargins(8, 6, 8, 8)
         repository_layout.setSpacing(6)
@@ -160,7 +160,7 @@ class RepositoryWorkspace(QWidget):
         repository_layout.addWidget(self._repository_path)
 
         self._repository_status = QLabel(
-            "Click Open Repository to select a series from Seating or Tables.",
+            "Click Open Workspace to select a series from Seating or Tables.",
             repository_section,
         )
         self._repository_status.setObjectName("pageSubtitle")
@@ -168,7 +168,7 @@ class RepositoryWorkspace(QWidget):
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()
-        self._open_repository_btn = QPushButton("Open Repository...", repository_section)
+        self._open_repository_btn = QPushButton("Open Workspace...", repository_section)
         self._open_repository_btn.setToolTip(
             "Select a published series from the configured repository roots"
         )
@@ -189,7 +189,7 @@ class RepositoryWorkspace(QWidget):
         available = sum(1 for root in roots.values() if Path(root).is_dir())
         self._repository_status.setText(
             f"{available} of {len(roots)} configured repository roots available. "
-            "Click Open Repository to select a series."
+            "Click Open Workspace to select a series."
         )
 
     def _repository_series_items(self) -> list[tuple[str, Path]]:
@@ -211,7 +211,7 @@ class RepositoryWorkspace(QWidget):
 
     def open_repository(self) -> None:
         dialog = QDialog(self)
-        dialog.setWindowTitle("Open Repository")
+        dialog.setWindowTitle("Open Workspace")
         dialog.resize(620, 520)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Select a configured repository or browse to another folder:", dialog))
@@ -277,7 +277,7 @@ class RepositoryWorkspace(QWidget):
             folder_dialog.setWindowTitle("Select Repository Folder")
             folder_dialog.setFileMode(QFileDialog.FileMode.Directory)
             folder_dialog.setOption(QFileDialog.Option.ShowDirsOnly, True)
-            folder_dialog.resize(850, 550)
+            folder_dialog.resize(425, 550)
             if folder_dialog.exec():
                 selected_files = folder_dialog.selectedFiles()
                 selected = selected_files[0] if selected_files else ""
@@ -285,6 +285,9 @@ class RepositoryWorkspace(QWidget):
                     browsed_path["value"] = selected
                     current_label.setText(f"Selected folder: {selected}")
                     tree.clearSelection()
+                    # Clearing an unselected tree may not emit itemSelectionChanged;
+                    # explicitly refresh the Connect button for the Browse path.
+                    update_open_state()
 
         browse_button.clicked.connect(browse_for_path)
         buttons = QDialogButtonBox(
@@ -369,7 +372,7 @@ class RepositoryWorkspace(QWidget):
         # Bind before begin(): binding resets the popup, which would otherwise
         # wipe the title and subject that begin() has just published.
         progress_dialog.bind(reporter)
-        reporter.begin(5, title="Open Repository", subject=Path(path).name)
+        reporter.begin(5, title="Open Workspace", subject=Path(path).name)
         reporter.log("info", f"Opening repository {Path(path).name}")
         progress_dialog.show()
         progress_dialog.raise_()
@@ -437,7 +440,7 @@ class RepositoryWorkspace(QWidget):
             return
         self._repository_status.setText("Repository extraction failed.")
         self._repository_extract_reporter.finish(False, "Repository extraction failed.")
-        QMessageBox.warning(self, "Open Repository", message)
+        QMessageBox.warning(self, "Open Workspace", message)
 
     def clear_repository(self) -> None:
         run = getattr(self, "_repository_run", None)
@@ -449,7 +452,7 @@ class RepositoryWorkspace(QWidget):
         self._context.register_maintenance_repository_info(None)
         self._repository_path.setText("Not connected")
         self._repository_status.setText(
-            "Click Open Repository to select a series from Seating or Tables."
+            "Click Open Workspace to select a series from Seating or Tables."
         )
         self._clear_repository_btn.setEnabled(False)
         if self._context.snapshot_source == "pdm":

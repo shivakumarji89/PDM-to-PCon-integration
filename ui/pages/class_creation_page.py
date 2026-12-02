@@ -3056,6 +3056,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.type:
                 idx = type_combo.findData(cls_prop.type)
                 type_combo.setCurrentIndex(max(0, idx))
+            else:
+                # Match Attribute defaults: Character type for unconfigured options.
+                type_combo.setCurrentIndex(max(0, type_combo.findData("C")))
+                if cls_prop is not None:
+                    cls_prop.type = "C"
             type_combo.currentIndexChanged.connect(
                 lambda _idx, oid=option.id, combo=type_combo:
                 self._on_opt_type_selected(oid, combo.currentData())
@@ -3068,6 +3073,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.usage:
                 idx = usage_combo.findText(cls_prop.usage)
                 usage_combo.setCurrentIndex(max(0, idx))
+            else:
+                # Match Attribute defaults: Configuration usage.
+                usage_combo.setCurrentText("Configuration")
+                if cls_prop is not None:
+                    cls_prop.usage = "Configuration"
             usage_combo.currentTextChanged.connect(
                 lambda text, oid=option.id:
                 self._on_opt_usage_selected(oid, text)
@@ -3277,6 +3287,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.type:
                 idx = type_combo.findData(cls_prop.type)
                 type_combo.setCurrentIndex(max(0, idx))
+            else:
+                # Match Attribute defaults: Character type for unconfigured definitions.
+                type_combo.setCurrentIndex(max(0, type_combo.findData("C")))
+                if cls_prop is not None:
+                    cls_prop.type = "C"
             type_combo.currentIndexChanged.connect(
                 lambda _idx, did=definition.id, combo=type_combo: self._on_visual_type_selected(did, combo.currentData())
             )
@@ -3287,6 +3302,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.usage:
                 idx = usage_combo.findText(cls_prop.usage)
                 usage_combo.setCurrentIndex(max(0, idx))
+            else:
+                # Match Attribute defaults: Configuration usage.
+                usage_combo.setCurrentText("Configuration")
+                if cls_prop is not None:
+                    cls_prop.usage = "Configuration"
             usage_combo.currentTextChanged.connect(
                 lambda text, did=definition.id: self._on_visual_usage_selected(did, text)
             )
