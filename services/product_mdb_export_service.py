@@ -355,6 +355,15 @@ class ProductMdbExportService(BaseService):
             str(row.get("com_OfmlTypeLabel")) for row in ofml_rows
             if row.get("com_OfmlTypeLabel")
         })) or "—"
+        material_mf = identity.material_mf
+        material_pk = identity.material_pk
+        material_source = "Product Engineering Context"
+        if donor is not None and not (
+            (identity.material_mf, identity.material_pk) not in {("", ""), ("hmx", "basics")}
+        ):
+            material_mf = str(donor.get("com_MaterialMF") or material_mf)
+            material_pk = str(donor.get("com_MaterialPK") or material_pk)
+            material_source = package_path or "Package donor"
         package_source = source_label if package_path and package_read else "Package-default source not configured"
         manufacturer_source_label = manufacturer_source if manufacturer_read else "Manufacturer source not configured"
         return [
@@ -381,9 +390,9 @@ class ProductMdbExportService(BaseService):
             ), package_source, True if donor else (False if package_read else None)),
             item("OFML Types", ofml_labels, package_source,
                  True if ofml_rows else (False if package_read else None)),
-            item("Material MF / PK", f"{identity.material_mf}/{identity.material_pk}",
-                 "Product Engineering Context",
-                 True if identity.material_mf and identity.material_pk else False),
+            item("Material MF / PK", f"{material_mf}/{material_pk}",
+                 material_source,
+                 True if material_mf and material_pk else False),
         ]
 
     def _resolve_manufacturer_template(self, manufacturer_code: str, exclude: str | None = None) -> str | None:
