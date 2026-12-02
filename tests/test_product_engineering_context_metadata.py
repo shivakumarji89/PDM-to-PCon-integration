@@ -132,3 +132,52 @@ def test_editable_export_identity_values_save_to_snapshot():
     assert snapshot.material_manufacturer_code == "custom-mf"
     assert snapshot.material_package_code == "custom-pkg"
     assert snapshot.export_pdm_range_id_override == "9999"
+
+
+
+def test_mdb_only_populates_engineering_context():
+    page = _page()
+    product = Product(code="MDB-1", name="Imported chair", category="Seating",
+                      description="Released catalogue", range_name="Classic")
+    snapshot = Snapshot(product=product)
+    snapshot.articles = [object(), object()]
+    page._context.register_mdb_import_snapshot(snapshot)
+
+    page._on_shared_repository_loaded(snapshot)
+
+    assert page._info_name.text() == "Imported chair"
+    assert page._info_code.text() == "MDB-1"
+    assert page._info_category.text() == "Seating"
+    assert page._info_catalogue.text() == "Released catalogue"
+    assert page._info_range.text() == "Classic"
+    assert page._info_status.text() == "-"
+    assert page._status_labels["Product"].text() == "Loaded"
+    assert page._status_labels["Articles"].text() == "Loaded (2)"
+
+
+def test_pdm_context_takes_precedence_when_both_sources_are_loaded():
+    page = _page()
+    pdm_product = Product(code="PDM-1", name="PDM product")
+    mdb_product = Product(code="MDB-1", name="MDB product")
+    page._context.register_pdm_snapshot(Snapshot(product=pdm_product))
+    page._context.register_mdb_import_snapshot(Snapshot(product=mdb_product))
+
+    page._refresh_engineering_context_from_available_source()
+
+    assert page._info_name.text() == "PDM product"
+    assert page._info_code.text() == "PDM-1"
+
+
+def test_clearing_mdb_resets_context_when_no_pdm_source_exists():
+    page = _page()
+    snapshot = Snapshot(product=Product(code="MDB-1", name="Imported chair"))
+    page._context.register_mdb_import_snapshot(snapshot)
+    page._refresh_engineering_context_from_available_source()
+    assert page._info_name.text() == "Imported chair"
+
+    page._context.register_mdb_import_snapshot(None)
+    page._on_shared_repository_cleared()
+
+    assert page._info_name.text() == "-"
+    assert page._info_code.text() == "-"
+    assert page._status_labels["Product"].text() == "Not loaded"
