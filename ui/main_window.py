@@ -2155,11 +2155,11 @@ class MainWindow(QMainWindow):
         overwrite = False
         if destination.exists():
             prompt = (
-                f"{destination} already exists.\\n\\n"
+                f"{destination} already exists.\n\n"
                 "A full export replaces the MDB contents with the generated product data. "
                 "This is the currently opened workspace database. Continue and overwrite?"
                 if reuse_workspace
-                else f"{destination} already exists.\\n\\nThe export creates a new full MDB "
+                else f"{destination} already exists.\n\nThe export creates a new full MDB "
                      "and would replace it. Overwrite?"
             )
             if QMessageBox.question(
