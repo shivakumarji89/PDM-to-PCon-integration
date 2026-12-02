@@ -46,10 +46,14 @@ def test_review_overrides_win_like_export():
     product = Product(code="AE1", range_name="Aeron")
     snap = Snapshot(product=product)
     snap.generation_program, snap.generation_series = "revive", "REVIVE"
+    snap.generation_series_label = "Revive"
+    snap.generation_program_label = "Revive Collection"
     page._context.register_pdm_snapshot(snap)
     with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
         page._refresh_export_metadata(product)
     assert page._info_program.text() == "revive" and page._info_product_line.text() == "REVIVE"
+    assert page._info_line_label.text() == "Revive"
+    assert page._info_program_label.text() == "Revive Collection"
     assert page._info_manufacturer.text() == "-"          # no session yet
 
 
@@ -123,12 +127,16 @@ def test_editable_export_identity_values_save_to_snapshot():
     page._info_manufacturer.setText("custom-mf")
     page._info_product_line.setText("CUSTOM_LINE")
     page._info_program.setText("custom-program")
+    page._info_line_label.setText("Custom Line Label")
+    page._info_program_label.setText("Custom Program Label")
     page._info_material.setText("custom-mf/custom-pkg")
     page._info_range_id.setText("9999")
     page._save_export_identity_edits()
     assert snapshot.export_manufacturer_override == "custom-mf"
     assert snapshot.generation_series == "CUSTOM_LINE"
     assert snapshot.generation_program == "custom-program"
+    assert snapshot.generation_series_label == "Custom Line Label"
+    assert snapshot.generation_program_label == "Custom Program Label"
     assert snapshot.material_manufacturer_code == "custom-mf"
     assert snapshot.material_package_code == "custom-pkg"
     assert snapshot.export_pdm_range_id_override == "9999"
@@ -195,9 +203,10 @@ def test_engineering_context_shows_inline_product_mdb_defaults(monkeypatch):
         {"name": "Manufacturer master record", "value": "hmx", "status": "Not checked", "source": "Manufacturer source not configured"},
         {"name": "Package donor", "value": "ratiodesks", "status": "Available", "source": "template.mdb"},
         {"name": "Distribution Region", "value": "5", "status": "Available", "source": "template.mdb"},
-        {"name": "Language", "value": "OCD_4", "status": "Available", "source": "template.mdb"},
-        {"name": "Validity", "value": "2020-01-01 to 9999-12-31", "status": "Available", "source": "template.mdb"},
-        {"name": "Package flags", "value": "Needs add prices: True", "status": "Available", "source": "template.mdb"},
+        {"name": "Product Line label", "value": "Ratio Desks", "status": "Available", "source": "Engineering Context"},
+        {"name": "Language, validity and package defaults", "value": "Valid 2020-01-01 → 9999-12-31; OCD_4", "status": "Available", "source": "template.mdb"},
+        {"name": "Material MF / PK", "value": "hmx/basics", "status": "Available", "source": "template.mdb"},
+        {"name": "Database IDs", "value": "Generated on export", "status": "Not checked", "source": "template.mdb"},
         {"name": "OFML Types", "value": "ANY, ODB", "status": "Available", "source": "template.mdb"},
     ]
     monkeypatch.setattr(ProductMdbExportService, "required_default_items", lambda self, *a, **k: entries)
@@ -206,5 +215,6 @@ def test_engineering_context_shows_inline_product_mdb_defaults(monkeypatch):
 
     assert page._required_default_labels["Distribution Region"].text() == "5   ✓ Available"
     assert page._required_default_labels["OFML Types"].text() == "ANY, ODB   ✓ Available"
+    assert page._required_default_labels["Product Line label"].text() == "Ratio Desks   ✓ Available"
     assert "template.mdb" in page._required_default_labels["OFML Types"].toolTip()
     assert page.findChildren(QScrollArea)
