@@ -205,7 +205,7 @@ def test_first_export_creates_mdb_from_correct_template(env):
 
     package = rows(env, session.mdb_path, "SELECT * FROM tCOMd_Package")[0]
     assert package["reg_ProgramLabel"] == "Range"
-    assert rows(env, session.mdb_path, "SELECT * FROM tCOMd_ComGroup")[0]["com_ComGroupLabel"] == "Range"
+    assert rows(env, session.mdb_path, "SELECT * FROM tCOMd_ComGroup")[0]["com_ComGroupLabel"] == "RANGE"  # Product Line label == its code
     # Example-product rows from the template are gone; manufacturer data retained.
     assert not any(r["com_ArticleCode"] == "EXAMPLE" for r in article_rows(env, session.mdb_path))
     assert rows(env, session.mdb_path, "SELECT * FROM tCOMd_Manufacturer")[0]["reg_ManufacturerCode"] == "hmx"

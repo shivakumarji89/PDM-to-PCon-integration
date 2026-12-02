@@ -92,8 +92,11 @@ class MdbExportSessionService(BaseService):
 
     def attach_existing(
         self, snapshot: Snapshot, mdb_path: str | Path, template_kind: str = "",
+        sole_package_fallback: bool = True,
     ) -> MdbExportSession:
         """Attach an existing series repository MDB without copying or clearing it.
+
+        ``sole_package_fallback=False`` (the Product workflow) requires the program code to match.
 
         This path is used only when the user opens a normal series repository.
         The MDB remains at its original repository location and all existing
@@ -123,16 +126,25 @@ class MdbExportSessionService(BaseService):
             raise ExportSessionError(f"Selected repository MDB schema is not usable: {exc}") from exc
         if not data["package"]:
             raise ExportSessionError("Selected repository MDB has no tCOMd_Package row.")
-        package = data["package"][0]
+        # Identity, not position: the product's program code selects the package
+        # (the Product panel's Program, else the key derived from the range).
+        wanted_program = (
+            str(getattr(snapshot, "generation_program", "") or "").strip()
+            or XocdExportService.program_key(snapshot.product)
+        )
+        try:
+            found = resolve_package_manufacturer(
+                mdb_svc, mdb, data["package"], data["group"],
+                program_code=wanted_program,
+                sole_package_fallback=sole_package_fallback)
+        except ManufacturerLookupError as exc:
+            raise ExportSessionError(str(exc)) from exc
+        package = found.package
         package_id = package.get("com_PackageID")
         if package_id is None:
             raise ExportSessionError("Selected repository MDB package has no ID.")
 
         comgroup_id = package.get("com_ComGroupID")
-        try:
-            found = resolve_package_manufacturer(mdb_svc, mdb, data["package"], data["group"])
-        except ManufacturerLookupError as exc:
-            raise ExportSessionError(str(exc)) from exc
         manufacturer_id = found.manufacturer_code or _ocd._MATERIAL_MANUFACTURER
 
         prototypes = {}
@@ -339,7 +351,9 @@ class MdbExportSessionService(BaseService):
             }
             if manufacturer_override_db_id is not None and found.layout == "A":
                 package_set["com_ManufacturerID"] = manufacturer_override_db_id
-            group_set = {"com_ComGroupCode": series_id, "com_ComGroupLabel": label}
+            # Reference convention: the Product Line label equals its code; the
+            # Program label stays the readable range name.
+            group_set = {"com_ComGroupCode": series_id, "com_ComGroupLabel": series_id}
             if manufacturer_override_db_id is not None and found.layout == "B":
                 group_set["com_ManufacturerID"] = manufacturer_override_db_id
 

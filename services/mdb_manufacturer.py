@@ -47,13 +47,46 @@ def read_package_manufacturer(mdb_svc, mdb: str | Path) -> PackageManufacturer:
     return resolve_package_manufacturer(mdb_svc, mdb, data["package"], data["group"])
 
 
-def resolve_package_manufacturer(
-    mdb_svc, mdb: str | Path, packages: list[dict[str, Any]], groups: list[dict[str, Any]],
-) -> PackageManufacturer:
-    """Resolve the manufacturer of ``packages[0]`` from already-read Package / ComGroup rows."""
+def select_package(
+    packages: list[dict[str, Any]], program_code: str | None = None,
+    sole_package_fallback: bool = False,
+) -> dict[str, Any]:
+    """Pick one package by identity (``reg_ProgramCode``), never by position.
+
+    * ``program_code`` given: exactly one package must carry it (case-insensitive);
+      none or several is an error. With ``sole_package_fallback`` a database that
+      holds exactly one package, whose code differs, still resolves to that package
+      (legacy attach of a single-product workspace).
+    * no ``program_code``: only a database with exactly one package is unambiguous.
+    """
     if not packages:
         raise ManufacturerLookupError("Template tCOMd_Package is empty.")
-    package = dict(packages[0])
+    wanted = str(program_code or "").strip().lower()
+    if wanted:
+        matches = [p for p in packages if str(p.get("reg_ProgramCode") or "").strip().lower() == wanted]
+        if len(matches) == 1:
+            return dict(matches[0])
+        if len(matches) > 1:
+            raise ManufacturerLookupError(
+                f"tCOMd_Package has {len(matches)} rows with program code {program_code!r}; "
+                "the package is ambiguous.")
+        if sole_package_fallback and len(packages) == 1:
+            return dict(packages[0])
+        raise ManufacturerLookupError(
+            f"No package with program code {program_code!r} exists in this MDB.")
+    if len(packages) == 1:
+        return dict(packages[0])
+    raise ManufacturerLookupError(
+        f"The MDB holds {len(packages)} packages and no program code was given; "
+        "the package cannot be chosen.")
+
+
+def resolve_package_manufacturer(
+    mdb_svc, mdb: str | Path, packages: list[dict[str, Any]], groups: list[dict[str, Any]],
+    program_code: str | None = None, sole_package_fallback: bool = False,
+) -> PackageManufacturer:
+    """Resolve the manufacturer of the package identified by ``program_code`` from already-read rows."""
+    package = select_package(packages, program_code, sole_package_fallback)
     if package.get("com_PackageID") is None:
         raise ManufacturerLookupError("Template package has no com_PackageID.")
     comgroup_id = package.get("com_ComGroupID")

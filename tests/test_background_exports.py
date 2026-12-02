@@ -770,3 +770,15 @@ def test_standard_svn_and_tortoise_prepare_the_same_export_copy(window, monkeypa
 def test_xocd_outside_maintenance_keeps_the_active_snapshot(window, monkeypatch):
     window._active_module = WorkbenchModule.DEVELOPMENT
     assert window._xocd_source_snapshot() is window._context.active_snapshot
+
+
+def test_product_header_export_button_uses_product_exporter_not_full_export(window, monkeypatch):
+    """The Maintenance header 'Export to MDB' on the Product page must never reach the full-export handler."""
+    from core.workflow import WorkflowStep
+    full, product = [], []
+    monkeypatch.setattr(type(window), "_on_export_mdb", lambda self, *a, **k: full.append(1))
+    page = window._pages[WorkflowStep.PRODUCT]
+    monkeypatch.setattr(type(page), "_on_export_product_to_mdb", lambda self: product.append(1))
+    window._configure_maintenance_page_actions(tuple(window._pages))
+    page._maintenance_export_mdb_button.click()
+    assert product == [1] and full == []

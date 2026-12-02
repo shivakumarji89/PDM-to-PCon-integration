@@ -653,6 +653,11 @@ class MainWindow(QMainWindow):
                     export_handler = page._on_export_prices
                 elif step == WorkflowStep.PRICING_RELATION:
                     export_handler = lambda _checked=False, page=page: self._on_export_varcond_relations_mdb(page)
+                elif step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
+                    # Product uses the incremental Product exporter, never the full-MDB handler.
+                    export_button.setText("⇩  Export Product to MDB")
+                    export_button.setToolTip("Compare the product with the target MDB and export approved changes")
+                    export_handler = lambda _checked=False, page=page: page._on_export_product_to_mdb()
                 if not callable(export_handler):
                     export_handler = self._on_export_mdb
                 export_button.clicked.connect(export_handler)
