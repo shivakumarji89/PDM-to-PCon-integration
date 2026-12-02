@@ -72,20 +72,25 @@ class ProductIdentity:
         program = (snapshot.generation_program or XocdExportService.program_key(product)).strip()
         series = (snapshot.generation_series or XocdExportService.series_id(product)).strip()
         label = (getattr(product, "range_name", "") or getattr(product, "name", "") or program).strip()
+        manufacturer_code = (snapshot.export_manufacturer_override or "").strip() or _DEFAULT_MANUFACTURER
+        raw_material_mf = (snapshot.material_manufacturer_code or "").strip()
+        raw_material_pk = (snapshot.material_package_code or "").strip()
+        legacy_default = (raw_material_mf.casefold(), raw_material_pk.casefold()) in {
+            ("", ""), ("hmx", "basics")
+        }
+        # Manufacturer-aware fallback for projects that still carry the historical HM defaults.
+        if legacy_default and manufacturer_code.casefold() in {"kno", "knoll"}:
+            material_mf, material_pk = "kno", "os_basics"
+        else:
+            material_mf = raw_material_mf or _DEFAULT_MANUFACTURER
+            material_pk = raw_material_pk or _DEFAULT_MATERIAL_PACKAGE
         return cls(
-            manufacturer_code=(snapshot.export_manufacturer_override or "").strip() or _DEFAULT_MANUFACTURER,
-            # Reference convention: Product Line label == its code; Program label == range name.
+            manufacturer_code=manufacturer_code,
+            # Reference convention retained until editable label fields are introduced.
             comgroup_code=series, program_code=program,
             comgroup_label=series, program_label=label,
-            material_mf=(snapshot.material_manufacturer_code or "").strip() or _DEFAULT_MANUFACTURER,
-            material_pk=(snapshot.material_package_code or "").strip() or _DEFAULT_MATERIAL_PACKAGE,
-            # Snapshot currently seeds these fields with the legacy HM defaults.
-            # Treat that untouched pair as implicit so a Knoll donor can supply
-            # its own material MF/PK. Any non-legacy pair is an explicit choice.
-            material_explicit=(
-                (snapshot.material_manufacturer_code or "").strip().casefold(),
-                (snapshot.material_package_code or "").strip().casefold(),
-            ) not in {("", ""), ("hmx", "basics")},
+            material_mf=material_mf, material_pk=material_pk,
+            material_explicit=not legacy_default,
             manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
         )
 
@@ -302,10 +307,14 @@ class ProductMdbExportService(BaseService):
                 manufacturer_rows = fallback_rows
                 manufacturer_source = str(manufacturer_path)
                 manufacturer_checked = True
-            elif not manufacturer_checked:
-                manufacturer_rows = matching_mf(template_tables)
-                manufacturer_source = str(template_path or "")
-                manufacturer_checked = template_read
+            else:
+                template_matches = matching_mf(template_tables)
+                if template_matches:
+                    manufacturer_rows = template_matches
+                    manufacturer_source = str(template_path or "")
+                    manufacturer_checked = template_read
+                elif not manufacturer_checked:
+                    manufacturer_source = str(manufacturer_path or template_path or "")
 
         # Prefer a donor package for this manufacturer. If the current target has none,
         # use the selected/category template rather than reporting a false missing state.
