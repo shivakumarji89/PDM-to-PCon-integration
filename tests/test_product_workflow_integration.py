@@ -195,7 +195,17 @@ def test_selected_workspace_beats_a_stale_session_bound_to_another_mdb(tmp_path,
     with pytest.raises(ProductTargetError, match="selected workspace MDB was not found"):
         svc.describe_target(object(), sessions, {"ocd_path": str(tmp_path / "Gone" / "x.mdb")})
 
-def test_default_template_resolves_configured_manufacturer_template(tmp_path, monkeypatch):
+def _usable_template_tables():
+    return {
+        "mf": [{"com_ManufacturerID": 7, "reg_ManufacturerCode": "hmx"}],
+        "grp": [{"com_ComGroupID": 70, "com_ManufacturerID": 7, "com_ComGroupCode": "BASE"}],
+        "pkg": [{"com_PackageID": 700, "com_ComGroupID": 70, "com_DistributionRegionID": 5}],
+        "region": [{"com_DistributionRegionID": 5}],
+        "ofml": [{"com_OfmlTypeID": 900, "com_PackageID": 700, "com_OfmlTypeLabel": "ANY"}],
+    }
+
+
+def test_default_template_resolves_configured_manufacturer_template(tmp_path):
     from services.product_mdb_export_service import ProductMdbExportService
 
     root = tmp_path / "Herman Miller Templates"
@@ -205,9 +215,9 @@ def test_default_template_resolves_configured_manufacturer_template(tmp_path, mo
     template.write_bytes(b"read-only template")
 
     class Mdb:
-        def read_table(self, path, _query):
+        def read_tables(self, path, _queries):
             assert str(path) == str(template)
-            return [{"reg_ManufacturerCode": "hmx"}]
+            return _usable_template_tables()
 
     context = SimpleNamespace(
         config=SimpleNamespace(template_browser_roots={"Herman Miller": str(root)}),
@@ -223,6 +233,41 @@ def test_default_template_resolves_configured_manufacturer_template(tmp_path, mo
     assert service.default_template(snapshot, None) == str(template)
 
 
+def test_default_template_rejects_category_template_without_package_defaults_and_uses_manufacturer_template(tmp_path):
+    from services.product_mdb_export_service import ProductMdbExportService
+
+    root = tmp_path / "Herman Miller Templates"
+    bad_dir = root / "Tables_Template"
+    good_dir = root / "HMX_Default"
+    bad_dir.mkdir(parents=True)
+    good_dir.mkdir(parents=True)
+    bad = bad_dir / "pcr_data_com_ocd.mdb"
+    good = good_dir / "pcr_data_com_ocd.mdb"
+    bad.write_bytes(b"category template")
+    good.write_bytes(b"manufacturer template")
+
+    class Mdb:
+        def read_tables(self, path, _queries):
+            tables = _usable_template_tables()
+            if str(path) == str(bad):
+                tables["pkg"] = []
+                tables["ofml"] = []
+            return tables
+
+    context = SimpleNamespace(
+        config=SimpleNamespace(template_browser_roots={"Herman Miller": str(root)}),
+        mdb_service=Mdb(),
+    )
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        generation_program="", generation_series="", export_manufacturer_override="",
+        material_manufacturer_code="hmx", material_package_code="basics",
+        generation_template="",
+    )
+    service = ProductMdbExportService(context)
+    assert service.default_template(snapshot, {"ocd_path": str(bad), "is_template": True}) == str(good)
+
+
 def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path):
     from services.product_mdb_export_service import ProductMdbExportService
 
@@ -233,8 +278,8 @@ def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path
         (folder / "pcr_data_com_ocd.mdb").write_bytes(b"template")
 
     class Mdb:
-        def read_table(self, _path, _query):
-            return [{"reg_ManufacturerCode": "hmx"}]
+        def read_tables(self, _path, _queries):
+            return _usable_template_tables()
 
     context = SimpleNamespace(
         config=SimpleNamespace(template_browser_roots={"Herman Miller": str(root)}),
@@ -248,8 +293,5 @@ def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path
     )
     service = ProductMdbExportService(context)
     selected = service.default_template(snapshot, None)
-    assert selected not in {
-        str(root / "Template A" / "pcr_data_com_ocd.mdb"),
-        str(root / "Template B" / "pcr_data_com_ocd.mdb"),
-    }
+    assert selected is None
 
