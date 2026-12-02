@@ -403,17 +403,16 @@ def _panel_page(module, monkeypatch):
 
 
 def _select_relation(page):
-    """Select the first relation the way a user does and wait for any PDM load.
+    """Select the first relation and press Compute Relation, as a user does, then wait for any PDM load.
 
-    Maintenance reads the PDM sources for every parent once when the workflow is
-    opened; Development generates the selected relation live on a worker.
+    Generation is user-triggered: opening the workflow, selecting a relation, or changing the filter never
+    loads or generates. Maintenance loads the PDM sources for the parents when Compute is pressed and then
+    computes from the cache; Development generates the selected relation live on a worker.
     """
     panel = page._varcond_panel
     _wait_for_load(panel)
-    if panel._relations.currentRow() == 0:
-        panel._generate_all()
-    else:
-        panel._relations.setCurrentRow(0)
+    panel._relations.setCurrentRow(0)
+    panel._compute_button.click()
     _wait_for_load(panel)
 
 
@@ -463,9 +462,9 @@ def test_maintenance_uses_cached_service_not_generate_live(monkeypatch):
 
     page, live_calls, loads = _panel_page(WorkbenchModule.MAINTENANCE, monkeypatch)
     panel = page._varcond_panel
-    # Opening the workflow reads the PDM sources for all parents exactly once.
+    # Opening the workflow reads nothing; Compute Relation reads the PDM sources for all parents exactly once.
     _wait_for_load(panel)
-    assert live_calls == [] and loads == [["GESCRNNU.105508F"]]
+    assert live_calls == [] and loads == []
     _select_relation(page)
     assert live_calls == [] and loads == [["GESCRNNU.105508F"]]
     assert "8=' + Fabric_Type" in _output_text(panel)
@@ -501,3 +500,17 @@ def test_maintenance_cache_replaced_when_snapshot_changes(monkeypatch):
     page._varcond_panel.refresh_from_snapshot()
     _select_relation(page)
     assert len(loads) == 2
+
+
+def test_compute_relation_locks_and_restores_the_actions_combo_while_sources_load(monkeypatch):
+    """Regression: the load path referenced removed exclusion/substitution buttons, so Compute Relation raised
+    AttributeError in Maintenance and loaded nothing."""
+    from core.modules import WorkbenchModule
+
+    page, live_calls, loads = _panel_page(WorkbenchModule.MAINTENANCE, monkeypatch)
+    panel = page._varcond_panel
+    panel._relations.setCurrentRow(0)
+    panel._compute_button.click()
+    assert panel._maintenance_load_task is not None and not panel._actions_combo.isEnabled()
+    _wait_for_load(panel)
+    assert panel._actions_combo.isEnabled() and loads == [["GESCRNNU.105508F"]]

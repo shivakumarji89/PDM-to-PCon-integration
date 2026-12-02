@@ -487,8 +487,7 @@ class VarCondGenerationPanel(QWidget):
         self._relations.setEnabled(False)
         self._filter.setEnabled(False)
         self._relation_length.setEnabled(False)
-        self._exclusion_button.setEnabled(False)
-        self._substitution_button.setEnabled(False)
+        self._actions_combo.setEnabled(False)       # exclusion/substitution/base-to-dot wait for the load
         stream_prefix_length = self._relation_length.value()
         stream_filter_text = self._filter.text().strip().casefold()
         stream_exclusions = self._exclusions.text()
@@ -587,8 +586,7 @@ class VarCondGenerationPanel(QWidget):
         self._relations.setEnabled(True)
         self._filter.setEnabled(True)
         self._relation_length.setEnabled(True)
-        self._exclusion_button.setEnabled(True)
-        self._substitution_button.setEnabled(True)
+        self._actions_combo.setEnabled(True)
 
     def _on_maintenance_source_progress(self, payload) -> None:
         """Cache completed relation rules and display only the selected relation."""
