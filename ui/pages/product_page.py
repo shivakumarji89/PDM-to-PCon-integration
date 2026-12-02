@@ -685,9 +685,10 @@ class ProductPage(BasePage):
             runner.end()
             QMessageBox.warning(self, title, str(exc))
             return
-        except Exception:
+        except Exception as exc:
             runner.end()
-            raise
+            QMessageBox.warning(self, title, f"Could not start Product export:\n\n{exc}")
+            return
 
         def prepare(emit):
             emit("Preparing the target MDB...")
