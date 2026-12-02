@@ -31,6 +31,7 @@ from services.version_update_service import VersionUpdateService
 from services.sif_validation_service import SifValidationService  # CET SIF (disconnectable)
 from services.obx_validation_service import ObxValidationService
 from services.article_mdb_export_service import ArticleMdbExportService
+from services.workflow_mdb_export_service import WorkflowMdbExportService
 from services.article_obx.article_obx_service import ArticleObxService
 from services.article_obx.article_permutation_service import ArticlePermutationService
 from services.pip_service import PipService
@@ -366,6 +367,10 @@ class ApplicationContext:
     @property
     def article_mdb_export_service(self) -> ArticleMdbExportService:
         return self.get_service(ArticleMdbExportService)
+
+    @property
+    def workflow_mdb_export_service(self) -> WorkflowMdbExportService:
+        return self.get_service(WorkflowMdbExportService)
 
     @property
     def mdb_reverse_engineering_service(self) -> MdbReverseEngineeringService:
