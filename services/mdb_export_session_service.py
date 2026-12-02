@@ -311,7 +311,12 @@ class MdbExportSessionService(BaseService):
             except RuntimeError as exc:
                 raise ExportSessionError(f"Template schema is not usable: {exc}") from exc
             if not data["package"]:
-                raise ExportSessionError("Template tCOMd_Package is empty.")
+                raise ExportSessionError(
+                    "The selected template has no tCOMd_Package donor (and therefore no "
+                    "package-owned tCOMd_OfmlType defaults). Select a package-populated "
+                    "template in Open Repository, or provide a package-default donor before "
+                    "initializing this Product MDB. The selected template has not been modified."
+                )
             package = data["package"][0]
             package_id = package["com_PackageID"]
             comgroup_id = package.get("com_ComGroupID")
