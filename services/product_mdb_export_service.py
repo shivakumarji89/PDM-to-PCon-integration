@@ -79,10 +79,13 @@ class ProductIdentity:
             comgroup_label=series, program_label=label,
             material_mf=(snapshot.material_manufacturer_code or "").strip() or _DEFAULT_MANUFACTURER,
             material_pk=(snapshot.material_package_code or "").strip() or _DEFAULT_MATERIAL_PACKAGE,
-            material_explicit=bool(
-                (snapshot.material_manufacturer_code or "").strip()
-                or (snapshot.material_package_code or "").strip()
-            ),
+            # Snapshot currently seeds these fields with the legacy HM defaults.
+            # Treat that untouched pair as implicit so a Knoll donor can supply
+            # its own material MF/PK. Any non-legacy pair is an explicit choice.
+            material_explicit=(
+                (snapshot.material_manufacturer_code or "").strip().casefold(),
+                (snapshot.material_package_code or "").strip().casefold(),
+            ) not in {("", ""), ("hmx", "basics")},
             manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
         )
 
