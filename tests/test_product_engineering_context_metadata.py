@@ -183,28 +183,28 @@ def test_clearing_mdb_resets_context_when_no_pdm_source_exists():
     assert page._status_labels["Product"].text() == "Not loaded"
 
 
-def test_engineering_context_lists_mandatory_product_mdb_defaults(monkeypatch):
+def test_engineering_context_shows_inline_product_mdb_defaults(monkeypatch):
     from services.product_mdb_export_service import ProductMdbExportService
+    from PySide6.QtWidgets import QScrollArea
 
     page = _page()
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     page._context.register_pdm_snapshot(snapshot)
     entries = [
-        {"name": "Manufacturer master record", "status": "Available", "source": "manufacturer.mdb"},
-        {"name": "Product Line identity", "status": "Available", "source": "Product Engineering Context"},
-        {"name": "Package configuration", "status": "Missing", "source": "No matching source found"},
-        {"name": "Distribution Region", "status": "Missing", "source": "No matching source found"},
-        {"name": "Language, validity and package flags", "status": "Missing", "source": "No matching source found"},
-        {"name": "OFML Type records", "status": "Missing", "source": "No matching source found"},
-        {"name": "Material MF / PK references", "status": "Available", "source": "Product Engineering Context"},
+        {"name": "Manufacturer master record", "value": "hmx", "status": "Not checked", "source": "Manufacturer source not configured"},
+        {"name": "Package donor", "value": "ratiodesks", "status": "Available", "source": "template.mdb"},
+        {"name": "Distribution Region", "value": "5", "status": "Available", "source": "template.mdb"},
+        {"name": "Language", "value": "OCD_4", "status": "Available", "source": "template.mdb"},
+        {"name": "Validity", "value": "2020-01-01 to 9999-12-31", "status": "Available", "source": "template.mdb"},
+        {"name": "Package flags", "value": "Needs add prices: True", "status": "Available", "source": "template.mdb"},
+        {"name": "OFML Types", "value": "ANY, ODB", "status": "Available", "source": "template.mdb"},
     ]
     monkeypatch.setattr(ProductMdbExportService, "required_default_items", lambda self, *a, **k: entries)
 
     page._refresh_required_defaults(snapshot)
 
-    assert page._required_defaults_list.count() == 7
-    assert "Manufacturer master record" in page._required_defaults_list.item(0).text()
-    assert "Available" in page._required_defaults_list.item(0).text()
-    assert "Package configuration" in page._required_defaults_list.item(2).text()
-    assert "Missing" in page._required_defaults_list.item(2).text()
+    assert page._required_default_labels["Distribution Region"].text() == "5   ✓ Available"
+    assert page._required_default_labels["OFML Types"].text() == "ANY, ODB   ✓ Available"
+    assert "template.mdb" in page._required_default_labels["OFML Types"].toolTip()
+    assert page.findChildren(QScrollArea)
