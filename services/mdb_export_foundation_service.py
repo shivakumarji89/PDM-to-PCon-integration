@@ -179,6 +179,8 @@ class MdbExportFoundationService(BaseService):
             return {"ok": False, "error": "Export plan belongs to a different MDB session."}
         if any(item.errors for item in plan.comparisons):
             return {"ok": False, "error": "The comparison contains errors."}
+        if len(plan.tables) != len(plan.comparisons):
+            return {"ok": False, "error": "The export plan is missing table comparison results."}
 
         operations: list[dict[str, Any]] = []
         inserted = updated = unchanged = 0
@@ -222,10 +224,40 @@ class MdbExportFoundationService(BaseService):
                 "inserted": 0, "updated": 0, "unchanged": unchanged,
             }
 
+        # Verify the committed rows against the same workflow-supplied source plan.
+        try:
+            queries = {spec.table: f"SELECT * FROM [{spec.table}]" for spec in plan.tables}
+            written_rows = self.context.mdb_service.read_tables(session.mdb_path, queries)
+        except Exception as exc:
+            return {
+                "ok": False, "workflow": plan.workflow,
+                "error": f"MDB write completed but read-back verification failed: {exc}",
+                "inserted": inserted, "updated": updated, "unchanged": unchanged,
+                "verification_failed": True,
+            }
+        verification_errors = []
+        for spec in plan.tables:
+            verified = self.compare_rows(
+                spec.table, spec.source_rows, written_rows.get(spec.table, []),
+                spec.key_fields, spec.primary_key_fields,
+            )
+            if verified.inserts or verified.updates or verified.errors:
+                verification_errors.append(
+                    f"{spec.table}: {len(verified.inserts)} missing, "
+                    f"{len(verified.updates)} different row(s)"
+                )
+        if verification_errors:
+            return {
+                "ok": False, "workflow": plan.workflow,
+                "error": "MDB write completed but verification found differences: "
+                         + "; ".join(verification_errors),
+                "inserted": inserted, "updated": updated, "unchanged": unchanged,
+                "verification_failed": True,
+            }
         return {
             "ok": True, "workflow": plan.workflow,
             "inserted": inserted, "updated": updated, "unchanged": unchanged,
             "pending_overwrite": 0 if overwrite_existing else
                 sum(len(item.updates) for item in plan.comparisons),
-            "dry_run": False,
+            "verified": True, "dry_run": False,
         }
