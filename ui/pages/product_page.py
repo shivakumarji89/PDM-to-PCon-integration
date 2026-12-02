@@ -533,13 +533,14 @@ class ProductPage(BasePage):
         standard_layout(defaults_form, "compact")
         self._required_default_labels = {}
         for key, label_text in (
-            ("Manufacturer master record", "Manufacturer Record:"),
-            ("Package donor", "Package Defaults:"),
-            ("Distribution Region", "Distribution Region:"),
-            ("Language", "Language:"),
-            ("Validity", "Validity:"),
-            ("Package flags", "Package Flags:"),
+            ("Manufacturer master record", "Manufacturer (code · sales code · label):"),
+            ("Product Line label", "Product Line Label:"),
+            ("Package donor", "Package Donor:"),
+            ("Distribution Region", "Distribution Region (code · label):"),
+            ("Language, validity and package defaults", "Package Defaults:"),
             ("OFML Types", "OFML Types:"),
+            ("Material MF / PK", "Material MF / PK Source:"),
+            ("Database IDs", "MDB References (existing / generated):"),
         ):
             value = QLabel("Not checked", defaults_section)
             value.setWordWrap(True)
