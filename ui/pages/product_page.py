@@ -663,12 +663,9 @@ class ProductPage(BasePage):
         sessions = self._context.mdb_export_session_service
         service = ProductMdbExportService(self._context)
         try:
-            service.template_path = service.default_template(snapshot, self._context.maintenance_repository_info)
-        except Exception:
-            service.template_path = None      # defaults are optional; the plan reports what is missing
-        try:
-            self._save_export_identity_edits()          # the panel values are the single source
+            self._save_export_identity_edits()          # identity edits must be applied before resolving manufacturer sources
             identity = ProductIdentity.from_snapshot(snapshot)
+            service.template_path = service.default_template(snapshot, self._context.maintenance_repository_info)
             target = service.describe_target(snapshot, sessions, self._context.maintenance_repository_info)
             if target["kind"] == "session" and not ensure_workspace_type_known(
                     self, sessions, target["session"], title):
