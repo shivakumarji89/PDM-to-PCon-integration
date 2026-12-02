@@ -128,6 +128,7 @@ class ProductMdbExportService(BaseService):
 
     def export_to_session(
         self, snapshot: Snapshot, session: MdbExportSession,
+        selected_article_ids: set[str] | None = None,
         dry_run: bool = False, overwrite_existing: bool = False,
     ) -> dict[str, Any]:
         plan = self.build_plan(snapshot, session)
