@@ -489,11 +489,6 @@ class ProductPage(BasePage):
         # readable Product Range (reference MDB convention). Not manual inputs.
         self._info_line_label = QLabel("-", product_section)
         self._info_program_label = QLabel("-", product_section)
-        self._export_product_btn = QPushButton("Export Product to MDB...", product_section)
-        self._export_product_btn.setToolTip(
-            "Compare this product's Manufacturer, Product Line and Program with the target MDB, "
-            "review the differences, then create or update only what you approve.")
-        self._export_product_btn.clicked.connect(self._on_export_product_to_mdb)
         for edit in (self._info_manufacturer, self._info_product_line, self._info_program,
                      self._info_material, self._info_range_id):
             edit.setPlaceholderText("Export value")
@@ -520,7 +515,6 @@ class ProductPage(BasePage):
         product_form.addRow("Program Label:", self._info_program_label)
         product_form.addRow("Material Package:", self._info_material)
         product_form.addRow("PDM Range ID:", self._info_range_id)
-        product_form.addRow(self._export_product_btn)
         engineering_layout.addWidget(product_section)
 
         defaults_section = QGroupBox("Required MDB Defaults", engineering_section)
