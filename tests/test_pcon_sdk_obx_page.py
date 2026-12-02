@@ -52,6 +52,12 @@ def dispose(widget) -> None:
     drain()
 
 
+def test_dispose_is_safe_when_called_twice():
+    widget = PconArticleObxGeneratorPage(context=None)
+    dispose(widget)
+    dispose(widget)  # repeated cleanup must not touch an invalid C++ wrapper
+
+
 def test_step_is_registered_under_qa_and_in_workflow_items():
     steps = [item.step for item in WORKFLOW_ITEMS]
     assert WorkflowStep.PCON_ARTICLE_OBX_GENERATOR in steps
