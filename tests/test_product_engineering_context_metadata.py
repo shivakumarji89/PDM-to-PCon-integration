@@ -54,7 +54,7 @@ def test_review_overrides_win_like_export():
     assert page._info_program.text() == "revive" and page._info_product_line.text() == "REVIVE"
     assert page._info_line_label.text() == "Revive"
     assert page._info_program_label.text() == "Revive Collection"
-    assert page._info_manufacturer.text() == "-"          # no session yet
+    assert page._info_manufacturer.text() == "hmx"         # default manufacturer before a session
 
 
 def test_missing_values_show_dash_and_no_snapshot_does_not_use_session():
@@ -62,7 +62,7 @@ def test_missing_values_show_dash_and_no_snapshot_does_not_use_session():
     product = Product(code="X1", range_name="", series_id=None)
     page._context.register_pdm_snapshot(None)
     page._refresh_export_metadata(product)
-    assert page._info_manufacturer.text() == "-"
+    assert page._info_manufacturer.text() == "hmx"
     assert page._info_material.text() == "-"
     assert page._info_range_id.text() == "-"
     assert page._info_program.text() == "x1"              # falls back to code, as export does
