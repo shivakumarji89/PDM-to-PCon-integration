@@ -89,7 +89,12 @@ class ProductIdentity:
             manufacturer_code=manufacturer_code,
             # Reference convention retained until editable label fields are introduced.
             comgroup_code=series, program_code=program,
-            comgroup_label=(getattr(snapshot, "generation_series_label", "") or series).strip(),
+            comgroup_label=(
+                getattr(snapshot, "generation_series_label", "")
+                or getattr(product, "range_name", "")
+                or getattr(product, "name", "")
+                or series
+            ).strip(),
             program_label=label,
             material_mf=material_mf, material_pk=material_pk,
             material_explicit=not legacy_default,
