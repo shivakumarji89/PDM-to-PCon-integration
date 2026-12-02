@@ -77,6 +77,48 @@ class WorkflowMdbExportService(BaseService):
             return PriceMdbExportService(self.context)
         raise ValueError(f"Unsupported MDB export workflow: {workflow}")
 
+    def begin_product_export(self, snapshot, sessions, repository_info: dict | None):
+        """Resolve Product identity and target through the common export coordinator."""
+        from services.product_mdb_export_service import ProductIdentity, ProductMdbExportService
+
+        identity = ProductIdentity.from_snapshot(snapshot)
+        exporter = ProductMdbExportService(self.context)
+        exporter.template_path = exporter.default_template(snapshot, repository_info)
+        target = exporter.describe_target(snapshot, sessions, repository_info)
+        return {"exporter": exporter, "identity": identity, "target": target}
+
+    def prepare_product_export(self, snapshot, sessions, state: dict[str, Any],
+                               output_folder: str | Path | None = None):
+        """Prepare the Product destination and build its read-only comparison plan."""
+        exporter = state["exporter"]
+        prepared = exporter.prepare_target(snapshot, sessions, state["target"], output_folder)
+        plan = exporter.preview(prepared["mdb_path"], state["identity"])
+        return {"state": state, "prepared": prepared, "plan": plan}
+
+    def execute_product_export(self, snapshot, sessions, prepared_state: dict[str, Any],
+                               approved_differences=None, approve_supporting: bool = False):
+        """Write approved Product changes and bind the resulting package to its session."""
+        state = prepared_state["state"]
+        prepared = prepared_state["prepared"]
+        exporter = state["exporter"]
+        identity = state["identity"]
+        outcome = exporter.export(
+            prepared["mdb_path"], identity,
+            approved_differences=approved_differences,
+            approve_supporting=approve_supporting,
+        )
+        if not outcome.get("ok"):
+            return {"outcome": outcome, "session": None, "bind_error": None}
+        try:
+            session = exporter.bind_session(
+                sessions, snapshot, prepared["mdb_path"], identity,
+                template_kind=str(prepared.get("template_kind") or ""),
+                rebind=bool(prepared.get("rebind")),
+            )
+        except Exception as exc:
+            return {"outcome": outcome, "session": None, "bind_error": str(exc)}
+        return {"outcome": outcome, "session": session, "bind_error": None}
+
     def build_plan(self, snapshot: Snapshot, session: MdbExportSession, workflow: str, tables):
         """Build a common comparison plan for an explicitly scoped workflow table set."""
         error = self._validate(snapshot, session, workflow)
