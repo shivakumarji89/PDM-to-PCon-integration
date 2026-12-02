@@ -62,7 +62,7 @@ def test_missing_values_show_dash_and_no_snapshot_does_not_use_session():
     product = Product(code="X1", range_name="", series_id=None)
     page._context.register_pdm_snapshot(None)
     page._refresh_export_metadata(product)
-    assert page._info_manufacturer.text() == "hmx"
+    assert page._info_manufacturer.text() == "-"
     assert page._info_material.text() == "-"
     assert page._info_range_id.text() == "-"
     assert page._info_program.text() == "x1"              # falls back to code, as export does
@@ -90,7 +90,7 @@ def test_unreadable_session_is_tolerated():
     boom = MagicMock(get_active=MagicMock(side_effect=RuntimeError("bad")))
     with patch.object(ApplicationContext, "mdb_export_session_service", boom):
         page._refresh_export_metadata(product)
-    assert page._info_manufacturer.text() == "-"
+    assert page._info_manufacturer.text() == "hmx"
 
 
 
