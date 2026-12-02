@@ -25,6 +25,7 @@ Rules (all verified against the reference ``Ratio_Rebuild`` MDB):
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import os
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from services.base_service import BaseService
+from services.mdb_service import MDBProviderUnavailableError
 
 T_MF, T_GRP, T_PKG, T_OFML, T_REGION = (
     "tCOMd_Manufacturer", "tCOMd_ComGroup", "tCOMd_Package", "tCOMd_OfmlType",
@@ -139,6 +141,8 @@ class ProductPlan:
     #: Non-empty when the target has no package of this manufacturer and the defaults (package
     #: flags, region, language, validity, OfmlTypes) come from this template MDB (read only).
     defaults_from: str = ""
+    #: Human-readable evidence for the donor in ``defaults_from`` (path, consensus, dissenters).
+    donor_evidence: list[str] = field(default_factory=list)
     comgroup_id: Any = None
     package_id: Any = None
 
@@ -206,6 +210,159 @@ def _date_literal(value: Any) -> Any:
     return value
 
 
+# -- donor discovery helpers -------------------------------------------------------------
+
+#: Process-wide read cache of donor tables, keyed by normalised path and invalidated when the
+#: file's size or modified time changes. Donor MDBs are only ever read, never written.
+_DONOR_TABLE_CACHE: dict[str, tuple[tuple[int, int], dict[str, list[dict[str, Any]]]]] = {}
+#: More repository MDBs than this are refused instead of sampled (a sample would be order-dependent).
+_MAX_REPOSITORY_DONOR_SCAN = 100
+_MANUFACTURER_ALIASES = {
+    "hmx": {"hmx", "herman miller", "hermanmiller", "hm"},
+    "kno": {"kno", "knoll"},
+}
+#: Everything the planner needs from a donor package (see ``_plan_new_package``).
+_DONOR_PACKAGE_REQUIRED = (
+    "com_DistributionRegionID", "reg_ProgramCode", "reg_ProgramLabel", "com_ComGroupID",
+    "com_DataValidFrom", "com_DataValidTo", "com_RelLanguageCode", "com_ExportOAMVersion",
+    "com_ExportOCDVersion", "com_ExportProgInfo", "com_ExportEpdfProductdb", "com_PlaceHolderOn",
+    "com_NeedsAddPrices", "com_NeedSumOrder", "com_ArtSpecMode", "com_MaterialMF", "com_MaterialPK",
+)
+_DONOR_REGION_REQUIRED = ("com_ManufacturerID", "reg_DistributionRegionCode", "reg_DistributionRegionLabel",
+                          "com_TextCat1", "com_TextUseCat2", "sys_ISOLanguageCode")
+_DONOR_OFML_REQUIRED = ("com_OfmlTypeLabel", "com_OfmlTypeMF", "com_OfmlTypePK", "com_OfmlTypeName")
+#: Fingerprint: the default values a donor contributes. Verified against the 14 Tables repository MDBs.
+_FP_PACKAGE = ("com_RelLanguageCode", "com_ExportOAMVersion", "com_ExportOCDVersion", "com_ExportProgInfo",
+               "com_ExportEpdfProductdb", "com_PlaceHolderOn", "com_NeedsAddPrices", "com_NeedSumOrder",
+               "com_ArtSpecMode", "com_DataValidTo", "com_VarCondVariable", "com_TransferFilterString",
+               "com_MaxArtSpecLength", "com_MaterialMF", "com_MaterialPK")
+_FP_REGION = ("reg_DistributionRegionCode", "reg_DistributionRegionLabel", "com_TextCat1",
+              "com_TextCat2", "com_TextUseCat2", "sys_ISOLanguageCode")
+#: Copied from the donor but series- or template-local (dates and filter / status IDs). They are not
+#: part of the fingerprint; the representative donor is the member closest to the group's modal values.
+_REPRESENTATIVE_FIELDS = (
+    ("package", "com_DataValidFrom"),
+    ("region", "com_PackageTFilterID"), ("region", "com_ArticleTFilterID"),
+    ("region", "com_PropValTFilterID"), ("region", "com_ArtBaseTFilterID"),
+    ("region", "com_StatusInfoID"), ("region", "com_ParentDistributionRegionID"),
+)
+
+
+def _norm_path(path: Any) -> str:
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
+def _blank(row: dict[str, Any], name: str) -> bool:
+    value = row.get(name)
+    return value is None or str(value).strip() == ""
+
+
+def _file_signature(path: Any) -> tuple[int, int] | None:
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (stat.st_size, stat.st_mtime_ns)
+
+
+@dataclass
+class DonorResolution:
+    """The single result of donor discovery; shared by the planner and the Required Defaults panel."""
+
+    source: str = ""
+    path: str | None = None
+    package_id: Any = None
+    agreeing: list[str] = field(default_factory=list)
+    dissenting: list[str] = field(default_factory=list)
+    total: int = 0
+    log: list[str] = field(default_factory=list)
+    error: str = ""
+    pending: bool = False
+
+    def evidence(self) -> list[str]:
+        if not self.path:
+            return []
+        lines = [f"Defaults donor: {self.path}",
+                 f"Selected by: {self.source}"
+                 + (f" (package ID {self.package_id})" if self.package_id is not None else "")]
+        if self.agreeing:
+            lines.append(f"Consensus: {len(self.agreeing)} of {self.total} repository MDBs agree on these defaults.")
+        lines.extend(f"Dissenting: {text}" for text in self.dissenting)
+        return lines
+
+
+def _donor_packages(tables: dict[str, list[dict[str, Any]]], manufacturer_code: str | None
+                    ) -> tuple[list[dict[str, Any]], list[str], int]:
+    """Complete donor packages (lowest ID first) of ``tables``, why others were rejected, and how many exist.
+
+    A package is complete only if the package row, its single distribution region and its OfmlType
+    rows carry every field the planner copies, and the OfmlTypes are the common defaults (none whose
+    ``com_OfmlTypePK`` is the package's own program code, i.e. series-specific). The same row set is
+    used to validate, fingerprint and copy - validation and copying can never pick different packages.
+    """
+    mf_rows = [r for r in tables.get("mf", [])
+               if manufacturer_code is None or _norm(r.get("reg_ManufacturerCode")) == _norm(manufacturer_code)]
+    if manufacturer_code is not None and len(mf_rows) != 1:
+        return [], [f"manufacturer {manufacturer_code!r} found {len(mf_rows)} time(s) in tCOMd_Manufacturer"], 0
+    mf_ids = {r.get("com_ManufacturerID") for r in mf_rows}
+    group_ids = {g.get("com_ComGroupID") for g in tables.get("grp", [])
+                 if manufacturer_code is None or g.get("com_ManufacturerID") in mf_ids}
+    packages = sorted((p for p in tables.get("pkg", []) if p.get("com_ComGroupID") in group_ids),
+                      key=lambda p: p.get("com_PackageID") or 0)
+    if not packages:
+        return [], ["tCOMd_Package has no package row to copy defaults from"], 0
+    eligible: list[dict[str, Any]] = []
+    problems: list[str] = []
+    for package in packages:
+        name = f"package {package.get('reg_ProgramCode')!r}"
+        regions = [r for r in tables.get("region", [])
+                   if r.get("com_DistributionRegionID") == package.get("com_DistributionRegionID")]
+        if len(regions) != 1:
+            problems.append(f"{name}: distribution region {package.get('com_DistributionRegionID')!r} "
+                            f"resolves to {len(regions)} row(s)")
+            continue
+        types = [o for o in tables.get("ofml", []) if o.get("com_PackageID") == package.get("com_PackageID")]
+        missing = [f for f in _DONOR_PACKAGE_REQUIRED if _blank(package, f)]
+        missing += [f for f in _DONOR_REGION_REQUIRED if _blank(regions[0], f)]
+        if not types or any(_blank(o, f) for o in types for f in _DONOR_OFML_REQUIRED):
+            missing.append("complete tCOMd_OfmlType rows")
+        if missing:
+            problems.append(f"{name} is missing " + ", ".join(missing))
+            continue
+        own = _norm(package.get("reg_ProgramCode"))
+        specific = [o.get("com_OfmlTypeLabel") for o in types if _norm(o.get("com_OfmlTypePK")) == own]
+        if specific:
+            problems.append(f"{name} has series-specific OfmlType rows {specific} (not common defaults)")
+            continue
+        eligible.append({"package": package, "region": regions[0], "ofml": types})
+    return eligible, problems, len(packages)
+
+
+def _eligible_donors(tables: dict[str, list[dict[str, Any]]], manufacturer_code: str | None
+                     ) -> tuple[list[dict[str, Any]], list[str]]:
+    """Donors of the manufacturer; a generic category template without that manufacturer offers any package."""
+    eligible, problems, existing = _donor_packages(tables, manufacturer_code)
+    if not eligible and existing == 0 and manufacturer_code is not None:
+        generic, generic_problems, _ = _donor_packages(tables, None)
+        if generic:
+            return generic, []
+        problems = problems + generic_problems
+    return eligible, problems
+
+
+def _donor_fingerprint(candidate: dict[str, Any]) -> dict[Any, Any]:
+    def clean(value):
+        return value.strip() if isinstance(value, str) else value
+
+    package, region = candidate["package"], candidate["region"]
+    fp: dict[Any, Any] = {("package", k): clean(package.get(k)) for k in _FP_PACKAGE}
+    fp.update({("region", k): clean(region.get(k)) for k in _FP_REGION})
+    fp[("region", "root")] = region.get("com_ParentDistributionRegionID") is None
+    fp[("ofml", "rows")] = tuple(sorted(
+        tuple(clean(o.get(k)) for k in _DONOR_OFML_REQUIRED) for o in candidate["ofml"]))
+    return fp
+
+
 class ProductMdbExportService(BaseService):
     """Preview and perform the Product Workflow's incremental MDB export."""
 
@@ -213,32 +370,49 @@ class ProductMdbExportService(BaseService):
     #: manufacturer to copy from (set by the caller; see :meth:`default_template`).
     template_path: str | Path | None = None
 
-    def default_template(self, snapshot, repository_info: dict | None) -> str | None:
-        """Resolve package defaults independently from manufacturer master data."""
+    def default_template(self, snapshot, repository_info: dict | None,
+                         exclude: str | Path | None = None, scan: bool = True) -> str | None:
+        """Resolve package defaults independently from manufacturer master data.
+
+        ``exclude`` is the target MDB: it is never offered as a discovered donor. ``scan=False`` never
+        opens uncached repository MDBs (UI refresh); the result is then ``pending`` instead of guessed.
+        The outcome, including evidence, is left on ``self.donor_resolution``.
+        """
         repo = repository_info or {}
         selected = str(repo.get("ocd_path") or "")
         identity = ProductIdentity.from_snapshot(snapshot)
         code = identity.manufacturer_code
+        excluded = _norm_path(exclude) if exclude else None
         self.manufacturer_template_path = None
+        resolution = self.donor_resolution = DonorResolution()
+        self.donor_search_log = resolution.log
+        self.donor_package_id = None
+
+        def finish(path, source: str) -> str:
+            resolution.path, resolution.source = str(path), source
+            tables, _problem = self._donor_tables(path)
+            if tables:
+                eligible, _ = _eligible_donors(tables, code)
+                if eligible:
+                    resolution.package_id = eligible[0]["package"].get("com_PackageID")
+            self.donor_package_id = resolution.package_id
+            self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(path))
+            return str(path)
 
         # The selected Open Repository template is the strongest package-default source.
         # It need not contain this manufacturer: manufacturer master data is resolved separately.
         if repo.get("is_template") and selected and Path(selected).is_file():
             # Preserve the explicitly selected source even when it is only partially populated.
-            # The planner validates each required dependency and reports the exact missing table;
-            # rejecting it here collapses every failure into the misleading "(none selected)" error.
+            # The planner validates each required dependency and reports the exact missing records.
+            path = finish(selected, "selected Open Repository template")
             self.manufacturer_template_path = self._resolve_manufacturer_template(code, selected)
-            return selected
+            return path
 
         manufacturer_source = self._resolve_manufacturer_template(code)
         if manufacturer_source:
             self.manufacturer_template_path = manufacturer_source
 
-        aliases = {
-            "hmx": {"hmx", "herman miller", "hermanmiller", "hm"},
-            "kno": {"kno", "knoll"},
-        }
-        wanted_names = aliases.get(code.strip().casefold(), {code.strip().casefold()})
+        wanted_names = _MANUFACTURER_ALIASES.get(code.strip().casefold(), {code.strip().casefold()})
         roots = getattr(self.context.config, "template_browser_roots", {}) or {}
         candidates: list[Path] = []
         for label, root_text in roots.items():
@@ -251,14 +425,19 @@ class ProductMdbExportService(BaseService):
                 direct = root / "pcr_data_com_ocd.mdb"
                 if direct.is_file():
                     candidates.append(direct)
+        if excluded:
+            candidates = [path for path in candidates if _norm_path(path) != excluded]
 
         package_candidates = [
             path for path in candidates
             if path.is_file() and self._template_has_package_defaults(path)
         ]
+        if not candidates:
+            resolution.log.append(
+                "Template roots checked, no pcr_data_com_ocd.mdb found: "
+                + (", ".join(f"{k}={v}" for k, v in roots.items()) or "none configured"))
         if len(package_candidates) == 1:
-            self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(package_candidates[0]))
-            return str(package_candidates[0])
+            return finish(package_candidates[0], "configured manufacturer template")
 
         from services import ocd_export_service as _ocd
         product = getattr(snapshot, "product", None)
@@ -269,22 +448,162 @@ class ProductMdbExportService(BaseService):
             tokens = [value.casefold() for value in (kind, category) if value]
             narrowed = [path for path in package_candidates
                         if any(token in path.parent.name.casefold() for token in tokens)]
+            if len(narrowed) > 1:
+                # Variants of one category (Seating_Template, Seating_N1_Template): only the plain
+                # "<category>_template" is the generic default; a variant is never guessed.
+                exact = [path for path in narrowed
+                         if path.parent.name.casefold() in {f"{token}_template" for token in tokens}]
+                if len(exact) == 1:
+                    narrowed = exact
             if len(narrowed) == 1:
-                self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(narrowed[0]))
-                return str(narrowed[0])
+                return finish(narrowed[0], "category template")
+            resolution.log.append(
+                "Ambiguous: several templates carry usable package defaults and none is the plain "
+                "category template: " + "; ".join(str(p) for p in package_candidates))
 
         found = _ocd._template_for_kind(kind) if kind else None
-        if found is not None and Path(found).is_file() and self._template_has_package_defaults(found):
-            self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(found))
-            return str(found)
+        if (found is not None and Path(found).is_file()
+                and not (excluded and _norm_path(found) == excluded)
+                and self._template_has_package_defaults(found)):
+            return finish(found, "bundled category template")
+
+        # No usable template: derive the donor from the manufacturer's existing repository MDBs of the
+        # same category by strict consensus. The target MDB is excluded and nothing is ever written.
+        if self._repository_donor(code, kind, getattr(product, "category", ""), excluded, scan, resolution):
+            self.donor_package_id = resolution.package_id
+            self.manufacturer_template_path = self._resolve_manufacturer_template(code, str(resolution.path))
+            return str(resolution.path)
         return None
+
+    @staticmethod
+    def _root_fits_manufacturer(label: Any, root_text: Any, wanted: set[str]) -> bool:
+        """A repository root is scanned only when its label or path names the manufacturer."""
+        haystack = f"{label} {root_text}".casefold().replace(" ", "")
+        names = {n.replace(" ", "") for n in wanted if len(n.replace(" ", "")) >= 3}
+        return any(name in haystack for name in names)
+
+    def _repository_donor(self, manufacturer_code: str, kind: str, category: Any,
+                          excluded: str | None, scan: bool, resolution: DonorResolution) -> bool:
+        """Consensus donor from the manufacturer's repository MDBs of the product's category.
+
+        Rule: every readable MDB carrying exactly one row of this manufacturer is a voter. Each
+        contributes its lowest-ID *complete* package (see ``_donor_packages``) as a fingerprint of the
+        defaults it would copy. A fingerprint wins only with a strict majority of all voters; otherwise
+        the search fails and reports the differences. Alphabetical order is never a tie-breaker.
+        """
+        roots = getattr(self.context.config, "repository_browser_roots", {}) or {}
+        wanted = _MANUFACTURER_ALIASES.get(manufacturer_code.strip().casefold(), {manufacturer_code.strip().casefold()})
+        tokens = {t for t in (str(kind or "").casefold().replace("hm_", ""),
+                              str(category or "").strip().casefold()) if t}
+        paths: list[Path] = []
+        for label, root_text in roots.items():
+            name = str(label).casefold()
+            if not any(token in name or name in token for token in tokens):
+                continue
+            if not self._root_fits_manufacturer(label, root_text, wanted):
+                resolution.log.append(
+                    f"Repository root {label}={root_text} skipped: it is not a {manufacturer_code!r} root.")
+                continue
+            root = Path(root_text)
+            if not root.is_dir():
+                resolution.log.append(f"Repository root {label}={root_text} does not exist.")
+                continue
+            for candidate in sorted(root.glob("*/pcr_data_com_ocd.mdb")):
+                if excluded and _norm_path(candidate) == excluded:
+                    resolution.log.append(f"{candidate}: skipped, it is the target MDB.")
+                    continue
+                paths.append(candidate)
+        if not paths:
+            resolution.log.append("No repository MDBs of this manufacturer and category were found to search.")
+            return False
+        if len(paths) > _MAX_REPOSITORY_DONOR_SCAN:
+            resolution.error = (f"{len(paths)} repository MDBs match; more than {_MAX_REPOSITORY_DONOR_SCAN}, "
+                                "so no consensus donor is derived. Select a template in Open Repository.")
+            return False
+
+        voters: list[tuple[Path, dict[str, list[dict[str, Any]]]]] = []
+        for candidate in paths:
+            tables, problem = self._donor_tables(candidate, allow_read=scan)
+            if tables is None and problem is None:
+                resolution.pending = True
+                continue
+            if tables is None:
+                resolution.log.append(f"{candidate}: {problem}")
+                continue
+            if sum(1 for m in tables.get("mf", [])
+                   if _norm(m.get("reg_ManufacturerCode")) == _norm(manufacturer_code)) != 1:
+                resolution.log.append(f"{candidate}: skipped, manufacturer {manufacturer_code!r} not exactly once.")
+                continue
+            voters.append((candidate, tables))
+        if resolution.pending:
+            return False
+
+        eligible_votes: list[dict[str, Any]] = []
+        for candidate, tables in voters:
+            eligible, problems, _ = _donor_packages(tables, manufacturer_code)
+            if not eligible:
+                resolution.dissenting.append(f"{candidate}: {'; '.join(problems[:2]) or 'no complete package'}")
+                continue
+            vote = dict(eligible[0])
+            vote["path"] = str(candidate)
+            vote["fp"] = _donor_fingerprint(vote)
+            eligible_votes.append(vote)
+        total = len(voters)
+        resolution.total = total
+        groups: dict[tuple, list[dict[str, Any]]] = {}
+        for vote in eligible_votes:
+            groups.setdefault(tuple(sorted(vote["fp"].items(), key=lambda kv: repr(kv[0]))), []).append(vote)
+        best = max(groups.values(), key=len, default=[])
+        if not best or len(best) * 2 <= total:
+            summary = "; ".join(
+                f"{len(g)} MDB(s) [{', '.join(Path(v['path']).parent.name for v in g[:3])}"
+                f"{'…' if len(g) > 3 else ''}]" for g in sorted(groups.values(), key=len, reverse=True))
+            resolution.error = (
+                f"No strict majority among {total} repository MDB(s) of this manufacturer: "
+                f"{len(eligible_votes)} usable in {len(groups)} differing group(s) ({summary or 'none'}); "
+                f"{len(resolution.dissenting)} rejected. Select a template in Open Repository.")
+            return False
+
+        modal = {}
+        for section, name in _REPRESENTATIVE_FIELDS:
+            counts = Counter(repr(v[section].get(name)) for v in best)
+            modal[(section, name)] = max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
+
+        def distance(vote):
+            return sum(repr(vote[sec].get(nm)) != modal[(sec, nm)] for sec, nm in _REPRESENTATIVE_FIELDS)
+
+        representative = min(best, key=lambda v: (distance(v), _norm_path(v["path"])))
+        best_fp = best[0]["fp"]
+        for vote in eligible_votes:
+            if vote in best:
+                continue
+            differing = sorted({f"{k[0]}.{k[1]}" for k in set(best_fp) | set(vote["fp"])
+                                if best_fp.get(k) != vote["fp"].get(k)})
+            resolution.dissenting.append(f"{vote['path']}: differs in {', '.join(differing)}")
+        resolution.agreeing = [v["path"] for v in best]
+        resolution.path = representative["path"]
+        resolution.package_id = representative["package"].get("com_PackageID")
+        resolution.source = "repository consensus"
+        return True
+
+    def _donor_evidence(self) -> list[str]:
+        """Evidence lines for the donor actually used (empty when the plan uses another source)."""
+        resolution = getattr(self, "donor_resolution", None)
+        if resolution is None or not resolution.path or not self.template_path:
+            return []
+        if _norm_path(resolution.path) != _norm_path(self.template_path):
+            return []
+        return resolution.evidence()
 
     def required_default_items(self, snapshot, repository_info: dict | None = None,
                                target_mdb_path: str | Path | None = None) -> list[dict[str, str]]:
         """Return field-level mandatory Product export values, sources and validation."""
         identity = ProductIdentity.from_snapshot(snapshot)
         repo = repository_info or {}
-        template_path = self.default_template(snapshot, repo)
+        # Same inputs as the export coordinator: a selected workspace MDB (not a template) is the target.
+        selected_target = str(repo.get("ocd_path") or "") if not repo.get("is_template") else ""
+        template_path = self.default_template(
+            snapshot, repo, exclude=selected_target or target_mdb_path, scan=False)
         manufacturer_path = getattr(self, "manufacturer_template_path", None)
 
         def read(path):
@@ -298,6 +617,8 @@ class ProductMdbExportService(BaseService):
                     "ofml": f"SELECT * FROM [{T_OFML}]",
                     "region": f"SELECT * FROM [{T_REGION}]",
                 })
+            except MDBProviderUnavailableError:
+                raise
             except Exception:
                 return {}
 
@@ -373,14 +694,36 @@ class ProductMdbExportService(BaseService):
                                   key=lambda row: row.get("com_PackageID") or 0)
             return packages[0] if packages else None
 
+        resolution = getattr(self, "donor_resolution", None)
+
+        def template_donor():
+            # The donor the planner will copy: the exact package the shared resolution validated.
+            if not template_tables:
+                return None
+            eligible, _ = _eligible_donors(template_tables, effective_manufacturer_code)
+            wanted_id = getattr(self, "donor_package_id", None)
+            for candidate in eligible:
+                if wanted_id is not None and candidate["package"].get("com_PackageID") == wanted_id:
+                    return candidate["package"]
+            return eligible[0]["package"] if eligible else None
+
         donor = donor_for(target_tables) if target_read else None
         donor_tables = target_tables if donor is not None else template_tables
         donor_path = str(target_mdb_path) if donor is not None else str(template_path or "")
         donor_source = "Current target MDB" if donor is not None else (
-            "Selected/category template" if template_read else "Package donor not configured"
+            (f"{resolution.source}: {template_path}" if resolution is not None and resolution.source
+             else "Selected/category template") if template_read else "Package donor not configured"
         )
         if donor is None:
-            donor = donor_for(template_tables)
+            donor = template_donor()
+            if donor is None and resolution is not None:
+                if resolution.pending:
+                    donor_source = "Repository donors are compared when the export starts"
+                elif resolution.error:
+                    donor_source = resolution.error
+            elif donor is not None and resolution is not None and resolution.agreeing:
+                donor_source += f" · consensus {len(resolution.agreeing)}/{resolution.total} MDBs"
+        missing_state = None if resolution is not None and resolution.pending else False
         region = None
         ofml_rows = []
         if donor is not None:
@@ -507,13 +850,13 @@ class ProductMdbExportService(BaseService):
             item("Product Line label", line_label, "Engineering Context",
                  bool(identity.comgroup_code and line_label)),
             item("Package donor", donor.get("reg_ProgramCode") if donor else None,
-                 donor_source, True if donor else (False if target_read or template_read else None)),
+                 donor_source, True if donor else (missing_state if target_read or template_read else None)),
             item("Distribution Region", region_value, donor_source,
-                 region_ok if donor is not None else (False if target_read or template_read else None)),
+                 region_ok if donor is not None else (missing_state if target_read or template_read else None)),
             item("Language, validity and package defaults", package_value, donor_source,
-                 package_ok if donor is not None else (False if target_read or template_read else None)),
+                 package_ok if donor is not None else (missing_state if target_read or template_read else None)),
             item("OFML Types", ofml_value, donor_source,
-                 ofml_ok if donor is not None else (False if target_read or template_read else None)),
+                 ofml_ok if donor is not None else (missing_state if target_read or template_read else None)),
             item("Material MF / PK", f"{material_mf}/{material_pk}", material_source,
                  bool(material_mf and material_pk)),
             item("Database IDs", id_values, active_source,
@@ -547,6 +890,8 @@ class ProductMdbExportService(BaseService):
                 try:
                     rows = self.context.mdb_service.read_table(
                         candidate, f"SELECT reg_ManufacturerCode FROM [{T_MF}]")
+                except MDBProviderUnavailableError:
+                    raise
                 except Exception:
                     continue
                 if any(_norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code) for row in rows):
@@ -555,8 +900,26 @@ class ProductMdbExportService(BaseService):
             return matches[0]
         return None
 
-    def _template_has_package_defaults(self, path: str | Path, manufacturer_code: str | None = None) -> bool:
-        """Validate a package donor independently of its manufacturer master row."""
+    def _note_donor_source(self, path: str | Path, problem: str | None) -> None:
+        """Record one checked donor source (and why it was rejected) for precise error reporting."""
+        log = getattr(self, "donor_search_log", None)
+        if log is None:
+            log = self.donor_search_log = []
+        entry = f"{path}: {'usable package donor' if problem is None else problem}"
+        if entry not in log:
+            log.append(entry)
+
+    def _donor_tables(self, path: str | Path, allow_read: bool = True
+                      ) -> tuple[dict[str, list[dict[str, Any]]] | None, str | None]:
+        """Donor tables via the file-signature cache: ``(tables, None)``, ``(None, reason)`` when
+        unreadable, or ``(None, None)`` when uncached and ``allow_read`` is False. Read-only."""
+        key, signature = _norm_path(path), _file_signature(path)
+        if signature is not None:
+            hit = _DONOR_TABLE_CACHE.get(key)
+            if hit is not None and hit[0] == signature:
+                return hit[1], None
+        if not allow_read:
+            return None, None
         try:
             tables = self.context.mdb_service.read_tables(path, {
                 "mf": f"SELECT * FROM [{T_MF}]",
@@ -565,54 +928,29 @@ class ProductMdbExportService(BaseService):
                 "ofml": f"SELECT * FROM [{T_OFML}]",
                 "region": f"SELECT * FROM [{T_REGION}]",
             })
-        except Exception:
-            return False
-        manufacturer_ids = {
-            row.get("com_ManufacturerID") for row in tables.get("mf", [])
-            if manufacturer_code is None or _norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code)
-        }
-        if manufacturer_code is not None and len(manufacturer_ids) != 1:
-            return False
-        group_ids = {
-            row.get("com_ComGroupID") for row in tables.get("grp", [])
-            if manufacturer_code is None or row.get("com_ManufacturerID") in manufacturer_ids
-        }
-        # If a manufacturer code was explicitly requested, require its own package.
-        # For a generic category template, any complete package can supply package defaults.
-        for package in tables.get("pkg", []):
-            if group_ids and package.get("com_ComGroupID") not in group_ids:
-                continue
-            package_id = package.get("com_PackageID")
-            region_id = package.get("com_DistributionRegionID")
-            region_rows = [row for row in tables.get("region", [])
-                           if row.get("com_DistributionRegionID") == region_id]
-            ofml_rows = [row for row in tables.get("ofml", [])
-                         if row.get("com_PackageID") == package_id]
-            required_package_fields = (
-                "com_DataValidFrom", "com_DataValidTo", "com_RelLanguageCode",
-                "com_ExportOAMVersion", "com_ExportOCDVersion", "com_ExportProgInfo",
-                "com_ExportEpdfProductdb", "com_PlaceHolderOn", "com_NeedsAddPrices",
-                "com_NeedSumOrder", "com_ArtSpecMode", "com_MaterialMF", "com_MaterialPK",
-            )
-            package_complete = all(
-                package.get(field) is not None and str(package.get(field)).strip() != ""
-                for field in required_package_fields
-            )
-            region_complete = len(region_rows) == 1 and all(
-                region_rows[0].get(field) is not None and str(region_rows[0].get(field)).strip() != ""
-                for field in ("com_ManufacturerID", "reg_DistributionRegionCode",
-                              "reg_DistributionRegionLabel", "com_TextCat1",
-                              "com_TextUseCat2", "sys_ISOLanguageCode")
-            )
-            types_complete = bool(ofml_rows) and all(
-                all(row.get(field) is not None and str(row.get(field)).strip() != ""
-                    for field in ("com_OfmlTypeLabel", "com_OfmlTypeMF",
-                                  "com_OfmlTypePK", "com_OfmlTypeName"))
-                for row in ofml_rows
-            )
-            if package_complete and region_complete and types_complete:
-                return True
-        return False
+        except MDBProviderUnavailableError:
+            raise  # a missing provider is an environment problem, not a rejected candidate
+        except Exception as exc:
+            return None, f"unreadable ({exc})"
+        if signature is not None:
+            _DONOR_TABLE_CACHE[key] = (signature, tables)
+        return tables, None
+
+    def _template_has_package_defaults(self, path: str | Path, manufacturer_code: str | None = None) -> bool:
+        """Validate a package donor independently of its manufacturer master row."""
+        problem = self._package_defaults_problem(path, manufacturer_code)
+        self._note_donor_source(path, problem)
+        return problem is None
+
+    def _package_defaults_problem(self, path: str | Path, manufacturer_code: str | None = None) -> str | None:
+        """``None`` when ``path`` holds a complete package donor, else the reason it cannot be one."""
+        tables, problem = self._donor_tables(path)
+        if tables is None:
+            return problem or "not read"
+        eligible, problems, _ = _donor_packages(tables, manufacturer_code)
+        if eligible:
+            return None
+        return "; ".join(problems[:3]) or "no complete package"
 
     def _defaults(self, plan: ProductPlan) -> dict[str, list[dict[str, Any]]] | None:
         """Combine manufacturer master data and package defaults from trusted read-only MDBs."""
@@ -630,6 +968,8 @@ class ProductMdbExportService(BaseService):
                     manufacturer_path, f"SELECT * FROM [{T_MF}]")
                 package_tables["manufacturer"] = manufacturer_rows
             return package_tables
+        except MDBProviderUnavailableError:
+            raise
         except Exception as exc:
             plan.warnings.append(f"Template defaults could not be read: {exc}")
             return None
@@ -775,6 +1115,7 @@ class ProductMdbExportService(BaseService):
             plan.status[T_MF] = "new"
             plan.inserts.append((T_MF, [row]))
             plan.defaults_from = str(self.template_path)
+            plan.donor_evidence = self._donor_evidence()
 
         # 2. ComGroup by (manufacturer, code).
         groups = [g for g in data["grp"] if g.get("com_ManufacturerID") == mf_id]
@@ -874,25 +1215,38 @@ class ProductMdbExportService(BaseService):
             # Package defaults may come from a generic category template; manufacturer
             # master data is resolved independently in _defaults().
             tpl = self._defaults(plan)
+            problems: list[str] = []
             if tpl is not None:
-                code = _norm(plan.identity.manufacturer_code)
-                tids = {m.get("com_ManufacturerID") for m in tpl["mf"]
-                        if _norm(m.get("reg_ManufacturerCode")) == code}
-                tgroup_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in tpl["grp"]}
-                donors = sorted((p for p in tpl["pkg"] if tgroup_mf.get(p.get("com_ComGroupID")) in tids),
-                                key=lambda p: p.get("com_PackageID") or 0)
-                if not donors:
-                    donors = sorted(tpl["pkg"], key=lambda p: p.get("com_PackageID") or 0)
-                if donors:
+                # The same validation the resolver used: only a COMPLETE package (with its own region
+                # and OfmlType rows) is copyable, and exactly that package is copied below.
+                eligible, problems = _eligible_donors(tpl, plan.identity.manufacturer_code)
+                wanted_id = getattr(self, "donor_package_id", None)
+                chosen = next((c for c in eligible
+                               if wanted_id is not None and c["package"].get("com_PackageID") == wanted_id), None)
+                chosen = chosen or (eligible[0] if eligible else None)
+                if chosen is not None:
+                    donors = [chosen["package"]]
+                    tgroup_mf = {g.get("com_ComGroupID"): g.get("com_ManufacturerID") for g in tpl["grp"]}
                     src, src_package_id, region_rows = tpl, donors[0].get("com_PackageID"), tpl["region"]
                     src_mf = tgroup_mf.get(donors[0].get("com_ComGroupID"))
                     plan.defaults_from = str(self.template_path)
+                    plan.donor_evidence = self._donor_evidence()
             if not donors:
+                resolution = getattr(self, "donor_resolution", None)
+                detail = list(problems)
+                if resolution is not None:
+                    if resolution.error:
+                        detail.append(resolution.error)
+                    detail.extend(resolution.log)
+                    detail.extend(f"dissenting: {d}" for d in resolution.dissenting)
                 plan.errors.append(
                     "No existing package of this manufacturer to copy defaults from, and no usable "
-                    f"template is available ({self.template_path or 'none selected'}). Missing: package "
-                    "defaults (region, language, validity, flags) and the OfmlType rows. Select a "
-                    "manufacturer template in Open Repository.")
+                    f"donor was found ({self.template_path or 'no donor resolved'}). Missing: package "
+                    "defaults (region, language, validity, flags) and the OfmlType rows. Sources checked: "
+                    + ("; ".join(detail)
+                       or "the target MDB (no package of this manufacturer) and the configured template "
+                          "and repository roots (no candidate MDB found)")
+                    + ". You may also select a template or repository MDB in Open Repository.")
                 return
         donor = donors[0]
         required_donor_fields = (

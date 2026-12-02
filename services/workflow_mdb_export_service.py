@@ -83,8 +83,10 @@ class WorkflowMdbExportService(BaseService):
 
         identity = ProductIdentity.from_snapshot(snapshot)
         exporter = ProductMdbExportService(self.context)
-        exporter.template_path = exporter.default_template(snapshot, repository_info)
         target = exporter.describe_target(snapshot, sessions, repository_info)
+        # The target MDB is never a discovered donor of its own defaults.
+        exporter.template_path = exporter.default_template(
+            snapshot, repository_info, exclude=target.get("mdb_path"))
         return {"exporter": exporter, "identity": identity, "target": target}
 
     def prepare_product_export(self, snapshot, sessions, state: dict[str, Any],

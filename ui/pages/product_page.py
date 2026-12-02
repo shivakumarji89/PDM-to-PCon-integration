@@ -738,7 +738,10 @@ class ProductPage(BasePage):
                         "The MDB has no package of this manufacturer yet, so there is nothing to compare."
                         f"{chr(10)}{chr(10)}Create the product directly in:{chr(10)}{prepared['mdb_path']}"
                         f"{chr(10)}{chr(10)}Rows to create: {created}{chr(10)}Defaults are copied from the template:"
-                        f"{chr(10)}{plan.defaults_from}{chr(10)}{chr(10)}No existing record is changed or deleted.",
+                        f"{chr(10)}{plan.defaults_from}"
+                        + "".join(f"{chr(10)}{line}" for line in plan.donor_evidence
+                                  if not line.startswith("Defaults donor:"))
+                        + f"{chr(10)}{chr(10)}No existing record is changed or deleted.",
                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                         QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
                     return

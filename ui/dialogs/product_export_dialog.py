@@ -11,6 +11,7 @@ Shows what the export would do before anything is written:
 """
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -60,6 +61,16 @@ class ProductExportDialog(QDialog):
         head.setWordWrap(True)
         head.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(head)
+
+        donor_lines = list(getattr(plan, "donor_evidence", None) or [])
+        defaults_from = getattr(plan, "defaults_from", "")
+        if defaults_from or donor_lines:
+            lines = [f"<b>Defaults donor (read-only):</b> {escape(str(defaults_from or donor_lines[0]))}"]
+            lines += [escape(text) for text in donor_lines if not text.startswith("Defaults donor:")]
+            self._donor = QLabel("<br>".join(lines), self)
+            self._donor.setWordWrap(True)
+            self._donor.setTextFormat(Qt.TextFormat.RichText)
+            layout.addWidget(self._donor)
 
         self._tree = QTreeWidget(self)
         self._tree.setColumnCount(len(_COLS))
