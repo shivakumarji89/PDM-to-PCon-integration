@@ -55,7 +55,9 @@ def test_varcond_incremental_export_requires_complete_prefix_groups():
         _snapshot=object(),
         _exclusions=SimpleNamespace(text=lambda: ""),
         _substitutions=SimpleNamespace(text=lambda: ""),
+        _base_to_dot=False,                           # fixed-length prefixes: "ABC100" -> "ABC"
     )
+    panel._relation_prefix = lambda code, length=None: VarCondGenerationPanel._relation_prefix(panel, code, length)
 
     try:
         VarCondGenerationPanel.prepare_relation_export(panel, {"a1"})
