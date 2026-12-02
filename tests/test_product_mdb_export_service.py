@@ -249,3 +249,80 @@ def test_populated_target_never_consults_the_template(tmp_path, monkeypatch):
     plan = svc.preview("target.mdb", IDENT)
     assert not plan.errors and plan.defaults_from == ""
     assert [t for t, _ in plan.inserts] == [T_GRP, T_PKG, T_OFML]
+
+
+# -- coordinator contract (WorkflowMdbExportService -> export_to_session) -------------
+
+class _Sessions:
+    def __init__(self):
+        self.recorded, self.saved = [], 0
+
+    def record_workflow(self, _session, workflow, counts):
+        self.recorded.append((workflow, counts))
+
+    def save(self, _session):
+        self.saved += 1
+
+
+def _bound_service(mdb, sessions):
+    return ProductMdbExportService(SimpleNamespace(mdb_service=mdb, mdb_export_session_service=sessions))
+
+
+def _snapshot(program="ratio_rebuild", series="RATIO_REBUILD", manufacturer=""):
+    product = SimpleNamespace(range_name="Ratio Rebuild", name="Ratio Rebuild", code="X")
+    return SimpleNamespace(
+        product=product, generation_program=program, generation_series=series,
+        export_manufacturer_override=manufacturer, material_manufacturer_code="hmx",
+        material_package_code="basics")
+
+
+def _session(package_id=242, comgroup_id=56):
+    return SimpleNamespace(mdb_path="x.mdb", package_id=package_id, comgroup_id=comgroup_id)
+
+
+def test_coordinator_preview_is_read_only_and_matches_session_rows_by_id():
+    mdb, sessions = FakeMdb(_tables()), _Sessions()
+    out = _bound_service(mdb, sessions).export_to_session(_snapshot(), _session(), dry_run=True)
+    assert out["ok"] and out["dry_run"] and mdb.batches == 0
+    # The group label differs ("Ratio Rebuild 2023" vs the code): reported, not written.
+    assert out["counts"][T_GRP] == {"insert": 0, "update": 1, "unchanged": 0}
+    assert out["counts"][T_PKG]["insert"] == 0 and out["conflicts"] >= 1
+    assert sessions.recorded == []
+
+
+def test_coordinator_export_needs_overwrite_for_differences_and_never_inserts():
+    mdb, sessions = FakeMdb(_tables()), _Sessions()
+    svc = _bound_service(mdb, sessions)
+    held = svc.export_to_session(_snapshot(), _session())
+    assert held["ok"] and held["updated"] == 0 and held["pending_overwrite"] > 0
+    assert mdb.batches == 0 and sessions.recorded == []          # nothing approved, nothing recorded
+    done = svc.export_to_session(_snapshot(), _session(), overwrite_existing=True)
+    assert done["ok"] and done["inserted"] == 0 and done["pending_overwrite"] == 0
+    assert mdb.tables[T_GRP][0]["com_ComGroupLabel"] == "RATIO_REBUILD"
+    assert mdb.tables[T_GRP][1]["com_ComGroupLabel"] == "Other"      # other product line untouched
+    assert len(mdb.tables[T_PKG]) == 2 and len(mdb.tables[T_GRP]) == 2
+    assert sessions.recorded[0][0] == "product" and sessions.saved == 1
+    again = svc.export_to_session(_snapshot(), _session(), overwrite_existing=True)
+    assert again["ok"] and again["updated"] == 0 and mdb.batches == 1   # repeat writes nothing
+
+
+def test_coordinator_renames_the_session_package_by_id_not_by_code():
+    mdb, sessions = FakeMdb(_tables()), _Sessions()
+    out = _bound_service(mdb, sessions).export_to_session(
+        _snapshot(program="renamed", series="RENAMED"), _session(), overwrite_existing=True)
+    assert out["ok"] and out["inserted"] == 0
+    assert mdb.tables[T_PKG][0]["reg_ProgramCode"] == "renamed" and mdb.tables[T_PKG][0]["com_PackageID"] == 242
+    assert mdb.tables[T_GRP][0]["com_ComGroupCode"] == "RENAMED"
+    assert len(mdb.tables[T_PKG]) == 2
+
+
+def test_coordinator_reports_missing_session_rows_without_writing():
+    mdb, sessions = FakeMdb(_tables()), _Sessions()
+    out = _bound_service(mdb, sessions).export_to_session(_snapshot(), _session(package_id=999))
+    assert not out["ok"] and "999" in out["error"] and mdb.batches == 0
+    assert not _bound_service(mdb, sessions).export_to_session(None, _session())["ok"]
+
+
+def test_workflow_coordinator_routes_product_to_this_exporter():
+    from services.workflow_mdb_export_service import WorkflowMdbExportService
+    assert isinstance(WorkflowMdbExportService(SimpleNamespace())._service("product"), ProductMdbExportService)

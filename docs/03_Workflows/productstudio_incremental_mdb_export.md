@@ -41,6 +41,12 @@ table ownership to make the common API appear uniform.
 | `services/mdb_service.py` | Unchanged: the only MDB I/O gateway (transactional `execute_batch`). |
 | `ui/main_window.py::_on_export_articles_to_mdb` | Dialogs only; called from the Articles page "Export to MDB". |
 
+## Implemented: Product metadata
+
+The Product workflow is the first incremental stage for an already opened or initialized product MDB. It owns only the product-level fields on the existing `tCOMd_Package` and `tCOMd_ComGroup` rows: program code, labels, material manufacturer/package codes, series code, and the configured manufacturer override where the MDB schema stores it.
+
+The Product export reads the existing Package / ComGroup rows, overlays only those owned fields, and sends those scoped rows through `MdbExportFoundationService`. Matching uses the retained Package / ComGroup primary keys. Identical rows are left unchanged; changed rows are previewed and require explicit confirmation; no other table or MDB-only row is deleted or rewritten. The Maintenance Export MDB action now invokes this Product workflow instead of the legacy full-template rebuild. Development retains its standalone full-export action.
+
 ## Recommended workflow order
 
 Articles → Class Creation → Properties & Values → Text → Relations / Relation Objects → Pricing / Price Export. Pricing Relation / VARCOND can then be exported for complete selected prefix groups. Each step reuses the same product MDB session.

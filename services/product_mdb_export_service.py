@@ -55,6 +55,9 @@ class ProductIdentity:
     program_label: str
     material_mf: str = _DEFAULT_MANUFACTURER
     material_pk: str = _DEFAULT_MATERIAL_PACKAGE
+    #: True only when the Product panel carries an explicit manufacturer override. Session-bound
+    #: (coordinator) exports re-point the package/group manufacturer only in that case.
+    manufacturer_explicit: bool = False
 
     @classmethod
     def from_snapshot(cls, snapshot) -> "ProductIdentity":
@@ -71,6 +74,7 @@ class ProductIdentity:
             comgroup_label=series, program_label=label,
             material_mf=(snapshot.material_manufacturer_code or "").strip() or _DEFAULT_MANUFACTURER,
             material_pk=(snapshot.material_package_code or "").strip() or _DEFAULT_MATERIAL_PACKAGE,
+            manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
         )
 
     def problems(self) -> list[str]:
@@ -124,6 +128,19 @@ class ProductPlan:
     @property
     def updates(self) -> list[dict[str, Any]]:
         return self.updates_for(True)
+
+    workflow = "product"
+
+    def counts(self) -> dict[str, dict[str, int]]:
+        """Per-table ``insert`` / ``unchanged`` / ``update`` counts (the coordinator's preview shape)."""
+        inserts = {t: len(r) for t, r in self.inserts}
+        updates: dict[str, int] = {}
+        for op in self.updates:
+            updates[op["table"]] = updates.get(op["table"], 0) + 1
+        tables = [t for t in (T_MF, T_GRP, T_PKG, T_OFML, T_REGION)
+                  if t in self.status or t in inserts or t in updates]
+        return {t: {"insert": inserts.get(t, 0), "update": updates.get(t, 0),
+                    "unchanged": 1 if self.status.get(t) == "unchanged" else 0} for t in tables}
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -190,7 +207,15 @@ class ProductMdbExportService(BaseService):
 
     # -- planning (read only) ---------------------------------------------
 
-    def preview(self, mdb_path: str | Path, identity: ProductIdentity) -> ProductPlan:
+    def preview(self, mdb_path: str | Path, identity: ProductIdentity,
+                bound: tuple[Any, Any] | None = None) -> ProductPlan:
+        """Compare ``identity`` with the MDB (read only).
+
+        ``bound=(package_id, comgroup_id)`` is the coordinator mode: the export session already
+        owns a Package / ComGroup, so those rows are matched by their IDs (retained, never changed)
+        and only their Product-owned fields are compared. Without it, rows are found by identity
+        (manufacturer / product line / program code) and created when absent.
+        """
         plan = ProductPlan(identity=identity, mdb_path=str(mdb_path))
         plan.errors.extend(identity.problems())
         if plan.errors:
@@ -207,8 +232,55 @@ class ProductMdbExportService(BaseService):
         except Exception as exc:  # provider or schema problem: never read as "empty"
             plan.errors.append(f"Could not read the MDB: {exc}")
             return plan
-        self._plan(plan, data)
+        if bound is not None:
+            self._plan_bound(plan, data, *bound)
+        else:
+            self._plan(plan, data)
         return plan
+
+    def _plan_bound(self, plan: ProductPlan, data, package_id, comgroup_id) -> None:
+        """Session-bound comparison: Product-owned fields of the session's own Package / ComGroup."""
+        from services.mdb_manufacturer import ManufacturerLookupError, resolve_package_manufacturer
+        ident = plan.identity
+        pkgs = [p for p in data["pkg"] if str(p.get("com_PackageID")) == str(package_id)]
+        if len(pkgs) != 1:
+            plan.errors.append(f"Expected one Package row for ID {package_id}; found {len(pkgs)}.")
+            return
+        pkg = pkgs[0]
+        group_id = comgroup_id if comgroup_id is not None else pkg.get("com_ComGroupID")
+        groups = [g for g in data["grp"] if str(g.get("com_ComGroupID")) == str(group_id)]
+        if comgroup_id is not None and len(groups) != 1:
+            plan.errors.append(f"Expected one ComGroup row for ID {comgroup_id}; found {len(groups)}.")
+            return
+        plan.package_id, plan.comgroup_id = pkg["com_PackageID"], group_id
+        plan.status[T_PKG] = "unchanged"
+        wanted_pkg = {
+            "reg_ProgramCode": ident.program_code, "reg_ProgramLabel": ident.program_label,
+            "com_MaterialMF": ident.material_mf, "com_MaterialPK": ident.material_pk,
+        }
+        wanted_grp = {"com_ComGroupCode": ident.comgroup_code, "com_ComGroupLabel": ident.comgroup_label}
+        if ident.manufacturer_explicit:
+            try:
+                found = resolve_package_manufacturer(
+                    self.context.mdb_service, plan.mdb_path, [pkg], data["grp"])
+            except ManufacturerLookupError as exc:
+                plan.errors.append(str(exc))
+                return
+            mf_rows = [m for m in data["mf"]
+                       if _norm(m.get("reg_ManufacturerCode")) == _norm(ident.manufacturer_code)]
+            if len(mf_rows) == 1:
+                mf_id = mf_rows[0]["com_ManufacturerID"]
+                if found.layout == "A":
+                    wanted_pkg["com_ManufacturerID"] = mf_id
+                elif found.layout == "B" and groups:
+                    wanted_grp["com_ManufacturerID"] = mf_id
+        self._diff(plan, T_PKG, ident.program_code, pkg, wanted_pkg, where={"com_PackageID": plan.package_id})
+        if groups:
+            plan.status[T_GRP] = "unchanged"
+            self._diff(plan, T_GRP, ident.comgroup_code, groups[0], wanted_grp,
+                       where={"com_ComGroupID": group_id})
+        plan.mdb_only[T_GRP] = sum(1 for g in data["grp"] if str(g.get("com_ComGroupID")) != str(group_id))
+        plan.mdb_only[T_PKG] = sum(1 for p in data["pkg"] if str(p.get("com_PackageID")) != str(package_id))
 
     def _plan(self, plan: ProductPlan, data: dict[str, list[dict[str, Any]]]) -> None:
         ident = plan.identity
@@ -399,7 +471,8 @@ class ProductMdbExportService(BaseService):
     def export(self, mdb_path: str | Path, identity: ProductIdentity,
                approve_overwrite: bool = False,
                approved_differences: Any = None,
-               approve_supporting: bool = False) -> dict[str, Any]:
+               approve_supporting: bool = False,
+               bound: tuple[Any, Any] | None = None) -> dict[str, Any]:
         """Insert missing identity rows; write only the differences / supporting rows approved.
 
         ``approved_differences`` is a set of ``(table, record key, field)`` exactly as shown by the
@@ -407,7 +480,7 @@ class ProductMdbExportService(BaseService):
         (programmatic use). Missing supporting rows of an EXISTING package need
         ``approve_supporting``. One transaction, then a read-back check; a repeat writes nothing.
         """
-        plan = self.preview(mdb_path, identity)
+        plan = self.preview(mdb_path, identity, bound)
         result: dict[str, Any] = {"ok": False, "mdb_path": str(mdb_path), "summary": plan.summary(),
                                   "differences": plan.differences, "warnings": plan.warnings}
         if plan.errors:
@@ -434,7 +507,7 @@ class ProductMdbExportService(BaseService):
             result.update(error=batch.first_error() or "MDB transaction failed.", inserted=0, updated=0,
                           fields_updated=0)
             return result
-        check = self.preview(mdb_path, identity)
+        check = self.preview(mdb_path, identity, bound)
         left = {(d["table"], d["key"], d["field"]) for d in check.differences}
         wrongly_open = [k for k in left if approved is True or k in approved]
         remaining = bool(check.errors or check.inserts or wrongly_open
@@ -445,6 +518,51 @@ class ProductMdbExportService(BaseService):
                           verification_failed=True)
             return result
         result.update(ok=True, verified=True)
+        return result
+
+    # -- coordinator contract (WorkflowMdbExportService) ------------------------
+
+    def build_plan(self, snapshot, session) -> ProductPlan:
+        """Read-only plan against the export session's own Package / ComGroup (matched by ID)."""
+        if snapshot is None or getattr(snapshot, "product", None) is None:
+            plan = ProductPlan(identity=ProductIdentity("", "", "", "", ""), mdb_path=str(session.mdb_path))
+            plan.errors.append("Load a product before exporting Product metadata.")
+            return plan
+        identity = ProductIdentity.from_snapshot(snapshot)
+        if session.package_id in (None, ""):
+            plan = ProductPlan(identity=identity, mdb_path=str(session.mdb_path))
+            plan.errors.append("The MDB export session has no Package ID.")
+            return plan
+        return self.preview(session.mdb_path, identity, bound=(session.package_id, session.comgroup_id))
+
+    def export_to_session(
+        self, snapshot, session, selected_article_ids: set[str] | None = None,
+        dry_run: bool = False, overwrite_existing: bool = False,
+    ) -> dict[str, Any]:
+        """Coordinator entry: preview (``dry_run``) or write Product-owned fields of the session's rows.
+
+        Differing existing fields are written only with ``overwrite_existing``; nothing is deleted.
+        """
+        plan = self.build_plan(snapshot, session)
+        if plan.errors:
+            return {"ok": False, "error": "; ".join(plan.errors), "counts": {}}
+        counts = plan.counts()
+        if dry_run:
+            return {"ok": True, "dry_run": True, "counts": counts,
+                    "conflicts": len(plan.updates), "plan": plan}
+        result = self.export(session.mdb_path, ProductIdentity.from_snapshot(snapshot),
+                             approve_overwrite=overwrite_existing,
+                             bound=(session.package_id, session.comgroup_id))
+        result["counts"] = counts
+        if result.get("ok"):
+            result["unchanged"] = sum(c["unchanged"] for c in counts.values())
+            if not result.get("pending_overwrite"):
+                sessions = self.context.mdb_export_session_service
+                sessions.record_workflow(session, "product", {
+                    "inserted": result.get("inserted", 0), "updated": result.get("updated", 0),
+                    "unchanged": result["unchanged"],
+                })
+                sessions.save(session)
         return result
 
     # -- target resolution and session binding ---------------------------------
