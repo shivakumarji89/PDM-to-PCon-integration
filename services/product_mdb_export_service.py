@@ -330,7 +330,7 @@ class ProductMdbExportService(BaseService):
             if manufacturer_path and Path(manufacturer_path).is_file():
                 manufacturer_rows = self.context.mdb_service.read_table(
                     manufacturer_path, f"SELECT * FROM [{T_MF}]")
-                package_tables["mf"] = manufacturer_rows
+                package_tables["manufacturer"] = manufacturer_rows
             return package_tables
         except Exception as exc:
             plan.warnings.append(f"Template defaults could not be read: {exc}")
@@ -427,7 +427,8 @@ class ProductMdbExportService(BaseService):
         else:
             # Empty target: the manufacturer row is taken from the template, never invented.
             tpl = self._defaults(plan)
-            tmf = [m for m in (tpl or {}).get("mf", [])
+            manufacturer_rows = (tpl or {}).get("manufacturer", (tpl or {}).get("mf", []))
+            tmf = [m for m in manufacturer_rows
                    if _norm(m.get("reg_ManufacturerCode")) == _norm(ident.manufacturer_code)]
             if len(tmf) != 1:
                 plan.errors.append(
