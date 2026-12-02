@@ -1407,6 +1407,14 @@ class ProductPage(BasePage):
             marker = "✓" if status == "Available" else "✗" if status == "Missing" else "—"
             label.setText(f"{entry['value']}   {marker} {status}")
             label.setToolTip(f"Source: {entry['source']}")
+        # Show the manufacturer-specific donor material as the visible default,
+        # without persisting it as a user override until the user edits the field.
+        material_entry = by_name.get("Material MF / PK")
+        if material_entry and snapshot is not None and snapshot.product is not None:
+            from services.product_mdb_export_service import ProductIdentity
+            identity = ProductIdentity.from_snapshot(snapshot)
+            if not identity.material_explicit and material_entry["status"] == "Available":
+                self._info_material.setText(material_entry["value"])
 
     def _update_derived_labels(self, product: Product | None) -> None:
         """Show persisted manual labels, falling back to Product Range-derived values."""
