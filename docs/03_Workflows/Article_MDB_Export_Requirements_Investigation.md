@@ -58,7 +58,7 @@ Source-MDB column is the PDM-side origin. The workbench reads PDM, not an MDB, s
 | Order unit | none | – | `com_OrderUnitCode` | Mandatory | Application constant | Hard-coded `"C62"` (`:360`) | None for current data: all 1,161 rows are `C62`. Spec also allows `MTR`, `MTK` |
 | Discountable | none | – | `com_Discountable` | Mandatory | Application constant | Hard-coded `True` (`:359`) | None for current data: all 1,161 rows are `True` |
 | Short Text | `MemberArticle.short_description` (UI default: product-type name, `articles_page.py:1614`) | PDM / UI | `com_ShortTextID` → `tCOMd_Text` (`artshort`, name = base code) | Optional at DB level. Functionally expected: 1,140 of 1,161 rows have it **[V]** | Text workflow | Article export only *looks up* existing text `("artshort", code)` and otherwise keeps the old value or leaves NULL (`:395-405`). The Text exporter creates the text and links it (`text_mdb_export_service.py:476-486`) | By design owned by the Text workflow. The text *content* is never read here; the UI edits only matter once Text is exported |
-| Long Text | `MemberArticle.long_description` | PDM / UI | `com_LongTextID` → `tCOMd_Text` (`artlong`) | Same as short | Text workflow | Same | Real data: 96 of 1,161 long-text links point at an `artshort`-type text row, i.e. a shared or mis-typed row. Not reproducible by the app **[V]** |
+| Long Text | `MemberArticle.long_description` | PDM / UI | `com_LongTextID` → `tCOMd_Text` (`artlong`) | Same as short | Article creates/reuses placeholder; Text workflow fills content | Article export now creates or reuses the package-local `artlong` row and links its ID in the same transaction. Text workflow finds the same natural key and fills language columns | Real data: 96 of 1,161 long-text links point at an `artshort`-type text row, i.e. a shared or mis-typed row. Not reproducible by the app **[V]** |
 | Relation Object | `MemberArticle.relation_object` (UI default `P_<base>`, `articles_page.py:1629`) | UI / engineering relations | `com_RelObjID` → `tCOMd_RelObj` | Optional in DB; 944 of 1,161 rows have it | Relation workflow | Article export looks up the relation object *by name* within the package and sets the id only if it exists, otherwise keeps the old value or NULL (`:378-392`). The Relation exporter later sets `com_RelObjID` from `RelationObject.article_codes` (`relation_mdb_export_service.py:394-397`) | Two independent resolvers (UI name here, `article_codes` binding there) **[U]** whether they always agree. `P_<code>` matches only 274 of 944 linked rows; `P_PRICING` 72; other `P_*` 598 **[V]** |
 | Code Scheme | `MemberArticle.code_scheme` (UI default = base) | UI | `com_CodeSchemeID` → `tCOMd_CodeScheme` | Optional in DB (19 of 1,161 NULL); effectively required: Class Creation errors without it | Application | **UI value is ignored.** `scheme_name` is always the base code (`:118`, comment `:116-117`). Looks up the scheme named after the code, else (session mode only) inserts a minimum scheme `@,@,…` (`:336-351`) | The editable UI column has no effect on export. Real data: scheme name equals article code only 429 of 1,142 times (shared schemes are common, 91 shared groups) **[V]** |
 | Export filter | none | – | `com_TransferFilterString` | Optional | Not written | Not mentioned anywhere in `services/` **[V]** (grep). Only inherited from the donor row on insert, see "Inherited columns" | See B.4 / D |
@@ -129,7 +129,7 @@ Every package has two common rows, labelled `ANY` (`ofml/xoi/xOiAnyArticle`) and
 |---|---|---|
 | `tCOMd_CodeScheme` row | Yes (session mode only, `:336-351`) | Minimum body `@,@,…`. Class Creation later extends the body and requires a scheme named exactly the base code (`class_creation_mdb_export_service.py:122-127`) |
 | `tCOMd_RelObj` / `tCOMd_Relation` / `tCOMd_RelObjRel` | No (Relations workflow) | Article only links by name |
-| `tCOMd_Text` | No (Text workflow, which also back-fills `com_Short/LongTextID`) | |
+| `tCOMd_Text` | Yes: Article creates blank `artshort` / `artlong` placeholders; Text fills them | Natural key is (type code, base article code); existing rows are reused, duplicates are not created, and existing translations are preserved |
 | `tCOMd_OfmlType` | No | Created by the Product workflow when a new package is made |
 | `tCOMd_TransferFilter` / `TransferCondition` | No | Manufacturer-level, expected to pre-exist |
 | `tGEOd_*` | No | Out of scope |
@@ -236,9 +236,19 @@ Not implemented. For review only.
 
 ## Appendix: verified facts at a glance
 
-* Article insert writes exactly: code, `C`, package, ComGroup, `True`, `C62`, scheme id, relobj id, short / long text ids (+ prototype columns).
-* Nothing in `services/` references `com_ODBMF`, `com_ODBPK`, `com_ODBName`, `com_ODBParam*`, `com_TransferFilterString`, `com_FastSupply`, or writes `com_OfmlTypeID`.
+* Article insert writes code, `C`, package, ComGroup, `True`, `C62`, scheme id, relation id, and the short/long placeholder IDs. New Article rows do not inherit `com_OfmlTypeID`, ODB identity fields, or `com_TransferFilterString` from a generic prototype.
+* ODB / OFML resolution remains deferred by the owner decision. The Article exporter strips `com_OfmlTypeID`, `com_ODBMF`, `com_ODBPK`, `com_ODBName`, `com_ODBParam*`, and `com_TransferFilterString` from its new-row prototype so it cannot copy a different article/package's identity. Existing Article rows retain their ODB fields on update.
 * DB-mandatory (NOT NULL) columns on `tCOMd_Article`: `com_ArticleID`, `com_PackageID`, `com_ComGroupID`, `com_ArticleTypeCode`, `com_Discountable`, `com_ArticleCode`, `com_OrderUnitCode`. All are written by the app, so inserts will not fail on NOT NULL. The problem is functional completeness, not schema validity.
 * Survey (87 MDBs, 1,161 articles): type `C` 100%, discountable `True` 100%, unit `C62` 100%, FastSupply `0` 100%, ODB params empty 100%, no cross-package links.
 
 **No tests were run and the application was not launched, as instructed.**
+
+
+## Owner decisions and implementation notes
+
+* Article type remains `C` for this phase; Code Scheme remains named after the base article code.
+* ODB-MF, ODB-PK, ODB-name, ODB parameters, OFML type and export-filter mapping remain deferred. No values are inferred or fabricated. Existing ODB values are not modified; unsafe identity-bearing values are excluded from new-row prototype inheritance.
+* Article export creates or reuses blank `artshort` and `artlong` records keyed by the base article code, then links their IDs to the Article row in the same MDB transaction. New placeholders start with blank language columns.
+* Text export remains the owner of text content. It resolves the same (type, name) natural key, fills blank translations, preserves existing populated translations under its existing attached-workspace policy, and does not create duplicate rows for the placeholders.
+* Reusable cross-workflow principle: a dependent workflow may create a stable placeholder when it needs a reference; it stores that ID immediately. The owning workflow later resolves the same natural key and populates the record. Reuse the existing record and preserve populated data unless the applicable replacement authorization is supplied. Apply this only to real dependency patterns; do not introduce broad abstractions or blur workflow ownership.
+* Tests and application launch were not run as part of this implementation.
