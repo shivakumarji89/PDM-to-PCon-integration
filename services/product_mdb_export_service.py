@@ -418,11 +418,11 @@ class ProductMdbExportService(BaseService):
         )
         ofml_ids = [row.get("com_OfmlTypeID") for row in ofml_rows if row.get("com_OfmlTypeID") is not None]
         id_values = (
-            f"Manufacturer {fmt(active_mf_id) if active_mf_id is not None else 'Generated on export'} · "
+            f"Manufacturer {fmt(active_mf_id) if active_mf_id is not None else 'App MAX+1 on export'} · "
             f"ComGroup {fmt(active_group_id) if active_group_id is not None else 'Generated on export'} · "
             f"Package {fmt(active_package_id) if active_package_id is not None else 'Generated on export'} · "
-            f"Region {fmt(active_region_id) if active_region_id is not None else 'Resolved/generated on export'} · "
-            f"OFML {', '.join(map(str, ofml_ids)) if ofml_ids else 'Generated/copied on export'}"
+            f"Region {fmt(active_region_id) if active_region_id is not None else 'Resolved or app MAX+1'} · "
+            f"OFML {', '.join(map(str, ofml_ids)) if ofml_ids else 'App MAX+1 / donor copy'}"
         )
         manufacturer_fields = (
             manufacturer.get("reg_ManufacturerCode"),
