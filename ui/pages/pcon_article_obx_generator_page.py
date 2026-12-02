@@ -470,7 +470,7 @@ class PconArticleObxGeneratorPage(BasePage):
             self._run = None
             self._update_controls()
             self._set_status(target, f"{title} failed: {message}", theme.COLOR_ERROR)
-            QMessageBox.critical(self, title, f"{title} failed:\n\n{message}")
+            self._show_error(title, f"{title} failed:\n\n{message}")
 
         def _cancelled(message: str) -> None:
             self._run = None
@@ -478,6 +478,18 @@ class PconArticleObxGeneratorPage(BasePage):
             self._set_status(target, message, theme.COLOR_WARNING)
 
         run.start(lambda emit: work(reporter), finished=_done, failed=_failed, cancelled=_cancelled)
+
+    def _show_error(self, title: str, text: str) -> None:
+        """Report a failure without a nested event loop.
+
+        A modal ``QMessageBox.critical`` runs ``exec()`` inside the worker-failure callback; if the page is
+        deleted meanwhile (``deleteLater`` / parent teardown) the page and its child dialog are destroyed
+        mid-``exec`` (native heap corruption). A non-blocking box owned by the page is deleted with it.
+        """
+        box = QMessageBox(QMessageBox.Icon.Critical, title, text, QMessageBox.StandardButton.Ok, self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.setWindowModality(Qt.WindowModality.WindowModal)
+        box.open()
 
     @staticmethod
     def _set_status(label: QLabel, text: str, color: str | None = None) -> None:
