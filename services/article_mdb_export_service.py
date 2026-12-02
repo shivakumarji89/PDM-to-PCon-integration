@@ -7,8 +7,7 @@ Text workflow later populates those same records.
 
 Two entry points share one implementation:
 
-* :meth:`ArticleMdbExportService.export` - upsert into a caller-chosen MDB
-  (original behaviour, unchanged).
+* :meth:`ArticleMdbExportService.export` - upsert into a caller-chosen MDB.
 * :meth:`ArticleMdbExportService.export_to_session` - the ProductStudio
   Articles workflow: upsert the *selected* articles into the product's single
   session MDB, retain the source-article -> ``com_ArticleID`` mapping in the
@@ -442,8 +441,7 @@ class ArticleMdbExportService(BaseService):
                 row_values["com_RelObjID"] = None
                 if not in_session:
                     warnings.append(f"Article '{code}': relation object '{item['relation_name']}' was not found; Relation Object export must resolve it.")
-            # Do not create text records here. Reuse existing links if found;
-            # otherwise keep the current link or leave it null for Text export.
+            # Link to the stable placeholder now; Text export fills its content later.
             for column, matches_text in (("com_ShortTextID", short_ids), ("com_LongTextID", long_ids)):
                 if len(matches_text) == 1:
                     row_values[column] = matches_text[0]
