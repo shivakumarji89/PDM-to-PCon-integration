@@ -711,6 +711,13 @@ class ProductMdbExportService(BaseService):
                     "no template supplies it. Missing: the manufacturer row (select a manufacturer "
                     "template in Open Repository).")
                 return
+            missing_mf = [field for field in (
+                "reg_ManufacturerCode", "reg_SalesManufacturerCode", "reg_ManufacturerLabel"
+            ) if not str(tmf[0].get(field) or "").strip()]
+            if missing_mf:
+                plan.errors.append(
+                    "Manufacturer template row is missing mandatory fields: " + ", ".join(missing_mf))
+                return
             mf_id = max((m.get("com_ManufacturerID") or 0 for m in data["mf"]), default=0) + 1
             row = {k: v for k, v in tmf[0].items() if not str(k).startswith("sys_tmp")}
             row["com_ManufacturerID"] = mf_id
@@ -838,6 +845,20 @@ class ProductMdbExportService(BaseService):
                     "manufacturer template in Open Repository.")
                 return
         donor = donors[0]
+        required_donor_fields = (
+            "com_DistributionRegionID", "reg_ProgramCode", "reg_ProgramLabel",
+            "com_ComGroupID", "com_DataValidFrom", "com_DataValidTo",
+            "com_RelLanguageCode", "com_ExportOAMVersion", "com_ExportOCDVersion",
+            "com_ExportProgInfo", "com_ExportEpdfProductdb", "com_PlaceHolderOn",
+            "com_NeedsAddPrices", "com_NeedSumOrder", "com_ArtSpecMode",
+            "com_MaterialMF", "com_MaterialPK",
+        )
+        missing_donor = [field for field in required_donor_fields
+                         if donor.get(field) is None or str(donor.get(field)).strip() == ""]
+        if missing_donor:
+            plan.errors.append(
+                "Package donor is missing mandatory fields: " + ", ".join(missing_donor))
+            return
         donor_region_id = donor.get("com_DistributionRegionID")
         source_regions = region_rows if src is not None else data["region"]
         donor_regions = [r for r in source_regions
@@ -931,6 +952,12 @@ class ProductMdbExportService(BaseService):
         else:
             donor_types = self._donor_types(data, mf_id, package_id)
         for o in donor_types:
+            missing_fields = [field for field in (
+                "com_OfmlTypeLabel", "com_OfmlTypeMF", "com_OfmlTypePK", "com_OfmlTypeName"
+            ) if not str(o.get(field) or "").strip()]
+            if missing_fields:
+                raise ValueError(
+                    "OFML Type donor row is missing mandatory fields: " + ", ".join(missing_fields))
             if _norm(o.get("com_OfmlTypeLabel")) in have:
                 continue
             r = {k: v for k, v in o.items() if not str(k).startswith("sys_tmp")}
