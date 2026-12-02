@@ -458,12 +458,19 @@ class ProductPage(BasePage):
         layout = QVBoxLayout(box)
         standard_layout(layout, "section")
 
-        self._repository_workspace = RepositoryWorkspace(self._context, box)
+        scroll = QScrollArea(box)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget(scroll)
+        content_layout = QVBoxLayout(content)
+        standard_layout(content_layout, "section")
+
+        self._repository_workspace = RepositoryWorkspace(self._context, content)
         self._repository_workspace.repository_loaded.connect(self._on_shared_repository_loaded)
         self._repository_workspace.repository_cleared.connect(self._on_shared_repository_cleared)
-        layout.addWidget(self._repository_workspace)
+        content_layout.addWidget(self._repository_workspace)
 
-        engineering_section = QGroupBox("Engineering Context", box)
+        engineering_section = QGroupBox("Engineering Context", content)
         engineering_layout = QVBoxLayout(engineering_section)
         standard_layout(engineering_layout, "card")
 
@@ -505,9 +512,7 @@ class ProductPage(BasePage):
         product_form.addRow("Category:", self._info_category)
         product_form.addRow("Catalogue:", self._info_catalogue)
         product_form.addRow("Product Range:", self._info_range)
-        product_form.addRow("Status:", self._info_status)
-        product_form.addRow("Super Product:", self._info_super)
-        product_form.addRow("New Product:", self._info_new)
+        # Export identity values sit directly below Product Range for inline review/editing.
         product_form.addRow("Manufacturer:", self._info_manufacturer)
         product_form.addRow("Product Line:", self._info_product_line)
         product_form.addRow("Product Line Label:", self._info_line_label)
@@ -515,22 +520,38 @@ class ProductPage(BasePage):
         product_form.addRow("Program Label:", self._info_program_label)
         product_form.addRow("Material Package:", self._info_material)
         product_form.addRow("PDM Range ID:", self._info_range_id)
+        product_form.addRow("Status:", self._info_status)
+        product_form.addRow("Super Product:", self._info_super)
+        product_form.addRow("New Product:", self._info_new)
         engineering_layout.addWidget(product_section)
 
         defaults_section = QGroupBox("Required MDB Defaults", engineering_section)
-        defaults_layout = QVBoxLayout(defaults_section)
-        self._required_defaults_list = QListWidget(defaults_section)
-        self._required_defaults_list.setMaximumHeight(176)
-        self._required_defaults_list.setToolTip(
-            "Mandatory records and settings needed when creating a Product package in the target MDB.")
-        defaults_layout.addWidget(self._required_defaults_list)
+        defaults_form = QFormLayout(defaults_section)
+        standard_layout(defaults_form, "compact")
+        self._required_default_labels = {}
+        for key, label_text in (
+            ("Manufacturer master record", "Manufacturer Record:"),
+            ("Package donor", "Package Defaults:"),
+            ("Distribution Region", "Distribution Region:"),
+            ("Language", "Language:"),
+            ("Validity", "Validity:"),
+            ("Package flags", "Package Flags:"),
+            ("OFML Types", "OFML Types:"),
+        ):
+            value = QLabel("Not checked", defaults_section)
+            value.setWordWrap(True)
+            self._required_default_labels[key] = value
+            defaults_form.addRow(label_text, value)
         engineering_layout.addWidget(defaults_section)
 
         self._context_stack = QStackedWidget(engineering_section)
         self._context_stack.addWidget(self._build_standard_context())
         self._context_stack.addWidget(self._build_repository_context())
         engineering_layout.addWidget(self._context_stack, 1)
-        layout.addWidget(engineering_section, 1)
+        content_layout.addWidget(engineering_section, 1)
+        content_layout.addStretch(1)
+        scroll.setWidget(content)
+        layout.addWidget(scroll, 1)
 
         self._context_module: WorkbenchModule | None = None
         self.set_module(None)
@@ -1346,17 +1367,17 @@ class ProductPage(BasePage):
         """Show mandatory Product export dependencies and their discovered source."""
         from services.product_mdb_export_service import ProductMdbExportService
 
-        widget = getattr(self, "_required_defaults_list", None)
-        if widget is None:
+        labels = getattr(self, "_required_default_labels", None)
+        if labels is None:
             return
-        widget.clear()
         snapshot = snapshot or (
             self._context.pdm_snapshot
             if self._context_module == WorkbenchModule.MAINTENANCE
             else self._context.active_snapshot
         )
         if snapshot is None or snapshot.product is None:
-            widget.addItem("Load a product to inspect required MDB defaults.")
+            for label in labels.values():
+                label.setText("Load a product to inspect this default.")
             return
         target_path = None
         try:
@@ -1369,16 +1390,19 @@ class ProductPage(BasePage):
             items = service.required_default_items(
                 snapshot, self._context.maintenance_repository_info, target_path)
         except Exception as exc:
-            widget.addItem(f"Unable to inspect defaults: {exc}")
+            for label in labels.values():
+                label.setText(f"Unable to inspect: {exc}")
             return
-        for entry in items:
+        by_name = {entry["name"]: entry for entry in items}
+        for name, label in labels.items():
+            entry = by_name.get(name)
+            if entry is None:
+                label.setText("Not available")
+                continue
             status = entry["status"]
-            marker = "✓" if status == "Available" else "✗"
-            row = QListWidgetItem(
-                f"{marker}  {entry['name']}  —  {status}\n    Source: {entry['source']}"
-            )
-            row.setToolTip(f"{entry['name']}\nStatus: {status}\nSource: {entry['source']}")
-            widget.addItem(row)
+            marker = "✓" if status == "Available" else "✗" if status == "Missing" else "—"
+            label.setText(f"{entry['value']}   {marker} {status}")
+            label.setToolTip(f"Source: {entry['source']}")
 
     def _update_derived_labels(self, product: Product | None) -> None:
         """Product Line label == its code; Program label == the readable range name."""
@@ -2033,9 +2057,9 @@ class ProductPage(BasePage):
         ):
             label.setText("-")
         self._update_status_rows(None)
-        if hasattr(self, "_required_defaults_list"):
-            self._required_defaults_list.clear()
-            self._required_defaults_list.addItem("Load a product to inspect required MDB defaults.")
+        if hasattr(self, "_required_default_labels"):
+            for label in self._required_default_labels.values():
+                label.setText("Load a product to inspect this default.")
         if self._context_module in (
             WorkbenchModule.MAINTENANCE,
             WorkbenchModule.BULK_UPDATE,
