@@ -2250,7 +2250,7 @@ class MainWindow(QMainWindow):
 
         First export creates the MDB from the category template (asking for a
         folder once); later exports reuse the same file. All logic lives in
-        ``MdbExportSessionService`` / ``ArticleMdbExportService``.
+        the shared ``WorkflowMdbExportService`` coordinator.
 
         Preparing the MDB (first export) and writing the articles run on worker threads
         (``ExportRunner``); dialogs, snapshot standardisation and the isolating snapshot
