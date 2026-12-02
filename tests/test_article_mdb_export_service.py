@@ -20,6 +20,12 @@ class FakeMDB:
                 "com_PackageID": None, "com_ComGroupID": None, "com_CodeSchemeID": None,
                 "com_RelObjID": None, "com_ShortTextID": None, "com_LongTextID": None,
                 "com_Discountable": None, "com_OrderUnitCode": None, "com_StatusInfoID": None,
+                "com_OfmlTypeID": 77, "com_ODBMF": "wrong", "com_ODBPK": "wrong",
+                "com_ODBName": "W_WRONG", "com_TransferFilterString": "WRONG",
+            }],
+            "text_proto": [{
+                "com_TextID": None, "com_TextName": None, "com_TextTypeCode": None,
+                "com_PackageID": None, "com_Text_1_en": "DONOR TEXT",
             }],
             "articles": [],
             "package": [{"com_PackageID": 10, "com_ComGroupID": 20}],
@@ -28,6 +34,7 @@ class FakeMDB:
             "relobjs": [{"com_RelObjID": 40, "com_RelObjName": "P_BASE", "com_PackageID": 10}],
             "texts": [],
             "max_article": [{"max_id": 4}],
+            "max_text": [{"max_id": 4}],
         }
         self.ops = []
         self.transaction = False
@@ -43,13 +50,19 @@ class FakeMDB:
         if "WHERE com_ArticleCode IN" in sql:
             codes = re.findall(r"'([^']+)'", sql)
             return [r for r in self.rows["articles"] if r.get("com_ArticleCode") in codes]
+        if "FROM [tCOMd_Text]" in sql:
+            ids = set(re.findall(r"\b\d+\b", sql.split("IN", 1)[-1]))
+            return [{"com_TextID": row["com_TextID"]} for row in self.rows["texts"]
+                    if str(row.get("com_TextID")) in ids]
         return []
 
     def execute_batch(self, _mdb, ops, transaction=False):
         self.ops = ops
         self.transaction = transaction
         for op in ops:
-            if op["op"] == "insert" and op["table"] == "tCOMd_Article":
+            if op["op"] == "insert" and op["table"] == "tCOMd_Text":
+                self.rows["texts"].extend(op["rows"])
+            elif op["op"] == "insert" and op["table"] == "tCOMd_Article":
                 self.rows["articles"].extend(op["rows"])
             elif op["op"] == "update" and op["table"] == "tCOMd_Article":
                 for row in self.rows["articles"]:
@@ -93,14 +106,23 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         result = self.service.export(self.snapshot, self.path)
         self.assertTrue(result["ok"], result)
         self.assertTrue(self.db.transaction)
-        op = next(op for op in self.db.ops if op["op"] == "insert")
+        op = next(op for op in self.db.ops if op["op"] == "insert" and op["table"] == "tCOMd_Article")
         row = op["rows"][0]
         self.assertEqual(row["com_ArticleID"], 5)
         self.assertEqual(row["com_PackageID"], 10)
         self.assertEqual(row["com_ComGroupID"], 20)
         self.assertEqual(row["com_CodeSchemeID"], 30)
         self.assertEqual(row["com_RelObjID"], 40)
-        self.assertIsNone(row["com_ShortTextID"])
+        self.assertEqual(row["com_ShortTextID"], 5)
+        self.assertEqual(row["com_LongTextID"], 6)
+        self.assertNotIn("com_OfmlTypeID", row)
+        self.assertNotIn("com_ODBMF", row)
+        self.assertNotIn("com_ODBPK", row)
+        self.assertNotIn("com_ODBName", row)
+        self.assertNotIn("com_TransferFilterString", row)
+        self.assertEqual(result["text_placeholders_created"], 2)
+        self.assertEqual([r["com_TextTypeCode"] for r in self.db.rows["texts"]], ["artshort", "artlong"])
+        self.assertTrue(all(r["com_Text_1_en"] == "" for r in self.db.rows["texts"]))
         self.assertEqual(result["verified"], 1)
 
     def test_existing_article_id_is_preserved(self):
@@ -121,7 +143,9 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
     def _attached(self, attached=True):
         return MdbExportSession(
             product_key="id:p1", mdb_path=str(self.path), package_id=10, comgroup_id=20,
-            attached_existing=attached, prototypes={},
+            attached_existing=attached, prototypes={
+                "tCOMd_Text": dict(self.db.rows["text_proto"][0]),
+            },
         )
 
     def _seed(self, code, existing_relobj, relobjs, relation_name_for_existing=None):
