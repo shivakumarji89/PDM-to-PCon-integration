@@ -1,9 +1,9 @@
 """Non-destructive Article export into an existing OCD MDB.
 
 Article rows are matched by base article code. Existing primary keys and
-unrelated columns are preserved. Text rows are owned by the Text workflow:
-this exporter only reuses existing text IDs and leaves missing links empty for
-the later Text export to resolve.
+unrelated columns are preserved. Article export creates or reuses blank
+short/long text placeholders so each article has stable text references; the
+Text workflow later populates those same records.
 
 Two entry points share one implementation:
 
@@ -14,8 +14,8 @@ Two entry points share one implementation:
   session MDB, retain the source-article -> ``com_ArticleID`` mapping in the
   session and create only the minimum supporting ``tCOMd_CodeScheme`` rows.
 
-Tables written by the session path: ``tCOMd_Article`` and ``tCOMd_CodeScheme``
-- nothing else (no classes, properties, values, relations, text or prices).
+Tables written by the session path: ``tCOMd_Article``, ``tCOMd_CodeScheme``
+and ``tCOMd_Text`` (placeholder rows only; Text workflow owns their content).
 
 Why CodeScheme: ``tCOMd_Article.com_CodeSchemeID`` is a mandatory reference to
 ``tCOMd_CodeScheme``. The minimum valid record is a scheme named after the
@@ -44,7 +44,16 @@ class ArticleMdbExportService(BaseService):
     PK = "com_ArticleID"
     SCHEME_TABLE = "tCOMd_CodeScheme"
     SCHEME_PK = "com_CodeSchemeID"
+    TEXT_TABLE = "tCOMd_Text"
+    TEXT_PK = "com_TextID"
     WORKFLOW = "articles"
+
+    # Identity-bearing values must never come from an arbitrary prototype.
+    _UNSAFE_ARTICLE_PROTOTYPE_COLUMNS = {
+        "com_OfmlTypeID", "com_ODBMF", "com_ODBPK", "com_ODBName",
+        "com_ODBParams", "com_TransferFilterString",
+        *(f"com_ODBParam{i}" for i in range(1, 10)),
+    }
 
     @staticmethod
     def _key(value: Any) -> str:
@@ -234,6 +243,8 @@ class ArticleMdbExportService(BaseService):
         }
         if not in_session:
             queries["article_proto"] = "SELECT TOP 1 * FROM [tCOMd_Article]"
+            queries["text_proto"] = "SELECT TOP 1 * FROM [tCOMd_Text]"
+        queries["max_text"] = "SELECT MAX(com_TextID) AS max_id FROM [tCOMd_Text]"
         try:
             data = db.read_tables(mdb, queries) if callable(getattr(db, "read_tables", None)) else {
                 name: db.read_table(mdb, sql) for name, sql in queries.items()
@@ -243,12 +254,18 @@ class ArticleMdbExportService(BaseService):
 
         if in_session:
             proto = dict(session.prototypes.get(self.TABLE, {}))
+            text_proto = dict(session.prototypes.get(self.TEXT_TABLE, {}))
             scheme_proto = dict(session.prototypes.get(self.SCHEME_TABLE, {}))
         else:
             proto = self._prototype(data.get("article_proto", []))
+            text_proto = self._prototype(data.get("text_proto", []))
             scheme_proto = {}
             if not proto:
                 return {"ok": False, "error": "Could not read tCOMd_Article schema from the destination MDB."}
+        if not text_proto:
+            return {"ok": False, "error": "Could not read tCOMd_Text schema/prototype; Article text placeholders cannot be created safely."}
+        for column in self._UNSAFE_ARTICLE_PROTOTYPE_COLUMNS:
+            proto.pop(column, None)
         package = (data.get("package") or [{}])[0]
         package_id = package.get("com_PackageID")
         comgroup_id = package.get("com_ComGroupID")
@@ -290,10 +307,13 @@ class ArticleMdbExportService(BaseService):
         max_row = (data.get("max_article") or [{}])[0]
         next_id = max([self._int(max_row.get("max_id")) or 0, *recorded_ids]) + 1
         next_scheme = (self._int(((data.get("max_scheme") or [{}])[0]).get("max_id")) or 0) + 1
+        next_text = (self._int(((data.get("max_text") or [{}])[0]).get("max_id")) or 0) + 1
         taken_ids = set(by_id)
         updates: list[dict[str, Any]] = []
         inserts: list[dict[str, Any]] = []
         scheme_inserts: list[dict[str, Any]] = []
+        text_inserts: list[dict[str, Any]] = []
+        new_text_ids: dict[tuple[str, str], Any] = {}
         new_schemes: dict[str, int] = {}
         expected: dict[str, dict[str, Any]] = {}
         warnings: list[str] = []
@@ -350,8 +370,40 @@ class ArticleMdbExportService(BaseService):
                     next_scheme += 1
                 scheme_id = new_schemes[skey]
             relobj_id = resolve(relobj_by_name, item["relation_name"], "Relation Object")
-            short_ids = text_by_key.get(("artshort", self._key(code)), [])
-            long_ids = text_by_key.get(("artlong", self._key(code)), [])
+            # Article owns stable references; Text owns the language content.
+            def ensure_text_placeholder(type_code: str):
+                nonlocal next_text
+                key = (self._key(type_code), self._key(code))
+                matches = text_by_key.get(key, [])
+                if len(matches) == 1:
+                    return matches[0]
+                if len(matches) > 1:
+                    warnings.append(
+                        f"Article '{code}': multiple {type_code} Text rows exist; existing Article link is preserved.")
+                    return None
+                if key not in new_text_ids:
+                    text_id = next_text
+                    next_text += 1
+                    new_text_ids[key] = text_id
+                    values = {
+                        "com_TextName": code,
+                        "com_TextTypeCode": type_code,
+                        "com_PackageID": package_id,
+                    }
+                    # A donor's translations must never leak into a new placeholder.
+                    for column in text_proto:
+                        if str(column).lower().startswith("com_text_1_"):
+                            values[column] = ""
+                    text_inserts.append({
+                        "op": "insert", "table": self.TEXT_TABLE,
+                        "rows": [{self.TEXT_PK: text_id, **text_proto, **values}],
+                    })
+                return new_text_ids[key]
+
+            short_id = ensure_text_placeholder("artshort")
+            long_id = ensure_text_placeholder("artlong")
+            short_ids = [short_id] if short_id is not None else []
+            long_ids = [long_id] if long_id is not None else []
             row_values: dict[str, Any] = {
                 "com_ArticleCode": code,
                 "com_ArticleTypeCode": "C",
@@ -450,7 +502,7 @@ class ArticleMdbExportService(BaseService):
                 for kind, entity, existing, incoming, action in conflicts
             ]
         warnings.extend(conflict_message(entry) for entry in conflicts)
-        plan = scheme_inserts + updates + inserts
+        plan = scheme_inserts + text_inserts + updates + inserts
         result = {
             "conflicts": conflicts,
             "links_preserved": sum(1 for entry in conflicts if entry["action"] == "preserved"),
@@ -459,6 +511,7 @@ class ArticleMdbExportService(BaseService):
             "skipped_ambiguous": skipped_ambiguous, "warnings": warnings,
             "articles": len(articles), "mdb_path": str(mdb),
             "schemes_created": len(scheme_inserts),
+            "text_placeholders_created": len(text_inserts),
         }
         result["skipped"] = result["unchanged"] + skipped_ambiguous
 
@@ -497,6 +550,12 @@ class ArticleMdbExportService(BaseService):
                 "com_CodeSchemeID, com_RelObjID, com_ShortTextID, com_LongTextID "
                 "FROM [tCOMd_Article] WHERE com_ArticleCode IN (" + sql_codes + ")",
             )
+            expected_text_ids = {str(value) for value in new_text_ids.values()}
+            text_readback = db.read_table(
+                mdb,
+                "SELECT com_TextID FROM [tCOMd_Text] WHERE com_TextID IN ("
+                + (", ".join(expected_text_ids) if expected_text_ids else "NULL") + ")",
+            ) if expected_text_ids else []
         except Exception as exc:
             return {**result, "ok": False, "error": f"Article export wrote data but read-back failed: {exc}"}
         by_code = {self._key(row.get("com_ArticleCode")): row for row in readback}
@@ -509,6 +568,9 @@ class ArticleMdbExportService(BaseService):
             for field in ("com_PackageID", "com_ComGroupID", "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID", "com_LongTextID"):
                 if field in want and str(got.get(field) or "") != str(want.get(field) or ""):
                     failures.append(f"{code}: {field} did not match intended value")
+        verified_text_ids = {str(row.get("com_TextID")) for row in text_readback}
+        for text_id in expected_text_ids - verified_text_ids:
+            failures.append(f"Text placeholder {text_id} was not found after write")
         if failures:
             return {**result, "ok": False, "error": "Article read-back validation failed: " + "; ".join(failures[:12])}
         result["verified"] = len(expected)
