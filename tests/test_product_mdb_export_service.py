@@ -233,7 +233,8 @@ def test_empty_target_creates_product_directly_from_template_defaults(tmp_path, 
 
 def test_target_with_manufacturer_but_no_package_uses_template_defaults_and_keeps_ids(tmp_path, monkeypatch):
     target = _empty_target()
-    target[T_MF] = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx"}]
+    target[T_MF] = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx",
+                       "reg_SalesManufacturerCode": "HM", "reg_ManufacturerLabel": "Herman Miller"}]
     target[T_REGION] = [{
         "com_DistributionRegionID": 5, "com_ManufacturerID": 9,
         "reg_DistributionRegionCode": "ANY", "reg_DistributionRegionLabel": "Master data",
