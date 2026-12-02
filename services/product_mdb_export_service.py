@@ -285,11 +285,13 @@ class ProductMdbExportService(BaseService):
             row for row in manufacturer_rows
             if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
         ]
+        package_manufacturer_ids = {
+            row.get("com_ManufacturerID") for row in tables.get("mf", [])
+            if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
+        }
         group_ids = {
             row.get("com_ComGroupID") for row in tables.get("grp", [])
-            if row.get("com_ManufacturerID") in {
-                row.get("com_ManufacturerID") for row in matching_manufacturers
-            }
+            if row.get("com_ManufacturerID") in package_manufacturer_ids
         }
         packages = sorted(
             (row for row in tables.get("pkg", [])
