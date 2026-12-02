@@ -886,7 +886,6 @@ class ProductMdbExportService(BaseService):
             "com_RelLanguageCode", "com_ExportOAMVersion", "com_ExportOCDVersion",
             "com_ExportProgInfo", "com_ExportEpdfProductdb", "com_PlaceHolderOn",
             "com_NeedsAddPrices", "com_NeedSumOrder", "com_ArtSpecMode",
-            "com_MaterialMF", "com_MaterialPK",
         )
         missing_donor = [field for field in required_donor_fields
                          if donor.get(field) is None or str(donor.get(field)).strip() == ""]
