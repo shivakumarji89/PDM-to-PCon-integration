@@ -412,7 +412,13 @@ class ProductMdbExportService(BaseService):
             region.get("com_ManufacturerID"),
         ) if region else (None,) * 6
         region_ok = bool(region and all(v is not None and str(v).strip() != "" for v in region_fields))
-        region_value = " · ".join(fmt(v) for v in region_fields[:2]) if region else "—"
+        region_value = (
+            f"{fmt(region.get('reg_DistributionRegionCode'))} · "
+            f"{fmt(region.get('reg_DistributionRegionLabel'))} · "
+            f"TextCat1={fmt(region.get('com_TextCat1'))} · "
+            f"TextUseCat2={fmt(region.get('com_TextUseCat2'))} · "
+            f"ISO={fmt(region.get('sys_ISOLanguageCode'))}"
+        ) if region else "—"
         package_fields = (
             donor.get("com_DistributionRegionID"), donor.get("com_ComGroupID"),
             donor.get("reg_ProgramCode"), donor.get("reg_ProgramLabel"),
@@ -434,9 +440,15 @@ class ProductMdbExportService(BaseService):
             f"{fmt(donor.get('com_NeedsAddPrices'))}/{fmt(donor.get('com_NeedSumOrder'))}/"
             f"{fmt(donor.get('com_ArtSpecMode'))}"
         ) if donor else "—"
-        ofml_labels = sorted({str(row.get("com_OfmlTypeLabel") or "").strip()
-                              for row in ofml_rows if row.get("com_OfmlTypeLabel")})
-        ofml_value = ", ".join(ofml_labels) or "—"
+        ofml_rows_sorted = sorted(
+            ofml_rows, key=lambda row: str(row.get("com_OfmlTypeLabel") or "").casefold())
+        ofml_labels = [str(row.get("com_OfmlTypeLabel") or "").strip()
+                       for row in ofml_rows_sorted if row.get("com_OfmlTypeLabel")]
+        ofml_value = "; ".join(
+            f"{row.get('com_OfmlTypeLabel')}: {row.get('com_OfmlTypeMF')}/"
+            f"{row.get('com_OfmlTypePK')} · {row.get('com_OfmlTypeName')}"
+            for row in ofml_rows_sorted if row.get("com_OfmlTypeLabel")
+        ) or "—"
         ofml_ok = bool(ofml_rows) and all(
             all(str(row.get(field) or "").strip() for field in
                 ("com_OfmlTypeLabel", "com_OfmlTypeMF", "com_OfmlTypePK", "com_OfmlTypeName"))
