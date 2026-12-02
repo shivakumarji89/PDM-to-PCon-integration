@@ -589,24 +589,61 @@ class ProductPage(BasePage):
         return page
 
     def _on_shared_repository_loaded(self, snapshot) -> None:
-        self._refresh_export_metadata()
+        self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
         self._refresh_maintenance_source_table()
         if self._context_module == WorkbenchModule.MAINTENANCE:
             message = (
                 "MDB repository loaded. Ready to establish PDM ↔ MDB link."
                 if self._repository_link_product() is not None
-                else "MDB repository loaded. Load/select a PDM product to establish the link."
+                else "MDB repository loaded. Showing MDB engineering context; load/select a PDM product to establish the link."
             )
             self._repository_workspace._repository_status.setText(message)
         self.snapshot_changed.emit()
 
     def _on_shared_repository_cleared(self) -> None:
         self._context.register_maintenance_snapshot(None)
-        self._refresh_export_metadata()
+        self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
         self._refresh_maintenance_source_table()
         self.snapshot_changed.emit()
+
+    def _refresh_engineering_context_from_available_source(self) -> None:
+        """Show PDM context when available, otherwise the imported MDB context.
+
+        Product Workflow must remain useful when the user has loaded only one
+        source. PDM stays authoritative when both snapshots are present.
+        """
+        pdm_snapshot = self._context.pdm_snapshot
+        mdb_snapshot = self._context.mdb_import_snapshot
+        snapshot = pdm_snapshot or mdb_snapshot
+        product = snapshot.product if snapshot is not None else None
+
+        if product is None:
+            self._loaded_product = None
+            for widget in (
+                self._info_name, self._info_code, self._info_category,
+                self._info_catalogue, self._info_range, self._info_status,
+                self._info_super, self._info_new, self._info_manufacturer,
+                self._info_product_line, self._info_program, self._info_material,
+                self._info_range_id,
+            ):
+                widget.setText("-")
+            self._update_status_rows(None)
+            return
+
+        self._info_name.setText(product.name or "-")
+        self._info_code.setText(product.code or "-")
+        self._info_category.setText(product.category or "-")
+        self._info_catalogue.setText(product.description or "-")
+        self._info_range.setText(product.range_name or "-")
+        if pdm_snapshot is not None:
+            self._request_product_info(product)
+        else:
+            # MDB imports do not carry the live PDM status flags.
+            self._display_product_info(None)
+        self._refresh_export_metadata(product, snapshot_override=snapshot)
+        self._update_status_rows(snapshot)
 
     def _on_establish_repository(self) -> None:
         """Persist the Product <-> Repository relationship for the shared workspace."""
@@ -684,6 +721,7 @@ class ProductPage(BasePage):
             )
         if repository_context:
             self._repository_workspace.refresh()
+        self._refresh_engineering_context_from_available_source()
         if (
             module == WorkbenchModule.MAINTENANCE
             and self._context.pdm_snapshot is not None
@@ -1120,7 +1158,7 @@ class ProductPage(BasePage):
         self._info_super.setText("Yes" if bool(row.IsSuperProduct) else "No")
         self._info_new.setText("Yes" if bool(row.NewProduct) else "No")
 
-    def _refresh_export_metadata(self, product: Product | None = None) -> None:
+    def _refresh_export_metadata(self, product: Product | None = None, *, snapshot_override=None) -> None:
         """Show the identity the MDB export derives for this product.
 
         Reuses the export's own derivations (``XocdExportService`` keys,
@@ -1135,11 +1173,13 @@ class ProductPage(BasePage):
                           self._info_program, self._info_material, self._info_range_id):
                 label.setText("-")
             return
-        snapshot = (
-            self._context.pdm_snapshot
-            if self._context_module == WorkbenchModule.MAINTENANCE
-            else self._context.active_snapshot
-        )
+        snapshot = snapshot_override
+        if snapshot is None:
+            snapshot = (
+                self._context.pdm_snapshot
+                if self._context_module == WorkbenchModule.MAINTENANCE
+                else self._context.active_snapshot
+            )
         # Overrides and the session apply only to the product the snapshot holds.
         same = (
             snapshot is not None and snapshot.product is not None
