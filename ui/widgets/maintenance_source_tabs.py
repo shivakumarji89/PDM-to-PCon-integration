@@ -478,9 +478,10 @@ class MaintenanceSourceMixin:
             from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
             if not ensure_workspace_type_known(self, sessions, session, f"Export {title}"):
                 return
-            service = ExportService(self._context)
-            preview = service.export_to_session(
-                snapshot, session, selected_article_ids=selected_article_ids, dry_run=True
+            coordinator = WorkflowMdbExportService(self._context)
+            preview = coordinator.export(
+                snapshot, session, workflow,
+                selected_article_ids=selected_article_ids, dry_run=True,
             )
             if not preview.get("ok"):
                 QMessageBox.warning(self, f"Export {title}", preview.get("error", "Preview failed."))
