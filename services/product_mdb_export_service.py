@@ -87,7 +87,7 @@ class ProductIdentity:
             material_pk = raw_material_pk or _DEFAULT_MATERIAL_PACKAGE
         return cls(
             manufacturer_code=manufacturer_code,
-            # Reference convention retained until editable label fields are introduced.
+            # Product Line label is a separate, persisted Engineering Context value.
             comgroup_code=series, program_code=program,
             comgroup_label=(
                 getattr(snapshot, "generation_series_label", "")
