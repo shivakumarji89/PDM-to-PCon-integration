@@ -530,10 +530,33 @@ class ProductMdbExportService(BaseService):
                 continue
             package_id = package.get("com_PackageID")
             region_id = package.get("com_DistributionRegionID")
-            has_region = any(row.get("com_DistributionRegionID") == region_id
-                             for row in tables.get("region", []))
-            has_types = any(row.get("com_PackageID") == package_id for row in tables.get("ofml", []))
-            if region_id is not None and has_region and has_types:
+            region_rows = [row for row in tables.get("region", [])
+                           if row.get("com_DistributionRegionID") == region_id]
+            ofml_rows = [row for row in tables.get("ofml", [])
+                         if row.get("com_PackageID") == package_id]
+            required_package_fields = (
+                "com_DataValidFrom", "com_DataValidTo", "com_RelLanguageCode",
+                "com_ExportOAMVersion", "com_ExportOCDVersion", "com_ExportProgInfo",
+                "com_ExportEpdfProductdb", "com_PlaceHolderOn", "com_NeedsAddPrices",
+                "com_NeedSumOrder", "com_ArtSpecMode", "com_MaterialMF", "com_MaterialPK",
+            )
+            package_complete = all(
+                package.get(field) is not None and str(package.get(field)).strip() != ""
+                for field in required_package_fields
+            )
+            region_complete = len(region_rows) == 1 and all(
+                region_rows[0].get(field) is not None and str(region_rows[0].get(field)).strip() != ""
+                for field in ("com_ManufacturerID", "reg_DistributionRegionCode",
+                              "reg_DistributionRegionLabel", "com_TextCat1",
+                              "com_TextUseCat2", "sys_ISOLanguageCode")
+            )
+            types_complete = bool(ofml_rows) and all(
+                all(row.get(field) is not None and str(row.get(field)).strip() != ""
+                    for field in ("com_OfmlTypeLabel", "com_OfmlTypeMF",
+                                  "com_OfmlTypePK", "com_OfmlTypeName"))
+                for row in ofml_rows
+            )
+            if package_complete and region_complete and types_complete:
                 return True
         return False
 
