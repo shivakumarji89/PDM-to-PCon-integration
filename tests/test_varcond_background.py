@@ -379,6 +379,20 @@ def panel(app):
     QCoreApplication.processEvents()
 
 
+def test_destroying_panel_cancels_inflight_development_generation(app, monkeypatch):
+    live = LiveRecorder(monkeypatch)
+    gate = live.gates[1] = threading.Event()
+    panel = _panel()
+    _select(panel, "PA_GESCRNNU.105508F")
+    assert pump(lambda: len(live.calls) == 1)
+
+    panel.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gate.set()
+    assert QThreadPool.globalInstance().waitForDone(10000)
+    QCoreApplication.processEvents()
+
+
 def test_opening_the_panel_does_not_generate_until_a_relation_is_selected(panel, monkeypatch):
     live = LiveRecorder(monkeypatch)
     panel.refresh_from_snapshot()
