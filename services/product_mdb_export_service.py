@@ -183,24 +183,29 @@ class ProductMdbExportService(BaseService):
     template_path: str | Path | None = None
 
     def default_template(self, snapshot, repository_info: dict | None) -> str | None:
-        """Resolve read-only defaults in priority order: selected manufacturer template,
-        configured manufacturer template repository, then bundled category template."""
+        """Resolve package defaults independently from manufacturer master data."""
         repo = repository_info or {}
         selected = str(repo.get("ocd_path") or "")
-        if (repo.get("is_template") and selected and Path(selected).is_file()
-                and self._template_has_package_defaults(selected, ProductIdentity.from_snapshot(snapshot).manufacturer_code)):
-            return selected
-
-        # A selected category template is not automatically a valid package donor. It must
-        # contain a package for this manufacturer and that package's OfmlType rows, plus the
-        # donor distribution region. Otherwise continue resolving a manufacturer template.
         identity = ProductIdentity.from_snapshot(snapshot)
-        code = identity.manufacturer_code.strip().casefold()
+        code = identity.manufacturer_code
+        self.manufacturer_template_path = None
+
+        # The selected Open Repository template is the strongest package-default source.
+        # It need not contain this manufacturer: manufacturer master data is resolved separately.
+        if repo.get("is_template") and selected and Path(selected).is_file():
+            if self._template_has_package_defaults(selected):
+                self._resolve_manufacturer_template(code, selected)
+                return selected
+
+        manufacturer_source = self._resolve_manufacturer_template(code)
+        if manufacturer_source:
+            self.manufacturer_template_path = manufacturer_source
+
         aliases = {
             "hmx": {"hmx", "herman miller", "hermanmiller", "hm"},
             "kno": {"kno", "knoll"},
         }
-        wanted_names = aliases.get(code, {code})
+        wanted_names = aliases.get(code.strip().casefold(), {code.strip().casefold()})
         roots = getattr(self.context.config, "template_browser_roots", {}) or {}
         candidates: list[Path] = []
         for label, root_text in roots.items():
@@ -208,44 +213,75 @@ class ProductMdbExportService(BaseService):
             if label_key not in wanted_names and not any(name in label_key for name in wanted_names):
                 continue
             root = Path(root_text)
-            if not root.is_dir():
-                continue
-            candidates.extend(sorted(root.glob("*/pcr_data_com_ocd.mdb")))
-            direct = root / "pcr_data_com_ocd.mdb"
-            if direct.is_file():
-                candidates.append(direct)
+            if root.is_dir():
+                candidates.extend(sorted(root.glob("*/pcr_data_com_ocd.mdb")))
+                direct = root / "pcr_data_com_ocd.mdb"
+                if direct.is_file():
+                    candidates.append(direct)
 
-        matching: list[Path] = []
-        for candidate in candidates:
-            if candidate.is_file() and self._template_has_package_defaults(candidate, identity.manufacturer_code):
-                matching.append(candidate)
-        if len(matching) == 1:
-            return str(matching[0])
+        package_candidates = [
+            path for path in candidates
+            if path.is_file() and self._template_has_package_defaults(path)
+        ]
+        if len(package_candidates) == 1:
+            self._resolve_manufacturer_template(code, str(package_candidates[0]))
+            return str(package_candidates[0])
 
         from services import ocd_export_service as _ocd
         product = getattr(snapshot, "product", None)
         kind = (getattr(snapshot, "generation_template", "") or (
             _ocd.OcdExportService._infer_template(product) if product is not None else "")).strip().lower()
-        if len(matching) > 1:
-            # Manufacturer roots may contain one template per category/series. Resolve an
-            # unambiguous category match; never pick the first file from an arbitrary directory.
+        if len(package_candidates) > 1:
             category = str(getattr(product, "category", "") or "").strip().casefold()
             tokens = [value.casefold() for value in (kind, category) if value]
-            narrowed = [
-                path for path in matching
-                if any(token in path.parent.name.casefold() for token in tokens)
-            ]
+            narrowed = [path for path in package_candidates
+                        if any(token in path.parent.name.casefold() for token in tokens)]
             if len(narrowed) == 1:
+                self._resolve_manufacturer_template(code, str(narrowed[0]))
                 return str(narrowed[0])
-            # Fall through to the bundled category template resolver when the root remains
-            # ambiguous or has no category-named match.
+
         found = _ocd._template_for_kind(kind) if kind else None
-        if found is not None and Path(found).is_file() and self._template_has_package_defaults(found, identity.manufacturer_code):
+        if found is not None and Path(found).is_file() and self._template_has_package_defaults(found):
+            self._resolve_manufacturer_template(code, str(found))
             return str(found)
         return None
 
-    def _template_has_package_defaults(self, path: str | Path, manufacturer_code: str) -> bool:
-        """Return True only when a read-only template can actually seed a new package."""
+    def _resolve_manufacturer_template(self, manufacturer_code: str, exclude: str | None = None) -> str | None:
+        """Find a trusted MDB carrying the exact manufacturer master row."""
+        aliases = {
+            "hmx": {"hmx", "herman miller", "hermanmiller", "hm"},
+            "kno": {"kno", "knoll"},
+        }
+        wanted = aliases.get(manufacturer_code.strip().casefold(), {manufacturer_code.strip().casefold()})
+        roots = getattr(self.context.config, "template_browser_roots", {}) or {}
+        matches: list[str] = []
+        for label, root_text in roots.items():
+            label_key = str(label).strip().casefold()
+            if label_key not in wanted and not any(name in label_key for name in wanted):
+                continue
+            root = Path(root_text)
+            if not root.is_dir():
+                continue
+            candidates = sorted(root.glob("*/pcr_data_com_ocd.mdb"))
+            direct = root / "pcr_data_com_ocd.mdb"
+            if direct.is_file():
+                candidates.append(direct)
+            for candidate in candidates:
+                if exclude and str(candidate).casefold() == str(exclude).casefold():
+                    continue
+                try:
+                    rows = self.context.mdb_service.read_table(
+                        candidate, f"SELECT reg_ManufacturerCode FROM [{T_MF}]")
+                except Exception:
+                    continue
+                if any(_norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code) for row in rows):
+                    matches.append(str(candidate))
+        if len(matches) == 1:
+            return matches[0]
+        return None
+
+    def _template_has_package_defaults(self, path: str | Path, manufacturer_code: str | None = None) -> bool:
+        """Validate a package donor independently of its manufacturer master row."""
         try:
             tables = self.context.mdb_service.read_tables(path, {
                 "mf": f"SELECT * FROM [{T_MF}]",
@@ -258,38 +294,44 @@ class ProductMdbExportService(BaseService):
             return False
         manufacturer_ids = {
             row.get("com_ManufacturerID") for row in tables.get("mf", [])
-            if _norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code)
+            if manufacturer_code is None or _norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code)
         }
-        if len(manufacturer_ids) != 1:
-            return False
         group_ids = {
             row.get("com_ComGroupID") for row in tables.get("grp", [])
-            if row.get("com_ManufacturerID") in manufacturer_ids
+            if not manufacturer_ids or row.get("com_ManufacturerID") in manufacturer_ids
         }
+        # If a manufacturer code was explicitly requested, require its own package.
+        # For a generic category template, any complete package can supply package defaults.
         for package in tables.get("pkg", []):
-            if package.get("com_ComGroupID") not in group_ids:
+            if group_ids and package.get("com_ComGroupID") not in group_ids:
                 continue
             package_id = package.get("com_PackageID")
             region_id = package.get("com_DistributionRegionID")
             has_region = any(row.get("com_DistributionRegionID") == region_id
                              for row in tables.get("region", []))
-            has_types = any(row.get("com_PackageID") == package_id
-                            for row in tables.get("ofml", []))
+            has_types = any(row.get("com_PackageID") == package_id for row in tables.get("ofml", []))
             if region_id is not None and has_region and has_types:
                 return True
         return False
 
     def _defaults(self, plan: ProductPlan) -> dict[str, list[dict[str, Any]]] | None:
-        """Template tables (read only, never written), or ``None`` when unavailable."""
-        if not self.template_path or not Path(self.template_path).is_file():
+        """Combine manufacturer master data and package defaults from trusted read-only MDBs."""
+        package_path = self.template_path
+        manufacturer_path = getattr(self, "manufacturer_template_path", None)
+        if not package_path or not Path(package_path).is_file():
             return None
         try:
-            return self.context.mdb_service.read_tables(self.template_path, {
+            package_tables = self.context.mdb_service.read_tables(package_path, {
                 "mf": f"SELECT * FROM [{T_MF}]", "grp": f"SELECT * FROM [{T_GRP}]",
                 "pkg": f"SELECT * FROM [{T_PKG}]", "ofml": f"SELECT * FROM [{T_OFML}]",
                 "region": f"SELECT * FROM [{T_REGION}]"})
+            if manufacturer_path and Path(manufacturer_path).is_file():
+                manufacturer_rows = self.context.mdb_service.read_table(
+                    manufacturer_path, f"SELECT * FROM [{T_MF}]")
+                package_tables["mf"] = manufacturer_rows
+            return package_tables
         except Exception as exc:
-            plan.warnings.append(f"The template could not be read for defaults: {exc}")
+            plan.warnings.append(f"Template defaults could not be read: {exc}")
             return None
 
     # -- planning (read only) ---------------------------------------------
