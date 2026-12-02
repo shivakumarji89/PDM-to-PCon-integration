@@ -2120,9 +2120,10 @@ class MainWindow(QMainWindow):
         if snapshot is None:
             QMessageBox.information(self, "Export MDB", "Load a product first.")
             return
-        # Reuse an already-opened series MDB as the export destination. A
-        # selected repository template is deliberately excluded: it is a shared
-        # source and must never be overwritten by a product export.
+        # A full export rebuilds the entire destination MDB. Never direct it
+        # at the currently opened workspace database: that database must be
+        # updated through workflow-scoped incremental exports so unrelated
+        # workspace data is compared and preserved.
         repository = self._context.maintenance_repository_info or {}
         workspace_mdb = str(repository.get("ocd_path") or "").strip()
         reuse_workspace = bool(
@@ -2130,32 +2131,27 @@ class MainWindow(QMainWindow):
             and not repository.get("is_template")
         )
         if reuse_workspace:
-            destination = Path(workspace_mdb)
-            if not destination.is_file():
-                QMessageBox.warning(
-                    self, "Export MDB",
-                    f"The opened workspace MDB is no longer available:\\n{workspace_mdb}",
-                )
-                return
-        else:
-            directory = QFileDialog.getExistingDirectory(
-                self, "Export MDB to folder (a pcr_data_com_ocd.mdb is written inside)"
+            QMessageBox.warning(
+                self,
+                "Export MDB",
+                "Full MDB export is disabled for the currently opened workspace.\\n\\n"
+                "Use workflow-specific incremental exports to compare and update MDB "
+                "data without replacing unrelated workspace content.",
             )
-            if not directory:
-                return
-            destination = Path(directory) / "pcr_data_com_ocd.mdb"
+            return
 
-        # Full export replaces the destination database. Always ask before
-        # replacing an existing file, including the currently opened workspace.
+        directory = QFileDialog.getExistingDirectory(
+            self, "Export MDB to folder (a pcr_data_com_ocd.mdb is written inside)"
+        )
+        if not directory:
+            return
+        destination = Path(directory) / "pcr_data_com_ocd.mdb"
+
         overwrite = False
         if destination.exists():
             prompt = (
-                f"{destination} already exists.\n\n"
-                "A full export replaces the MDB contents with the generated product data. "
-                "This is the currently opened workspace database. Continue and overwrite?"
-                if reuse_workspace
-                else f"{destination} already exists.\n\nThe export creates a new full MDB "
-                     "and would replace it. Overwrite?"
+                f"{destination} already exists.\\n\\nThe export creates a new full MDB "
+                "and would replace it. Overwrite?"
             )
             if QMessageBox.question(
                 self, "Export MDB", prompt,
