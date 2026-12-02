@@ -296,9 +296,11 @@ class ProductMdbExportService(BaseService):
             row.get("com_ManufacturerID") for row in tables.get("mf", [])
             if manufacturer_code is None or _norm(row.get("reg_ManufacturerCode")) == _norm(manufacturer_code)
         }
+        if manufacturer_code is not None and len(manufacturer_ids) != 1:
+            return False
         group_ids = {
             row.get("com_ComGroupID") for row in tables.get("grp", [])
-            if not manufacturer_ids or row.get("com_ManufacturerID") in manufacturer_ids
+            if manufacturer_code is None or row.get("com_ManufacturerID") in manufacturer_ids
         }
         # If a manufacturer code was explicitly requested, require its own package.
         # For a generic category template, any complete package can supply package defaults.
