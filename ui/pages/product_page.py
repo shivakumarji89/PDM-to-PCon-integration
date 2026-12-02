@@ -640,11 +640,11 @@ class ProductPage(BasePage):
         return runner
 
     def _on_export_product_to_mdb(self) -> None:
-        """Identify target -> initialize/attach -> compare -> preview -> confirm -> export -> bind session."""
+        """UI adapter for the shared workflow export coordinator."""
         from PySide6.QtWidgets import QFileDialog, QMessageBox
         from services.mdb_export_session_service import ExportSessionError
-        from services.product_mdb_export_service import (
-            ProductIdentity, ProductMdbExportService, ProductTargetError)
+        from services.product_mdb_export_service import ProductTargetError
+        from services.workflow_mdb_export_service import WorkflowMdbExportService
         from ui.dialogs.product_export_dialog import ProductExportDialog
         from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
 
@@ -660,13 +660,14 @@ class ProductPage(BasePage):
         if not runner.begin(title):
             QMessageBox.information(self, title, "An export is already running.")
             return
+
         sessions = self._context.mdb_export_session_service
-        service = ProductMdbExportService(self._context)
+        coordinator = WorkflowMdbExportService(self._context)
         try:
-            self._save_export_identity_edits()          # identity edits must be applied before resolving manufacturer sources
-            identity = ProductIdentity.from_snapshot(snapshot)
-            service.template_path = service.default_template(snapshot, self._context.maintenance_repository_info)
-            target = service.describe_target(snapshot, sessions, self._context.maintenance_repository_info)
+            self._save_export_identity_edits()
+            state = coordinator.begin_product_export(
+                snapshot, sessions, self._context.maintenance_repository_info)
+            target = state["target"]
             if target["kind"] == "session" and not ensure_workspace_type_known(
                     self, sessions, target["session"], title):
                 runner.end()
@@ -689,19 +690,18 @@ class ProductPage(BasePage):
 
         def prepare(emit):
             emit("Preparing the target MDB...")
-            prepared = service.prepare_target(snapshot, sessions, target, folder)
             emit("Comparing the product with the MDB...")
-            return prepared, service.preview(prepared["mdb_path"], identity)
+            return coordinator.prepare_product_export(snapshot, sessions, state, folder)
 
         def prepared_ok(result) -> None:
             runner.end()
-            prepared, plan = result
+            prepared_state = result
+            prepared, plan = prepared_state["prepared"], prepared_state["plan"]
             if plan.errors:
                 QMessageBox.warning(self, title, "The comparison could not be completed:\n\n"
                                     + "\n".join(plan.errors))
                 return
             if plan.defaults_from and not plan.differences and not plan.supporting:
-                # Direct creation: nothing in the target MDB to compare with.
                 created = ", ".join(f"{len(rows)} {table.replace('tCOMd_', '')}" for table, rows in plan.inserts)
                 if QMessageBox.question(
                         self, title,
@@ -724,22 +724,15 @@ class ProductPage(BasePage):
 
             def write(emit):
                 emit("Writing the product to the MDB...")
-                outcome = service.export(prepared["mdb_path"], identity,
-                                         approved_differences=approved, approve_supporting=support)
-                if not outcome.get("ok"):
-                    return outcome, None, None
-                emit("Binding the export session...")
-                try:
-                    session = service.bind_session(sessions, snapshot, prepared["mdb_path"], identity,
-                                                   template_kind=str(prepared.get("template_kind") or ""),
-                                                   rebind=bool(prepared.get("rebind")))
-                except Exception as exc:  # the write is committed; say so precisely
-                    return outcome, None, str(exc)
-                return outcome, session, None
+                return coordinator.execute_product_export(
+                    snapshot, sessions, prepared_state,
+                    approved_differences=approved, approve_supporting=support)
 
-            def written(res) -> None:
+            def written(result) -> None:
                 runner.end()
-                outcome, session, bind_error = res
+                outcome = result["outcome"]
+                session = result["session"]
+                bind_error = result["bind_error"]
                 if not outcome.get("ok"):
                     QMessageBox.critical(self, title, "Export failed. The MDB was not changed by this export.\n\n"
                                          f"{outcome.get('error', 'unknown error')}")
