@@ -253,10 +253,11 @@ class ProductMdbExportService(BaseService):
         """Describe mandatory Product export defaults and their currently discoverable source."""
         identity = ProductIdentity.from_snapshot(snapshot)
         repo = repository_info or {}
+        resolved_template = self.default_template(snapshot, repo)
         package_path = str(target_mdb_path or "")
         source_label = "Current target MDB"
         if not package_path:
-            package_path = self.default_template(snapshot, repo) or ""
+            package_path = resolved_template or ""
             source_label = "Selected/category template"
         manufacturer_path = getattr(self, "manufacturer_template_path", None)
         tables: dict[str, list[dict[str, Any]]] = {}
