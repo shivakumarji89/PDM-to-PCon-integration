@@ -114,6 +114,7 @@ def test_streaming_failure_leaves_no_output(populated, tmp_path):
     assert "failed to write response" in proc.stderr
 
 
+@pytest.mark.performance
 def test_large_result_does_not_oom(populated):
     """~160k wide rows via a cross join: the old aggregate ConvertTo-Json ran out of memory here."""
     svc, path = populated

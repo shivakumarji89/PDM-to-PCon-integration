@@ -227,21 +227,33 @@ def test_edit_emits_data_changed_only_for_the_edited_row(qapp, session):
     assert seen == [(2, 2)]
 
 
-def test_large_table_edit_sort_filter_stay_fast_and_correct(qapp, context, root):
-    rows = "".join(f"MT{i % 7};hmx;prog;ART{i:05d};CFG{i};\n" for i in range(5000))
+def _check_edit_sort_filter(context, root, count, term, time_limit=None):
+    rows = "".join(f"MT{i % 7};hmx;prog;ART{i:05d};CFG{i};\n" for i in range(count))
     make_series(root, rows)
     session = ArticleEditSession(reconcile(context, root))
     model, proxy = build_model(session)
     started = time.perf_counter()
     proxy.sort(column_of(model, "article"), Qt.SortOrder.DescendingOrder)
-    proxy.set_text("art0123")
+    proxy.set_text(term)
     target = proxy.index(0, column_of(model, "metatypeid"))
     key = target.data(KEY_ROLE)
     assert proxy.setData(target, "NEW")
     proxy.set_text("")
-    assert time.perf_counter() - started < 10
+    if time_limit is not None:
+        assert time.perf_counter() - started < time_limit
     assert session.pending_count == 1 and session.value(key, "metatypeid") == "NEW"
-    assert key[2].startswith("ART0123")
+    assert key[2].startswith(term.upper())
+
+
+def test_edit_sort_filter_stay_correct_through_the_proxy(qapp, context, root):
+    # 150 rows: the filter "art0012" still matches several rows (ART00120..129), so the sorted-then-filtered
+    # edit goes through the proxy to the right source row exactly as at scale.
+    _check_edit_sort_filter(context, root, 150, "art0012")
+
+
+@pytest.mark.performance
+def test_large_table_edit_sort_filter_stay_fast_and_correct(qapp, context, root):
+    _check_edit_sort_filter(context, root, 5000, "art0123", time_limit=10)
 
 
 # -- creation gating / no writes -------------------------------------------------------------------------------------

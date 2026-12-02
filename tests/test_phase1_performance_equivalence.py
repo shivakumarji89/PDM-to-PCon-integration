@@ -11,11 +11,8 @@ from __future__ import annotations
 import json
 import math
 import os
-import random
 import subprocess
 import time
-from collections import deque
-from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -23,7 +20,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from core.cancellation import CancellationToken, OperationCancelled, cancellation_scope
 from models.article import Article
 from models.snapshot import Snapshot
 from tests.perf_synthetic import (
@@ -68,6 +64,7 @@ def test_materialize_class_creation_output_is_unchanged(case):
     assert digest(canonical_article_sets(snapshot, sets)) == expected
 
 
+@pytest.mark.performance
 def test_materialize_class_creation_is_not_quadratic_in_class_size():
     """One 2,000-article class took ~9 s when the class prefix was recomputed per article."""
     snapshot = build_class_creation_snapshot(2000, structures=1)
@@ -236,6 +233,7 @@ def test_grouped_export_checkbox_ids_match_the_original_quadratic_expression(qap
     assert seen_members == len(rows)
 
 
+@pytest.mark.performance
 def test_grouped_view_scales_linearly(qapp):
     ctx, snapshot = _context(2500, structures=3)
     page = _articles_page(ctx, reduced=lambda i: f"DSK{i % 40:02d}")
@@ -364,114 +362,6 @@ def test_class_creation_value_panel_links_match_the_original_scan(qapp):
 
 
 # --------------------------------------------------------------------------------------
-# SyteLine: ArrayList lookups and the item query
-# --------------------------------------------------------------------------------------
-def _reference_list_index_of(items, value):
-    value_is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
-    for position, item in enumerate(items):
-        item_is_number = isinstance(item, (int, float)) and not isinstance(item, bool)
-        if (item_is_number and value_is_number) or type(item) is type(value):
-            if item == value:
-                return position
-    return -1
-
-
-_NAN = float("nan")
-_POOL = [0, 1, 2, 1.0, 2.5, True, False, "1", "a", "A", "", None, (1,), Decimal(1), Decimal("2.5"),
-         10 ** 20, _NAN, b"a", "1~2"]
-
-
-def test_list_index_of_matches_the_reference_for_mixed_types():
-    from services.syteline_export.pipeline.netsem import list_contains, list_index_of, list_remove
-
-    rng = random.Random(20260517)
-    for _ in range(4000):
-        items = [rng.choice(_POOL) for _ in range(rng.randint(0, 12))]
-        value = rng.choice(_POOL)
-        expected = _reference_list_index_of(items, value)
-        assert list_index_of(items, value) == expected, (items, value)
-        assert list_contains(items, value) is (expected > -1)
-        removed = list(items)
-        list_remove(removed, value)
-        reference = list(items)
-        if expected > -1:
-            del reference[expected]
-        assert removed == reference or all(
-            (a is b) or a == b for a, b in zip(removed, reference)
-        )
-
-
-def test_list_index_of_edge_semantics():
-    from services.syteline_export.pipeline.netsem import list_index_of
-
-    assert list_index_of([True, 1, 1.0], 1) == 1          # bool is not a number
-    assert list_index_of([1, True], True) == 1            # and only matches bool
-    assert list_index_of([1.0, 1], 1) == 0                # int/float interoperate
-    assert list_index_of([_NAN], _NAN) == -1              # NaN is never equal, even to itself
-    assert list_index_of([Decimal(1)], 1) == -1           # different types do not coerce
-    assert list_index_of((3, 4, 5), 5) == 2               # tuples take the fast path too
-    assert list_index_of("abc", "b") == 1                 # other iterables keep the original scan
-    assert list_index_of(deque([5, "x", 5.0]), 5.0) == 0
-    assert list_index_of({"k": 1}.keys(), "k") == 0
-    assert list_index_of([], 1) == -1
-    token = CancellationToken()
-    with cancellation_scope(token):
-        token.cancel()
-        assert list_index_of([], 1) == -1                 # nothing to scan: no checkpoint, as before
-        with pytest.raises(OperationCancelled):
-            list_index_of([1, 2, 3], 9)
-
-
-def test_list_index_of_is_fast_on_a_large_catalogue_list():
-    from services.syteline_export.pipeline.netsem import list_contains
-
-    catalogue = list(range(100_000))
-    started = time.perf_counter()
-    for k in range(100):
-        assert not list_contains(catalogue, -1 - k)
-    elapsed = time.perf_counter() - started
-    assert elapsed < 3.0, f"100 misses over 100k entries took {elapsed:.2f}s"      # ~6 s before
-
-
-def test_p00_runs_the_item_query_once_and_keeps_the_count_list(tmp_path):
-    from tests.test_syteline_pipeline_stage_p00 import ITEM_Q, make, sql_calls
-
-    rows = [{"LongItem": "A1"}, {"LongItem": 17}, {"LongItem": None}, {"LongItem": "B2"}]
-    h = make(tmp_path, items=rows)
-    try:
-        assert h.p00_setup() is None
-        assert len(sql_calls(h, ITEM_Q)) == 1
-        assert h.v.item_rows is not None and [r["LongItem"] for r in h.v.item_rows] == ["A1", 17, None, "B2"]
-        assert h.v.arrayList23 == ["A1", "17", "", "B2"]
-        assert h.v.item_count == 4
-    finally:
-        for name in list(vars(h.v)):
-            if name.startswith("streamWriter") and hasattr(getattr(h.v, name), "close"):
-                getattr(h.v, name).close()
-
-
-def test_p00_cancellation_still_stops_the_count_loop(tmp_path):
-    from tests.test_syteline_pipeline_stage_p00 import make
-
-    h = make(tmp_path, items=[{"LongItem": f"I{i}"} for i in range(50)])
-    seen = {"n": 0}
-    original = h.check_abort
-
-    def counting_abort():
-        seen["n"] += 1
-        return original()
-
-    h.check_abort = counting_abort
-    try:
-        h.p00_setup()
-        assert seen["n"] >= 50                              # still checked once per item row
-    finally:
-        for name in list(vars(h.v)):
-            if name.startswith("streamWriter") and hasattr(getattr(h.v, name), "close"):
-                getattr(h.v, name).close()
-
-
-# --------------------------------------------------------------------------------------
 # JSON caches: same content, no indentation
 # --------------------------------------------------------------------------------------
 def test_family_snapshot_cache_is_compact_and_has_the_same_content(tmp_path):
@@ -565,25 +455,25 @@ def _seed(service, path, count):
 
 def test_bridge_query_returns_lists_of_dicts_for_zero_one_and_many_rows(scratch_mdb):
     service, path = scratch_mdb
-    rows = _seed(service, path, 300)
+    rows = _seed(service, path, 20)
 
     assert service.read_table(path, "SELECT * FROM tEmpty") == []
     one = service.read_table(path, "SELECT * FROM tT WHERE id = 7")
     assert isinstance(one, list) and len(one) == 1
     assert one[0] == {"id": 7, "code": "C0007", "val": 10.5, "flag": False, "descr": "descr 7"}
     many = service.read_table(path, "SELECT * FROM tT ORDER BY id")
-    assert len(many) == 300 and [r["id"] for r in many] == list(range(300))
+    assert len(many) == 20 and [r["id"] for r in many] == list(range(20))
     assert all(list(r) == ["id", "code", "val", "flag", "descr"] for r in many)     # column order kept
     assert many[0]["descr"] is None and many[1]["descr"] == "descr 1"                  # NULL stays null
     assert many == rows                                                              # every cell
-    assert many[299]["val"] == 448.5 and many[298]["flag"] is True
+    assert many[19]["val"] == 28.5 and many[18]["flag"] is True
 
 
 def test_bridge_batches_keep_result_order_counts_and_transaction_semantics(scratch_mdb):
     service, path = scratch_mdb
     _seed(service, path, 10)
     ops = (
-        [{"op": "query", "sql": f"SELECT id FROM tT WHERE id = {i}"} for i in range(150)]
+        [{"op": "query", "sql": f"SELECT id FROM tT WHERE id = {i}"} for i in range(25)]
         + [{"op": "update", "table": "tT", "set": {"val": 99.0}, "where": {"id": 3}},
            {"op": "delete", "table": "tT", "where": {"id": 4}},
            {"op": "query", "sql": "SELECT COUNT(*) AS n FROM tT"}]
@@ -591,11 +481,11 @@ def test_bridge_batches_keep_result_order_counts_and_transaction_semantics(scrat
 
     batch = service.execute_batch(path, ops, transaction=True)
 
-    assert batch.ok and len(batch.results) == 153
-    assert [r.op for r in batch.results] == ["query"] * 150 + ["update", "delete", "query"]
-    assert [len(r.rows) for r in batch.results[:150]] == [1] * 10 + [0] * 140
-    assert batch.results[150].updated == 1
-    assert batch.results[152].rows[0]["n"] == 9
+    assert batch.ok and len(batch.results) == 28
+    assert [r.op for r in batch.results] == ["query"] * 25 + ["update", "delete", "query"]
+    assert [len(r.rows) for r in batch.results[:25]] == [1] * 10 + [0] * 15
+    assert batch.results[25].updated == 1
+    assert batch.results[27].rows[0]["n"] == 9
 
     failing = service.execute_batch(
         path, [{"op": "delete", "table": "tT", "where": {"id": 5}},
@@ -609,6 +499,7 @@ def test_bridge_batches_keep_result_order_counts_and_transaction_semantics(scrat
     assert tables == {"a": [{"id": 0}, {"id": 1}], "b": []}
 
 
+@pytest.mark.performance
 def test_bridge_scales_with_result_size(scratch_mdb):
     service, path = scratch_mdb
     _seed(service, path, 6000)

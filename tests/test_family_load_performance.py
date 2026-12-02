@@ -179,8 +179,11 @@ def test_small_family_loads_every_article_and_link():
 
 
 def test_large_family_uses_product_scoped_fetches_only():
-    repo = FakeFamilyRepo(products=162, per_product=40)        # 6,480 ~ 6,474
-    assert len(repo.items) >= LARGE_ARTICLES
+    # Query counts do not depend on the family size, only on whether it spans more than one
+    # _IN_CHUNK (500) ItemId batch - the old per-ItemId path would then need several queries per table.
+    # 600 items across 4 products shows that; the 6,474-article scale lives in the performance tests below.
+    repo = FakeFamilyRepo(products=4, per_product=150)
+    assert len(repo.items) > PDMRepository._IN_CHUNK
     result = make_service(repo).load_family(products_of(repo), "Large")
     assert result.ok, result.message
     assert len(result.snapshot.articles) == len(repo.items)
@@ -367,13 +370,17 @@ def _reference_set_attributes(article_ids, product_of, product_values, lookup, a
     ]
 
 
-def test_set_attributes_matches_reference_and_is_not_quadratic():
-    n = LARGE_ARTICLES
+def _set_attributes_case(n):
     ids = [str(i) for i in range(n)]
-    ids += ids[:50]                                          # repeated article ids
+    ids += ids[:min(50, n)]                                  # repeated article ids
     lookup = {f"v{k}": (f"a{k % 3}", f"Attr{k % 3}", f"Val{k}", f"C{k}") for k in range(6)}
     article_values = {i: [f"v{int(i) % 2}", "v4", "v5"] for i in ids}   # v4/v5 on everyone
     product_of = {i: "p" for i in ids}
+    return ids, product_of, lookup, article_values
+
+
+def _check_set_attributes_matches_reference(n):
+    ids, product_of, lookup, article_values = _set_attributes_case(n)
     started = time.perf_counter()
     got = EngineeringReductionService._set_attributes(
         ids, product_of, {"p": ["v0"]}, lookup, article_values
@@ -381,4 +388,17 @@ def test_set_attributes_matches_reference_and_is_not_quadratic():
     elapsed = time.perf_counter() - started
     flat = [(a.id, a.name, [(v.id, list(v.article_ids)) for v in a.values]) for a in got]
     assert flat == _reference_set_attributes(ids, product_of, {"p": ["v0"]}, lookup, article_values)
+    return elapsed
+
+
+def test_set_attributes_matches_reference():
+    # Same equivalence assertion as the scale test; 40 articles (+ repeats) cover the shared-carrier,
+    # duplicate-id and fallback branches without the reference's quadratic cost.
+    _check_set_attributes_matches_reference(40)
+
+
+@pytest.mark.performance
+def test_set_attributes_matches_reference_and_is_not_quadratic():
+    n = LARGE_ARTICLES
+    elapsed = _check_set_attributes_matches_reference(n)
     assert elapsed < 2.0, f"_set_attributes took {elapsed:.2f}s for {n} articles"

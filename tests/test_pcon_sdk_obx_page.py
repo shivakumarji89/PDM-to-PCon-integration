@@ -79,7 +79,7 @@ def test_step_is_registered_under_qa_and_in_workflow_items():
     assert WorkflowStep.PCON_ARTICLE_OBX_GENERATOR in qa and WorkflowStep.ARTICLE_OBX_GENERATOR not in qa   # legacy removed
     # Other modules are untouched.
     for module in (WorkbenchModule.DEVELOPMENT, WorkbenchModule.MAINTENANCE, WorkbenchModule.METATYPE,
-                   WorkbenchModule.BULK_UPDATE, WorkbenchModule.SYTELINE_EXPORT, WorkbenchModule.OAP):
+                   WorkbenchModule.BULK_UPDATE, WorkbenchModule.OAP):
         assert WorkflowStep.PCON_ARTICLE_OBX_GENERATOR not in module_workflows(module)
 
 
