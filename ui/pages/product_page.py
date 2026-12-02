@@ -1380,8 +1380,8 @@ class ProductPage(BasePage):
             else self._context.active_snapshot
         )
         selected_product = self._repository_link_product()
-        if (snapshot is None or snapshot.product is None or selected_product is None
-                or snapshot.product.code != selected_product.code):
+        if (snapshot is None or snapshot.product is None
+                or (selected_product is not None and snapshot.product.code != selected_product.code)):
             for label in labels.values():
                 label.setText("Load the selected product to inspect this default.")
             return
