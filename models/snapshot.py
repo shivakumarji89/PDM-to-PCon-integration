@@ -210,7 +210,9 @@ class Snapshot:
     # product/template as before; these never mutate the PDM Product fields.
     generation_template: str = ""
     generation_program: str = ""
+    generation_program_label: str = ""
     generation_series: str = ""
+    generation_series_label: str = ""
 
     # User opt-in: split the standard classes into one <Group>_* set per product
     # range (desk / screen / wire management) instead of one flat <Category>_*
