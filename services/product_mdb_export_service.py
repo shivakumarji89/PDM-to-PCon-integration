@@ -492,9 +492,13 @@ class ProductMdbExportService(BaseService):
         material_pk = identity.material_pk
         material_source = "Product Engineering Context"
         if donor is not None and not identity.material_explicit:
-            material_mf = str(donor.get("com_MaterialMF") or material_mf)
-            material_pk = str(donor.get("com_MaterialPK") or material_pk)
-            material_source = donor_source
+            donor_material_mf = str(donor.get("com_MaterialMF") or "").strip()
+            donor_material_pk = str(donor.get("com_MaterialPK") or "").strip()
+            if donor_material_mf and donor_material_pk:
+                material_mf, material_pk = donor_material_mf, donor_material_pk
+                material_source = donor_source
+            else:
+                material_source = "Manufacturer-aware application default; donor material fields unavailable"
 
         return [
             item("Manufacturer master record", manufacturer_value,
