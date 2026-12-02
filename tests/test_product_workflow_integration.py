@@ -359,3 +359,28 @@ def test_selected_generic_category_template_can_supply_package_defaults(tmp_path
     assert service.default_template(snapshot, {
         "ocd_path": str(template), "is_template": True,
     }) == str(template)
+
+
+def test_selected_template_is_not_discarded_when_package_defaults_are_incomplete(tmp_path):
+    from services.product_mdb_export_service import ProductMdbExportService
+
+    root = tmp_path / "templates"
+    selected_dir = root / "Tables_Template" / "nested"
+    selected_dir.mkdir(parents=True)
+    mdb = selected_dir / "pcr_data_com_ocd.mdb"
+    mdb.write_bytes(b"partially populated template")
+    context = SimpleNamespace(
+        config=SimpleNamespace(template_browser_roots={"Herman Miller": str(root)}),
+        mdb_service=SimpleNamespace(read_table=lambda *_args: []),
+    )
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        generation_program="", generation_series="", export_manufacturer_override="",
+        material_manufacturer_code="hmx", material_package_code="basics",
+        generation_template="",
+    )
+    service = ProductMdbExportService(context)
+    service._template_has_package_defaults = lambda *_args: False
+    assert service.default_template(snapshot, {
+        "ocd_path": str(mdb), "is_template": True,
+    }) == str(mdb)
