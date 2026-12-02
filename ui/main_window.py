@@ -2291,26 +2291,14 @@ class MainWindow(QMainWindow):
             if not ensure_workspace_type_known(self, sessions, session, title):
                 return
 
-        prepare = None          # worker callable that creates / attaches the session
+        from services.workflow_mdb_export_service import WorkflowMdbExportService
+        coordinator = WorkflowMdbExportService(self._context)
+        prepare = None
         created = False
         if session is None:
             repository = self._context.maintenance_repository_info or {}
-            source_mdb = str(repository.get("ocd_path") or "")
-            if not source_mdb:
-                QMessageBox.information(
-                    self, title,
-                    "Open Repository and select a manufacturer template or series first."
-                )
-                return
-            if not Path(source_mdb).is_file():
-                QMessageBox.warning(
-                    self, title,
-                    f"The selected repository MDB was not found:\\n{source_mdb}"
-                )
-                return
+            directory = None
             if repository.get("is_template"):
-                # Template: copy to a product-specific destination. The
-                # shared SVN template remains untouched.
                 directory = QFileDialog.getExistingDirectory(
                     self, "Choose a product-specific output folder for the copied MDB"
                 )
@@ -2318,16 +2306,10 @@ class MainWindow(QMainWindow):
                     return
                 created = True
 
-                def prepare():
-                    return sessions.initialize(snapshot, directory, template_path=source_mdb)
-            else:
-                # Existing series repository: attach in place. No save
-                # location dialog, copy, initialization wipe or ID reset.
-                def prepare():
-                    return sessions.attach_existing(
-                        snapshot, source_mdb,
-                        template_kind=str(repository.get("name") or ""),
-                    )
+            def prepare():
+                return coordinator.prepare_articles_session(
+                    snapshot, sessions, repository, directory
+                )["session"]
 
         runner = self._exports()
         if not runner.begin(title):
@@ -2342,14 +2324,16 @@ class MainWindow(QMainWindow):
                     psvc = self._context.price_update_service
                     psvc.apply_registry(snapshot, psvc.registry_path())
                 export_snapshot = self._context.prepare_mdb_export_snapshot(snapshot)
-                service = self._context.article_mdb_export_service
+                # All workflow exporters are dispatched by the shared coordinator.
             except Exception:
                 runner.end()
                 raise
 
             def work(emit):
                 emit("Writing the articles to the MDB...")
-                return service.export_to_session(export_snapshot, session, selected_article_ids)
+                return coordinator.export(
+                    export_snapshot, session, "articles",
+                    selected_article_ids=selected_article_ids)
 
             def finished(result) -> None:
                 runner.end()
