@@ -920,7 +920,11 @@ class ProductMdbExportService(BaseService):
         if region_insert:
             plan.inserts.append((T_REGION, region_insert))
         plan.inserts.append((T_PKG, [row]))
-        rows = self._missing_types(data, mf_id, new_id, src, src_mf, src_package_id)
+        try:
+            rows = self._missing_types(data, mf_id, new_id, src, src_mf, src_package_id)
+        except ValueError as exc:
+            plan.errors.append(str(exc))
+            return
         if rows:
             plan.status[T_OFML] = "new"
             plan.inserts.append((T_OFML, rows))
@@ -971,7 +975,11 @@ class ProductMdbExportService(BaseService):
         Key: (com_PackageID, com_OfmlTypeLabel). Existing rows are never compared or changed,
         so their IDs and the article references to them stay as they are.
         """
-        rows = self._missing_types(data, mf_id, plan.package_id)
+        try:
+            rows = self._missing_types(data, mf_id, plan.package_id)
+        except ValueError as exc:
+            plan.errors.append(str(exc))
+            return
         if rows:
             plan.status[T_OFML] = "missing"
             plan.supporting.append({"table": T_OFML, "package_id": plan.package_id, "rows": rows})
