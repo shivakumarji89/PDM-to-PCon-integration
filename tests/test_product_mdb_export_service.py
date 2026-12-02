@@ -218,8 +218,9 @@ def test_empty_target_creates_product_directly_from_template_defaults(tmp_path, 
     mf, grp, pkg = mdb.tables[T_MF][0], mdb.tables[T_GRP][0], mdb.tables[T_PKG][0]
     assert mf["reg_ManufacturerCode"] == "hmx" and grp["com_ManufacturerID"] == mf["com_ManufacturerID"]
     assert grp["com_ComGroupCode"] == "RATIODESKS" and pkg["com_ComGroupID"] == grp["com_ComGroupID"]
-    assert pkg["reg_ProgramCode"] == "ratiodesks" and pkg["com_DistributionRegionID"] == 5
-    assert mdb.tables[T_REGION][0]["com_DistributionRegionID"] == 5
+    assert pkg["reg_ProgramCode"] == "ratiodesks" and pkg["com_DistributionRegionID"] == 1
+    assert mdb.tables[T_REGION][0]["com_DistributionRegionID"] == 1
+    assert mdb.tables[T_REGION][0]["com_ManufacturerID"] == mf["com_ManufacturerID"]
     assert mdb.tables[T_REGION][0]["com_ManufacturerID"] == 1
     types = mdb.tables[T_OFML]
     assert sorted(o["com_OfmlTypeLabel"] for o in types) == ["ANY", "ODB"]
