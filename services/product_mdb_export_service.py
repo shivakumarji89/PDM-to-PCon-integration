@@ -225,12 +225,24 @@ class ProductMdbExportService(BaseService):
                 matching.append(candidate)
         if len(matching) == 1:
             return str(matching[0])
-        # If several series templates belong to this manufacturer, do not select one
-        # arbitrarily. Continue to the category-specific bundled template resolver below.
+
         from services import ocd_export_service as _ocd
         product = getattr(snapshot, "product", None)
         kind = (getattr(snapshot, "generation_template", "") or (
             _ocd.OcdExportService._infer_template(product) if product is not None else "")).strip().lower()
+        if len(matching) > 1:
+            # Manufacturer roots may contain one template per category/series. Resolve an
+            # unambiguous category match; never pick the first file from an arbitrary directory.
+            category = str(getattr(product, "category", "") or "").strip().casefold()
+            tokens = [value.casefold() for value in (kind, category) if value]
+            narrowed = [
+                path for path in matching
+                if any(token in path.parent.name.casefold() for token in tokens)
+            ]
+            if len(narrowed) == 1:
+                return str(narrowed[0])
+            # Fall through to the bundled category template resolver when the root remains
+            # ambiguous or has no category-named match.
         found = _ocd._template_for_kind(kind) if kind else None
         return str(found) if found is not None and Path(found).is_file() else None
 
