@@ -536,8 +536,12 @@ class ProductMdbExportService(BaseService):
         plan.status[T_PKG] = "unchanged"
         wanted_pkg = {
             "reg_ProgramCode": ident.program_code, "reg_ProgramLabel": ident.program_label,
-            "com_MaterialMF": ident.material_mf, "com_MaterialPK": ident.material_pk,
         }
+        if ident.material_explicit:
+            wanted_pkg.update({
+                "com_MaterialMF": ident.material_mf,
+                "com_MaterialPK": ident.material_pk,
+            })
         wanted_grp = {"com_ComGroupCode": ident.comgroup_code, "com_ComGroupLabel": ident.comgroup_label}
         if ident.manufacturer_explicit:
             try:
