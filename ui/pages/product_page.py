@@ -523,6 +523,15 @@ class ProductPage(BasePage):
         product_form.addRow(self._export_product_btn)
         engineering_layout.addWidget(product_section)
 
+        defaults_section = QGroupBox("Required MDB Defaults", engineering_section)
+        defaults_layout = QVBoxLayout(defaults_section)
+        self._required_defaults_list = QListWidget(defaults_section)
+        self._required_defaults_list.setMaximumHeight(176)
+        self._required_defaults_list.setToolTip(
+            "Mandatory records and settings needed when creating a Product package in the target MDB.")
+        defaults_layout.addWidget(self._required_defaults_list)
+        engineering_layout.addWidget(defaults_section)
+
         self._context_stack = QStackedWidget(engineering_section)
         self._context_stack.addWidget(self._build_standard_context())
         self._context_stack.addWidget(self._build_repository_context())
@@ -628,6 +637,7 @@ class ProductPage(BasePage):
             # MDB imports do not carry the live PDM status flags.
             self._display_product_info(None)
         self._refresh_export_metadata(product, snapshot_override=snapshot)
+        self._refresh_required_defaults(snapshot)
         self._update_status_rows(snapshot)
 
     # -- Product Workflow: identity export to the target MDB ----------------
@@ -1330,6 +1340,44 @@ class ProductPage(BasePage):
             self._info_material.setText(f"{mf}/{pk}" if (mf or pk) else "-")
         self._update_derived_labels(product)
 
+    def _refresh_required_defaults(self, snapshot=None) -> None:
+        """Show mandatory Product export dependencies and their discovered source."""
+        from services.product_mdb_export_service import ProductMdbExportService
+
+        widget = getattr(self, "_required_defaults_list", None)
+        if widget is None:
+            return
+        widget.clear()
+        snapshot = snapshot or (
+            self._context.pdm_snapshot
+            if self._context_module == WorkbenchModule.MAINTENANCE
+            else self._context.active_snapshot
+        )
+        if snapshot is None or snapshot.product is None:
+            widget.addItem("Load a product to inspect required MDB defaults.")
+            return
+        target_path = None
+        try:
+            session = self._context.mdb_export_session_service.get_active(snapshot)
+            target_path = session.mdb_path if session is not None else None
+        except Exception:
+            target_path = None
+        try:
+            service = ProductMdbExportService(self._context)
+            items = service.required_default_items(
+                snapshot, self._context.maintenance_repository_info, target_path)
+        except Exception as exc:
+            widget.addItem(f"Unable to inspect defaults: {exc}")
+            return
+        for entry in items:
+            status = entry["status"]
+            marker = "✓" if status == "Available" else "✗"
+            row = QListWidgetItem(
+                f"{marker}  {entry['name']}  —  {status}\n    Source: {entry['source']}"
+            )
+            row.setToolTip(f"{entry['name']}\nStatus: {status}\nSource: {entry['source']}")
+            widget.addItem(row)
+
     def _update_derived_labels(self, product: Product | None) -> None:
         """Product Line label == its code; Program label == the readable range name."""
         line = self._info_product_line.text().strip()
@@ -1372,6 +1420,7 @@ class ProductPage(BasePage):
             snapshot.material_package_code = material
         snapshot.export_pdm_range_id_override = self._identity_text(self._info_range_id)
         self._update_derived_labels(product)
+        self._refresh_required_defaults(snapshot)
 
     def _selected_product(self) -> Product | None:
         item = self._current_item()
@@ -1982,6 +2031,9 @@ class ProductPage(BasePage):
         ):
             label.setText("-")
         self._update_status_rows(None)
+        if hasattr(self, "_required_defaults_list"):
+            self._required_defaults_list.clear()
+            self._required_defaults_list.addItem("Load a product to inspect required MDB defaults.")
         if self._context_module in (
             WorkbenchModule.MAINTENANCE,
             WorkbenchModule.BULK_UPDATE,
