@@ -86,7 +86,7 @@ def test_pricing_relation_routes_to_relation_owner_with_workflow_scope(tmp_path)
     assert calls == [{
         "selected_article_ids": {"a1"},
         "dry_run": True,
-        "workflow": "pricing_relation",
+        "workflow": "pricing_relations",
     }]
 
 
