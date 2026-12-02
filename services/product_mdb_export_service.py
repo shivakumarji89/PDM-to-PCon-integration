@@ -248,6 +248,79 @@ class ProductMdbExportService(BaseService):
             return str(found)
         return None
 
+    def required_default_items(self, snapshot, repository_info: dict | None = None,
+                               target_mdb_path: str | Path | None = None) -> list[dict[str, str]]:
+        """Describe mandatory Product export defaults and their currently discoverable source."""
+        identity = ProductIdentity.from_snapshot(snapshot)
+        repo = repository_info or {}
+        package_path = str(target_mdb_path or "")
+        source_label = "Current target MDB"
+        if not package_path:
+            package_path = self.default_template(snapshot, repo) or ""
+            source_label = "Selected/category template"
+        manufacturer_path = getattr(self, "manufacturer_template_path", None)
+        tables: dict[str, list[dict[str, Any]]] = {}
+        if package_path and Path(package_path).is_file():
+            try:
+                tables = self.context.mdb_service.read_tables(package_path, {
+                    "mf": f"SELECT * FROM [{T_MF}]",
+                    "grp": f"SELECT * FROM [{T_GRP}]",
+                    "pkg": f"SELECT * FROM [{T_PKG}]",
+                    "ofml": f"SELECT * FROM [{T_OFML}]",
+                    "region": f"SELECT * FROM [{T_REGION}]",
+                })
+            except Exception:
+                tables = {}
+        manufacturer_rows = tables.get("mf", [])
+        manufacturer_source = package_path
+        if manufacturer_path and Path(manufacturer_path).is_file():
+            try:
+                manufacturer_rows = self.context.mdb_service.read_table(
+                    manufacturer_path, f"SELECT * FROM [{T_MF}]")
+                manufacturer_source = str(manufacturer_path)
+            except Exception:
+                pass
+        matching_manufacturers = [
+            row for row in manufacturer_rows
+            if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)
+        ]
+        group_ids = {
+            row.get("com_ComGroupID") for row in tables.get("grp", [])
+            if row.get("com_ManufacturerID") in {
+                row.get("com_ManufacturerID") for row in matching_manufacturers
+            }
+        }
+        packages = sorted(
+            (row for row in tables.get("pkg", [])
+             if row.get("com_ComGroupID") in group_ids),
+            key=lambda row: row.get("com_PackageID") or 0,
+        )
+        donor = packages[0] if packages else next(iter(sorted(
+            tables.get("pkg", []), key=lambda row: row.get("com_PackageID") or 0)), None)
+        region_id = donor.get("com_DistributionRegionID") if donor else None
+        region_ok = donor is not None and any(
+            row.get("com_DistributionRegionID") == region_id for row in tables.get("region", [])
+        )
+        ofml_rows = [row for row in tables.get("ofml", [])
+                     if donor is not None and row.get("com_PackageID") == donor.get("com_PackageID")]
+        package_ok = donor is not None
+        source_for_package = source_label if package_path else "No package-default source selected"
+
+        def item(name, available, source):
+            return {"name": name, "status": "Available" if available else "Missing",
+                    "source": source if available else "No matching source found"}
+
+        return [
+            item("Manufacturer master record", len(matching_manufacturers) == 1, manufacturer_source),
+            item("Product Line identity", bool(identity.comgroup_code), "Product Engineering Context"),
+            item("Package configuration", package_ok, source_for_package),
+            item("Distribution Region", region_ok, source_for_package),
+            item("Language, validity and package flags", package_ok, source_for_package),
+            item("OFML Type records", bool(ofml_rows), source_for_package),
+            item("Material MF / PK references", bool(identity.material_mf and identity.material_pk),
+                 "Product Engineering Context"),
+        ]
+
     def _resolve_manufacturer_template(self, manufacturer_code: str, exclude: str | None = None) -> str | None:
         """Find a trusted MDB carrying the exact manufacturer master row."""
         aliases = {
