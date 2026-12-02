@@ -294,6 +294,25 @@ class ProductMdbExportService(BaseService):
         target_read = bool(target_tables)
         template_tables = read(str(template_path or ""))
         template_read = bool(template_tables)
+        effective_manufacturer_code = identity.manufacturer_code
+        bound_package = next((
+            row for row in target_tables.get("pkg", [])
+            if _norm(row.get("reg_ProgramCode")) == _norm(identity.program_code)
+        ), None)
+        if bound_package is not None:
+            bound_group = next((
+                row for row in target_tables.get("grp", [])
+                if row.get("com_ComGroupID") == bound_package.get("com_ComGroupID")
+            ), None)
+            bound_mf_id = bound_package.get("com_ManufacturerID")
+            if bound_mf_id is None and bound_group is not None:
+                bound_mf_id = bound_group.get("com_ManufacturerID")
+            bound_mf = next((
+                row for row in target_tables.get("mf", [])
+                if row.get("com_ManufacturerID") == bound_mf_id
+            ), None)
+            if bound_mf and bound_mf.get("reg_ManufacturerCode"):
+                effective_manufacturer_code = str(bound_mf["reg_ManufacturerCode"])
         active_tables = target_tables if target_read else template_tables
         active_path = str(target_mdb_path or template_path or "")
         active_source = "Current target MDB" if target_read else (
@@ -302,7 +321,7 @@ class ProductMdbExportService(BaseService):
 
         def matching_mf(tables):
             return [row for row in tables.get("mf", [])
-                    if _norm(row.get("reg_ManufacturerCode")) == _norm(identity.manufacturer_code)]
+                    if _norm(row.get("reg_ManufacturerCode")) == _norm(effective_manufacturer_code)]
 
         manufacturer_rows = matching_mf(target_tables)
         manufacturer_source = str(target_mdb_path or "")
@@ -334,6 +353,10 @@ class ProductMdbExportService(BaseService):
                  if row.get("com_ComGroupID") in group_ids),
                 key=lambda row: row.get("com_PackageID") or 0,
             )
+            program_matches = [row for row in tables.get("pkg", [])
+                               if _norm(row.get("reg_ProgramCode")) == _norm(identity.program_code)]
+            if program_matches:
+                packages = program_matches
             if not packages:
                 packages = sorted(tables.get("pkg", []),
                                   key=lambda row: row.get("com_PackageID") or 0)
