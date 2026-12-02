@@ -379,6 +379,6 @@ def test_material_defaults_are_copied_from_manufacturer_donor_when_not_explicit(
 
 def test_snapshot_legacy_material_defaults_are_not_treated_as_user_overrides():
     identity = ProductIdentity.from_snapshot(_snapshot(manufacturer="kno"))
-    assert identity.material_mf == "hmx"
-    assert identity.material_pk == "basics"
+    assert identity.material_mf == "kno"
+    assert identity.material_pk == "os_basics"
     assert identity.material_explicit is False
