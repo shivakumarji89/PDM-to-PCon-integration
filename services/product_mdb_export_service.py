@@ -691,6 +691,14 @@ class ProductMdbExportService(BaseService):
             plan.manufacturer = dict(mfs[0])
             mf_id = mfs[0]["com_ManufacturerID"]
             plan.status[T_MF] = "unchanged"
+            missing = [field for field in (
+                "reg_ManufacturerCode", "reg_SalesManufacturerCode", "reg_ManufacturerLabel"
+            ) if not str(mfs[0].get(field) or "").strip()]
+            if missing:
+                plan.errors.append(
+                    "Existing tCOMd_Manufacturer row is missing mandatory fields: "
+                    + ", ".join(missing))
+                return
         else:
             # Empty target: the manufacturer row is taken from the template, never invented.
             tpl = self._defaults(plan)
@@ -744,6 +752,37 @@ class ProductMdbExportService(BaseService):
         if hits:
             plan.package_id = hits[0]["com_PackageID"]
             plan.status[T_PKG] = "unchanged"
+            required_package_fields = (
+                "com_DistributionRegionID", "reg_ProgramCode", "reg_ProgramLabel",
+                "com_ComGroupID", "com_DataValidFrom", "com_DataValidTo",
+                "com_RelLanguageCode", "com_ExportOAMVersion", "com_ExportOCDVersion",
+                "com_ExportProgInfo", "com_ExportEpdfProductdb", "com_PlaceHolderOn",
+                "com_NeedsAddPrices", "com_NeedSumOrder", "com_ArtSpecMode",
+                "com_MaterialMF", "com_MaterialPK",
+            )
+            missing = [field for field in required_package_fields
+                       if hits[0].get(field) is None or str(hits[0].get(field)).strip() == ""]
+            if missing:
+                plan.errors.append(
+                    "Existing tCOMd_Package row is missing mandatory fields: "
+                    + ", ".join(missing))
+                return
+            region_rows = [row for row in data["region"]
+                           if row.get("com_DistributionRegionID") == hits[0].get("com_DistributionRegionID")]
+            if len(region_rows) != 1:
+                plan.errors.append(
+                    f"Package {plan.package_id} references DistributionRegion "
+                    f"{hits[0].get('com_DistributionRegionID')!r}, found {len(region_rows)} rows.")
+                return
+            missing_region = [field for field in (
+                "com_ManufacturerID", "reg_DistributionRegionCode", "reg_DistributionRegionLabel",
+                "com_TextCat1", "com_TextUseCat2", "sys_ISOLanguageCode",
+            ) if region_rows[0].get(field) is None or str(region_rows[0].get(field)).strip() == ""]
+            if missing_region:
+                plan.errors.append(
+                    "Existing tCOMd_DistributionRegion row is missing mandatory fields: "
+                    + ", ".join(missing_region))
+                return
             # A link to another product line shows up as a com_ComGroupID difference.
             self._diff(plan, T_PKG, ident.program_code, hits[0], wanted,
                        where={"com_PackageID": plan.package_id})
