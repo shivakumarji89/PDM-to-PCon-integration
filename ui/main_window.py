@@ -2134,7 +2134,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self,
                 "Export MDB",
-                "Full MDB export is disabled for the currently opened workspace.\\n\\n"
+                "Full MDB export is disabled for the currently opened workspace.\n\n"
                 "Use workflow-specific incremental exports to compare and update MDB "
                 "data without replacing unrelated workspace content.",
             )
