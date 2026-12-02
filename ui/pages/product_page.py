@@ -1360,11 +1360,14 @@ class ProductPage(BasePage):
         self._info_material.setText(material or "-")
         self._info_range_id.setText((snapshot.export_pdm_range_id_override if same else "") or product.series_id or "-")
         if same:
-            self._info_manufacturer.setText(snapshot.export_manufacturer_override or manufacturer or "-")
+            from services.product_mdb_export_service import ProductIdentity
+            identity = ProductIdentity.from_snapshot(snapshot)
+            self._info_manufacturer.setText(
+                snapshot.export_manufacturer_override or manufacturer or identity.manufacturer_code
+            )
             self._info_product_line.setText(snapshot.generation_series or line or "")
             self._info_program.setText(snapshot.generation_program or program or "")
-            mf, pk = snapshot.material_manufacturer_code, snapshot.material_package_code
-            self._info_material.setText(f"{mf}/{pk}" if (mf or pk) else "-")
+            self._info_material.setText(f"{identity.material_mf}/{identity.material_pk}")
         self._update_derived_labels(product)
 
     def _refresh_required_defaults(self, snapshot=None) -> None:
