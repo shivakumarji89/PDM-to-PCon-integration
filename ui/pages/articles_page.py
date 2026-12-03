@@ -170,7 +170,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._mdb_mapping: tuple[dict[str, int], list[tuple[str, str]]] | None = None
         # Read-only ODB identity from the selected Maintenance repository.
         self._odb_metadata_cache_key = None
-        self._odb_metadata_by_code: dict[str, tuple[str, str, str, str]] = {}
+        self._odb_metadata_by_code: dict[str, tuple[str, str, str]] = {}
         self._odb_metadata_error = ""
         # Workflow-shell look (Maintenance only); see _apply_shell.
         self._shell_on = False
@@ -626,6 +626,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             (self._copy_long_btn, "secondary"), (self._components_btn, "secondary"),
         )
         if on:
+            # In Maintenance the source toolbar should sit directly above the
+            # table workspace; the default section gap leaves an unnecessary
+            # strip of empty space between them.
+            body.setSpacing(0)
             body.removeWidget(self._table)
             top.removeWidget(self._family_box)
             top.removeWidget(self._details_box)
@@ -667,6 +671,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for button, role in buttons:
                 set_button_role(button, role)
         else:
+            standard_layout(body, "section")
             body.removeWidget(self._shell_card)
             self._shell_card.hide()
             top.insertWidget(0, self._family_box, 1)
@@ -797,7 +802,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._shell_vsplit.setStretchFactor(0, 1)
         self._shell_vsplit.setSizes([1])
         self._shell_card = DataCard("Articles", "", parent=self)
-        # The count line replaces the card title; the KPI cards already name the table.
+        # The KPI cards already name the table; keep the card header compact.
         self._shell_card.title_label.setVisible(False)
         standard_layout(self._shell_card.body, "card")
         self._shell_card.set_content(self._shell_vsplit)
@@ -870,7 +875,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "neutral" if not total else ("danger" if issues else "success"),
                 "!" if issues else "\u2713",
             )
-            self._shell_card.set_subtitle(f"{shown:,} articles shown")
+            # The filtered article count is shown in each class-group heading,
+            # so do not repeat it as a separate line above the table.
+            self._shell_card.set_subtitle("")
 
 
     def _build_status_group(self) -> QWidget:
@@ -1043,7 +1050,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 {
                     "articles": (
                         "SELECT com_ArticleCode, com_PackageID, com_OfmlTypeID, "
-                        "com_ODBMF, com_ODBPK, com_ODBName FROM [tCOMd_Article]"
+                        "com_ODBMF, com_ODBPK FROM [tCOMd_Article]"
                     ),
                     "ofml_types": (
                         "SELECT com_OfmlTypeID, com_PackageID, com_OfmlTypeLabel "
@@ -1069,16 +1076,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     type_labels.get(normalize_id(row.get("com_OfmlTypeID")), ""),
                     str(row.get("com_ODBMF") or "").strip(),
                     str(row.get("com_ODBPK") or "").strip(),
-                    str(row.get("com_ODBName") or "").strip(),
                 )
         except Exception as exc:
             self._odb_metadata_by_code = {}
             self._odb_metadata_error = str(exc)
 
-    def _odb_values_for_code(self, article_code: str) -> tuple[str, str, str, str]:
-        """Return the four repository ODB fields for an exact article code."""
+    def _odb_values_for_code(self, article_code: str) -> tuple[str, str, str]:
+        """Return repository OFML type, manufacturer and product line by exact article code."""
         return self._odb_metadata_by_code.get(
-            str(article_code or "").strip(), ("", "", "", "")
+            str(article_code or "").strip(), ("", "", "")
         )
 
     def _mapping_signature(self):
@@ -1589,8 +1595,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for group_name, group_rows in class_groups:
                 header_row = self._table.rowCount()
                 self._table.insertRow(header_row)
+                # Count the filtered source articles in this class group.
                 header_item = QTableWidgetItem(
-                    f"{group_name}  ({len(group_rows)} articles)"
+                    f"{group_name}  ({len(group_rows)})"
                 )
                 font = header_item.font()
                 font.setBold(True)
@@ -1773,12 +1780,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 row, _COL_SCHEME, QTableWidgetItem(member.code_scheme or base)
             )
             for column, value in zip(
-                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME),
+                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK),
                 self._odb_values_for_code(code),
             ):
                 odb_item = QTableWidgetItem(value)
                 self._set_readonly(odb_item)
                 self._table.setItem(row, column, odb_item)
+
+            # The ODB geometry name follows the Workbench base-article naming
+            # rule, not the stored com_ODBName value from the OCD package.
+            odb_name_item = QTableWidgetItem(f"W_{base}" if base else "")
+            self._set_readonly(odb_name_item)
+            self._table.setItem(row, _COL_ODB_NAME, odb_name_item)
 
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
@@ -1895,7 +1908,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 row, _COL_SCHEME, QTableWidgetItem(rep_member.code_scheme or base)
             )
             for offset, column in enumerate(
-                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME)
+                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK)
             ):
                 values = {entry[offset] for entry in group["odb_values"]}
                 display = next(iter(values)) if len(values) == 1 else ("Mixed" if values else "")
@@ -1904,6 +1917,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 if display == "Mixed":
                     odb_item.setToolTip("Values differ across articles in this base group.")
                 self._table.setItem(row, column, odb_item)
+
+            odb_name_item = QTableWidgetItem(f"W_{base}" if base else "")
+            self._set_readonly(odb_name_item)
+            self._table.setItem(row, _COL_ODB_NAME, odb_name_item)
 
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
