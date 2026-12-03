@@ -82,7 +82,11 @@ _COL_SHORT = 4        # Short Text (editable)
 _COL_LONG = 5         # Long Text (editable)
 _COL_RELATION = 6     # Relation Object (editable, default P_<base>)
 _COL_SCHEME = 7       # Code Scheme (editable)
-_COL_ORDER = 8        # Hidden natural-order sort key.
+_COL_ODB_TYPE = 8     # ODB / OFML type (read-only)
+_COL_ODB_MF = 9       # ODB manufacturer (read-only)
+_COL_ODB_PK = 10      # ODB product line (read-only)
+_COL_ODB_NAME = 11    # ODB name (read-only)
+_COL_ORDER = 12       # Hidden natural-order sort key.
 
 
 class _ArticleTextDelegate(QStyledItemDelegate):
@@ -164,6 +168,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._last_module = None
         # Maintenance PDM view: derived MDB base lengths (None = not applicable).
         self._mdb_mapping: tuple[dict[str, int], list[tuple[str, str]]] | None = None
+        # Read-only ODB identity from the selected Maintenance repository.
+        self._odb_metadata_cache_key = None
+        self._odb_metadata_by_code: dict[str, tuple[str, str, str, str]] = {}
+        self._odb_metadata_error = ""
         # Workflow-shell look (Maintenance only); see _apply_shell.
         self._shell_on = False
         self._shell_built = False
@@ -492,11 +500,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _build_table(self) -> QWidget:
-        self._table = QTableWidget(0, 9, self)
+        self._table = QTableWidget(0, 13, self)
         self._table.setObjectName("articlesTable")
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
+             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
+             "ODB Name", ""]
         )
         # Keep the select-all checkbox clear of the header caption.
         source_header = self._table.horizontalHeaderItem(_COL_SOURCE)
@@ -547,12 +557,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         header.setSectionResizeMode(_COL_LONG, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_RELATION, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_SCHEME, QHeaderView.ResizeMode.Interactive)
-        
+        for column in (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+
         self._table.setColumnWidth(_COL_LEN, 48)
         self._table.setColumnWidth(_COL_SHORT, 300)
         self._table.setColumnWidth(_COL_LONG, 430)
         self._table.setColumnWidth(_COL_RELATION, 180)
         self._table.setColumnWidth(_COL_SCHEME, 160)
+        self._table.setColumnWidth(_COL_ODB_TYPE, 150)
+        self._table.setColumnWidth(_COL_ODB_MF, 140)
+        self._table.setColumnWidth(_COL_ODB_PK, 160)
+        self._table.setColumnWidth(_COL_ODB_NAME, 220)
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
         self._table.itemChanged.connect(self._on_item_changed)
@@ -921,6 +937,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._active_family_id = None
             self._export_selected_article_ids.clear()
         self._mdb_mapping = self._maintenance_mapping()
+        self._load_odb_metadata()
         self._rows = self._collect_rows()
         self._rebuild_family_list()
         self._populate_sets()
@@ -972,6 +989,93 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._maintenance_mapping_cache_key = cache_key
         self._maintenance_mapping_cache = mapping
         return mapping
+
+    def _load_odb_metadata(self) -> None:
+        """Load read-only ODB identity fields from the selected OCD repository.
+
+        Article codes are matched exactly. OFML type labels are resolved through
+        the package-scoped (com_PackageID, com_OfmlTypeID) relationship.
+        """
+        self._odb_metadata_by_code = {}
+        self._odb_metadata_error = ""
+        if not self.is_maintenance_module():
+            self._odb_metadata_cache_key = None
+            return
+
+        repository = self._context.maintenance_repository_info or {}
+        mdb_path = str(repository.get("ocd_path") or "").strip()
+        mdb_snapshot = self._context.real.mdb_import_snapshot
+        if not mdb_path or mdb_snapshot is None:
+            self._odb_metadata_cache_key = None
+            return
+
+        cache_key = (mdb_path.casefold(), id(mdb_snapshot))
+        if cache_key == self._odb_metadata_cache_key:
+            return
+        self._odb_metadata_cache_key = cache_key
+
+        product = getattr(mdb_snapshot, "product", None)
+        product_id = str(getattr(product, "id", "") or "")
+        package_marker = "mdb:package:"
+        if not product_id.startswith(package_marker):
+            self._odb_metadata_error = "The selected MDB package ID is unavailable."
+            return
+        package_id = product_id[len(package_marker):]
+
+        def normalize_id(value) -> str:
+            if value is None:
+                return ""
+            value = str(value).strip()
+            if value.endswith(".0"):
+                try:
+                    return str(int(float(value)))
+                except (TypeError, ValueError):
+                    pass
+            return value
+
+        try:
+            tables = self._context.mdb_service.read_tables(
+                mdb_path,
+                {
+                    "articles": (
+                        "SELECT com_ArticleCode, com_PackageID, com_OfmlTypeID, "
+                        "com_ODBMF, com_ODBPK, com_ODBName FROM [tCOMd_Article]"
+                    ),
+                    "ofml_types": (
+                        "SELECT com_OfmlTypeID, com_PackageID, com_OfmlTypeLabel "
+                        "FROM [tCOMd_OfmlType]"
+                    ),
+                },
+            )
+            package_key = normalize_id(package_id)
+            type_labels = {
+                normalize_id(row.get("com_OfmlTypeID")): str(
+                    row.get("com_OfmlTypeLabel") or ""
+                ).strip()
+                for row in tables["ofml_types"]
+                if normalize_id(row.get("com_PackageID")) == package_key
+            }
+            for row in tables["articles"]:
+                if normalize_id(row.get("com_PackageID")) != package_key:
+                    continue
+                code = str(row.get("com_ArticleCode") or "").strip()
+                if not code:
+                    continue
+                self._odb_metadata_by_code[code] = (
+                    type_labels.get(normalize_id(row.get("com_OfmlTypeID")), ""),
+                    str(row.get("com_ODBMF") or "").strip(),
+                    str(row.get("com_ODBPK") or "").strip(),
+                    str(row.get("com_ODBName") or "").strip(),
+                )
+        except Exception as exc:
+            self._odb_metadata_by_code = {}
+            self._odb_metadata_error = str(exc)
+
+    def _odb_values_for_code(self, article_code: str) -> tuple[str, str, str, str]:
+        """Return the four repository ODB fields for an exact article code."""
+        return self._odb_metadata_by_code.get(
+            str(article_code or "").strip(), ("", "", "", "")
+        )
 
     def _mapping_signature(self):
         if self._mdb_mapping is None:
@@ -1585,9 +1689,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _populate_individual(self, rows: list[tuple]) -> None:
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
+             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
+             "ODB Name", ""]
         )
         self._table.setColumnHidden(_COL_REMAINING, False)
+        self._table.setToolTip(
+            f"ODB metadata unavailable: {self._odb_metadata_error}"
+            if self._odb_metadata_error else ""
+        )
         default_len = self._default_base_len()
         identities = self._identities()
         for order, (family, member, article) in enumerate(rows):
@@ -1658,7 +1768,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._table.setItem(
                 row, _COL_SCHEME, QTableWidgetItem(member.code_scheme or base)
             )
-    
+            for column, value in zip(
+                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME),
+                self._odb_values_for_code(code),
+            ):
+                odb_item = QTableWidgetItem(value)
+                self._set_readonly(odb_item)
+                self._table.setItem(row, column, odb_item)
+
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
@@ -1670,7 +1787,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         distinct variants, with per-base text/relation applying to all members."""
         self._table.setHorizontalHeaderLabels(
             ["Base Article", "Length", "Variants", "",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
+             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
+             "ODB Name", ""]
         )
         # The overlay checkbox occupies the leading edge of this header cell.
         base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
@@ -1678,6 +1797,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             base_header.setText("   Base Article")
         # Grouped view has no per-line "Remaining"; hide that column here.
         self._table.setColumnHidden(_COL_REMAINING, True)
+        self._table.setToolTip(
+            f"ODB metadata unavailable: {self._odb_metadata_error}"
+            if self._odb_metadata_error else ""
+        )
         default_len = self._default_base_len()
         identities = self._identities()
         sources_by_base: dict[str, set[str]] = {}
@@ -1699,11 +1822,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             sources_by_base.setdefault(base, set()).add(source)
             group = groups.get(base)
             if group is None:
-                group = {"members": [], "remainders": set(),
+                group = {"members": [], "remainders": set(), "odb_values": [],
                          "rep": (family, member, article)}
                 groups[base] = group
                 order_keys.append(base)
             group["members"].append(member)
+            group["odb_values"].append(self._odb_values_for_code(code))
             member_bases = bases_of_member.setdefault(id(member), [])
             if base not in member_bases:
                 member_bases.append(base)
@@ -1766,6 +1890,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._table.setItem(
                 row, _COL_SCHEME, QTableWidgetItem(rep_member.code_scheme or base)
             )
+            for offset, column in enumerate(
+                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME)
+            ):
+                values = {entry[offset] for entry in group["odb_values"]}
+                display = next(iter(values)) if len(values) == 1 else ("Mixed" if values else "")
+                odb_item = QTableWidgetItem(display)
+                self._set_readonly(odb_item)
+                if display == "Mixed":
+                    odb_item.setToolTip("Values differ across articles in this base group.")
+                self._table.setItem(row, column, odb_item)
 
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
