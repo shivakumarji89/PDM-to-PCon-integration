@@ -533,13 +533,11 @@ class ProductPage(BasePage):
         standard_layout(defaults_form, "compact")
         self._required_default_labels = {}
         for key, label_text in (
-            ("Manufacturer master record", "Manufacturer (code · sales code · label):"),
-            ("Product Line label", "Product Line Label:"),
+            ("Manufacturer master record", "Manufacturer Record:"),
             ("Package donor", "Package Donor:"),
             ("Distribution Region", "Distribution Region (code · label):"),
             ("Language, validity and package defaults", "Package Defaults:"),
             ("OFML Types", "OFML Types:"),
-            ("Material MF / PK", "Material MF / PK Source:"),
             ("Database IDs", "MDB References (existing / generated):"),
         ):
             value = QLabel("Not checked", defaults_section)
@@ -1318,13 +1316,8 @@ class ProductPage(BasePage):
         self._info_new.setText("Yes" if bool(row.NewProduct) else "No")
 
     def _refresh_export_metadata(self, product: Product | None = None, *, snapshot_override=None) -> None:
-        """Show the identity the MDB export derives for this product.
-
-        Reuses the export's own derivations (``XocdExportService`` keys,
-        Review overrides on the snapshot, the stored export session) and
-        performs no PDM query. Unavailable values show "-".
-        """
-        from services.xocd_export_service import XocdExportService
+        """Display the canonical export identity resolved by ProductIdentity."""
+        from services.product_mdb_export_service import ProductIdentity
 
         product = product or self._repository_link_product()
         if product is None:
@@ -1333,6 +1326,7 @@ class ProductPage(BasePage):
                           self._info_line_label, self._info_program_label):
                 label.setText("-")
             return
+
         snapshot = snapshot_override
         if snapshot is None:
             snapshot = (
@@ -1340,13 +1334,13 @@ class ProductPage(BasePage):
                 if self._context_module == WorkbenchModule.MAINTENANCE
                 else self._context.active_snapshot
             )
-        # Overrides and the session apply only to the product the snapshot holds.
+        # Only apply snapshot overrides to the product they belong to.
         same = (
             snapshot is not None and snapshot.product is not None
             and snapshot.product.code == product.code
         )
-        program = (snapshot.generation_program if same else "") or XocdExportService.program_key(product)
-        line = (snapshot.generation_series if same else "") or XocdExportService.series_id(product)
+        identity = ProductIdentity.from_snapshot(snapshot) if same else ProductIdentity.from_product(product)
+
         manufacturer = ""
         if same:
             try:
@@ -1354,27 +1348,22 @@ class ProductPage(BasePage):
             except Exception:  # missing/unreadable session file: no manufacturer to show
                 session = None
             manufacturer = session.manufacturer_id if session is not None else ""
-        material = ""
-        if same and (snapshot.material_manufacturer_code or snapshot.material_package_code):
-            material = f"{snapshot.material_manufacturer_code}/{snapshot.material_package_code}"
-        self._info_manufacturer.setText(manufacturer or "-")
-        self._info_product_line.setText(line or "-")
-        self._info_program.setText(program or "-")
-        self._info_material.setText(material or "-")
-        self._info_range_id.setText((snapshot.export_pdm_range_id_override if same else "") or product.series_id or "-")
-        if same:
-            from services.product_mdb_export_service import ProductIdentity
-            identity = ProductIdentity.from_snapshot(snapshot)
-            self._info_manufacturer.setText(
-                snapshot.export_manufacturer_override or manufacturer or identity.manufacturer_code
-            )
-            self._info_product_line.setText(snapshot.generation_series or line or "")
-            self._info_program.setText(snapshot.generation_program or program or "")
-            self._info_material.setText(f"{identity.material_mf}/{identity.material_pk}")
-        self._update_derived_labels(product)
+
+        self._info_manufacturer.setText(
+            (identity.manufacturer_code if identity.manufacturer_explicit else
+             manufacturer or identity.manufacturer_code) if same else "-"
+        )
+        self._info_product_line.setText(identity.comgroup_code or "-")
+        self._info_program.setText(identity.program_code or "-")
+        self._info_material.setText(
+            f"{identity.material_mf}/{identity.material_pk}" if same else "-"
+        )
+        self._info_range_id.setText(identity.pdm_range_id or "-")
+        self._info_line_label.setText(identity.comgroup_label or "-")
+        self._info_program_label.setText(identity.program_label or "-")
 
     def _refresh_required_defaults(self, snapshot=None) -> None:
-        """Show mandatory Product export dependencies and their discovered source."""
+        """Show MDB dependency availability; identity values remain in Product Context."""
         from services.product_mdb_export_service import ProductMdbExportService
 
         labels = getattr(self, "_required_default_labels", None)
@@ -1391,6 +1380,7 @@ class ProductPage(BasePage):
             for label in labels.values():
                 label.setText("Load the selected product to inspect this default.")
             return
+
         target_path = None
         try:
             session = self._context.mdb_export_session_service.get_active(snapshot)
@@ -1405,51 +1395,18 @@ class ProductPage(BasePage):
             for label in labels.values():
                 label.setText(f"Unable to inspect: {exc}")
             return
+
         by_name = {entry["name"]: entry for entry in items}
         for name, label in labels.items():
             entry = by_name.get(name)
             if entry is None:
                 label.setText("Not available")
+                label.setToolTip("")
                 continue
             status = entry["status"]
             marker = "✓" if status == "Available" else "✗" if status == "Missing" else "—"
             label.setText(f"{entry['value']}   {marker} {status}")
             label.setToolTip(f"Source: {entry['source']}")
-        # Show the manufacturer-specific donor material as the visible default,
-        # without persisting it as a user override until the user edits the field.
-        material_entry = by_name.get("Material MF / PK")
-        if material_entry and snapshot is not None and snapshot.product is not None:
-            from services.product_mdb_export_service import ProductIdentity
-            identity = ProductIdentity.from_snapshot(snapshot)
-            if not identity.material_explicit and material_entry["status"] == "Available":
-                self._info_material.setText(material_entry["value"])
-            self._info_material.setToolTip(
-                f"Source: {material_entry['source']} · Status: {material_entry['status']}"
-            )
-
-    def _update_derived_labels(self, product: Product | None) -> None:
-        """Show persisted manual labels, falling back to Product Range-derived values."""
-        snapshot = (
-            self._context.pdm_snapshot
-            if self._context_module == WorkbenchModule.MAINTENANCE
-            else self._context.active_snapshot
-        )
-        same = (
-            snapshot is not None and snapshot.product is not None
-            and product is not None and snapshot.product.code == product.code
-        )
-        line = self._info_product_line.text().strip()
-        line_label = (
-            (getattr(snapshot, "generation_series_label", "") if same else "")
-            or (product.range_name or product.name if product is not None else "")
-            or line
-        ).strip()
-        program = self._info_program.text().strip()
-        program_label = (getattr(snapshot, "generation_program_label", "") if same else "").strip()
-        if not program_label and product is not None:
-            program_label = (product.range_name or product.name or program).strip()
-        self._info_line_label.setText(line_label or "-")
-        self._info_program_label.setText(program_label or "-")
 
     @staticmethod
     def _identity_text(edit) -> str:
@@ -1483,7 +1440,6 @@ class ProductPage(BasePage):
             # A single value is treated as package code, preserving manufacturer.
             snapshot.material_package_code = material
         snapshot.export_pdm_range_id_override = self._identity_text(self._info_range_id)
-        self._update_derived_labels(product)
         self._refresh_required_defaults(snapshot)
 
     def _selected_product(self) -> Product | None:
