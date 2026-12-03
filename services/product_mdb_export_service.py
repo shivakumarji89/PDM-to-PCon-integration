@@ -65,19 +65,28 @@ class ProductIdentity:
     #: True only when the Product panel carries an explicit manufacturer override. Session-bound
     #: (coordinator) exports re-point the package/group manufacturer only in that case.
     manufacturer_explicit: bool = False
+    pdm_range_id: str = ""
 
     @classmethod
     def from_snapshot(cls, snapshot) -> "ProductIdentity":
-        """Same derivation as the Product panel / ``initialize()``: no new override."""
+        """Resolve the export identity from the persisted snapshot in one place."""
+        return cls.from_product(snapshot.product, snapshot)
+
+    @classmethod
+    def from_product(cls, product, snapshot=None) -> "ProductIdentity":
+        """Resolve product-derived identity plus any persisted Engineering Context overrides."""
         from services.xocd_export_service import XocdExportService
-        product = snapshot.product
-        program = (snapshot.generation_program or XocdExportService.program_key(product)).strip()
-        series = (snapshot.generation_series or XocdExportService.series_id(product)).strip()
-        label = (getattr(snapshot, "generation_program_label", "") or
-                 getattr(product, "range_name", "") or getattr(product, "name", "") or program).strip()
-        manufacturer_code = (snapshot.export_manufacturer_override or "").strip() or _DEFAULT_MANUFACTURER
-        raw_material_mf = (snapshot.material_manufacturer_code or "").strip()
-        raw_material_pk = (snapshot.material_package_code or "").strip()
+
+        program_override = (getattr(snapshot, "generation_program", "") or "").strip()
+        series_override = (getattr(snapshot, "generation_series", "") or "").strip()
+        program = program_override or XocdExportService.program_key(product)
+        series = series_override or XocdExportService.series_id(product)
+        manufacturer_override = (
+            getattr(snapshot, "export_manufacturer_override", "") or ""
+        ).strip()
+        manufacturer_code = manufacturer_override or _DEFAULT_MANUFACTURER
+        raw_material_mf = (getattr(snapshot, "material_manufacturer_code", "") or "").strip()
+        raw_material_pk = (getattr(snapshot, "material_package_code", "") or "").strip()
         legacy_default = (raw_material_mf.casefold(), raw_material_pk.casefold()) in {
             ("", ""), ("hmx", "basics")
         }
@@ -87,20 +96,32 @@ class ProductIdentity:
         else:
             material_mf = raw_material_mf or _DEFAULT_MANUFACTURER
             material_pk = raw_material_pk or _DEFAULT_MATERIAL_PACKAGE
+        range_override = (
+            getattr(snapshot, "export_pdm_range_id_override", "") or ""
+        ).strip()
+        range_id = range_override or str(getattr(product, "series_id", "") or "").strip()
+        range_name = (
+            getattr(product, "range_name", "") or getattr(product, "name", "") or ""
+        ).strip()
+        series_label = (
+            (getattr(snapshot, "generation_series_label", "") or "").strip()
+            or range_name or series
+        )
+        program_label = (
+            (getattr(snapshot, "generation_program_label", "") or "").strip()
+            or range_name or program
+        )
         return cls(
             manufacturer_code=manufacturer_code,
-            # Product Line label is a separate, persisted Engineering Context value.
-            comgroup_code=series, program_code=program,
-            comgroup_label=(
-                getattr(snapshot, "generation_series_label", "")
-                or getattr(product, "range_name", "")
-                or getattr(product, "name", "")
-                or series
-            ).strip(),
-            program_label=label,
-            material_mf=material_mf, material_pk=material_pk,
+            comgroup_code=series,
+            program_code=program,
+            comgroup_label=series_label,
+            program_label=program_label,
+            material_mf=material_mf,
+            material_pk=material_pk,
             material_explicit=not legacy_default,
-            manufacturer_explicit=bool((snapshot.export_manufacturer_override or "").strip()),
+            manufacturer_explicit=bool(manufacturer_override),
+            pdm_range_id=range_id,
         )
 
     def problems(self) -> list[str]:
@@ -774,12 +795,6 @@ class ProductMdbExportService(BaseService):
         ) if manufacturer else (identity.manufacturer_code, None, None)
         manufacturer_ok = bool(manufacturer and all(str(v or "").strip() for v in manufacturer_fields))
         manufacturer_value = " · ".join(fmt(v) for v in manufacturer_fields)
-        line_label = identity.comgroup_label
-        group_rows = [row for row in active_tables.get("grp", [])
-                      if _norm(row.get("com_ComGroupCode")) == _norm(identity.comgroup_code)]
-        if group_rows:
-            line_label = group_rows[0].get("com_ComGroupLabel") or line_label
-
         region_fields = (
             region.get("reg_DistributionRegionCode"),
             region.get("reg_DistributionRegionLabel"),
@@ -831,24 +846,10 @@ class ProductMdbExportService(BaseService):
                 ("com_OfmlTypeLabel", "com_OfmlTypeMF", "com_OfmlTypePK", "com_OfmlTypeName"))
             for row in ofml_rows
         )
-        material_mf = identity.material_mf
-        material_pk = identity.material_pk
-        material_source = "Product Engineering Context"
-        if donor is not None and not identity.material_explicit:
-            donor_material_mf = str(donor.get("com_MaterialMF") or "").strip()
-            donor_material_pk = str(donor.get("com_MaterialPK") or "").strip()
-            if donor_material_mf and donor_material_pk:
-                material_mf, material_pk = donor_material_mf, donor_material_pk
-                material_source = donor_source
-            else:
-                material_source = "Manufacturer-aware application default; donor material fields unavailable"
-
         return [
             item("Manufacturer master record", manufacturer_value,
                  manufacturer_source or active_source,
                  manufacturer_ok if manufacturer_checked else None),
-            item("Product Line label", line_label, "Engineering Context",
-                 bool(identity.comgroup_code and line_label)),
             item("Package donor", donor.get("reg_ProgramCode") if donor else None,
                  donor_source, True if donor else (missing_state if target_read or template_read else None)),
             item("Distribution Region", region_value, donor_source,
@@ -857,8 +858,6 @@ class ProductMdbExportService(BaseService):
                  package_ok if donor is not None else (missing_state if target_read or template_read else None)),
             item("OFML Types", ofml_value, donor_source,
                  ofml_ok if donor is not None else (missing_state if target_read or template_read else None)),
-            item("Material MF / PK", f"{material_mf}/{material_pk}", material_source,
-                 bool(material_mf and material_pk)),
             item("Database IDs", id_values, active_source,
                  True if active_mf_id is not None and active_group_id is not None
                  and active_package_id is not None else None),
