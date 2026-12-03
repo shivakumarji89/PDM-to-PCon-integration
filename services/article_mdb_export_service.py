@@ -244,6 +244,8 @@ class ArticleMdbExportService(BaseService):
         in_session = session is not None
         queries = {
             "articles": "SELECT * FROM [tCOMd_Article]",
+            "ofml_types": "SELECT com_OfmlTypeID, com_PackageID, com_OfmlTypeLabel, "
+                          "com_OfmlTypeMF, com_OfmlTypePK FROM [tCOMd_OfmlType]",
             "package": (
                 f"SELECT TOP 1 com_PackageID, com_ComGroupID FROM [tCOMd_Package] "
                 f"WHERE com_PackageID = {int(session.package_id)}"
@@ -320,11 +322,27 @@ class ArticleMdbExportService(BaseService):
                 "The destination tCOMd_Text schema has no English language column. "
                 "No MDB changes were made."
             )}
+        # Preserve the destination schema separately: identity fields are excluded from
+        # arbitrary prototypes, but may be populated from this package's own OFML defaults.
+        article_columns = set(proto)
         for column in self._UNSAFE_ARTICLE_PROTOTYPE_COLUMNS:
             proto.pop(column, None)
         package = (data.get("package") or [{}])[0]
         package_id = package.get("com_PackageID")
         comgroup_id = package.get("com_ComGroupID")
+        package_ofml_rows = [
+            row for row in data.get("ofml_types", [])
+            if str(row.get("com_PackageID")) == str(package_id)
+        ]
+        odb_type_rows = [
+            row for row in package_ofml_rows
+            if self._key(row.get("com_OfmlTypeLabel")) == "odb"
+        ]
+        odb_defaults = odb_type_rows[0] if len(odb_type_rows) == 1 else None
+        odb_warning = "" if odb_defaults else (
+            f"Package {package_id} has {'no' if not odb_type_rows else 'multiple'} "
+            "package-scoped OFML type 'ODB'; new Articles will be created without ODB metadata."
+        )
         if package_id in (None, ""):
             if in_session:
                 return {"ok": False, "error": (
@@ -371,6 +389,8 @@ class ArticleMdbExportService(BaseService):
         new_schemes: dict[str, int] = {}
         expected: dict[str, dict[str, Any]] = {}
         warnings: list[str] = []
+        if odb_warning:
+            warnings.append(odb_warning)
         # D-6: Article and Relation exporters currently receive Article bindings
         # from different model fields. Do not choose a winner implicitly; surface
         # any explicit relation-object binding that disagrees with the member value.
@@ -533,6 +553,15 @@ class ArticleMdbExportService(BaseService):
                 "com_Discountable": True,
                 "com_OrderUnitCode": "C62",
             }
+            if old is None and odb_defaults is not None:
+                # Bind each new Article to this Product package's own ODB OFML type row.
+                # Never copy package-specific foreign keys from a donor article prototype.
+                row_values.update({
+                    "com_OfmlTypeID": odb_defaults.get("com_OfmlTypeID"),
+                    "com_ODBMF": str(odb_defaults.get("com_OfmlTypeMF") or "").strip() or None,
+                    "com_ODBPK": str(odb_defaults.get("com_OfmlTypePK") or "").strip() or None,
+                    "com_ODBName": f"W_{code}",
+                })
             if old is not None and attached:
                 # These values describe an existing production Article, not merely an export
                 # default. Do not silently normalize them during an attached-workspace export.
@@ -585,7 +614,7 @@ class ArticleMdbExportService(BaseService):
                 else:
                     row_values[column] = None
             # Only write fields supported by the destination (empty prototype = unknown).
-            allowed = (lambda k: k in proto) if proto else (lambda k: True)
+            allowed = (lambda k: k in proto or k in article_columns) if article_columns else (lambda k: True)
             if old is not None:
                 row_id = old.get("com_ArticleID")
                 if row_id in (None, ""):
