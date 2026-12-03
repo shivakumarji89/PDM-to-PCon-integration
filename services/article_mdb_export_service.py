@@ -1,9 +1,9 @@
 """Non-destructive Article export into an existing OCD MDB.
 
 Article rows are matched by base article code. Existing primary keys and
-unrelated columns are preserved. Article export creates or reuses blank
-short/long text placeholders so each article has stable text references; the
-Text workflow later populates those same records.
+unrelated columns are preserved. Article export creates or reuses short/long
+text records seeded with the Text workflow's English values; the Text workflow
+later fills the remaining language columns on those same records.
 
 Two entry points share one implementation:
 
@@ -399,7 +399,7 @@ class ArticleMdbExportService(BaseService):
             relobj_id = resolve(relobj_by_name, item["relation_name"], "Relation Object")
             # Article owns stable references; Text owns the language content.
             def ensure_text_placeholder(type_code: str):
-                nonlocal next_text
+                nonlocal next_text, text_error
                 key = (self._key(type_code), self._key(code))
                 matches = text_by_key.get(key, [])
                 if len(matches) == 1:
