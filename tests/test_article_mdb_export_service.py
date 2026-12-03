@@ -47,6 +47,18 @@ class FakeMDB:
     def read_tables(self, _mdb, queries):
         return {key: self.rows.get(key, []) for key in queries}
 
+    def read_schema(self, _mdb):
+        return {
+            "columns": [
+                {"TABLE_NAME": "tCOMd_Text", "COLUMN_NAME": column}
+                for column in (
+                    "com_TextID", "com_TextName", "com_TextTypeCode",
+                    "com_PackageID", "com_Text_1_de", "com_Text_1_en",
+                    "com_Text_1_fr", "com_Text_1_nl",
+                )
+            ]
+        }
+
     def read_table(self, _mdb, sql):
         if "WHERE com_ArticleCode IN" in sql:
             codes = re.findall(r"'([^']+)'", sql)
@@ -133,6 +145,25 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
             ["Text workflow short", "Text workflow long"],
         )
         self.assertEqual(result["verified"], 1)
+
+    def test_empty_text_table_uses_destination_schema_without_row_prototype(self):
+        self.db.rows["text_proto"] = []
+        result = self.service.export(self.snapshot, self.path)
+        self.assertTrue(result["ok"], result)
+        text_rows = next(
+            op["rows"] for op in self.db.ops
+            if op["op"] == "insert" and op["table"] == "tCOMd_Text"
+        )
+        self.assertEqual(len(text_rows), 2)
+        self.assertEqual(
+            [row["com_Text_1_en"] for row in text_rows],
+            ["Text workflow short", "Text workflow long"],
+        )
+        for row in text_rows:
+            self.assertIsNone(row["com_Text_1_de"])
+            self.assertIsNone(row["com_Text_1_fr"])
+            self.assertIsNone(row["com_Text_1_nl"])
+            self.assertNotIn("DONOR TEXT", row.values())
 
     def test_article_export_requires_english_text_before_creating_placeholders(self):
         self.snapshot.text_blocks = []
