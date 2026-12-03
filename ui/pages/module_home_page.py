@@ -430,7 +430,7 @@ class _OrbitStage(QWidget):
         self.setMinimumSize(760, 400)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._center_illustration = QPixmap(
-            str(Path(__file__).resolve().parents[2] / "resources" / "home_page_engineer.jpg")
+            str(Path(__file__).resolve().parents[2] / "resources" / "home_page_engineer.png")
         )
         self.tiles: list[_ModuleTile] = []
         for module, number, icon, accent, description in _PRIMARY_MODULES:
