@@ -343,6 +343,17 @@ class ArticleMdbExportService(BaseService):
             [{"com_RelObjID": r.get("com_CodeSchemeID"), "com_RelObjName": r.get("com_CodeSchemeName")}
              for r in data.get("schemes", [])])
 
+        text_service = getattr(self.context, "engineering_text_service", None)
+        text_blocks = (
+            text_service.ensure_text_blocks(snapshot) if text_service is not None
+            else list(getattr(snapshot, "text_blocks", []) or [])
+        )
+        english_by_key = {
+            (self._key(block.type_code), self._key(block.name)): block.get_language("en")
+            for block in text_blocks
+        }
+        text_error: str | None = None
+
         def resolve(index: dict, key: str, label: str):
             matches = index.get(self._key(key), [])
             if len(matches) > 1:
@@ -386,15 +397,6 @@ class ArticleMdbExportService(BaseService):
                     next_scheme += 1
                 scheme_id = new_schemes[skey]
             relobj_id = resolve(relobj_by_name, item["relation_name"], "Relation Object")
-            # Use the English source maintained by the Text workflow. Article
-            # export creates stable TextID links; the Text workflow later fills
-            # the remaining language columns on those same records.
-            text_blocks = self.context.engineering_text_service.ensure_text_blocks(snapshot)
-            english_by_key = {
-                (self._key(block.type_code), self._key(block.name)): block.get_language("en")
-                for block in text_blocks
-            }
-
             # Article owns stable references; Text owns the language content.
             def ensure_text_placeholder(type_code: str):
                 nonlocal next_text
@@ -420,17 +422,19 @@ class ArticleMdbExportService(BaseService):
                         (item.get("short_text") if type_code == "artshort" else item.get("long_text")) or ""
                     ).strip()
                     if not english:
-                        raise ValueError(
+                        text_error = (
                             f"Article '{code}' has no English {type_code} text in the Text workflow. "
                             "Add the English text before exporting Articles."
                         )
+                        return None
                     english_columns = [
                         column for column in text_proto
                         if str(column).lower().startswith("com_text_1_")
                         and str(column).lower().endswith("_en")
                     ]
                     if not english_columns:
-                        raise ValueError("The tCOMd_Text prototype has no English language column.")
+                        text_error = "The tCOMd_Text prototype has no English language column."
+                        return None
                     for column in text_proto:
                         if str(column).lower().startswith("com_text_1_"):
                             values[column] = english if column in english_columns else ""
@@ -442,6 +446,8 @@ class ArticleMdbExportService(BaseService):
 
             short_id = ensure_text_placeholder("artshort")
             long_id = ensure_text_placeholder("artlong")
+            if text_error:
+                return {"ok": False, "error": text_error}
             short_ids = [short_id] if short_id is not None else []
             long_ids = [long_id] if long_id is not None else []
             row_values: dict[str, Any] = {
