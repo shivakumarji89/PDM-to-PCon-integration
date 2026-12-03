@@ -367,5 +367,56 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertFalse([w for w in result["warnings"] if "will be changed" in w])
 
 
+    def test_session_prototype_odb_identity_is_not_inherited_by_new_articles(self):
+        session = self._attached(attached=False)
+        session.prototypes["tCOMd_Article"] = {
+            "com_ArticleCode": "DONOR",
+            "com_OfmlTypeID": 777,
+            "com_ODBMF": "wrong-mf",
+            "com_ODBPK": "wrong-pk",
+            "com_ODBName": "W_DONOR",
+            "com_ODBParams": "donor-params",
+            "com_ODBParam1": "donor-param",
+            "com_TransferFilterString": "DONOR-FILTER",
+            "com_StatusInfoID": 123,
+        }
+
+        result = self.service.export(self.snapshot, self.path, session=session)
+
+        self.assertTrue(result["ok"], result)
+        article_op = next(
+            op for op in self.db.ops
+            if op["op"] == "insert" and op["table"] == "tCOMd_Article"
+        )
+        inserted = article_op["rows"][0]
+        for column in (
+            "com_OfmlTypeID", "com_ODBMF", "com_ODBPK", "com_ODBName",
+            "com_ODBParams", "com_ODBParam1", "com_TransferFilterString",
+        ):
+            self.assertNotIn(column, inserted)
+
+    def test_existing_odb_identity_is_preserved_when_other_article_fields_update(self):
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 20,
+            "com_CodeSchemeID": 30, "com_RelObjID": 999, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": True, "com_OrderUnitCode": "C62",
+            "com_OfmlTypeID": 456, "com_ODBMF": "hmx", "com_ODBPK": "series-odb",
+            "com_ODBName": "W_SHARED_GEOMETRY", "com_ODBParams": "keep-me",
+            "com_ODBParam1": "keep-param", "com_TransferFilterString": "KEEP-FILTER",
+        }]
+        result = self.service.export(self.snapshot, self.path)
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["updated"], 1)
+        stored = self.db.rows["articles"][0]
+        self.assertEqual(stored["com_OfmlTypeID"], 456)
+        self.assertEqual(stored["com_ODBMF"], "hmx")
+        self.assertEqual(stored["com_ODBPK"], "series-odb")
+        self.assertEqual(stored["com_ODBName"], "W_SHARED_GEOMETRY")
+        self.assertEqual(stored["com_ODBParams"], "keep-me")
+        self.assertEqual(stored["com_ODBParam1"], "keep-param")
+        self.assertEqual(stored["com_TransferFilterString"], "KEEP-FILTER")
+
 if __name__ == "__main__":
     unittest.main()
