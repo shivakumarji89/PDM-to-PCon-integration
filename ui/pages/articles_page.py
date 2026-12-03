@@ -1595,33 +1595,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for group_name, group_rows in class_groups:
                 header_row = self._table.rowCount()
                 self._table.insertRow(header_row)
-                # First count the visible rows in this view; for grouped
-                # mode that means distinct Base Articles after filtering.
-                if self._group_by_base:
-                    identities = self._identities()
-                    default_len = self._default_base_len()
+                # The table below this heading renders one row per Base
+                # Article in grouped mode. Count those exact rendered rows;
+                # do not count the underlying variant/article records.
+                visible_count = (
+                    len({
+                        self._canonical_base(self._identities(), member, article)[0]
+                        or self._split_base(
+                            article.code if article is not None else "",
+                            self._applied_length(member) or self._default_base_len(),
+                        )[0]
+                        for _family, member, article in group_rows
+                    })
+                    if self._group_by_base
+                    else len(group_rows)
+                )
 
-                    def base_count(source_rows):
-                        bases = set()
-                        for _family, member, article in source_rows:
-                            code = article.code if article is not None else ""
-                            base, _source = self._canonical_base(
-                                identities, member, article
-                            )
-                            if not base:
-                                base, _remaining = self._split_base(
-                                    code, self._applied_length(member) or default_len
-                                )
-                            if base:
-                                bases.add(base)
-                        return len(bases)
-
-                    visible_count = base_count(group_rows)
-                else:
-                    visible_count = len(group_rows)
-
-                # Full count is based on the unfiltered loaded rows, so search
-                # text changes the first number but never the bracketed total.
+                # Full count is the unfiltered source article total for this
+                # class group; the visible count responds to the active filter.
                 full_groups = self._article_class_groups(self._rows)
                 full_rows = next(
                     (items for name, items in (full_groups or [])
