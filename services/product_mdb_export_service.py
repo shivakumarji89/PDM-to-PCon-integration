@@ -792,9 +792,11 @@ class ProductMdbExportService(BaseService):
             manufacturer.get("reg_ManufacturerCode"),
             manufacturer.get("reg_SalesManufacturerCode"),
             manufacturer.get("reg_ManufacturerLabel"),
-        ) if manufacturer else (identity.manufacturer_code, None, None)
+        ) if manufacturer else ()
         manufacturer_ok = bool(manufacturer and all(str(v or "").strip() for v in manufacturer_fields))
-        manufacturer_value = " · ".join(fmt(v) for v in manufacturer_fields)
+        # The code/label are already shown in Product Identity; this row only
+        # reports whether a usable master record exists in the MDB sources.
+        manufacturer_value = "Record found" if manufacturer else "No matching record"
         region_fields = (
             region.get("reg_DistributionRegionCode"),
             region.get("reg_DistributionRegionLabel"),
@@ -850,7 +852,7 @@ class ProductMdbExportService(BaseService):
             item("Manufacturer master record", manufacturer_value,
                  manufacturer_source or active_source,
                  manufacturer_ok if manufacturer_checked else None),
-            item("Package donor", donor.get("reg_ProgramCode") if donor else None,
+            item("Package donor", "Package found" if donor else None,
                  donor_source, True if donor else (missing_state if target_read or template_read else None)),
             item("Distribution Region", region_value, donor_source,
                  region_ok if donor is not None else (missing_state if target_read or template_read else None)),
