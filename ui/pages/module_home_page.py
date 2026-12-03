@@ -45,7 +45,7 @@ _DESIGN_W, _DESIGN_H, _DESIGN_Y0 = 1536.0, 790.0, 85.0
 _TILE_RECTS = {
     WorkbenchModule.MAINTENANCE: (217, 494, 298, 186),
     WorkbenchModule.METATYPE: (217, 183, 301, 220),
-    WorkbenchModule.QA_VALIDATION: (626, 106, 285, 196),
+    WorkbenchModule.QA_VALIDATION: (626, 70, 285, 196),
     WorkbenchModule.OAP: (1019, 183, 301, 220),
     WorkbenchModule.BULK_UPDATE: (1019, 457, 301, 223),
 }
@@ -481,7 +481,7 @@ class _OrbitStage(QWidget):
 
         if not self._center_illustration.isNull():
             # Fit the image inside the orbit without changing its aspect ratio.
-            bounds = QRectF(580, 256, 376, 429)
+            bounds = QRectF(556, 229, 423, 483)
             pixmap_width = self._center_illustration.width()
             pixmap_height = self._center_illustration.height()
             scale = min(bounds.width() / pixmap_width, bounds.height() / pixmap_height)
