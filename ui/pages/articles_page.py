@@ -516,7 +516,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             base_header.setCheckState(Qt.CheckState.Unchecked)
             base_header.setToolTip("Select or deselect all visible Articles for MDB export.")
         header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_BASE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_REMAINING, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_LEN, QHeaderView.ResizeMode.Fixed)
