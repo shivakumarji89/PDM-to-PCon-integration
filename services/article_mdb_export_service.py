@@ -239,10 +239,12 @@ class ArticleMdbExportService(BaseService):
             "texts": "SELECT com_TextID, com_TextName, com_TextTypeCode, com_PackageID FROM [tCOMd_Text]",
             "max_article": "SELECT MAX(com_ArticleID) AS max_id FROM [tCOMd_Article]",
             "max_scheme": "SELECT MAX(com_CodeSchemeID) AS max_id FROM [tCOMd_CodeScheme]",
+            # Older sessions may not have captured a text prototype when the
+            # source table was empty. Always inspect the live destination too.
+            "text_proto": "SELECT TOP 1 * FROM [tCOMd_Text]",
         }
         if not in_session:
             queries["article_proto"] = "SELECT TOP 1 * FROM [tCOMd_Article]"
-            queries["text_proto"] = "SELECT TOP 1 * FROM [tCOMd_Text]"
         queries["max_text"] = "SELECT MAX(com_TextID) AS max_id FROM [tCOMd_Text]"
         try:
             data = db.read_tables(mdb, queries) if callable(getattr(db, "read_tables", None)) else {
@@ -257,12 +259,27 @@ class ArticleMdbExportService(BaseService):
             scheme_proto = dict(session.prototypes.get(self.SCHEME_TABLE, {}))
         else:
             proto = self._prototype(data.get("article_proto", []))
-            text_proto = self._prototype(data.get("text_proto", []))
+            text_proto = {}
             scheme_proto = {}
             if not proto:
                 return {"ok": False, "error": "Could not read tCOMd_Article schema from the destination MDB."}
         if not text_proto:
-            return {"ok": False, "error": "Could not read tCOMd_Text schema/prototype; Article text placeholders cannot be created safely."}
+            text_proto = self._prototype(data.get("text_proto", []))
+        if not text_proto and in_session:
+            try:
+                from services import ocd_export_service as _ocd
+                template = _ocd._template_for_kind(session.template_kind)
+                if template is not None and Path(template).is_file():
+                    text_proto = self._prototype(
+                        db.read_table(template, "SELECT TOP 1 * FROM [tCOMd_Text]")
+                    )
+            except Exception:
+                text_proto = {}
+        if not text_proto:
+            return {"ok": False, "error": (
+                "Could not obtain the tCOMd_Text column prototype from the session, "
+                "destination MDB, or matching template. No MDB changes were made."
+            )}
         for column in self._UNSAFE_ARTICLE_PROTOTYPE_COLUMNS:
             proto.pop(column, None)
         package = (data.get("package") or [{}])[0]
@@ -369,6 +386,15 @@ class ArticleMdbExportService(BaseService):
                     next_scheme += 1
                 scheme_id = new_schemes[skey]
             relobj_id = resolve(relobj_by_name, item["relation_name"], "Relation Object")
+            # Use the English source maintained by the Text workflow. Article
+            # export creates stable TextID links; the Text workflow later fills
+            # the remaining language columns on those same records.
+            text_blocks = self.context.engineering_text_service.ensure_text_blocks(snapshot)
+            english_by_key = {
+                (self._key(block.type_code), self._key(block.name)): block.get_language("en")
+                for block in text_blocks
+            }
+
             # Article owns stable references; Text owns the language content.
             def ensure_text_placeholder(type_code: str):
                 nonlocal next_text
@@ -389,10 +415,25 @@ class ArticleMdbExportService(BaseService):
                         "com_TextTypeCode": type_code,
                         "com_PackageID": package_id,
                     }
-                    # A donor's translations must never leak into a new placeholder.
+                    english = str(
+                        english_by_key.get((self._key(type_code), self._key(code))) or
+                        (item.get("short_text") if type_code == "artshort" else item.get("long_text")) or ""
+                    ).strip()
+                    if not english:
+                        raise ValueError(
+                            f"Article '{code}' has no English {type_code} text in the Text workflow. "
+                            "Add the English text before exporting Articles."
+                        )
+                    english_columns = [
+                        column for column in text_proto
+                        if str(column).lower().startswith("com_text_1_")
+                        and str(column).lower().endswith("_en")
+                    ]
+                    if not english_columns:
+                        raise ValueError("The tCOMd_Text prototype has no English language column.")
                     for column in text_proto:
                         if str(column).lower().startswith("com_text_1_"):
-                            values[column] = ""
+                            values[column] = english if column in english_columns else ""
                     text_inserts.append({
                         "op": "insert", "table": self.TEXT_TABLE,
                         "rows": [{self.TEXT_PK: text_id, **text_proto, **values}],
