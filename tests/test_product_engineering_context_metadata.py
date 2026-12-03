@@ -24,8 +24,11 @@ def _page():
 
 
 def _row(page):
-    return [l.text() for l in (page._info_manufacturer, page._info_product_line,
-                               page._info_program, page._info_material, page._info_range_id)]
+    return [l.text() for l in (
+        page._info_catalogue, page._info_category, page._info_super,
+        page._info_status, page._info_program_label,
+        page._info_manufacturer, page._info_material,
+    )]
 
 
 def test_populated_from_export_derivations_and_session():
@@ -38,22 +41,23 @@ def test_populated_from_export_derivations_and_session():
     sessions.get_active.return_value = MagicMock(manufacturer_id="HM")
     with patch.object(ApplicationContext, "mdb_export_session_service", sessions):
         page._refresh_export_metadata(product)
-    assert _row(page) == ["HM", "AERON", "aeron", "hmx/basics", "42"]
+    assert _row(page) == ["-", "-", "-", "-", "Aeron", "HM", "hmx/basics"]
 
 
 def test_review_overrides_win_like_export():
     page = _page()
     product = Product(code="AE1", range_name="Aeron")
     snap = Snapshot(product=product)
-    snap.generation_program, snap.generation_series = "revive", "REVIVE"
-    snap.generation_series_label = "Revive"
     snap.generation_program_label = "Revive Collection"
     page._context.register_pdm_snapshot(snap)
     with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
         page._refresh_export_metadata(product)
-    assert page._info_program.text() == "revive" and page._info_product_line.text() == "REVIVE"
-    assert page._info_line_label.text() == "Revive"
-    assert page._info_program_label.text() == "Revive Collection"
+    from services.product_mdb_export_service import ProductIdentity
+    identity = ProductIdentity.from_snapshot(snap)
+    assert identity.program_label == "Revive Collection"
+    assert identity.comgroup_label == "Revive Collection"
+    assert identity.comgroup_code == "REVIVECOLLECTION"
+    assert identity.program_code == "revivecollection"
     assert page._info_manufacturer.text() == "hmx"         # default manufacturer before a session
 
 
@@ -64,8 +68,7 @@ def test_missing_values_show_dash_and_no_snapshot_does_not_use_session():
     page._refresh_export_metadata(product)
     assert page._info_manufacturer.text() == "-"
     assert page._info_material.text() == "-"
-    assert page._info_range_id.text() == "-"
-    assert page._info_program.text() == "x1"              # falls back to code, as export does
+    assert page._info_program_label.text() == "X1"
 
 
 def test_updates_when_selection_changes_and_resets():
@@ -75,12 +78,12 @@ def test_updates_when_selection_changes_and_resets():
     page._selected_product = lambda: a
     page._current_item = lambda: None
     page._on_selection_changed()
-    assert page._info_product_line.text() == "ALPHA" and page._info_range_id.text() == "1"
+    assert page._info_program_label.text() == "Alpha"
     page._selected_product = lambda: b
     page._on_selection_changed()
-    assert page._info_product_line.text() == "BETA" and page._info_range_id.text() == "2"
+    assert page._info_program_label.text() == "Beta"
     page._reset_display()
-    assert _row(page) == ["-"] * 5
+    assert _row(page) == ["-"] * 7
 
 
 def test_unreadable_session_is_tolerated():
@@ -105,7 +108,6 @@ def test_pdm_status_flags_are_displayed_from_query_row():
     page._selected_product = lambda: product
     page._on_product_info_finished(4, product, row)
     assert page._info_super.text() == "Yes"
-    assert page._info_new.text() == "No"
 
 
 def test_pdm_product_info_unavailable_shows_dashes():
@@ -113,7 +115,6 @@ def test_pdm_product_info_unavailable_shows_dashes():
     page._display_product_info(None)
     assert page._info_status.text() == "-"
     assert page._info_super.text() == "-"
-    assert page._info_new.text() == "-"
 
 
 
@@ -139,29 +140,35 @@ def test_saving_one_identity_edit_does_not_persist_unchanged_defaults():
     assert snapshot.export_pdm_range_id_override == ""
 
 
-def test_editable_export_identity_values_save_to_snapshot():
+def test_program_label_is_the_only_editable_product_line_and_program_source():
     page = _page()
-    product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
+    product = Product(code="AE1", name="Aeron", range_name="Ratio Desk")
     snapshot = Snapshot(product=product)
     page._context.register_pdm_snapshot(snapshot)
     page._context_module = WorkbenchModule.MAINTENANCE
     page._repository_link_product = lambda: product
     page._info_manufacturer.setText("custom-mf")
-    page._info_product_line.setText("CUSTOM_LINE")
-    page._info_program.setText("custom-program")
-    page._info_line_label.setText("Custom Line Label")
-    page._info_program_label.setText("Custom Program Label")
+    page._info_program_label.setText("Ratio Desk")
     page._info_material.setText("custom-mf/custom-pkg")
-    page._info_range_id.setText("9999")
     page._save_export_identity_edits()
+
+    from services.product_mdb_export_service import ProductIdentity
+    identity = ProductIdentity.from_snapshot(snapshot)
+    assert identity.program_label == "Ratio Desk"
+    assert identity.comgroup_label == "Ratio Desk"
+    assert identity.comgroup_code == "RATIODESK"
+    assert identity.program_code == "ratiodesk"
     assert snapshot.export_manufacturer_override == "custom-mf"
-    assert snapshot.generation_series == "CUSTOM_LINE"
-    assert snapshot.generation_program == "custom-program"
-    assert snapshot.generation_series_label == "Custom Line Label"
-    assert snapshot.generation_program_label == "Custom Program Label"
+    assert snapshot.generation_program_label == "Ratio Desk"
+    assert snapshot.generation_series == ""
+    assert snapshot.generation_program == ""
     assert snapshot.material_manufacturer_code == "custom-mf"
     assert snapshot.material_package_code == "custom-pkg"
-    assert snapshot.export_pdm_range_id_override == "9999"
+    assert not hasattr(page, "_info_name")
+    assert not hasattr(page, "_info_code")
+    assert not hasattr(page, "_info_range")
+    assert not hasattr(page, "_info_range_id")
+    assert not hasattr(page, "_info_new")
 
 
 
@@ -175,11 +182,9 @@ def test_mdb_only_populates_engineering_context():
 
     page._on_shared_repository_loaded(snapshot)
 
-    assert page._info_name.text() == "Imported chair"
-    assert page._info_code.text() == "MDB-1"
     assert page._info_category.text() == "Seating"
     assert page._info_catalogue.text() == "Released catalogue"
-    assert page._info_range.text() == "Classic"
+    assert page._info_program_label.text() == "Classic"
     assert page._info_status.text() == "-"
     assert page._status_labels["Product"].text() == "Loaded"
     assert page._status_labels["Articles"].text() == "Loaded (2)"
@@ -194,8 +199,7 @@ def test_pdm_context_takes_precedence_when_both_sources_are_loaded():
 
     page._refresh_engineering_context_from_available_source()
 
-    assert page._info_name.text() == "PDM product"
-    assert page._info_code.text() == "PDM-1"
+    assert page._info_category.text() == "-"
 
 
 def test_clearing_mdb_resets_context_when_no_pdm_source_exists():
@@ -203,13 +207,12 @@ def test_clearing_mdb_resets_context_when_no_pdm_source_exists():
     snapshot = Snapshot(product=Product(code="MDB-1", name="Imported chair"))
     page._context.register_mdb_import_snapshot(snapshot)
     page._refresh_engineering_context_from_available_source()
-    assert page._info_name.text() == "Imported chair"
+    assert page._info_category.text() == "-"
 
     page._context.register_mdb_import_snapshot(None)
     page._on_shared_repository_cleared()
 
-    assert page._info_name.text() == "-"
-    assert page._info_code.text() == "-"
+    assert page._info_category.text() == "-"
     assert page._status_labels["Product"].text() == "Not loaded"
 
 
