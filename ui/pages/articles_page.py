@@ -510,6 +510,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(True)
         self._table.setMinimumHeight(280)
         header = self._table.horizontalHeader()
+        base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
+        if base_header is not None:
+            base_header.setFlags(base_header.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            base_header.setCheckState(Qt.CheckState.Unchecked)
+            base_header.setToolTip("Select or deselect all visible Articles for MDB export.")
         header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_BASE, QHeaderView.ResizeMode.ResizeToContents)
@@ -1646,7 +1651,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         distinct variants, with per-base text/relation applying to all members."""
         self._table.setHorizontalHeaderLabels(
             ["Base Article", "Length", "Variants", "",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme", "", "Export"]
+             "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
         )
         # Grouped view has no per-line "Remaining"; hide that column here.
         self._table.setColumnHidden(_COL_REMAINING, True)
