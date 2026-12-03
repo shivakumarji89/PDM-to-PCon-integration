@@ -506,5 +506,39 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         # ComGroup is preserved independently by the D-8 rule.
         self.assertEqual(update["set"]["com_ComGroupID"], 99)
 
+
+    def test_article_readback_verifies_type_discountable_and_order_unit(self):
+        class CorruptReadback(FakeMDB):
+            def read_table(self, mdb, sql):
+                rows = super().read_table(mdb, sql)
+                if "FROM [tCOMd_Article]" in sql:
+                    return [{**row, "com_OrderUnitCode": "WRONG"} for row in rows]
+                return rows
+
+        db = CorruptReadback()
+        service = ArticleMdbExportService(SimpleNamespace(mdb_service=db))
+        result = service.export(self.snapshot, self.path)
+
+        self.assertFalse(result["ok"])
+        self.assertIn("com_OrderUnitCode did not match intended value", result["error"])
+        self.assertTrue(db.ops)  # MDB write happened; verification correctly reports the mismatch.
+
+    def test_article_readback_select_includes_all_application_owned_attributes(self):
+        class CaptureReadback(FakeMDB):
+            article_sql = ""
+
+            def read_table(self, mdb, sql):
+                if "FROM [tCOMd_Article]" in sql:
+                    self.article_sql = sql
+                return super().read_table(mdb, sql)
+
+        db = CaptureReadback()
+        service = ArticleMdbExportService(SimpleNamespace(mdb_service=db))
+        result = service.export(self.snapshot, self.path)
+
+        self.assertTrue(result["ok"], result)
+        for column in ("com_ArticleTypeCode", "com_Discountable", "com_OrderUnitCode"):
+            self.assertIn(column, db.article_sql)
+
 if __name__ == "__main__":
     unittest.main()
