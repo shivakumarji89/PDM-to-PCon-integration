@@ -1244,7 +1244,6 @@ class ProductPage(BasePage):
         if not product.id:
             self._info_status.setText(product.status or "-")
             self._info_super.setText("-")
-            self._info_new.setText("-")
             return
         cached = self._product_info_cache.get(str(product.id))
         if cached is not None:
