@@ -31,6 +31,7 @@ from models.text_block import TextBlock
 from models.value_table import ValueCombinationTable
 
 from services.base_service import BaseService
+from services.mdb_classification_service import MdbClassificationService
 
 
 # Product/engineering tables already used by OcdExportService.  Keep this list
@@ -254,6 +255,7 @@ class MdbReverseEngineeringService(BaseService):
             snapshot.engineering.classes.append(cls)
 
         prop_by_mdb: dict[str, Property] = {}
+        class_type_votes: dict[str, dict[str, int]] = {}
         for row in data.rows("tCOMd_Property"):
             checkpoint()
             pid = str(row.get("com_PropertyID") or "")
@@ -273,6 +275,10 @@ class MdbReverseEngineeringService(BaseService):
             if cls is not None:
                 scope = str(row.get("com_PropScopeCode") or "").upper()
                 text = text_by_id.get(str(row.get("com_TextID") or ""))
+                if text is not None:
+                    suggested_type = MdbClassificationService.suggest_from_description(text.en)
+                    votes = class_type_votes.setdefault(str(cls.id), {})
+                    votes[suggested_type] = votes.get(suggested_type, 0) + 1
                 cls.properties.append(ClassPropertyAssignment(
                     property_id=prop.id or "",
                     property_name=prop.name,
@@ -282,6 +288,16 @@ class MdbReverseEngineeringService(BaseService):
                     usage="Graphic" if scope == "RG" else "Configuration",
                     text_block=text.name if text else "",
                 ))
+
+        # A class can contain several properties; use the most common linked
+        # English Text-block description. Ties and missing descriptions default
+        # to Misc, so classification never depends on class-name guesses.
+        for class_id, votes in class_type_votes.items():
+            highest = max(votes.values())
+            winners = [kind for kind, count in votes.items() if count == highest]
+            snapshot.mdb_class_types[class_id] = winners[0] if len(winners) == 1 else "Misc"
+        for cls in snapshot.engineering.classes:
+            snapshot.mdb_class_types.setdefault(str(cls.id), "Misc")
 
         value_by_mdb: dict[str, PropertyValue] = {}
         for row in data.rows("tCOMd_PropValue"):
