@@ -476,56 +476,33 @@ class ProductPage(BasePage):
         product_form = QFormLayout(product_section)
         standard_layout(product_form, "compact")
 
-        self._info_name = QLabel("-", product_section)
-        self._info_code = QLabel("-", product_section)
         self._info_category = QLabel("-", product_section)
         self._info_catalogue = QLabel("-", product_section)
-        self._info_range = QLabel("-", product_section)
         self._info_status = QLabel("-", product_section)
         self._info_super = QLabel("-", product_section)
-        self._info_new = QLabel("-", product_section)
-        # Export identity: read from the same sources the MDB export uses.
-        self._info_manufacturer = QLineEdit(product_section)
-        self._info_product_line = QLineEdit(product_section)
-        self._info_program = QLineEdit(product_section)
-        self._info_material = QLineEdit(product_section)
-        self._info_range_id = QLineEdit(product_section)
-        # Labels default from the readable Product Range but remain editable because
-        # reference MDBs use distinct code and label values (for example MIRRA / Mirra).
-        self._info_line_label = QLineEdit(product_section)
+        # Program Label is the single source for both generated export codes.
         self._info_program_label = QLineEdit(product_section)
-        self._info_line_label.setPlaceholderText("Product Line label")
         self._info_program_label.setPlaceholderText("Program label")
-        for edit in (self._info_line_label, self._info_program_label):
-            edit.setClearButtonEnabled(True)
-            edit.editingFinished.connect(self._save_export_identity_edits)
-        for edit in (self._info_manufacturer, self._info_product_line, self._info_program,
-                     self._info_material, self._info_range_id):
+        self._info_program_label.setClearButtonEnabled(True)
+        self._info_program_label.editingFinished.connect(self._save_export_identity_edits)
+        # These remain export configuration inputs, not duplicate product metadata.
+        self._info_manufacturer = QLineEdit(product_section)
+        self._info_material = QLineEdit(product_section)
+        for edit in (self._info_manufacturer, self._info_material):
             edit.setPlaceholderText("Export value")
             edit.setClearButtonEnabled(True)
             edit.editingFinished.connect(self._save_export_identity_edits)
-        for widget in (
-            self._info_name, self._info_code, self._info_category,
-            self._info_catalogue, self._info_range,
-        ):
-            widget.setWordWrap(True)
 
-        product_form.addRow("Product Name:", self._info_name)
-        product_form.addRow("Product Code:", self._info_code)
-        product_form.addRow("Category:", self._info_category)
+        self._info_catalogue.setWordWrap(True)
+        self._info_category.setWordWrap(True)
+
         product_form.addRow("Catalogue:", self._info_catalogue)
-        product_form.addRow("Product Range:", self._info_range)
-        # Export identity values sit directly below Product Range for inline review/editing.
-        product_form.addRow("Manufacturer:", self._info_manufacturer)
-        product_form.addRow("Product Line:", self._info_product_line)
-        product_form.addRow("Product Line Label:", self._info_line_label)
-        product_form.addRow("Program Code:", self._info_program)
-        product_form.addRow("Program Label:", self._info_program_label)
-        product_form.addRow("Material Package:", self._info_material)
-        product_form.addRow("PDM Range ID:", self._info_range_id)
-        product_form.addRow("Status:", self._info_status)
+        product_form.addRow("Category:", self._info_category)
         product_form.addRow("Super Product:", self._info_super)
-        product_form.addRow("New Product:", self._info_new)
+        product_form.addRow("Status:", self._info_status)
+        product_form.addRow("Program Label:", self._info_program_label)
+        product_form.addRow("Manufacturer:", self._info_manufacturer)
+        product_form.addRow("Material Package:", self._info_material)
         engineering_layout.addWidget(product_section)
 
         defaults_section = QGroupBox("Required MDB Defaults", engineering_section)
@@ -633,22 +610,17 @@ class ProductPage(BasePage):
         if product is None:
             self._loaded_product = None
             for widget in (
-                self._info_name, self._info_code, self._info_category,
-                self._info_catalogue, self._info_range, self._info_status,
-                self._info_super, self._info_new, self._info_manufacturer,
-                self._info_product_line, self._info_program, self._info_material,
-                self._info_range_id, self._info_line_label, self._info_program_label,
+                self._info_category, self._info_catalogue, self._info_status,
+                self._info_super, self._info_manufacturer, self._info_material,
+                self._info_program_label,
             ):
                 widget.setText("-")
             self._update_status_rows(None)
             self._refresh_required_defaults(None)
             return
 
-        self._info_name.setText(product.name or "-")
-        self._info_code.setText(product.code or "-")
         self._info_category.setText(product.category or "-")
         self._info_catalogue.setText(product.description or "-")
-        self._info_range.setText(product.range_name or "-")
         if pdm_snapshot is not None:
             self._request_product_info(product)
         else:
@@ -1321,9 +1293,8 @@ class ProductPage(BasePage):
 
         product = product or self._repository_link_product()
         if product is None:
-            for label in (self._info_manufacturer, self._info_product_line,
-                          self._info_program, self._info_material, self._info_range_id,
-                          self._info_line_label, self._info_program_label):
+            for label in (self._info_manufacturer, self._info_material,
+                          self._info_program_label):
                 label.setText("-")
             return
 
@@ -1375,13 +1346,9 @@ class ProductPage(BasePage):
             (identity.manufacturer_code if identity.manufacturer_explicit else
              manufacturer or identity.manufacturer_code) if same else "-"
         )
-        self._info_product_line.setText(identity.comgroup_code or "-")
-        self._info_program.setText(identity.program_code or "-")
         self._info_material.setText(
             f"{identity.material_mf}/{identity.material_pk}" if same else "-"
         )
-        self._info_range_id.setText(identity.pdm_range_id or "-")
-        self._info_line_label.setText(identity.comgroup_label or "-")
         self._info_program_label.setText(identity.program_label or "-")
 
     def _refresh_required_defaults(self, snapshot=None) -> None:
@@ -1454,10 +1421,11 @@ class ProductPage(BasePage):
             return "" if value == defaults.get(key, object()) else value
 
         snapshot.export_manufacturer_override = override(self._info_manufacturer, "manufacturer")
-        snapshot.generation_series = override(self._info_product_line, "product_line")
-        snapshot.generation_series_label = override(self._info_line_label, "line_label")
-        snapshot.generation_program = override(self._info_program, "program")
         snapshot.generation_program_label = override(self._info_program_label, "program_label")
+        # Product Line and Program Code are derived from Program Label by ProductIdentity.
+        snapshot.generation_series = ""
+        snapshot.generation_series_label = ""
+        snapshot.generation_program = ""
 
         material = self._identity_text(self._info_material)
         if "/" in material:
@@ -1476,7 +1444,6 @@ class ProductPage(BasePage):
         else:
             snapshot.material_manufacturer_code = mf
             snapshot.material_package_code = pk
-        snapshot.export_pdm_range_id_override = override(self._info_range_id, "range_id")
         self._refresh_required_defaults(snapshot)
 
     def _selected_product(self) -> Product | None:
@@ -2042,11 +2009,8 @@ class ProductPage(BasePage):
         )
 
         # Product Information (real data only).
-        self._info_name.setText(product.name or "-")
-        self._info_code.setText(product.code or "-")
         self._info_category.setText(product.category or "-")
         self._info_catalogue.setText(product.description or "-")
-        self._info_range.setText(product.range_name or "-")
         self._refresh_export_metadata(product)
         self._request_product_info(product)
 
@@ -2080,11 +2044,9 @@ class ProductPage(BasePage):
 
     def _reset_display(self) -> None:
         for label in (
-            self._info_name, self._info_code, self._info_category,
-            self._info_catalogue, self._info_range,
-            self._info_manufacturer, self._info_product_line, self._info_program,
-            self._info_material, self._info_range_id,
-            self._info_line_label, self._info_program_label,
+            self._info_category, self._info_catalogue, self._info_status,
+            self._info_super, self._info_manufacturer, self._info_material,
+            self._info_program_label,
         ):
             label.setText("-")
         self._update_status_rows(None)
