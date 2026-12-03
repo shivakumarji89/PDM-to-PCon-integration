@@ -25,6 +25,7 @@ class MdbClassificationService:
 
     @classmethod
     def suggest(cls, class_name: str) -> str:
+        """Legacy name-based suggestion retained for compatibility."""
         tokens = {
             token.upper()
             for token in re.split(r"[^A-Za-z0-9]+", str(class_name or ""))
@@ -33,7 +34,17 @@ class MdbClassificationService:
         for token in ("ATTRIBUTE", "ATTR", "OPTION", "OPTIONS", "OPT", "MISC", "VISUAL", "GRAPHIC"):
             if token in tokens:
                 return cls._TOKENS[token]
-        return "Unclassified"
+        return "Misc"
+
+    @classmethod
+    def suggest_from_description(cls, description: str) -> str:
+        """Classify by the linked English/default Text-block description."""
+        value = str(description or "").strip().casefold()
+        if value == "features":
+            return "Attribute"
+        if value == "option":
+            return "Option"
+        return "Misc"
 
     @classmethod
     def type_for_class(cls, snapshot, class_id: str) -> str:
