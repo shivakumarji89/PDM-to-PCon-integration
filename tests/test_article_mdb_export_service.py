@@ -173,6 +173,34 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         )
         self.assertEqual(result["verified"], 1)
 
+    def test_new_article_uses_package_scoped_odb_ofml_defaults(self):
+        self.db.rows["ofml_types"] = [
+            {
+                "com_OfmlTypeID": 701, "com_PackageID": 10,
+                "com_OfmlTypeLabel": "ODB", "com_OfmlTypeMF": "hmx",
+                "com_OfmlTypePK": "ratiodesks",
+            },
+            {
+                # A different package's ODB row must never be selected.
+                "com_OfmlTypeID": 999, "com_PackageID": 99,
+                "com_OfmlTypeLabel": "ODB", "com_OfmlTypeMF": "wrong",
+                "com_OfmlTypePK": "wrong",
+            },
+        ]
+
+        result = self.service.export(self.snapshot, self.path)
+
+        self.assertTrue(result["ok"], result)
+        article_op = next(
+            op for op in self.db.ops
+            if op["op"] == "insert" and op["table"] == "tCOMd_Article"
+        )
+        inserted = article_op["rows"][0]
+        self.assertEqual(inserted["com_OfmlTypeID"], 701)
+        self.assertEqual(inserted["com_ODBMF"], "hmx")
+        self.assertEqual(inserted["com_ODBPK"], "ratiodesks")
+        self.assertEqual(inserted["com_ODBName"], "W_BASE")
+
     def test_empty_text_table_uses_destination_schema_without_row_prototype(self):
         self.db.rows["text_proto"] = []
         result = self.service.export(self.snapshot, self.path)
