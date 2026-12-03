@@ -281,20 +281,45 @@ class ArticleMdbExportService(BaseService):
                 return {"ok": False, "error": "Could not read tCOMd_Article schema from the destination MDB."}
         if not text_proto:
             text_proto = self._prototype(data.get("text_proto", []))
-        if not text_proto and in_session:
+
+        # A row prototype is not guaranteed: a valid tCOMd_Text table can be
+        # empty. Inspect its real schema instead of requiring a donor record.
+        text_columns = set(text_proto)
+        if not text_columns:
             try:
-                from services import ocd_export_service as _ocd
-                template = _ocd._template_for_kind(session.template_kind)
-                if template is not None and Path(template).is_file():
-                    text_proto = self._prototype(
-                        db.read_table(template, "SELECT TOP 1 * FROM [tCOMd_Text]")
-                    )
-            except Exception:
-                text_proto = {}
-        if not text_proto:
+                schema_reader = getattr(db, "read_schema", None)
+                if callable(schema_reader):
+                    schema = schema_reader(mdb)
+                    text_columns = {
+                        str(column.get("COLUMN_NAME") or "").strip()
+                        for column in schema.get("columns", [])
+                        if str(column.get("TABLE_NAME") or "").strip().lower()
+                        == self.TEXT_TABLE.lower()
+                        and str(column.get("COLUMN_NAME") or "").strip()
+                    }
+            except Exception as exc:
+                return {"ok": False, "error": (
+                    f"Could not inspect the tCOMd_Text schema: {exc}. "
+                    "No MDB changes were made."
+                )}
+        required_text_columns = {
+            self.TEXT_PK, "com_TextName", "com_TextTypeCode", "com_PackageID"
+        }
+        missing_text_columns = required_text_columns - text_columns
+        if missing_text_columns:
             return {"ok": False, "error": (
-                "Could not obtain the tCOMd_Text column prototype from the session, "
-                "destination MDB, or matching template. No MDB changes were made."
+                "The destination tCOMd_Text schema is missing required columns: "
+                + ", ".join(sorted(missing_text_columns))
+                + ". No MDB changes were made."
+            )}
+        text_language_columns = {
+            column for column in text_columns
+            if column.lower().startswith("com_text_1_")
+        }
+        if not any(column.lower().endswith("_en") for column in text_language_columns):
+            return {"ok": False, "error": (
+                "The destination tCOMd_Text schema has no English language column. "
+                "No MDB changes were made."
             )}
         for column in self._UNSAFE_ARTICLE_PROTOTYPE_COLUMNS:
             proto.pop(column, None)
@@ -443,20 +468,20 @@ class ArticleMdbExportService(BaseService):
                             "Add the English text before exporting Articles."
                         )
                         return None
-                    english_columns = [
-                        column for column in text_proto
-                        if str(column).lower().startswith("com_text_1_")
-                        and str(column).lower().endswith("_en")
-                    ]
-                    if not english_columns:
-                        text_error = "The tCOMd_Text prototype has no English language column."
-                        return None
-                    for column in text_proto:
-                        if str(column).lower().startswith("com_text_1_"):
-                            values[column] = english if column in english_columns else ""
+                    for column in text_language_columns:
+                        values[column] = (
+                            english if column.lower().endswith("_en") else None
+                        )
+                    # Insert only known schema columns with intentional values.
+                    # Unrelated donor fields and provider-managed defaults are
+                    # not copied into a newly-created Text row.
+                    text_row = {
+                        self.TEXT_PK: text_id,
+                        **values,
+                    }
                     text_inserts.append({
                         "op": "insert", "table": self.TEXT_TABLE,
-                        "rows": [{self.TEXT_PK: text_id, **text_proto, **values}],
+                        "rows": [text_row],
                     })
                 return new_text_ids[key]
 
