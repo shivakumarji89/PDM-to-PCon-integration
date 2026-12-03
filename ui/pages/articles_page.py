@@ -492,11 +492,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _build_table(self) -> QWidget:
-        self._table = QTableWidget(0, 10, self)
+        self._table = QTableWidget(0, 9, self)
         self._table.setObjectName("articlesTable")
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme", "", "Export"]
+             "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
         )
         self._table.setColumnHidden(_COL_ORDER, True)
         self._table.verticalHeader().setVisible(False)
@@ -510,7 +510,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(True)
         self._table.setMinimumHeight(280)
         header = self._table.horizontalHeader()
-        header.setSectionResizeMode(9, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_BASE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_REMAINING, QHeaderView.ResizeMode.ResizeToContents)
@@ -521,7 +521,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         header.setSectionResizeMode(_COL_LONG, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_RELATION, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_SCHEME, QHeaderView.ResizeMode.Interactive)
-        self._table.setColumnWidth(9, 64)
+        
         self._table.setColumnWidth(_COL_LEN, 48)
         self._table.setColumnWidth(_COL_SHORT, 300)
         self._table.setColumnWidth(_COL_LONG, 430)
@@ -529,6 +529,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setColumnWidth(_COL_SCHEME, 160)
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
+        header.sectionClicked.connect(self._on_header_section_clicked)
         self._table.itemChanged.connect(self._on_item_changed)
         return self._table
 
@@ -866,7 +867,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Maintenance layout so the article workspace stays focused.
         maintenance = module == WorkbenchModule.MAINTENANCE
         if hasattr(self, "_table"):
-            self._table.setColumnHidden(9, not maintenance)
         self._apply_shell(maintenance)
         if hasattr(self, "_sets_box"):
             self._sets_box.setVisible(not maintenance)
@@ -1481,6 +1481,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._table.setSortingEnabled(True)
             self._table.sortByColumn(_COL_ORDER, Qt.SortOrder.AscendingOrder)
         self._populating = False
+        self._update_export_header_state()
 
     def _article_class_groups(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
         """Return exclusive article buckets matching Class Creation's groups.
@@ -1638,7 +1639,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox(row, {str(article.id)} if article is not None else set())
+            self._set_export_checkbox_item(source_item, {str(article.id)} if article is not None else set())
     
     def _populate_grouped(self, rows: list[tuple]) -> None:
         """One row per Base Article (the reduced prefix): line-item count +
@@ -1742,18 +1743,65 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox(row, article_ids_by_base[base])
+            self._set_export_checkbox_item(base_item, article_ids_by_base[base])
 
-    def _set_export_checkbox(self, row: int, article_ids: set[str]) -> None:
-        item = QTableWidgetItem()
-        item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                      & ~Qt.ItemFlag.ItemIsEditable & ~Qt.ItemFlag.ItemIsSelectable)
-        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-        item.setData(Qt.ItemDataRole.UserRole, tuple(sorted(article_ids)))
+    _EXPORT_IDS_ROLE = Qt.ItemDataRole.UserRole + 1
+
+    def _set_export_checkbox_item(self, item: QTableWidgetItem, article_ids: set[str]) -> None:
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setData(self._EXPORT_IDS_ROLE, tuple(sorted(article_ids)))
         checked = bool(article_ids) and article_ids.issubset(self._export_selected_article_ids)
         item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-        item.setToolTip("Include these article(s) in Export to MDB.")
-        self._table.setItem(row, 9, item)
+        item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+
+    def _visible_export_article_ids(self) -> set[str]:
+        ids: set[str] = set()
+        for row in range(self._table.rowCount()):
+            item = self._table.item(row, _COL_SOURCE)
+            if item is not None:
+                ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
+        return ids
+
+    def _update_export_header_state(self) -> None:
+        header_item = self._table.horizontalHeaderItem(_COL_SOURCE)
+        if header_item is None:
+            return
+        visible_ids = self._visible_export_article_ids()
+        selected = visible_ids & self._export_selected_article_ids
+        state = (
+            Qt.CheckState.Unchecked if not selected
+            else Qt.CheckState.Checked if visible_ids and selected == visible_ids
+            else Qt.CheckState.PartiallyChecked
+        )
+        header_item.setCheckState(state)
+
+    def _on_header_section_clicked(self, section: int) -> None:
+        if section != _COL_SOURCE or self._populating:
+            return
+        visible_ids = self._visible_export_article_ids()
+        if not visible_ids:
+            return
+        header_item = self._table.horizontalHeaderItem(_COL_SOURCE)
+        current = header_item.checkState() if header_item else Qt.CheckState.Unchecked
+        if current == Qt.CheckState.Checked:
+            self._export_selected_article_ids.difference_update(visible_ids)
+        else:
+            self._export_selected_article_ids.update(visible_ids)
+        self._sync_export_row_checkboxes()
+        self._update_export_header_state()
+
+    def _sync_export_row_checkboxes(self) -> None:
+        self._populating = True
+        try:
+            for row in range(self._table.rowCount()):
+                item = self._table.item(row, _COL_SOURCE)
+                if item is None:
+                    continue
+                ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
+                checked = bool(ids) and ids.issubset(self._export_selected_article_ids)
+                item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        finally:
+            self._populating = False
 
     def selected_export_article_ids(self) -> set[str]:
         return set(self._export_selected_article_ids)
@@ -1763,7 +1811,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if not ids:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, "Export Selected Articles",
-                "Tick at least one article in the Export column before exporting.")
+                "Tick at least one Base Article before exporting.")
             return
         window = self.window()
         handler = getattr(window, "_on_export_articles_to_mdb", None) or getattr(
@@ -1896,12 +1944,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         column = item.column()
-        if column == 9:
-            ids = set(item.data(Qt.ItemDataRole.UserRole) or ())
+        if column == _COL_SOURCE and item.data(self._EXPORT_IDS_ROLE) is not None:
+            ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
             if item.checkState() == Qt.CheckState.Checked:
                 self._export_selected_article_ids.update(ids)
             else:
                 self._export_selected_article_ids.difference_update(ids)
+            self._update_export_header_state()
             return
         if column == _COL_LEN:
             self._on_base_length_cell_changed(item)
