@@ -478,7 +478,9 @@ class ProductPage(BasePage):
         engineering_heading.setObjectName("sectionHeading")
         engineering_layout.addWidget(engineering_heading)
 
-        product_section = QGroupBox("Product", engineering_section)
+        # Product fields sit directly under Engineering Context; avoid a
+        # second nested frame/title that duplicates the section hierarchy.
+        product_section = QWidget(engineering_section)
         product_form = QFormLayout(product_section)
         standard_layout(product_form, "compact")
 
