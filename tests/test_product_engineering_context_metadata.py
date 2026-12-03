@@ -31,6 +31,21 @@ def _row(page):
     )]
 
 
+def test_workspace_and_engineering_context_share_one_panel():
+    from PySide6.QtWidgets import QGroupBox
+
+    page = _page()
+    assert page._repository_workspace._embedded is True
+    assert page._repository_workspace._open_repository_btn.text() == "Open Workspace..."
+    assert page._repository_workspace._clear_repository_btn.text() == "Clear"
+    # The workspace widget no longer creates its own titled frame in ProductPage.
+    assert not any(
+        isinstance(child, QGroupBox) and child.title() == "Workspace"
+        for child in page._repository_workspace.children()
+    )
+    assert page._repository_workspace._context is page._context
+
+
 def test_populated_from_export_derivations_and_session():
     page = _page()
     product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
