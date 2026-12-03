@@ -451,8 +451,8 @@ class ProductPage(BasePage):
         return box
 
     def _build_context(self) -> QWidget:
-        """Repository workspace first, followed by the module's engineering context."""
-        box = QWidget(self)
+        """Unified Product Workspace panel with workspace and engineering sections."""
+        box = QGroupBox("Product Workspace", self)
         layout = QVBoxLayout(box)
         standard_layout(layout, "section")
 
@@ -463,14 +463,20 @@ class ProductPage(BasePage):
         content_layout = QVBoxLayout(content)
         standard_layout(content_layout, "section")
 
-        self._repository_workspace = RepositoryWorkspace(self._context, content)
+        self._repository_workspace = RepositoryWorkspace(
+            self._context, content, embedded=True
+        )
         self._repository_workspace.repository_loaded.connect(self._on_shared_repository_loaded)
         self._repository_workspace.repository_cleared.connect(self._on_shared_repository_cleared)
         content_layout.addWidget(self._repository_workspace)
 
-        engineering_section = QGroupBox("Engineering Context", content)
+        engineering_section = QWidget(content)
         engineering_layout = QVBoxLayout(engineering_section)
-        standard_layout(engineering_layout, "card")
+        engineering_layout.setContentsMargins(0, 0, 0, 0)
+        engineering_layout.setSpacing(6)
+        engineering_heading = QLabel("Engineering Context", engineering_section)
+        engineering_heading.setObjectName("sectionHeading")
+        engineering_layout.addWidget(engineering_heading)
 
         product_section = QGroupBox("Product", engineering_section)
         product_form = QFormLayout(product_section)
