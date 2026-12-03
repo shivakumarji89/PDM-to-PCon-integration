@@ -1,8 +1,8 @@
 """Front module selector for MK Product Workbench.
 
 The page follows the approved reference design: a header with resource status,
-five module launchers orbiting a central illustration (dashed ring, gears and a
-seated engineer), and a status strip. The orbit is drawn in a fixed design
+five module launchers orbiting a central character illustration, and a status
+strip. The orbit is drawn in a fixed design
 space and scaled uniformly, so the launchers keep their relative positions at
 any window size.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QSettings
 from PySide6.QtGui import (
     QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
-    QRadialGradient,
+    QRadialGradient, QPixmap,
 )
 from PySide6.QtWidgets import (
     QAbstractButton, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
@@ -429,6 +429,9 @@ class _OrbitStage(QWidget):
         self.setObjectName("moduleOrbitStage")
         self.setMinimumSize(760, 400)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._center_illustration = QPixmap(
+            str(Path(__file__).resolve().parents[2] / "resources" / "home_page_engineer.jpg")
+        )
         self.tiles: list[_ModuleTile] = []
         for module, number, icon, accent, description in _PRIMARY_MODULES:
             tile = _ModuleTile(module, number, icon, accent, description, self)
@@ -476,149 +479,10 @@ class _OrbitStage(QWidget):
             p.setBrush(QColor(colour))
             p.drawEllipse(QPointF(x, y), r, r)
 
-        self._paint_illustration(p)
-
-    @staticmethod
-    def _paint_illustration(p: QPainter) -> None:
-        p.setPen(Qt.PenStyle.NoPen)
-        # gears behind the figure
-        for gx, gy, gr, col in ((632, 412, 64, "#E1E5EA"), (940, 390, 34, "#D5DAE0"),
-                                 (943, 521, 44, "#D5DAE0")):
-            p.setBrush(QColor(col))
-            p.drawPath(_gear_path(gx, gy, gr))
-        green = QLinearGradient(740, 340, 880, 480)
-        green.setColorAt(0, QColor("#9ACD4C"))
-        green.setColorAt(1, QColor("#6DAE1F"))
-        p.setBrush(green)
-        p.drawPath(_gear_path(810, 410, 70))
-
-        # plant
-        p.setBrush(QColor("#E6E9ED"))
-        pot = QPainterPath()
-        pot.addRoundedRect(QRectF(602, 585, 56, 52), 6, 6)
-        p.drawPath(pot)
-        for angle, length, col in ((-28, 150, "#79B83A"), (-4, 175, "#5FA52A"), (22, 135, "#8CC63F"), (-50, 100, "#7DBB3E")):
-            leaf = QPainterPath()
-            leaf.moveTo(0, 0)
-            leaf.cubicTo(-28, -length * .35, -22, -length * .8, 0, -length)
-            leaf.cubicTo(24, -length * .8, 28, -length * .35, 0, 0)
-            p.save()
-            p.translate(630, 590)
-            p.rotate(angle)
-            p.setBrush(QColor(col))
-            p.drawPath(leaf)
-            p.restore()
-
-        # Seated figure: chair and lower body sit behind the torso.
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#3B4048"))
-        p.drawRoundedRect(QRectF(650, 590, 280, 58), 29, 29)
-        p.drawRoundedRect(QRectF(680, 625, 58, 28), 14, 14)
-        p.drawRoundedRect(QRectF(842, 625, 58, 28), 14, 14)
-
-        # Trousers and shoes, kept mostly behind the laptop.
-        p.setBrush(QColor("#303B4A"))
-        trousers = QPainterPath()
-        trousers.moveTo(710, 570)
-        trousers.lineTo(835, 570)
-        trousers.lineTo(855, 640)
-        trousers.lineTo(790, 640)
-        trousers.lineTo(770, 612)
-        trousers.lineTo(748, 640)
-        trousers.lineTo(686, 640)
-        trousers.closeSubpath()
-        p.drawPath(trousers)
-        p.setBrush(QColor("#FFFFFF"))
-        p.drawRoundedRect(QRectF(670, 636, 86, 25), 12, 12)
-        p.drawRoundedRect(QRectF(823, 636, 86, 25), 12, 12)
-        p.setBrush(QColor("#78BD3B"))
-        p.drawRoundedRect(QRectF(677, 641, 72, 15), 8, 8)
-        p.drawRoundedRect(QRectF(830, 641, 72, 15), 8, 8)
-
-        # Neck and a structured shirt silhouette.
-        p.setBrush(QColor("#E9A77F"))
-        p.drawRoundedRect(QRectF(744, 461, 48, 43), 13, 13)
-        shirt = QPainterPath()
-        shirt.moveTo(718, 480)
-        shirt.cubicTo(735, 468, 755, 465, 775, 469)
-        shirt.cubicTo(807, 470, 831, 482, 850, 501)
-        shirt.lineTo(843, 613)
-        shirt.cubicTo(800, 623, 741, 621, 697, 612)
-        shirt.lineTo(700, 503)
-        shirt.cubicTo(704, 492, 709, 485, 718, 480)
-        shirt.closeSubpath()
-        p.setPen(QPen(QColor("#D7E2EA"), 2))
-        p.setBrush(QColor("#356B86"))
-        p.drawPath(shirt)
-        p.setPen(Qt.PenStyle.NoPen)
-
-        # Collar gives the neck a clear connection to the shirt.
-        collar = QPainterPath()
-        collar.moveTo(739, 476)
-        collar.lineTo(766, 493)
-        collar.lineTo(791, 476)
-        collar.lineTo(779, 466)
-        collar.lineTo(750, 466)
-        collar.closeSubpath()
-        p.setBrush(QColor("#F4F7F9"))
-        p.drawPath(collar)
-
-        # Left arm: short sleeve, forearm and hand resting near the keyboard.
-        p.setPen(QPen(QColor("#2B5C76"), 27, Qt.PenStyle.SolidLine,
-                      Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawLine(QPointF(711, 508), QPointF(696, 548))
-        p.setPen(QPen(QColor("#E9A77F"), 18, Qt.PenStyle.SolidLine,
-                      Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawLine(QPointF(696, 548), QPointF(752, 574))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#E9A77F"))
-        p.drawEllipse(QPointF(756, 576), 10, 8)
-
-        # Right arm: sleeve remains attached to the shoulder; forearm reaches
-        # naturally toward the small gear, with a simple hand at the end.
-        p.setPen(QPen(QColor("#2B5C76"), 31, Qt.PenStyle.SolidLine,
-                      Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawLine(QPointF(831, 505), QPointF(858, 520))
-        p.setPen(QPen(QColor("#E9A77F"), 23, Qt.PenStyle.SolidLine,
-                      Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawLine(QPointF(858, 520), QPointF(913, 460))
-        p.drawLine(QPointF(913, 460), QPointF(951, 424))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#E9A77F"))
-        p.drawEllipse(QPointF(955, 420), 10, 8)
-
-        # Head, ears and hair: balanced proportions and a clean silhouette.
-        p.setBrush(QColor("#E9A77F"))
-        p.drawEllipse(QPointF(756, 434), 34, 39)
-        p.drawEllipse(QPointF(722, 440), 6, 10)
-        p.drawEllipse(QPointF(790, 440), 6, 10)
-        hair = QPainterPath()
-        hair.moveTo(722, 438)
-        hair.cubicTo(716, 413, 735, 394, 759, 394)
-        hair.cubicTo(784, 394, 799, 411, 792, 438)
-        hair.cubicTo(780, 429, 765, 424, 748, 426)
-        hair.cubicTo(738, 427, 729, 432, 722, 438)
-        hair.closeSubpath()
-        p.setBrush(QColor("#263447"))
-        p.drawPath(hair)
-
-        # Laptop is the foreground object, overlapping the waist and hands.
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#252D38"))
-        screen = QPolygonF([
-            QPointF(704, 548), QPointF(872, 544),
-            QPointF(855, 632), QPointF(690, 636),
-        ])
-        p.drawPolygon(screen)
-        p.setBrush(QColor("#414D5B"))
-        p.drawPolygon(QPolygonF([
-            QPointF(690, 636), QPointF(855, 632),
-            QPointF(870, 646), QPointF(678, 650),
-        ]))
-        p.setBrush(QColor("#AAB5C0"))
-        p.drawEllipse(QPointF(786, 590), 4, 4)
-
-
+        if not self._center_illustration.isNull():
+            # Keep the supplied character artwork centred inside the orbit.
+            image_rect = QRectF(636, 328, 264, 285)
+            p.drawPixmap(image_rect, self._center_illustration, QRectF(self._center_illustration.rect()))
 
 class ModuleHomePage(QWidget):
     """Landing screen with workspace actions arranged around the central visual."""
