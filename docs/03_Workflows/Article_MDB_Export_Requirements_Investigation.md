@@ -260,7 +260,7 @@ The following changes are committed on `main`:
 
 | Area | Status | Commit |
 |---|---|---|
-| D-1: unsafe donor ODB / OFML / export-filter identity inheritance | Implemented: unsafe columns excluded from new-Article prototypes; existing values preserved on updates | `3636db8` |
+| D-1: unsafe donor ODB / OFML / export-filter identity inheritance | Implemented: unsafe columns excluded from new-Article prototypes; existing values preserved on updates | Regression coverage committed; runtime not run |
 | D-7: attached Article attributes | Implemented: existing type, discountability, order unit and ComGroup preserved | `79c88dc`, `53a47b8` |
 | D-8: ComGroup selection | Implemented: no arbitrary first-group fallback; fail safely if a new Article has no package group | `7ea9316`, `ac6fac1` |
 | D-10: Article read-back | Implemented: verify app-owned Article attributes as well as existing links/IDs | `d268234`, `eec40a9` |
