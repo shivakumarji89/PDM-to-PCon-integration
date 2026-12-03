@@ -75,12 +75,18 @@ class ProductIdentity:
     @classmethod
     def from_product(cls, product, snapshot=None) -> "ProductIdentity":
         """Resolve product-derived identity plus any persisted Engineering Context overrides."""
-        from services.xocd_export_service import XocdExportService
-
-        program_override = (getattr(snapshot, "generation_program", "") or "").strip()
-        series_override = (getattr(snapshot, "generation_series", "") or "").strip()
-        program = program_override or XocdExportService.program_key(product)
-        series = series_override or XocdExportService.series_id(product)
+        program_label_override = (
+            getattr(snapshot, "generation_program_label", "") or ""
+        ).strip()
+        program_label = (
+            program_label_override
+            or (getattr(product, "range_name", "") or getattr(product, "name", "") or "").strip()
+        )
+        # One human-readable label is the source of both MDB identifiers.
+        # Spaces are removed; casing distinguishes Program Code from Product Line.
+        compact_label = "".join(program_label.split())
+        program = compact_label.lower()
+        series = compact_label.upper()
         manufacturer_override = (
             getattr(snapshot, "export_manufacturer_override", "") or ""
         ).strip()
@@ -100,22 +106,11 @@ class ProductIdentity:
             getattr(snapshot, "export_pdm_range_id_override", "") or ""
         ).strip()
         range_id = range_override or str(getattr(product, "series_id", "") or "").strip()
-        range_name = (
-            getattr(product, "range_name", "") or getattr(product, "name", "") or ""
-        ).strip()
-        series_label = (
-            (getattr(snapshot, "generation_series_label", "") or "").strip()
-            or range_name or series
-        )
-        program_label = (
-            (getattr(snapshot, "generation_program_label", "") or "").strip()
-            or range_name or program
-        )
         return cls(
             manufacturer_code=manufacturer_code,
             comgroup_code=series,
             program_code=program,
-            comgroup_label=series_label,
+            comgroup_label=program_label,
             program_label=program_label,
             material_mf=material_mf,
             material_pk=material_pk,
