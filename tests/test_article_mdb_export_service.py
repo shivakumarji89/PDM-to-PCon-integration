@@ -114,6 +114,33 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_explicit_relation_article_binding_mismatch_is_reported_without_rebinding(self):
+        explicit = SimpleNamespace(
+            name="P_EXPLICIT",
+            article_codes=["BASE"],
+            article_classes=[],
+            property_ids=[],
+            value_ids=[],
+            domain="P",
+        )
+        self.service.context.engineering_relation_service = SimpleNamespace(
+            ensure_relation_objects=lambda _snapshot: [explicit]
+        )
+
+        result = self.service.export(self.snapshot, self.path)
+
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(any(
+            "member-level relation object 'P_BASE' differs from explicit "
+            "Relation Object Article binding(s) 'P_EXPLICIT'" in warning
+            for warning in result["warnings"]
+        ))
+        article_insert = next(
+            op for op in self.db.ops
+            if op["op"] == "insert" and op["table"] == "tCOMd_Article"
+        )
+        self.assertEqual(article_insert["rows"][0]["com_RelObjID"], 40)
+
     def test_dry_run_does_not_write(self):
         result = self.service.export(self.snapshot, self.path, dry_run=True)
         self.assertTrue(result["ok"])
