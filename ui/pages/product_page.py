@@ -387,8 +387,8 @@ class ProductPage(BasePage):
         splitter.addWidget(self._build_explorer())
         splitter.addWidget(self._build_context())
         splitter.setStretchFactor(0, 5)
-        splitter.setStretchFactor(1, 3)
-        splitter.setSizes([700, 340])
+        splitter.setStretchFactor(1, 4)
+        splitter.setSizes([620, 420])
         return splitter
 
     def _build_explorer(self) -> QWidget:
@@ -470,17 +470,23 @@ class ProductPage(BasePage):
         self._repository_workspace.repository_cleared.connect(self._on_shared_repository_cleared)
         content_layout.addWidget(self._repository_workspace)
 
-        engineering_section = QWidget(content)
+        # Keep the two engineering subsections on the same card/border
+        # pattern. Product fields are not wrapped in another nested Product box.
+        engineering_section = QGroupBox("Engineering Context", content)
         engineering_layout = QVBoxLayout(engineering_section)
-        engineering_layout.setContentsMargins(0, 0, 0, 0)
-        engineering_layout.setSpacing(6)
-        engineering_heading = QLabel("Engineering Context", engineering_section)
-        engineering_heading.setObjectName("sectionHeading")
-        engineering_layout.addWidget(engineering_heading)
+        standard_layout(engineering_layout, "card")
 
-        # Product fields sit directly under Engineering Context; avoid a
-        # second nested frame/title that duplicates the section hierarchy.
+        self._product_context_empty = QLabel(
+            "Load a product to view its engineering information and export configuration.",
+            engineering_section,
+        )
+        self._product_context_empty.setObjectName("pageSubtitle")
+        self._product_context_empty.setWordWrap(True)
+        engineering_layout.addWidget(self._product_context_empty)
+
         product_section = QWidget(engineering_section)
+        self._product_context_form = product_section
+        product_section.hide()
         product_form = QFormLayout(product_section)
         standard_layout(product_form, "compact")
 
@@ -513,7 +519,8 @@ class ProductPage(BasePage):
         product_form.addRow("Material Package:", self._info_material)
         engineering_layout.addWidget(product_section)
 
-        defaults_section = QGroupBox("Required MDB Defaults", engineering_section)
+        defaults_section = QGroupBox("Required MDB Defaults", content)
+        self._required_defaults_section = defaults_section
         defaults_form = QFormLayout(defaults_section)
         standard_layout(defaults_form, "compact")
         self._required_default_labels = {}
@@ -529,13 +536,13 @@ class ProductPage(BasePage):
             value.setWordWrap(True)
             self._required_default_labels[key] = value
             defaults_form.addRow(label_text, value)
-        engineering_layout.addWidget(defaults_section)
-
+        defaults_section.hide()
         self._context_stack = QStackedWidget(engineering_section)
         self._context_stack.addWidget(self._build_standard_context())
         self._context_stack.addWidget(self._build_repository_context())
         engineering_layout.addWidget(self._context_stack, 1)
-        content_layout.addWidget(engineering_section, 1)
+        content_layout.addWidget(engineering_section)
+        content_layout.addWidget(defaults_section)
         content_layout.addStretch(1)
         scroll.setWidget(content)
         layout.addWidget(scroll, 1)
@@ -617,6 +624,9 @@ class ProductPage(BasePage):
 
         if product is None:
             self._loaded_product = None
+            self._product_context_empty.show()
+            self._product_context_form.hide()
+            self._required_defaults_section.hide()
             for widget in (
                 self._info_category, self._info_catalogue, self._info_status,
                 self._info_super, self._info_manufacturer, self._info_material,
@@ -627,6 +637,9 @@ class ProductPage(BasePage):
             self._refresh_required_defaults(None)
             return
 
+        self._product_context_empty.hide()
+        self._product_context_form.show()
+        self._required_defaults_section.show()
         self._info_category.setText(product.category or "-")
         self._info_catalogue.setText(product.description or "-")
         if pdm_snapshot is not None:
