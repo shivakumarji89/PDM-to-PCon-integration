@@ -1463,7 +1463,9 @@ class ProductPage(BasePage):
         if "/" in material:
             mf, pk = (part.strip() for part in material.split("/", 1))
         elif material:
-            mf = (snapshot.material_manufacturer_code or "").strip()
+            selected_manufacturer = self._identity_text(self._info_manufacturer).casefold()
+            default_mf = (defaults.get("material", "").split("/", 1)[0] or "").strip()
+            mf = "kno" if selected_manufacturer in {"kno", "knoll"} else default_mf
             pk = material
         else:
             mf = pk = ""
