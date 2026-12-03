@@ -481,7 +481,7 @@ class _OrbitStage(QWidget):
 
         if not self._center_illustration.isNull():
             # Fit the image inside the orbit without changing its aspect ratio.
-            bounds = QRectF(623, 305, 290, 330)
+            bounds = QRectF(580, 256, 376, 429)
             pixmap_width = self._center_illustration.width()
             pixmap_height = self._center_illustration.height()
             scale = min(bounds.width() / pixmap_width, bounds.height() / pixmap_height)
