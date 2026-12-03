@@ -249,7 +249,6 @@ class ArticleMdbExportService(BaseService):
                 f"WHERE com_PackageID = {int(session.package_id)}"
                 if in_session else "SELECT TOP 1 com_PackageID, com_ComGroupID FROM [tCOMd_Package]"
             ),
-            "group": "SELECT TOP 1 com_ComGroupID FROM [tCOMd_ComGroup]",
             "schemes": "SELECT com_CodeSchemeID, com_CodeSchemeName, com_PackageID FROM [tCOMd_CodeScheme]",
             "relobjs": "SELECT com_RelObjID, com_RelObjName, com_PackageID FROM [tCOMd_RelObj]",
             "texts": "SELECT com_TextID, com_TextName, com_TextTypeCode, com_PackageID FROM [tCOMd_Text]",
@@ -332,8 +331,6 @@ class ArticleMdbExportService(BaseService):
                     f"The export MDB no longer contains package {session.package_id}; "
                     "it was replaced or altered outside ProductStudio. Nothing was written.")}
             return {"ok": False, "error": "Destination MDB has no package row; Article export cannot safely assign package IDs."}
-        if comgroup_id in (None, "") and data.get("group"):
-            comgroup_id = data["group"][0].get("com_ComGroupID")
 
         by_id: dict[str, dict[str, Any]] = {}
         existing_by_code: dict[str, list[dict[str, Any]]] = {}
@@ -495,7 +492,11 @@ class ArticleMdbExportService(BaseService):
                 "com_ArticleCode": code,
                 "com_ArticleTypeCode": "C",
                 "com_PackageID": package_id,
-                "com_ComGroupID": comgroup_id,
+                # Existing Articles can legitimately belong to a ComGroup different from the
+                # package default. Preserve that assignment; only new rows use the package group.
+                "com_ComGroupID": (
+                    old.get("com_ComGroupID") if old is not None else comgroup_id
+                ),
                 "com_Discountable": True,
                 "com_OrderUnitCode": "C62",
             }
@@ -554,6 +555,12 @@ class ArticleMdbExportService(BaseService):
                     updates.append({"op": "update", "table": self.TABLE, "set": values, "where": {self.PK: row_id}})
                 expected[code] = {"id": row_id, **values}
             else:
+                if comgroup_id in (None, ""):
+                    return {"ok": False, "error": (
+                        f"Article '{code}' is new, but the destination package has no "
+                        "ComGroup assignment. Article export will not guess from an arbitrary "
+                        "tCOMd_ComGroup row. No MDB changes were made."
+                    )}
                 # Reuse the id this session already issued for the code, if free.
                 if recorded is not None and str(recorded) not in taken_ids:
                     row_id = self._int(recorded)
