@@ -996,9 +996,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         Article codes are matched exactly. OFML type labels are resolved through
         the package-scoped (com_PackageID, com_OfmlTypeID) relationship.
         """
-        self._odb_metadata_by_code = {}
-        self._odb_metadata_error = ""
         if not self.is_maintenance_module():
+            self._odb_metadata_by_code = {}
+            self._odb_metadata_error = ""
             self._odb_metadata_cache_key = None
             return
 
@@ -1006,6 +1006,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         mdb_path = str(repository.get("ocd_path") or "").strip()
         mdb_snapshot = self._context.real.mdb_import_snapshot
         if not mdb_path or mdb_snapshot is None:
+            self._odb_metadata_by_code = {}
+            self._odb_metadata_error = ""
             self._odb_metadata_cache_key = None
             return
 
@@ -1013,6 +1015,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if cache_key == self._odb_metadata_cache_key:
             return
         self._odb_metadata_cache_key = cache_key
+        self._odb_metadata_by_code = {}
+        self._odb_metadata_error = ""
 
         product = getattr(mdb_snapshot, "product", None)
         product_id = str(getattr(product, "id", "") or "")
