@@ -175,7 +175,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.snapshot.articles[0].name = ""
         result = self.service.export(self.snapshot, self.path)
         self.assertFalse(result["ok"])
-        self.assertIn("no English artshort text", result["error"])
+        self.assertIn("no English artlong text", result["error"])
         self.assertEqual(self.db.ops, [])
 
     def test_existing_article_id_is_preserved(self):
