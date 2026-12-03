@@ -500,6 +500,15 @@ class ArticleMdbExportService(BaseService):
                 "com_Discountable": True,
                 "com_OrderUnitCode": "C62",
             }
+            if old is not None and attached:
+                # These values describe an existing production Article, not merely an export
+                # default. Do not silently normalize them during an attached-workspace export.
+                for column in (
+                    "com_ArticleTypeCode", "com_Discountable", "com_OrderUnitCode",
+                    "com_ComGroupID",
+                ):
+                    if old.get(column) is not None:
+                        row_values[column] = old[column]
             if scheme_id is not None and old is not None:
                 value, action = decide(old.get("com_CodeSchemeID"), scheme_id, attached=attached,
                                        replace_existing=replace_existing_links,
