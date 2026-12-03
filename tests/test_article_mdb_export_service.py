@@ -171,6 +171,8 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.snapshot.text_blocks = []
         self.snapshot.engineering.families[0].members[0].short_description = ""
         self.snapshot.engineering.families[0].members[0].long_description = ""
+        self.snapshot.articles[0].description = ""
+        self.snapshot.articles[0].name = ""
         result = self.service.export(self.snapshot, self.path)
         self.assertFalse(result["ok"])
         self.assertIn("no English artshort text", result["error"])
