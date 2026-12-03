@@ -1038,8 +1038,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
 
         cache_key = (mdb_path.casefold(), str(package_id), id(snapshot), id(mdb_snapshot))
-        if cache_key == self._odb_metadata_cache_key:
-            return
         self._odb_metadata_cache_key = cache_key
 
         def normalize_id(value) -> str:
