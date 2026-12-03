@@ -1033,6 +1033,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
         if not mdb_path or package_id in (None, ""):
             self._odb_metadata_cache_key = None
+            self._odb_metadata_by_code = {}
+            self._odb_metadata_error = ""
             return
 
         try:
