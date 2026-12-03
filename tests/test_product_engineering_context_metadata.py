@@ -48,6 +48,8 @@ def test_workspace_and_engineering_context_share_one_panel():
         for child in page._repository_workspace.children()
     )
     assert page._repository_workspace._context is page._context
+    # Engineering Context fields are no longer wrapped in a redundant Product box.
+    assert not isinstance(page._info_catalogue.parentWidget(), QGroupBox)
 
 
 def test_populated_from_export_derivations_and_session():
