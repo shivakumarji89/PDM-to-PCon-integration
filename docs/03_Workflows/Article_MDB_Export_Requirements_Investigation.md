@@ -268,3 +268,15 @@ The following changes are committed on `main`:
 D-4 is governed by the owner decision that Code Scheme remains named after the base Article code; the UI editability mismatch remains a separate UI cleanup. D-5 and D-9 remain deferred by scope (no grammar expansion or plain Article type support). D-6 remains unresolved: member-level relation naming and explicit `RelationObject.article_codes` bindings are distinct inputs, and no approved precedence rule exists. D-11's unsafe prototype inheritance is mitigated by D-1, but legacy non-session scheme creation remains unsupported.
 
 No local Windows/ACE MDB tests have been executed for these commits. All added regression tests require execution in the local project environment before release.
+
+## CI check after implementation commits (2026-12-03)
+
+The GitHub Actions push run for `3d750fb` completed with these results:
+
+- **Build Windows EXE:** succeeded.
+- **Python Tests:** failed overall — 5,109 passed, 50 failed, 87 skipped, 8 deselected, and 22 subtests passed.
+- The failure list did not include `tests/test_article_mdb_export_service.py`; the new Article read-back regression tests were therefore not identified as failures in this run.
+- The 50 failures span other areas, including background export orchestration, UI/widget tests, pricing workflow tests, product export tests, and Windows-specific MDB bridge tests run on Ubuntu. They remain open and must be triaged separately; this run does not establish that all are environment-only.
+- The run did not execute the Windows/ACE real-MDB integration validation. A successful EXE build is not a substitute for launching the application or validating an actual MDB export.
+
+Run: [GitHub Actions run 47083738360](https://github.com/shivakumarji89/PDM-to-PCon-integration/actions/runs/47083738360).
