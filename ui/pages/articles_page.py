@@ -11,6 +11,7 @@ active snapshot (no database queries); edits update the in-memory members only.
 from __future__ import annotations
 
 import shiboken6
+from pathlib import Path
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QFrame,
@@ -1004,9 +1005,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         active. Otherwise use the active Product export session MDB. No Product
         identity defaults are substituted for values stored in the database.
         """
-        self._odb_metadata_by_code = {}
-        self._odb_metadata_error = ""
-
         snapshot = self._context.active_snapshot
         mdb_path = ""
         package_id = None
@@ -1037,8 +1035,20 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._odb_metadata_cache_key = None
             return
 
-        cache_key = (mdb_path.casefold(), str(package_id), id(snapshot), id(mdb_snapshot))
+        try:
+            file_stat = Path(mdb_path).stat()
+            file_state = (file_stat.st_mtime_ns, file_stat.st_size)
+        except OSError:
+            file_state = None
+        cache_key = (mdb_path.casefold(), str(package_id), file_state)
+        if cache_key == self._odb_metadata_cache_key:
+            return
+
+        # Clear only when the source MDB/package has changed. This keeps workflow
+        # switches and ordinary page refreshes from repeatedly querying the MDB.
         self._odb_metadata_cache_key = cache_key
+        self._odb_metadata_by_code = {}
+        self._odb_metadata_error = ""
 
         def normalize_id(value) -> str:
             if value is None:
