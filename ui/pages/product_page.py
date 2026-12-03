@@ -1224,11 +1224,8 @@ class ProductPage(BasePage):
         product = self._selected_product()
         _ = self._node_scope(item)
         if product is not None:
-            self._info_name.setText(product.name or "-")
-            self._info_code.setText(product.code or "-")
             self._info_category.setText(product.category or "-")
             self._info_catalogue.setText(product.description or "-")
-            self._info_range.setText(product.range_name or "-")
             self._refresh_export_metadata(product)
             active_snapshot = (
                 self._context.pdm_snapshot
@@ -1240,7 +1237,6 @@ class ProductPage(BasePage):
         else:
             self._info_status.setText("-")
             self._info_super.setText("-")
-            self._info_new.setText("-")
             self._refresh_required_defaults(None)
         self._update_repository_actions()
 
@@ -1258,7 +1254,6 @@ class ProductPage(BasePage):
         token = self._product_info_token
         self._info_status.setText("Loading...")
         self._info_super.setText("Loading...")
-        self._info_new.setText("Loading...")
         self._pool.start(_ProductInfoWorker(self._context.pdm_service, product, token, self._product_info_signals))
 
     def _on_product_info_finished(self, token: int, product: Product, row) -> None:
@@ -1285,7 +1280,6 @@ class ProductPage(BasePage):
         status = self._context.pdm_service._status_text(row.Status)
         self._info_status.setText(status or "-")
         self._info_super.setText("Yes" if bool(row.IsSuperProduct) else "No")
-        self._info_new.setText("Yes" if bool(row.NewProduct) else "No")
 
     def _refresh_export_metadata(self, product: Product | None = None, *, snapshot_override=None) -> None:
         """Display the canonical export identity resolved by ProductIdentity."""
