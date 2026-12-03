@@ -36,7 +36,7 @@ def test_labels_follow_the_reference_convention():
         generation_series="", export_manufacturer_override="", material_manufacturer_code="",
         material_package_code="")
     ident = ProductIdentity.from_snapshot(snap)
-    assert (ident.manufacturer_code, ident.comgroup_code, ident.comgroup_label) == ("hmx", "RATIODESKS", "RATIODESKS")
+    assert (ident.manufacturer_code, ident.comgroup_code, ident.comgroup_label) == ("hmx", "RATIODESKS", "Ratio Desks")
     assert (ident.program_code, ident.program_label) == ("ratiodesks", "Ratio Desks")
 
 
