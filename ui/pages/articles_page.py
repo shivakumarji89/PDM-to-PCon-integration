@@ -1595,9 +1595,28 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for group_name, group_rows in class_groups:
                 header_row = self._table.rowCount()
                 self._table.insertRow(header_row)
-                # Count the filtered source articles in this class group.
+                # In grouped view count the Base Article rows that will
+                # actually be rendered, not the underlying source variants.
+                if self._group_by_base:
+                    identities = self._identities()
+                    default_len = self._default_base_len()
+                    displayed_bases = set()
+                    for _family, member, article in group_rows:
+                        code = article.code if article is not None else ""
+                        base, _source = self._canonical_base(
+                            identities, member, article
+                        )
+                        if not base:
+                            base, _remaining = self._split_base(
+                                code, self._applied_length(member) or default_len
+                            )
+                        if base:
+                            displayed_bases.add(base)
+                    group_count = len(displayed_bases)
+                else:
+                    group_count = len(group_rows)
                 header_item = QTableWidgetItem(
-                    f"{group_name}  ({len(group_rows)})"
+                    f"{group_name}  ({group_count})"
                 )
                 font = header_item.font()
                 font.setBold(True)
