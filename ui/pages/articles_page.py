@@ -170,7 +170,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._mdb_mapping: tuple[dict[str, int], list[tuple[str, str]]] | None = None
         # Read-only ODB identity from the selected Maintenance repository.
         self._odb_metadata_cache_key = None
-        self._odb_metadata_by_code: dict[str, tuple[str, str, str]] = {}
+        self._odb_metadata_by_code: dict[str, tuple[str, str, str, str]] = {}
         self._odb_metadata_error = ""
         # Workflow-shell look (Maintenance only); see _apply_shell.
         self._shell_on = False
@@ -1050,7 +1050,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 {
                     "articles": (
                         "SELECT com_ArticleCode, com_PackageID, com_OfmlTypeID, "
-                        "com_ODBMF, com_ODBPK FROM [tCOMd_Article]"
+                        "com_ODBMF, com_ODBPK, com_ODBName FROM [tCOMd_Article]"
                     ),
                     "ofml_types": (
                         "SELECT com_OfmlTypeID, com_PackageID, com_OfmlTypeLabel "
@@ -1076,15 +1076,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     type_labels.get(normalize_id(row.get("com_OfmlTypeID")), ""),
                     str(row.get("com_ODBMF") or "").strip(),
                     str(row.get("com_ODBPK") or "").strip(),
+                    str(row.get("com_ODBName") or "").strip(),
                 )
         except Exception as exc:
             self._odb_metadata_by_code = {}
             self._odb_metadata_error = str(exc)
 
-    def _odb_values_for_code(self, article_code: str) -> tuple[str, str, str]:
-        """Return repository OFML type, manufacturer and product line by exact article code."""
+    def _odb_values_for_code(self, article_code: str) -> tuple[str, str, str, str]:
+        """Return OFML type, ODB manufacturer, product line and name from the selected MDB."""
         return self._odb_metadata_by_code.get(
-            str(article_code or "").strip(), ("", "", "")
+            str(article_code or "").strip(), ("", "", "", "")
         )
 
     def _mapping_signature(self):
@@ -1803,19 +1804,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._table.setItem(
                 row, _COL_SCHEME, QTableWidgetItem(member.code_scheme or base)
             )
+            odb_values = self._odb_values_for_code(code)
             for column, value in zip(
-                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK),
-                self._odb_values_for_code(code),
+                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME),
+                odb_values,
             ):
                 odb_item = QTableWidgetItem(value)
                 self._set_readonly(odb_item)
                 self._table.setItem(row, column, odb_item)
-
-            # The ODB geometry name follows the Workbench base-article naming
-            # rule, not the stored com_ODBName value from the OCD package.
-            odb_name_item = QTableWidgetItem(f"W_{base}" if base else "")
-            self._set_readonly(odb_name_item)
-            self._table.setItem(row, _COL_ODB_NAME, odb_name_item)
 
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
@@ -1932,7 +1928,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 row, _COL_SCHEME, QTableWidgetItem(rep_member.code_scheme or base)
             )
             for offset, column in enumerate(
-                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK)
+                (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME)
             ):
                 values = {entry[offset] for entry in group["odb_values"]}
                 display = next(iter(values)) if len(values) == 1 else ("Mixed" if values else "")
@@ -1941,10 +1937,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 if display == "Mixed":
                     odb_item.setToolTip("Values differ across articles in this base group.")
                 self._table.setItem(row, column, odb_item)
-
-            odb_name_item = QTableWidgetItem(f"W_{base}" if base else "")
-            self._set_readonly(odb_name_item)
-            self._table.setItem(row, _COL_ODB_NAME, odb_name_item)
 
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
