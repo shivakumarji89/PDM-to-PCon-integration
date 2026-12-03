@@ -25,7 +25,7 @@ class FakeMDB:
                 "com_ODBName": "W_WRONG", "com_TransferFilterString": "WRONG",
             }],
             "text_proto": [{
-                "com_TextName": None, "com_TextTypeCode": None,
+                "com_TextID": None, "com_TextName": None, "com_TextTypeCode": None,
                 "com_PackageID": None, "com_Text_1_en": "DONOR TEXT",
             }],
             "articles": [],
@@ -150,10 +150,12 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.db.rows["text_proto"] = []
         result = self.service.export(self.snapshot, self.path)
         self.assertTrue(result["ok"], result)
-        text_rows = next(
-            op["rows"] for op in self.db.ops
+        text_rows = [
+            row
+            for op in self.db.ops
             if op["op"] == "insert" and op["table"] == "tCOMd_Text"
-        )
+            for row in op["rows"]
+        ]
         self.assertEqual(len(text_rows), 2)
         self.assertEqual(
             [row["com_Text_1_en"] for row in text_rows],
