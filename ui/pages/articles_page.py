@@ -1561,7 +1561,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _populate_individual(self, rows: list[tuple]) -> None:
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme", "", "Export"]
+             "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
         )
         self._table.setColumnHidden(_COL_REMAINING, False)
         default_len = self._default_base_len()
