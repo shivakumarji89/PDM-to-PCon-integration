@@ -474,9 +474,7 @@ class RepositoryWorkspace(QWidget):
         self._selected_is_template = False
         self._context.register_maintenance_repository_info(None)
         self._repository_path.setText("Not connected")
-        self._repository_status.setText(
-            "Click Open Workspace to select a series from Seating or Tables."
-        )
+        self.refresh()
         self._clear_repository_btn.setEnabled(False)
         if self._context.snapshot_source == "pdm":
             from services.maintenance_alignment_service import MaintenanceAlignmentService
