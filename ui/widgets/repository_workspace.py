@@ -376,6 +376,8 @@ class RepositoryWorkspace(QWidget):
             return
 
         self._repository_path_value = str(inspection["path"])
+        if self._embedded:
+            self._clear_repository_btn.setVisible(True)
         self._repository_path.setText(self._repository_path_value)
         self._repository_status.setText(
             f"Loading: {inspection['name']}  |  "
