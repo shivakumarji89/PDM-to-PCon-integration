@@ -153,10 +153,7 @@ class RepositoryWorkspace(QWidget):
         if self._embedded:
             repository_section = self
             repository_layout = layout
-            repository_layout.setSpacing(5)
-            heading = QLabel("Workspace", self)
-            heading.setObjectName("sectionHeading")
-            repository_layout.addWidget(heading)
+            repository_layout.setSpacing(3)
         else:
             repository_section = QGroupBox("Workspace", self)
             repository_layout = QVBoxLayout(repository_section)
@@ -167,13 +164,20 @@ class RepositoryWorkspace(QWidget):
         self._repository_path.setObjectName("pageSubtitle")
         self._repository_path.setWordWrap(True)
         repository_layout.addWidget(self._repository_path)
+        if self._embedded:
+            # Product Workspace already provides the outer heading. Keep the
+            # path available for standalone use/tooltips, but avoid a second
+            # status line in the compact embedded presentation.
+            self._repository_path.hide()
 
         self._repository_status = QLabel(
             "Click Open Workspace to select a series from Seating or Tables.",
             repository_section,
         )
         self._repository_status.setObjectName("pageSubtitle")
-        self._repository_status.setWordWrap(True)
+        self._repository_status.setWordWrap(not self._embedded)
+        if self._embedded:
+            self._repository_status.setMaximumHeight(24)
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()
@@ -192,14 +196,24 @@ class RepositoryWorkspace(QWidget):
         if not self._embedded:
             layout.addWidget(repository_section)
             layout.addStretch(1)
+        else:
+            self.refresh()
 
     def refresh(self) -> None:
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}
         available = sum(1 for root in roots.values() if Path(root).is_dir())
-        self._repository_status.setText(
-            f"{available} of {len(roots)} configured repository roots available. "
-            "Click Open Workspace to select a series."
-        )
+        if self._embedded:
+            self._repository_status.setText(
+                f"Not connected  ·  {available}/{len(roots)} repository roots available"
+            )
+            self._repository_status.setToolTip(
+                "Open Workspace to select a repository series."
+            )
+        else:
+            self._repository_status.setText(
+                f"{available} of {len(roots)} configured repository roots available. "
+                "Click Open Workspace to select a series."
+            )
 
     def _repository_series_items(self) -> list[tuple[str, Path]]:
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}
