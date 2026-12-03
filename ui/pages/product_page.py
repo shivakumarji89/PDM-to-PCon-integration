@@ -2056,6 +2056,10 @@ class ProductPage(BasePage):
         return True, "Required engineering data is present."
 
     def _reset_display(self) -> None:
+        if hasattr(self, "_product_context_empty"):
+            self._product_context_empty.show()
+            self._product_context_form.hide()
+            self._required_defaults_section.hide()
         for label in (
             self._info_category, self._info_catalogue, self._info_status,
             self._info_super, self._info_manufacturer, self._info_material,
