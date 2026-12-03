@@ -36,6 +36,10 @@ def test_workspace_and_engineering_context_share_one_panel():
 
     page = _page()
     assert page._repository_workspace._embedded is True
+    assert page._repository_workspace._repository_path.isHidden()
+    assert page._repository_workspace._repository_status.wordWrap() is False
+    assert page._repository_workspace._repository_status.maximumHeight() <= 24
+    assert page._repository_workspace._repository_status.text().startswith("Not connected")
     assert page._repository_workspace._open_repository_btn.text() == "Open Workspace..."
     assert page._repository_workspace._clear_repository_btn.text() == "Clear"
     # The workspace widget no longer creates its own titled frame in ProductPage.
