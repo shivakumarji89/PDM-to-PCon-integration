@@ -1274,7 +1274,6 @@ class ProductPage(BasePage):
         if row is None:
             self._info_status.setText("-")
             self._info_super.setText("-")
-            self._info_new.setText("-")
             return
         status = self._context.pdm_service._status_text(row.Status)
         self._info_status.setText(status or "-")
