@@ -371,6 +371,39 @@ class ArticleMdbExportService(BaseService):
         new_schemes: dict[str, int] = {}
         expected: dict[str, dict[str, Any]] = {}
         warnings: list[str] = []
+        # D-6: Article and Relation exporters currently receive Article bindings
+        # from different model fields. Do not choose a winner implicitly; surface
+        # any explicit relation-object binding that disagrees with the member value.
+        relation_service = getattr(self.context, "engineering_relation_service", None)
+        ensure_relations = getattr(relation_service, "ensure_relation_objects", None)
+        if callable(ensure_relations):
+            try:
+                explicit_relations = ensure_relations(snapshot) or []
+                member_names = {self._key(item["code"]): item["relation_name"] for item in articles}
+                mismatches: dict[str, set[str]] = {}
+                for relation in explicit_relations:
+                    relation_name = str(getattr(relation, "name", "") or "").strip()
+                    if not relation_name:
+                        continue
+                    for bound_code in (getattr(relation, "article_codes", []) or []):
+                        key = self._key(bound_code)
+                        member_name = member_names.get(key)
+                        if member_name and self._key(member_name) != self._key(relation_name):
+                            mismatches.setdefault(str(bound_code).strip(), set()).add(relation_name)
+                for bound_code in sorted(mismatches, key=str.casefold):
+                    names = ", ".join(sorted(mismatches[bound_code], key=str.casefold))
+                    warnings.append(
+                        f"Article '{bound_code}': member-level relation object "
+                        f"'{member_names[self._key(bound_code)]}' differs from explicit "
+                        f"Relation Object Article binding(s) '{names}'. Article export "
+                        "continues to use the member-level value; no precedence or "
+                        "automatic link replacement is inferred."
+                    )
+            except Exception as exc:
+                warnings.append(
+                    f"Article relation-binding consistency check was unavailable: {exc}. "
+                    "No relation binding was changed."
+                )
         skipped_ambiguous = 0
         conflicts: list[dict[str, Any]] = []
         # Link policy: in an attached production workspace an existing valid link is preserved.
