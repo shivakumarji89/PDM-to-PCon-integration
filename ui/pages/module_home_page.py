@@ -430,7 +430,7 @@ class _OrbitStage(QWidget):
         self.setMinimumSize(760, 400)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._center_illustration = QPixmap(
-            str(Path(__file__).resolve().parents[2] / "resources" / "home_page_engineer.jpg")
+            str(Path(__file__).resolve().parents[2] / "resources" / "home_page_engineer.png")
         )
         self.tiles: list[_ModuleTile] = []
         for module, number, icon, accent, description in _PRIMARY_MODULES:
@@ -480,8 +480,19 @@ class _OrbitStage(QWidget):
             p.drawEllipse(QPointF(x, y), r, r)
 
         if not self._center_illustration.isNull():
-            # Keep the supplied character artwork centred inside the orbit.
-            image_rect = QRectF(636, 328, 264, 285)
+            # Fit the image inside the orbit without changing its aspect ratio.
+            bounds = QRectF(636, 328, 264, 285)
+            pixmap_width = self._center_illustration.width()
+            pixmap_height = self._center_illustration.height()
+            scale = min(bounds.width() / pixmap_width, bounds.height() / pixmap_height)
+            draw_width = pixmap_width * scale
+            draw_height = pixmap_height * scale
+            image_rect = QRectF(
+                bounds.center().x() - draw_width / 2,
+                bounds.center().y() - draw_height / 2,
+                draw_width,
+                draw_height,
+            )
             p.drawPixmap(image_rect, self._center_illustration, QRectF(self._center_illustration.rect()))
 
 class ModuleHomePage(QWidget):
