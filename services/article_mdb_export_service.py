@@ -648,8 +648,9 @@ class ArticleMdbExportService(BaseService):
         try:
             readback = db.read_table(
                 mdb,
-                "SELECT com_ArticleID, com_ArticleCode, com_PackageID, com_ComGroupID, "
-                "com_CodeSchemeID, com_RelObjID, com_ShortTextID, com_LongTextID "
+                "SELECT com_ArticleID, com_ArticleCode, com_ArticleTypeCode, com_PackageID, "
+                "com_ComGroupID, com_CodeSchemeID, com_RelObjID, com_ShortTextID, "
+                "com_LongTextID, com_Discountable, com_OrderUnitCode "
                 "FROM [tCOMd_Article] WHERE com_ArticleCode IN (" + sql_codes + ")",
             )
             expected_text_ids = {str(value) for value in new_text_ids.values()}
@@ -667,7 +668,7 @@ class ArticleMdbExportService(BaseService):
             if got is None or str(got.get("com_ArticleID")) != str(want["id"]):
                 failures.append(f"{code}: article row/id not found after write")
                 continue
-            for field in ("com_PackageID", "com_ComGroupID", "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID", "com_LongTextID"):
+            for field in ("com_ArticleTypeCode", "com_PackageID", "com_ComGroupID", "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID", "com_LongTextID", "com_Discountable", "com_OrderUnitCode"):
                 if field in want and str(got.get(field) or "") != str(want.get(field) or ""):
                     failures.append(f"{code}: {field} did not match intended value")
         verified_text_ids = {str(row.get("com_TextID")) for row in text_readback}
