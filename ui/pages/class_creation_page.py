@@ -324,6 +324,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._search.textChanged.connect(self._apply_filter)
         layout.addWidget(self._search)
 
+        self._manage_classifications_btn = QPushButton("Manage Classifications", box)
+        self._manage_classifications_btn.setToolTip(
+            "Review or change how imported MDB classes are classified."
+        )
+        self._manage_classifications_btn.clicked.connect(self._manage_mdb_classifications)
+        self._manage_classifications_btn.setVisible(False)
+        layout.addWidget(self._manage_classifications_btn)
+
         # Split the classes into one group per product range (desk / screen /
         # wire management). Off = the historical flat <Category>_* classes.
         self._split_cb = QCheckBox("Split by group", box)
@@ -1317,6 +1325,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         category = self._category_label()
         snap = self._context.active_snapshot
+        self._manage_classifications_btn.setVisible(
+            MdbClassificationService.is_mdb_snapshot(snap)
+        )
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
             self._user_edited_props.clear()
@@ -1516,6 +1527,68 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             sum(len(m) for m in overrides.values()),
             tuple(sorted(getattr(snapshot, "ignored_ranges", None) or [])),
         )
+
+    def _manage_mdb_classifications(self) -> None:
+        """Edit imported MDB class purposes from inside Class Creation."""
+        snapshot = self._context.active_snapshot
+        if not MdbClassificationService.is_mdb_snapshot(snapshot):
+            return
+        classes = list(getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
+        if not classes:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Manage MDB Classifications")
+        dialog.resize(720, 560)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(
+            "Review the imported class purpose. Automatic defaults come from the "
+            "linked English Text-block description: Features = Attribute, "
+            "Option = Option, and all other descriptions = Misc.",
+            dialog,
+        ))
+        table = QTableWidget(dialog)
+        table.setColumnCount(2)
+        table.setHorizontalHeaderLabels(["MDB Class", "Class Type"])
+        table.setRowCount(len(classes))
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(1, 190)
+        current = getattr(snapshot, "mdb_class_types", {}) or {}
+        for row, engineering_class in enumerate(classes):
+            name = QTableWidgetItem(str(engineering_class.name))
+            name.setFlags(name.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            name.setData(Qt.ItemDataRole.UserRole, str(engineering_class.id))
+            table.setItem(row, 0, name)
+            combo = QComboBox(table)
+            combo.addItems(("Attribute", "Option", "Misc"))
+            selected = current.get(str(engineering_class.id), "Misc")
+            combo.setCurrentText(selected if selected in ("Attribute", "Option", "Misc") else "Misc")
+            table.setCellWidget(row, 1, combo)
+        layout.addWidget(table, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel,
+            dialog,
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        mapping = {}
+        for row in range(table.rowCount()):
+            item = table.item(row, 0)
+            combo = table.cellWidget(row, 1)
+            if item is not None and combo is not None:
+                class_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
+                if class_id:
+                    mapping[class_id] = combo.currentText()
+        snapshot.mdb_class_types = mapping
+        self._context.snapshot_manager.mark_modified()
+        self.refresh()
 
     def _mdb_classified_property_ids(self, class_type: str) -> set[str]:
         """Return property IDs belonging to imported MDB classes of a type."""
