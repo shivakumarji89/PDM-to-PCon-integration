@@ -33,96 +33,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from services.mdb_classification_service import MdbClassificationService
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.workers.background_task import ReportedTask
 from core.cancellation import checkpoint
-
-
-class _RepositoryClassTypeDialog(QDialog):
-    """Let the user classify imported MDB classes before repository activation."""
-
-    TYPES = ("Attribute", "Option", "Misc", "Unclassified")
-
-    def __init__(self, snapshot, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Classify Repository Classes")
-        self.resize(720, 560)
-        self._snapshot = snapshot
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
-            "Classify the imported MDB classes so Class Creation can distinguish "
-            "Attribute, Option and Misc classes. Names such as ATTR/ATTRIBUTE and "
-            "OPT/OPTION are suggested automatically; review the suggestions before applying.",
-            self,
-        ))
-
-        self._table = QTableWidget(self)
-        self._table.setColumnCount(2)
-        self._table.setHorizontalHeaderLabels(["Class Name", "Class Type"])
-        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.Stretch
-        )
-        self._table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Fixed
-        )
-        self._table.setColumnWidth(1, 190)
-        self._table.verticalHeader().setDefaultSectionSize(40)
-
-        classes = list(snapshot.engineering.classes if snapshot.engineering else [])
-        self._table.setRowCount(len(classes))
-        existing = getattr(snapshot, "mdb_class_types", {}) or {}
-        for row, cls in enumerate(classes):
-            name_item = QTableWidgetItem(cls.name)
-            name_item.setData(Qt.ItemDataRole.UserRole, str(cls.id))
-            name_item.setFlags(name_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            self._table.setItem(row, 0, name_item)
-
-            combo = QComboBox(self._table)
-            combo.addItems(self.TYPES)
-            # The global QComboBox stylesheet uses vertical padding that can
-            # clip text when the combo is embedded in a table cell. Give the
-            # editor enough height and width for the complete class type.
-            combo.setMinimumHeight(30)
-            combo.setMinimumWidth(170)
-            combo.setSizeAdjustPolicy(
-                QComboBox.SizeAdjustPolicy.AdjustToContents
-            )
-            current = existing.get(str(cls.id))
-            suggested = current if current in self.TYPES else MdbClassificationService.suggest(cls.name)
-            combo.setCurrentText(suggested)
-            combo.setToolTip(
-                f"Suggested from class name: {suggested}. Review and change if needed."
-            )
-            self._table.setCellWidget(row, 1, combo)
-
-        layout.addWidget(self._table, 1)
-
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel,
-            self,
-        )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Apply Classification")
-        buttons.accepted.connect(self._apply)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-
-    def _apply(self) -> None:
-        mapping: dict[str, str] = {}
-        for row in range(self._table.rowCount()):
-            name_item = self._table.item(row, 0)
-            combo = self._table.cellWidget(row, 1)
-            if name_item is None or combo is None:
-                continue
-            class_id = str(name_item.data(Qt.ItemDataRole.UserRole) or "")
-            if class_id:
-                mapping[class_id] = combo.currentText()
-        self._snapshot.mdb_class_types = mapping
-        self.accept()
 
 
 class RepositoryWorkspace(QWidget):
@@ -439,16 +352,6 @@ class RepositoryWorkspace(QWidget):
             return
         repository, _data, snapshot, total_rows = payload
         repository["is_template"] = self._selected_is_template
-        classification_dialog = _RepositoryClassTypeDialog(snapshot, self)
-        if classification_dialog.exec() != QDialog.DialogCode.Accepted:
-            self._repository_extract_reporter.finish(
-                False, "Repository class classification cancelled."
-            )
-            self._repository_status.setText(
-                "Repository loaded; class classification cancelled."
-            )
-            return
-
         self._context.register_maintenance_repository_info(repository)
         self._context.register_mdb_import_snapshot(snapshot)
         if self._context.snapshot_source == "pdm" and self._context.pdm_snapshot is not None:
