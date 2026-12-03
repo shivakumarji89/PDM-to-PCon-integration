@@ -101,6 +101,8 @@ class MdbPackageData:
     com_group: dict[str, Any] | None = None
     tables: dict[str, MdbTableData] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    #: Rows of caller-supplied ``extra_queries`` (see :meth:`MdbReverseEngineeringService.read`).
+    extras: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     @property
     def table_counts(self) -> dict[str, int]:
@@ -137,12 +139,16 @@ class MdbReverseEngineeringService(BaseService):
         *,
         include_prices: bool = False,
         tables: Iterable[str] | None = None,
+        extra_queries: dict[str, str] | None = None,
     ) -> MdbPackageData:
         """Read the selected OCD tables from ``mdb_path``.
 
         By default only package metadata and structural/engineering tables are
         loaded.  Pricing is opt-in because it has its own maintenance pipeline.
         ``tables`` may narrow the read to a specific allow-listed set.
+        ``extra_queries`` ({name: SELECT}) are run inside the first (light) bridge batch, so a caller
+        needing a few more small lookups does not pay another bridge launch; their rows land in
+        ``MdbPackageData.extras``.
         """
         path = Path(mdb_path)
         result = MdbPackageData(path=str(path))
@@ -165,12 +171,17 @@ class MdbReverseEngineeringService(BaseService):
         # tables still share one batch and only the heavy tables get their own.
         table_names = tuple(dict.fromkeys(("tCOMd_Package", "tCOMd_ComGroup") + tuple(requested)))
         rows_by_table: dict[str, list[dict[str, Any]]] = {}
-        for batch in self._read_batches(table_names):
+        extra_queries = dict(extra_queries or {})
+        for index, batch in enumerate(self._read_batches(table_names)):
             checkpoint()
-            rows_by_table.update(self.context.mdb_service.read_tables(
-                path, {table: f"SELECT * FROM [{table}]" for table in batch},
-            ))
+            queries = {table: f"SELECT * FROM [{table}]" for table in batch}
+            if index == 0 and extra_queries:
+                # Prefixed so an extra name can never shadow a table name.
+                queries.update({f"__extra__:{name}": sql for name, sql in extra_queries.items()})
+            rows_by_table.update(self.context.mdb_service.read_tables(path, queries))
         checkpoint()
+        for name in extra_queries:
+            result.extras[name] = rows_by_table.pop(f"__extra__:{name}", [])
 
         package_rows = rows_by_table.get("tCOMd_Package", [])
         group_rows = rows_by_table.get("tCOMd_ComGroup", [])
@@ -209,6 +220,26 @@ class MdbReverseEngineeringService(BaseService):
         snapshot.metadata.source = "MDB"
         snapshot.metadata.product_code = program
         snapshot.metadata.notes = f"Imported from {data.path}"
+
+        # Engineering Context identity comes from this MDB itself, so it is populated without PDM.
+        # Only values the MDB actually stores are set; anything absent keeps the snapshot default.
+        if label:
+            snapshot.generation_program_label = label
+        material_mf = str(package.get("com_MaterialMF") or "").strip()
+        material_pk = str(package.get("com_MaterialPK") or "").strip()
+        if material_mf and material_pk:
+            snapshot.material_manufacturer_code = material_mf
+            snapshot.material_package_code = material_pk
+        manufacturer_id = package.get("com_ManufacturerID")
+        if manufacturer_id in (None, ""):
+            manufacturer_id = (data.com_group or {}).get("com_ManufacturerID")
+        if manufacturer_id not in (None, ""):
+            for row in data.extras.get("mdb_manufacturers", []):
+                if str(row.get("com_ManufacturerID")) == str(manufacturer_id):
+                    code = str(row.get("reg_ManufacturerCode") or "").strip()
+                    if code:
+                        snapshot.export_manufacturer_override = code
+                    break
 
         # Discover every language column exposed by this MDB instead of
         # assuming the legacy four-language set. Access returns the actual

@@ -163,8 +163,12 @@ class ArticleMdbExportService(BaseService):
     def export_to_session(
         self, snapshot: Snapshot, session: MdbExportSession, selected_article_ids: set[str],
         dry_run: bool = False, replace_existing_links: bool = False,
+        overwrite_existing: bool = True,
     ) -> dict[str, Any]:
         """Export the selected articles into the product's session MDB.
+
+        ``overwrite_existing=False`` leaves every existing matching Article row untouched (only
+        new Articles are inserted); the result's ``existing`` count lets a caller ask first.
 
         In an attached production workspace an existing valid relation-object / code-scheme link of an
         article is preserved and reported in ``conflicts``; ``replace_existing_links=True`` is the
@@ -195,6 +199,7 @@ class ArticleMdbExportService(BaseService):
             snapshot, session.mdb_path, dry_run=dry_run,
             selected_article_ids=selected_article_ids, session=session,
             replace_existing_links=replace_existing_links,
+            overwrite_existing=overwrite_existing,
         )
         if not result.get("ok") or dry_run:
             return result
@@ -220,6 +225,7 @@ class ArticleMdbExportService(BaseService):
         selected_article_ids: set[str] | None = None,
         session: MdbExportSession | None = None,
         replace_existing_links: bool = False,
+        overwrite_existing: bool = True,
     ) -> dict[str, Any]:
         mdb = Path(mdb_path)
         if not mdb.is_file():
@@ -425,6 +431,8 @@ class ArticleMdbExportService(BaseService):
                     "No relation binding was changed."
                 )
         skipped_ambiguous = 0
+        existing_count = 0
+        skipped_existing = 0
         conflicts: list[dict[str, Any]] = []
         # Link policy: in an attached production workspace an existing valid link is preserved.
         attached = in_session and is_attached(session)
@@ -471,6 +479,17 @@ class ArticleMdbExportService(BaseService):
                     warnings.append(f"Article '{code}' has {len(matches)} destination rows; skipped rather than guessing.")
                     continue
                 old = matches[0] if matches else None
+            if old is not None:
+                if old.get("com_ArticleID") in (None, ""):
+                    skipped_ambiguous += 1
+                    warnings.append(f"Article '{code}': existing row has no com_ArticleID; skipped.")
+                    continue
+                existing_count += 1
+                if not overwrite_existing:
+                    # Declined overwrite: keep the row, its key and links exactly as they are.
+                    skipped_existing += 1
+                    expected[code] = {"id": old.get("com_ArticleID")}
+                    continue
             scheme_id = resolve(scheme_by_name, item["scheme_name"], "Code Scheme")
             if (scheme_id is None and in_session
                     and not scheme_by_name.get(self._key(item["scheme_name"]))
@@ -673,6 +692,7 @@ class ArticleMdbExportService(BaseService):
             "ok": True, "dry_run": dry_run, "inserted": len(inserts),
             "updated": len(updates), "unchanged": len(articles) - len(inserts) - len(updates) - skipped_ambiguous,
             "skipped_ambiguous": skipped_ambiguous, "warnings": warnings,
+            "existing": existing_count, "skipped_existing": skipped_existing,
             "articles": len(articles), "mdb_path": str(mdb),
             "schemes_created": len(scheme_inserts),
             "text_placeholders_created": len(text_inserts),

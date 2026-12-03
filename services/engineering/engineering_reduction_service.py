@@ -19,6 +19,7 @@ from services.engineering.class_naming import is_attribute_class
 from core.cancellation import checkpoint, OperationCancelled
 
 import re
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
@@ -1489,9 +1490,18 @@ class EngineeringReductionService(BaseService):
             )
         return tuple(candidates)
 
-    #: ``(snapshot, inputs, verdicts)`` computed off the UI thread by
-    #: :meth:`prewarm_article_set_validation`, consumed by the next call.
-    _prewarmed_validation: tuple | None = None
+    #: Results computed off the UI thread by :meth:`prewarm_article_set_validation`, keyed by the exact
+    #: snapshot object: ``id(snapshot) -> (snapshot, inputs, verdicts)``. Holding the snapshot keeps its id
+    #: unique while the entry lives. Bounded (oldest evicted); an entry is consumed exactly once.
+    _PREWARM_LIMIT = 3
+    _PREWARM_LOCK = threading.RLock()
+
+    def _prewarm_state(self) -> tuple[dict, dict]:
+        with self._PREWARM_LOCK:
+            state = self.__dict__.get("_prewarm_state_pair")
+            if state is None:
+                state = self.__dict__["_prewarm_state_pair"] = ({}, {})  # results (insertion-ordered), in-flight
+            return state
 
     @staticmethod
     def _validation_inputs(snapshot: Snapshot, language_id: Any, per_product_range: bool) -> tuple:
@@ -1513,28 +1523,75 @@ class EngineeringReductionService(BaseService):
         """Run :meth:`validate_article_sets` on a worker so the UI thread need not.
 
         The legacy ``ProductsList`` proof is live PDM SQL; the Articles
-        workspace asks for it on the UI thread right after a family load, which
-        froze the window and its progress popup for 10+ seconds. The verdicts
-        are identical - only the thread differs - and are handed to the next
-        ``validate_article_sets`` call for the same snapshot state, exactly
-        once. A failure is not fatal: the caller then asks PDM itself, as it
-        always did. Cancellation still propagates.
+        workspace asks for it right after a product/family load, which froze
+        the window. The verdicts are identical - only the thread differs - and
+        are stored against the exact snapshot object and its article-set
+        contents, then handed to the next ``validate_article_sets`` /
+        :meth:`take_prewarmed_validation` for that same state, exactly once.
+
+        Several snapshots can be prewarmed at once; each result stays isolated
+        under its own snapshot. A second request for the same snapshot state
+        waits for the running computation instead of repeating it. A failure
+        is not fatal and stores nothing. Cancellation still propagates.
         """
-        self._prewarmed_validation = None
         if snapshot is None:
+            return
+        results, in_flight = self._prewarm_state()
+        inputs = self._validation_inputs(snapshot, language_id, per_product_range)
+        key = (id(snapshot), inputs)
+        with self._PREWARM_LOCK:
+            entry = results.get(id(snapshot))
+            if entry is not None and entry[0] is snapshot and entry[1] == inputs:
+                return  # already computed for this exact state
+            running = in_flight.get(key)
+            owner = running is None
+            if owner:
+                running = in_flight[key] = threading.Event()
+        if not owner:
+            running.wait()
             return
         try:
             verdicts = self.validate_article_sets(snapshot, language_id, per_product_range)
+            checkpoint()
+            with self._PREWARM_LOCK:
+                results.pop(id(snapshot), None)
+                results[id(snapshot)] = (snapshot, inputs, verdicts)
+                while len(results) > self._PREWARM_LIMIT:
+                    results.pop(next(iter(results)))  # obsolete: oldest first
         except OperationCancelled:
             raise
         except Exception:
             return
-        checkpoint()
-        self._prewarmed_validation = (
-            snapshot,
-            self._validation_inputs(snapshot, language_id, per_product_range),
-            verdicts,
-        )
+        finally:
+            with self._PREWARM_LOCK:
+                in_flight.pop(key, None)
+            running.set()
+
+    def take_prewarmed_validation(
+        self, snapshot: Snapshot | None, language_id: Any = 1, per_product_range: bool = True
+    ) -> tuple[ArticleSetValidation, ...] | None:
+        """The prewarmed verdicts for exactly this snapshot state (consumed), else ``None``.
+
+        Never computes anything, so it is safe on the UI thread. An entry for the
+        same snapshot whose article sets have since changed is obsolete and dropped.
+        """
+        if snapshot is None:
+            return None
+        results, _in_flight = self._prewarm_state()
+        inputs = self._validation_inputs(snapshot, language_id, per_product_range)
+        with self._PREWARM_LOCK:
+            entry = results.get(id(snapshot))
+            if entry is None or entry[0] is not snapshot:
+                return None
+            del results[id(snapshot)]
+            return entry[2] if entry[1] == inputs else None
+
+    def validate_article_sets_off_ui(
+        self, snapshot: Snapshot | None, language_id: Any = 1, per_product_range: bool = True
+    ) -> tuple[ArticleSetValidation, ...]:
+        """Verdicts for a worker thread: shares a running prewarm of this snapshot, else computes."""
+        self.prewarm_article_set_validation(snapshot, language_id, per_product_range)
+        return self.validate_article_sets(snapshot, language_id, per_product_range)
 
     def validate_article_sets(
         self,
@@ -1563,16 +1620,17 @@ class EngineeringReductionService(BaseService):
         rather than silently skipping the check. Mutates nothing - in
         particular no ``reduced_article`` and no article code, so the
         after-dot order-code suffix is untouched.
+
+        This call may be slow (live PDM SQL): UI code must use
+        :meth:`take_prewarmed_validation` and a worker, never call it directly.
         """
         if snapshot is None:
             return ()
         # One-shot hand-off from a background prewarm of this exact snapshot
         # state; any other call (or a changed snapshot) asks PDM as before.
-        prewarmed, self._prewarmed_validation = self._prewarmed_validation, None
-        if prewarmed is not None and prewarmed[:2] == (
-            snapshot, self._validation_inputs(snapshot, language_id, per_product_range)
-        ):
-            return prewarmed[2]
+        prewarmed = self.take_prewarmed_validation(snapshot, language_id, per_product_range)
+        if prewarmed is not None:
+            return prewarmed
         candidates = self.candidate_families(snapshot, per_product_range)
         if not candidates:
             return ()

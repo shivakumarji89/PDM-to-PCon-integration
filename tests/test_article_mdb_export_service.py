@@ -250,6 +250,51 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(result["unchanged"], 1)
         self.assertEqual(self.db.ops, [])
 
+    def _seed_stale_existing(self):
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 20,
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": False, "com_OrderUnitCode": "C62",
+        }]
+
+    def test_existing_article_is_reported_and_overwritten_when_approved(self):
+        self._seed_stale_existing()
+        preview = self.service.export(self.snapshot, self.path, dry_run=True)
+        self.assertEqual((preview["existing"], preview["updated"]), (1, 1))
+        self.assertEqual(self.db.ops, [])
+        result = self.service.export(self.snapshot, self.path, overwrite_existing=True)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual((result["updated"], result["inserted"]), (1, 0))
+        row = self.db.rows["articles"][0]
+        self.assertEqual(row["com_ArticleID"], 91)
+        self.assertIs(row["com_Discountable"], True)
+
+    def test_declined_overwrite_leaves_existing_article_untouched_and_inserts_new_ones(self):
+        self._seed_stale_existing()
+        result = self.service.export(self.snapshot, self.path, overwrite_existing=False)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual((result["existing"], result["skipped_existing"], result["updated"]), (1, 1, 0))
+        self.assertEqual(self.db.ops, [])
+        self.assertIs(self.db.rows["articles"][0]["com_Discountable"], False)
+        # A genuinely new Article is still inserted when the existing one is declined.
+        self.db.rows["articles"][0]["com_ArticleCode"] = "OTHER"
+        result = self.service.export(self.snapshot, self.path, overwrite_existing=False)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual((result["inserted"], result["existing"]), (1, 0))
+
+    def test_ambiguous_existing_match_is_never_overwritten(self):
+        self._seed_stale_existing()
+        self.db.rows["articles"].append({**self.db.rows["articles"][0], "com_ArticleID": 92})
+        result = self.service.export(self.snapshot, self.path, overwrite_existing=True)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual((result["skipped_ambiguous"], result["updated"], result["existing"]), (1, 0, 0))
+        self.assertEqual(self.db.ops, [])
+
     # -- relation-object link policy (attached production workspaces) -----------------------------
 
     def _attached(self, attached=True):

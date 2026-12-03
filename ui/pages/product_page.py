@@ -126,12 +126,13 @@ class _LoadWorker(QRunnable):
     """Loads a product into the snapshot off the UI thread."""
 
     def __init__(self, pdm_service, product, token: int,
-                 signals: _LoadSignals) -> None:
+                 signals: _LoadSignals, prepare=None) -> None:
         super().__init__()
         self._pdm_service = pdm_service
         self._product = product
         self._token = token
         self._signals = signals
+        self._prepare = prepare
 
     def run(self) -> None:
         started = time.perf_counter()
@@ -140,9 +141,17 @@ class _LoadWorker(QRunnable):
         except Exception as error:  # defensive: never crash the worker thread
             self._signals.failed.emit(self._token, f"Unexpected error: {error}")
         else:
+            prepared = None
+            if self._prepare is not None and result.ok and result.snapshot is not None:
+                try:
+                    prepared = self._prepare(result.snapshot)
+                except Exception:
+                    # Not prepared: the finished handler redoes the steps itself, so any error
+                    # surfaces exactly where it always did.
+                    prepared = None
             duration = time.perf_counter() - started
             self._signals.finished.emit(
-                self._token, (self._product, result, duration)
+                self._token, (self._product, result, duration, prepared)
             )
 
 # Map the ProgressReporter log kinds to Activity log levels.
@@ -808,21 +817,68 @@ class ProductPage(BasePage):
             )
             return
 
-        try:
-            record = self._context.maintenance_repository_link_service.establish(
-                repository=self._context.maintenance_repository_link_service.inspect_repository(
-                    repository_path
-                ),
-                pdm_candidate=product,
+        service = self._context.maintenance_repository_link_service
+
+        def apply(record) -> None:
+            self._repository_workspace._repository_status.setText(
+                f"Linked to {record['pdm']['product_code'] or product.code} "
+                f"({record['repository']['name']})."
             )
+
+        try:
+            # Warm cache: no MDB is opened, so finish synchronously exactly as before.
+            info = service.inspect_repository_cached(repository_path)
+            if info is not None:
+                apply(service.establish(repository=info, pdm_candidate=product))
+                return
         except Exception as error:
             QMessageBox.warning(self, "Repository", str(error))
             return
 
-        self._repository_workspace._repository_status.setText(
-            f"Linked to {record['pdm']['product_code'] or product.code} "
-            f"({record['repository']['name']})."
-        )
+        # Cold: the MDB bridge takes seconds, so inspect on a worker and establish on completion.
+        from PySide6.QtCore import QThreadPool
+        from ui.workers.background_task import BackgroundTask
+
+        self._establish_token = getattr(self, "_establish_token", 0) + 1
+        token = self._establish_token
+        status = self._repository_workspace._repository_status
+        inspecting = "Inspecting repository..."
+        self._establish_repository_btn.setEnabled(False)
+        status.setText(inspecting)
+
+        def release_status() -> None:
+            # Give the status back to the workspace, but only if it is still our "Inspecting" text:
+            # anything else was written by a newer repository selection/load and must stay.
+            if status.text() == inspecting:
+                self._repository_workspace.refresh()
+
+        def work(_emit):
+            return service.inspect_repository(repository_path)
+
+        def finished(info) -> None:
+            if token != self._establish_token:
+                return  # superseded by a newer request, which owns the status now
+            self._update_repository_actions()
+            if self._repository_workspace.repository_path != repository_path:
+                release_status()  # the repository changed while inspecting; never link a stale one
+                return
+            try:
+                apply(service.establish(repository=info, pdm_candidate=product))
+            except Exception as error:
+                release_status()
+                QMessageBox.warning(self, "Repository", str(error))
+
+        def failed(message: str) -> None:
+            if token != self._establish_token:
+                return
+            self._update_repository_actions()
+            release_status()
+            QMessageBox.warning(self, "Repository", message)
+
+        task = BackgroundTask(work)
+        task.signals.finished.connect(finished)
+        task.signals.failed.connect(failed)
+        QThreadPool.globalInstance().start(task)
 
     def _repository_link_product(self) -> Product | None:
         """PDM product for Repository Link: selected leaf, else the loaded product."""
@@ -1326,7 +1382,9 @@ class ProductPage(BasePage):
         identity = ProductIdentity.from_snapshot(snapshot) if same else ProductIdentity.from_product(product)
 
         manufacturer = ""
-        if same:
+        # An MDB-sourced snapshot is its own source of truth; an old export session must not feed it.
+        mdb_sourced = getattr(getattr(snapshot, "metadata", None), "source", "") == "MDB"
+        if same and not mdb_sourced:
             try:
                 session = self._context.mdb_export_session_service.get_active(snapshot)
             except Exception:  # missing/unreadable session file: no manufacturer to show
@@ -1371,6 +1429,8 @@ class ProductPage(BasePage):
         labels = getattr(self, "_required_default_labels", None)
         if labels is None:
             return
+        # Invalidate any in-flight computation: only the newest request may update the labels.
+        self._required_defaults_token = getattr(self, "_required_defaults_token", 0) + 1
         snapshot = snapshot or (
             self._context.pdm_snapshot
             if self._context_module == WorkbenchModule.MAINTENANCE
@@ -1389,15 +1449,52 @@ class ProductPage(BasePage):
             target_path = session.mdb_path if session is not None else None
         except Exception:
             target_path = None
+        repository_info = self._context.maintenance_repository_info
+        token = self._required_defaults_token
         try:
-            service = ProductMdbExportService(self._context)
-            items = service.required_default_items(
-                snapshot, self._context.maintenance_repository_info, target_path)
+            # Fast path: everything needed is already cached, so no MDB is opened on this thread.
+            items = ProductMdbExportService(self._context).required_default_items_cached(
+                snapshot, repository_info, target_path)
         except Exception as exc:
-            for label in labels.values():
-                label.setText(f"Unable to inspect: {exc}")
+            self._apply_required_defaults(None, f"Unable to inspect: {exc}")
+            return
+        if items is not None:
+            self._apply_required_defaults(items)
             return
 
+        # Cache miss: the MDB reads run on a worker; the UI thread never waits for them.
+        from PySide6.QtCore import QThreadPool
+        from ui.workers.background_task import BackgroundTask
+
+        for label in labels.values():
+            label.setText("Checking MDB defaults...")
+            label.setToolTip("")
+        context = self._context
+
+        def work(_emit):
+            return ProductMdbExportService(context).required_default_items(
+                snapshot, repository_info, target_path)
+
+        task = BackgroundTask(work)
+        task.signals.finished.connect(
+            lambda result, t=token: self._on_required_defaults_ready(t, result))
+        task.signals.failed.connect(
+            lambda message, t=token: self._on_required_defaults_ready(t, None, message))
+        QThreadPool.globalInstance().start(task)
+
+    def _on_required_defaults_ready(self, token: int, items, error: str = "") -> None:
+        if token != getattr(self, "_required_defaults_token", None):
+            return  # superseded by a newer refresh
+        self._apply_required_defaults(items, f"Unable to inspect: {error}" if error else "")
+
+    def _apply_required_defaults(self, items, error: str = "") -> None:
+        labels = getattr(self, "_required_default_labels", None)
+        if labels is None:
+            return
+        if items is None:
+            for label in labels.values():
+                label.setText(error or "Unable to inspect.")
+            return
         by_name = {entry["name"]: entry for entry in items}
         for name, label in labels.items():
             entry = by_name.get(name)
@@ -1937,15 +2034,33 @@ class ProductPage(BasePage):
         token = self._load_token
         self._pending_product = product
         self._set_actions_enabled(False)
+        context = self._context
+        mdb_scope = (
+            context.mdb_import_snapshot
+            if self._context_module == WorkbenchModule.MAINTENANCE else None
+        )
+
+        def prepare(snapshot):
+            # The same steps _on_load_finished used to run on the UI thread, in the same order,
+            # plus the PDM-validation prewarm that the Articles page would otherwise compute
+            # synchronously on first refresh. The prewarm is keyed to this exact snapshot state.
+            if mdb_scope is not None:
+                from services.maintenance_alignment_service import MaintenanceAlignmentService
+                MaintenanceAlignmentService(context).prepare_pdm_scope(snapshot, mdb_scope)
+            context.engineering_initialization_service.initialize(snapshot)
+            context.engineering_reduction_service.prewarm_article_set_validation(snapshot)
+            return (snapshot, mdb_scope)
+
         worker = _LoadWorker(
-            self._context.pdm_service, product, token, self._load_signals
+            self._context.pdm_service, product, token, self._load_signals, prepare
         )
         self._pool.start(worker)
 
     def _on_load_finished(self, token: int, payload) -> None:
         if token != self._load_token:
             return
-        product, result, duration = payload
+        product, result, duration, *rest = payload
+        prepared = rest[0] if rest else None
         self._set_actions_enabled(True)
         if not result.ok:
             QMessageBox.warning(self, "Load Product", result.message)
@@ -1953,18 +2068,33 @@ class ProductPage(BasePage):
 
         self._loaded_product = product
         # PDMService creates the newly loaded PDM snapshot as active.
-        pdm_snapshot = self._context.active_snapshot
-        if self._context_module == WorkbenchModule.MAINTENANCE:
-            # Maintenance may use the already-loaded released MDB as the
-            # authoritative base-length source. This is deliberately opt-in;
-            # Development keeps the standard PDM loading semantics unchanged.
-            if self._context.mdb_import_snapshot is not None:
-                from services.maintenance_alignment_service import MaintenanceAlignmentService
-                MaintenanceAlignmentService(self._context).prepare_pdm_scope(
-                    pdm_snapshot,
-                    self._context.mdb_import_snapshot,
-                )
-        self._context.engineering_initialization_service.initialize(pdm_snapshot)
+        # The snapshot THIS load produced. Overlapping loads each activate their own snapshot from
+        # their worker, so the manager's active one may belong to a different, later-finishing load.
+        pdm_snapshot = result.snapshot or self._context.active_snapshot
+        # The worker already ran scope preparation + engineering initialisation + validation
+        # prewarm for this snapshot against the same MDB scope; redo them here only if it did not
+        # (worker failure) or the inputs changed while loading.
+        current_scope = (
+            self._context.mdb_import_snapshot
+            if self._context_module == WorkbenchModule.MAINTENANCE else None
+        )
+        already_prepared = (
+            prepared is not None
+            and prepared[0] is pdm_snapshot
+            and prepared[1] is current_scope
+        )
+        if not already_prepared:
+            if self._context_module == WorkbenchModule.MAINTENANCE:
+                # Maintenance may use the already-loaded released MDB as the
+                # authoritative base-length source. This is deliberately opt-in;
+                # Development keeps the standard PDM loading semantics unchanged.
+                if self._context.mdb_import_snapshot is not None:
+                    from services.maintenance_alignment_service import MaintenanceAlignmentService
+                    MaintenanceAlignmentService(self._context).prepare_pdm_scope(
+                        pdm_snapshot,
+                        self._context.mdb_import_snapshot,
+                    )
+            self._context.engineering_initialization_service.initialize(pdm_snapshot)
         self._context.register_pdm_snapshot(pdm_snapshot)
         if self._context_module == WorkbenchModule.MAINTENANCE:
             if self._context.mdb_import_snapshot is not None:

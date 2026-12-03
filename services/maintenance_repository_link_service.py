@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from services import mdb_read_cache
 from services.base_service import BaseService
 
 
@@ -18,6 +19,7 @@ class MaintenanceRepositoryLinkService(BaseService):
 
     VERSION = 1
     OCD_FILE = "pcr_data_com_ocd.mdb"
+    _INSPECT_CACHE_KEY = "repository_inspection"
 
     @property
     def _path(self) -> Path:
@@ -60,8 +62,11 @@ class MaintenanceRepositoryLinkService(BaseService):
     def get(self, repository_path: str | Path) -> dict[str, Any] | None:
         return self._read()["connections"].get(self._key(repository_path))
 
-    def inspect_repository(self, repository_path: str | Path) -> dict[str, Any]:
-        """Read only package identity needed to establish a link."""
+    def locate_repository(self, repository_path: str | Path) -> dict[str, Any]:
+        """Filesystem-only validation of a repository folder (never opens the MDB).
+
+        Raises the same ``ValueError`` messages as :meth:`inspect_repository`. Safe on the UI thread.
+        """
         folder = Path(repository_path)
         if not folder.is_dir():
             raise ValueError("Selected repository folder does not exist.")
@@ -71,13 +76,16 @@ class MaintenanceRepositoryLinkService(BaseService):
             raise ValueError(
                 f"Repository does not contain {self.OCD_FILE}."
             )
+        return {
+            "path": str(folder.resolve()),
+            "name": folder.name,
+            "ocd_path": str(mdb_path),
+        }
 
-        rows = self.context.mdb_service.read_table(
-            mdb_path,
-            "SELECT reg_ProgramCode, reg_VersionMajor, reg_VersionMinor, "
-            "reg_VersionBuild FROM tCOMd_Package",
-        )
-        row = rows[0] if rows else {}
+    @staticmethod
+    def describe_repository(location: dict[str, Any], package_row: dict[str, Any] | None) -> dict[str, Any]:
+        """Combine :meth:`locate_repository` output with the first ``tCOMd_Package`` row."""
+        row = package_row or {}
         version_parts = [
             row.get("reg_VersionMajor"),
             row.get("reg_VersionMinor"),
@@ -86,14 +94,56 @@ class MaintenanceRepositoryLinkService(BaseService):
         version = ".".join(str(value) for value in version_parts) if all(
             value is not None for value in version_parts
         ) else ""
-
         return {
-            "path": str(folder.resolve()),
-            "name": folder.name,
-            "code": str(row.get("reg_ProgramCode") or folder.name),
+            "path": location["path"],
+            "name": location["name"],
+            "code": str(row.get("reg_ProgramCode") or location["name"]),
             "version": version,
-            "ocd_path": str(mdb_path),
+            "ocd_path": location["ocd_path"],
         }
+
+    def inspect_repository_cached(self, repository_path: str | Path) -> dict[str, Any] | None:
+        """:meth:`inspect_repository` from the read cache only; ``None`` when cold (no MDB opened)."""
+        hit = mdb_read_cache.get(self.locate_repository(repository_path)["ocd_path"],
+                                 self._INSPECT_CACHE_KEY)
+        return None if hit is mdb_read_cache.MISS else dict(hit)
+
+    def inspect_repository(self, repository_path: str | Path, *, refresh: bool = False,
+                           package_row: dict[str, Any] | None = None,
+                           signature: tuple[int, int] | None = None) -> dict[str, Any]:
+        """Read only package identity needed to establish a link.
+
+        The result is cached by MDB path and file identity (``refresh=True`` bypasses it), so repeated
+        inspection of an unchanged repository does not spawn the MDB bridge again. A caller that has
+        already read the first ``tCOMd_Package`` row passes it as ``package_row`` (with the file
+        ``signature`` taken before that read) and no MDB is opened at all.
+        """
+        location = self.locate_repository(repository_path)
+        mdb_path = location["ocd_path"]
+        if package_row:
+            info = self.describe_repository(location, package_row)
+            mdb_read_cache.put(mdb_path, self._INSPECT_CACHE_KEY, dict(info), signature)
+            return info
+        if refresh:
+            mdb_read_cache.invalidate(mdb_path)
+        hit = mdb_read_cache.get(mdb_path, self._INSPECT_CACHE_KEY)
+        if hit is not mdb_read_cache.MISS:
+            return dict(hit)
+
+        signature = mdb_read_cache.file_signature(mdb_path)
+        # Overlapping requests for the same unchanged file share one MDB read.
+        rows = mdb_read_cache.single_flight(
+            mdb_path, "repository_inspection_rows", signature,
+            lambda: self.context.mdb_service.read_table(
+                mdb_path,
+                "SELECT reg_ProgramCode, reg_VersionMajor, reg_VersionMinor, "
+                "reg_VersionBuild FROM tCOMd_Package",
+            ),
+        )
+        info = self.describe_repository(location, rows[0] if rows else None)
+        if rows:  # an empty/failed read is not cached
+            mdb_read_cache.put(mdb_path, self._INSPECT_CACHE_KEY, dict(info), signature)
+        return info
 
     def establish(
         self,

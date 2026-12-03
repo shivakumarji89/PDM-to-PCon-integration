@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from services.base_service import BaseService
+from services import mdb_read_cache
 from services.mdb_service import MDBProviderUnavailableError
 
 T_MF, T_GRP, T_PKG, T_OFML, T_REGION = (
@@ -96,6 +97,10 @@ class ProductIdentity:
         legacy_default = (raw_material_mf.casefold(), raw_material_pk.casefold()) in {
             ("", ""), ("hmx", "basics")
         }
+        # An MDB-sourced snapshot carries the values stored in that MDB: keep them exactly.
+        if (getattr(getattr(snapshot, "metadata", None), "source", "") == "MDB"
+                and raw_material_mf and raw_material_pk):
+            legacy_default = False
         # Manufacturer-aware fallback for projects that still carry the historical HM defaults.
         if legacy_default and manufacturer_code.casefold() in {"kno", "knoll"}:
             material_mf, material_pk = "kno", "os_basics"
@@ -228,9 +233,9 @@ def _date_literal(value: Any) -> Any:
 
 # -- donor discovery helpers -------------------------------------------------------------
 
-#: Process-wide read cache of donor tables, keyed by normalised path and invalidated when the
-#: file's size or modified time changes. Donor MDBs are only ever read, never written.
-_DONOR_TABLE_CACHE: dict[str, tuple[tuple[int, int], dict[str, list[dict[str, Any]]]]] = {}
+#: Donor tables are cached process-wide in :mod:`services.mdb_read_cache` (keyed by normalised path and
+#: invalidated when the file's size or modified time changes) under this key. Read paths only.
+_DONOR_CACHE_KEY = "donor_tables"
 #: More repository MDBs than this are refused instead of sampled (a sample would be order-dependent).
 _MAX_REPOSITORY_DONOR_SCAN = 100
 _MANUFACTURER_ALIASES = {
@@ -266,6 +271,17 @@ _REPRESENTATIVE_FIELDS = (
 
 def _norm_path(path: Any) -> str:
     return os.path.normcase(os.path.abspath(str(path)))
+
+
+def _donor_queries() -> dict[str, str]:
+    """The five tables a donor/target MDB is read for (one bridge launch)."""
+    return {
+        "mf": f"SELECT * FROM [{T_MF}]",
+        "grp": f"SELECT * FROM [{T_GRP}]",
+        "pkg": f"SELECT * FROM [{T_PKG}]",
+        "ofml": f"SELECT * FROM [{T_OFML}]",
+        "region": f"SELECT * FROM [{T_REGION}]",
+    }
 
 
 def _blank(row: dict[str, Any], name: str) -> bool:
@@ -385,6 +401,24 @@ class ProductMdbExportService(BaseService):
     #: Read-only category template MDB used for defaults when the target has no package of the
     #: manufacturer to copy from (set by the caller; see :meth:`default_template`).
     template_path: str | Path | None = None
+
+    #: Cache-only mode (see :meth:`required_default_items_cached`): MDB reads are refused and recorded.
+    _cache_only: bool = False
+    _cache_missed: bool = False
+
+    def required_default_items_cached(self, snapshot, repository_info: dict | None = None,
+                                      target_mdb_path: str | Path | None = None) -> list[dict[str, str]] | None:
+        """:meth:`required_default_items` served purely from the read cache, never opening an MDB.
+
+        Returns ``None`` when any needed MDB is not cached (the caller must then compute the items on a
+        worker thread). Safe to call on the UI thread.
+        """
+        self._cache_only, self._cache_missed = True, False
+        try:
+            items = self.required_default_items(snapshot, repository_info, target_mdb_path)
+            return None if self._cache_missed else items
+        finally:
+            self._cache_only = False
 
     def default_template(self, snapshot, repository_info: dict | None,
                          exclude: str | Path | None = None, scan: bool = True) -> str | None:
@@ -626,13 +660,9 @@ class ProductMdbExportService(BaseService):
             if not path or not Path(path).is_file():
                 return {}
             try:
-                return self.context.mdb_service.read_tables(path, {
-                    "mf": f"SELECT * FROM [{T_MF}]",
-                    "grp": f"SELECT * FROM [{T_GRP}]",
-                    "pkg": f"SELECT * FROM [{T_PKG}]",
-                    "ofml": f"SELECT * FROM [{T_OFML}]",
-                    "region": f"SELECT * FROM [{T_REGION}]",
-                })
+                # Same five tables the donor discovery reads: served from the file-identity cache.
+                tables, _problem = self._donor_tables(path)
+                return tables or {}
             except MDBProviderUnavailableError:
                 raise
             except Exception:
@@ -884,8 +914,16 @@ class ProductMdbExportService(BaseService):
                 if exclude and str(candidate).casefold() == str(exclude).casefold():
                     continue
                 try:
-                    rows = self.context.mdb_service.read_table(
-                        candidate, f"SELECT reg_ManufacturerCode FROM [{T_MF}]")
+                    tables, _problem = self._donor_tables(candidate)
+                    if tables is not None:
+                        rows = tables.get("mf", [])
+                    elif self._cache_only:
+                        continue  # not cached: already recorded, the result will be discarded
+                    else:
+                        # The full donor read failed (e.g. an unrelated table is absent): the
+                        # manufacturer master row may still be readable on its own.
+                        rows = self.context.mdb_service.read_table(
+                            candidate, f"SELECT reg_ManufacturerCode FROM [{T_MF}]")
                 except MDBProviderUnavailableError:
                     raise
                 except Exception:
@@ -909,27 +947,32 @@ class ProductMdbExportService(BaseService):
                       ) -> tuple[dict[str, list[dict[str, Any]]] | None, str | None]:
         """Donor tables via the file-signature cache: ``(tables, None)``, ``(None, reason)`` when
         unreadable, or ``(None, None)`` when uncached and ``allow_read`` is False. Read-only."""
-        key, signature = _norm_path(path), _file_signature(path)
-        if signature is not None:
-            hit = _DONOR_TABLE_CACHE.get(key)
-            if hit is not None and hit[0] == signature:
-                return hit[1], None
+        signature = mdb_read_cache.file_signature(path)
+        hit = mdb_read_cache.get(path, _DONOR_CACHE_KEY)
+        if hit is not mdb_read_cache.MISS:
+            return hit, None
+        if self._cache_only:
+            self._cache_missed = True
+            return None, None
         if not allow_read:
             return None, None
+        def read_and_cache():
+            # Re-check inside the flight: a flight that just finished may have filled the cache.
+            cached = mdb_read_cache.get(path, _DONOR_CACHE_KEY)
+            if cached is not mdb_read_cache.MISS:
+                return cached
+            result = self.context.mdb_service.read_tables(path, _donor_queries())
+            if signature is not None:
+                mdb_read_cache.put(path, _DONOR_CACHE_KEY, result, signature)
+            return result
+
         try:
-            tables = self.context.mdb_service.read_tables(path, {
-                "mf": f"SELECT * FROM [{T_MF}]",
-                "grp": f"SELECT * FROM [{T_GRP}]",
-                "pkg": f"SELECT * FROM [{T_PKG}]",
-                "ofml": f"SELECT * FROM [{T_OFML}]",
-                "region": f"SELECT * FROM [{T_REGION}]",
-            })
+            # Overlapping refreshes for the same file share one read instead of each spawning the bridge.
+            tables = mdb_read_cache.single_flight(path, _DONOR_CACHE_KEY, signature, read_and_cache)
         except MDBProviderUnavailableError:
             raise  # a missing provider is an environment problem, not a rejected candidate
         except Exception as exc:
             return None, f"unreadable ({exc})"
-        if signature is not None:
-            _DONOR_TABLE_CACHE[key] = (signature, tables)
         return tables, None
 
     def _template_has_package_defaults(self, path: str | Path, manufacturer_code: str | None = None) -> bool:

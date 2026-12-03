@@ -2328,11 +2328,48 @@ class MainWindow(QMainWindow):
                 runner.end()
                 raise
 
-            def work(emit):
+            def preview_work(emit):
+                emit("Checking for existing Articles in the MDB...")
+                return coordinator.export(
+                    export_snapshot, session, "articles", dry_run=True,
+                    selected_article_ids=selected_article_ids)
+
+            def work(emit, overwrite=True):
                 emit("Writing the articles to the MDB...")
                 return coordinator.export(
                     export_snapshot, session, "articles",
-                    selected_article_ids=selected_article_ids)
+                    selected_article_ids=selected_article_ids,
+                    overwrite_existing=overwrite)
+
+            def previewed(preview) -> None:
+                """Ask before touching Articles that already exist; Cancel leaves the MDB alone."""
+                existing = int(preview.get("existing", 0)) if preview.get("ok") else 0
+                if not existing:
+                    runner.run(work, finished=finished, failed=failed)
+                    return
+                changed = int(preview.get("updated", 0))
+                ambiguous = int(preview.get("skipped_ambiguous", 0))
+                message = (
+                    f"{existing} selected Article(s) already exist in the destination MDB "
+                    f"({changed} would change).\n\n"
+                    "Yes: overwrite them with the current exported data.\n"
+                    "No: skip them and insert only new Articles.\n"
+                    "Cancel: abort the export without changing the MDB."
+                )
+                if ambiguous:
+                    message += (f"\n\n{ambiguous} ambiguous match(es) will not be overwritten "
+                                "and are reported separately.")
+                answer = QMessageBox.question(
+                    self, title, message,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                    | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel,
+                )
+                if answer == QMessageBox.StandardButton.Cancel:
+                    runner.end()
+                    return
+                overwrite = answer == QMessageBox.StandardButton.Yes
+                runner.run(lambda emit: work(emit, overwrite), finished=finished, failed=failed)
 
             def finished(result) -> None:
                 runner.end()
@@ -2347,8 +2384,10 @@ class MainWindow(QMainWindow):
                     f"{'Created new MDB' if created else 'Updated existing MDB'}:\n{session.mdb_path}\n\n"
                     f"Articles inserted: {result['inserted']}\n"
                     f"Articles updated: {result['updated']}\n"
-                    f"Articles skipped (unchanged or ambiguous): {result['skipped']}\n"
-                    f"Code schemes created: {result['schemes_created']}"
+                    f"Articles skipped (unchanged, declined or ambiguous): {result['skipped']}\n"
+                    + (f"Ambiguous matches (not modified): {result['skipped_ambiguous']}\n"
+                       if result.get("skipped_ambiguous") else "")
+                    + f"Code schemes created: {result['schemes_created']}"
                     + (f"\nExisting links preserved (not re-pointed): {result['links_preserved']}"
                        if result.get("links_preserved") else "")
                 )
@@ -2364,7 +2403,7 @@ class MainWindow(QMainWindow):
                     f"{message}\n\nMDB: {session.mdb_path}",
                 )
 
-            runner.run(work, finished=finished, failed=failed)
+            runner.run(preview_work, finished=previewed, failed=failed)
 
         if prepare is None:
             export_step(session)

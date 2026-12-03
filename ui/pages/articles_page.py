@@ -512,7 +512,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Keep the select-all checkbox clear of the header caption.
         source_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if source_header is not None:
-            source_header.setText("   Source Article")
+            source_header.setText("        Source Article")
         self._table.setColumnHidden(_COL_ORDER, True)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(28)  # match tree rows app-wide
@@ -529,7 +529,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if base_header is not None:
             # Reserve room for a dedicated checkbox; the header label itself
             # must not act as a select-all control.
-            base_header.setText("   Source Article")
+            base_header.setText("        Source Article")
             base_header.setToolTip("Select or deselect all visible Articles for MDB export.")
         self._export_header_checkbox = QCheckBox(header.viewport())
         self._export_header_checkbox.setObjectName("exportSelectAllCheckbox")
@@ -954,19 +954,65 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # derived lengths change (e.g. the user toggled an Ignore box in Class
         # Creation) so the Length column tracks the current slicing; skip when
         # unchanged. Gate on the MATERIALISED article_sets (real base lengths).
-        set_len_signature = (
-            frozenset(self._set_len_by_ids.items()),
-            self._mapping_signature(),
-        )
+        set_len_signature = self._set_len_signature()
         if (
             not self.is_mdb_view()
             and snapshot is not None
             and getattr(snapshot, "article_sets", None)
             and set_len_signature != self._auto_reduced_signature
         ):
-            self._auto_reduce_all_sets()
-            self._auto_reduced_signature = set_len_signature
+            # The PDM verdicts are live SQL: take the prewarmed ones when present, otherwise compute
+            # them on a worker and finish the reduction when they arrive. Never on this thread.
+            validations = self._context.engineering_reduction_service.take_prewarmed_validation(snapshot)
+            if validations is not None:
+                self._auto_reduce_all_sets(validations)
+                self._auto_reduced_signature = set_len_signature
+            else:
+                self._start_auto_reduce_validation(snapshot, set_len_signature)
         self._apply_filter()
+
+    def _set_len_signature(self):
+        return (frozenset(self._set_len_by_ids.items()), self._mapping_signature())
+
+    def _start_auto_reduce_validation(self, snapshot, signature) -> None:
+        """Compute the PDM validation verdicts on a worker, then apply the auto-reduction."""
+        pending = getattr(self, "_auto_reduce_pending", None)
+        if pending is not None and pending[0] is snapshot and pending[1] == signature:
+            return  # this exact request is already running
+        self._auto_reduce_token = getattr(self, "_auto_reduce_token", 0) + 1
+        token = self._auto_reduce_token
+        self._auto_reduce_pending = (snapshot, signature)
+        service = self._context.engineering_reduction_service
+
+        from PySide6.QtCore import QThreadPool
+        from ui.workers.background_task import BackgroundTask
+
+        def work(_emit):
+            return service.validate_article_sets_off_ui(snapshot)
+
+        def finished(validations) -> None:
+            if token != getattr(self, "_auto_reduce_token", None):
+                return  # a newer request owns the state
+            self._auto_reduce_pending = None
+            if self._context.active_snapshot is not snapshot or self.is_mdb_view():
+                return  # another product/source is active now: never apply this result to it
+            if self._set_len_signature() != signature:
+                return  # the page's inputs changed; the next refresh recomputes
+            self._auto_reduce_all_sets(validations)
+            self._auto_reduced_signature = signature
+            self._apply_filter()
+
+        def failed(message: str) -> None:
+            if token != getattr(self, "_auto_reduce_token", None):
+                return
+            self._auto_reduce_pending = None
+            self._blocked_reason = f"Families not collapsed - PDM validation failed: {message}"
+            self._apply_filter()
+
+        task = BackgroundTask(work)
+        task.signals.finished.connect(finished)
+        task.signals.failed.connect(failed)
+        QThreadPool.globalInstance().start(task)
 
     def _maintenance_mapping(self):
         """Derived MDB base lengths for the PDM tab, else ``None``.
@@ -1006,6 +1052,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         identity defaults are substituted for values stored in the database.
         """
         snapshot = self._context.active_snapshot
+        identity_snapshot = snapshot
+        mdb_only = False
         mdb_path = ""
         package_id = None
 
@@ -1019,6 +1067,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if product_id.startswith(marker):
                 mdb_path = repository_path
                 package_id = product_id[len(marker):]
+                identity_snapshot = mdb_snapshot
+                pdm = self._context.pdm_snapshot
+                mdb_only = pdm is None or getattr(pdm, "product", None) is None
 
         # Development/new-series Articles use the MDB initialized by Product workflow.
         if not mdb_path and snapshot is not None:
@@ -1030,6 +1081,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if session is not None:
                 mdb_path = str(session.mdb_path or "").strip()
                 package_id = session.package_id
+
+        # Manufacturer / Product Label shown by the Product workflow's Engineering Context.
+        self._odb_identity = self._odb_identity_values(identity_snapshot)
+        # MDB-only: the package-level Product Line is read from the active MDB package.
+        self._odb_program_from_mdb = mdb_only
 
         if not mdb_path or package_id in (None, ""):
             self._odb_metadata_cache_key = None
@@ -1052,60 +1108,75 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._odb_metadata_by_code = {}
         self._odb_metadata_error = ""
 
-        def normalize_id(value) -> str:
-            if value is None:
-                return ""
-            value = str(value).strip()
-            if value.endswith(".0"):
-                try:
-                    return str(int(float(value)))
-                except (TypeError, ValueError):
-                    pass
-            return value
+        from services import mdb_odb_metadata, mdb_read_cache
 
-        try:
-            tables = self._context.mdb_service.read_tables(
-                mdb_path,
-                {
-                    "articles": (
-                        "SELECT com_ArticleCode, com_PackageID, com_OfmlTypeID, "
-                        "com_ODBMF, com_ODBPK, com_ODBName FROM [tCOMd_Article]"
-                    ),
-                    "ofml_types": (
-                        "SELECT com_OfmlTypeID, com_PackageID, com_OfmlTypeLabel "
-                        "FROM [tCOMd_OfmlType]"
-                    ),
-                },
-            )
-            package_key = normalize_id(package_id)
-            type_labels = {
-                normalize_id(row.get("com_OfmlTypeID")): str(
-                    row.get("com_OfmlTypeLabel") or ""
-                ).strip()
-                for row in tables["ofml_types"]
-                if normalize_id(row.get("com_PackageID")) == package_key
-            }
-            for row in tables["articles"]:
-                if normalize_id(row.get("com_PackageID")) != package_key:
-                    continue
-                code = str(row.get("com_ArticleCode") or "").strip()
-                if not code:
-                    continue
-                self._odb_metadata_by_code[code] = (
-                    type_labels.get(normalize_id(row.get("com_OfmlTypeID")), ""),
-                    str(row.get("com_ODBMF") or "").strip(),
-                    str(row.get("com_ODBPK") or "").strip(),
-                    str(row.get("com_ODBName") or "").strip(),
-                )
-        except Exception as exc:
+        # Served from the MDB-path + file-identity cache when it is warm (e.g. read on the
+        # repository-load worker): no MDB is opened on the UI thread.
+        hit = mdb_odb_metadata.cached(mdb_path, package_id)
+        if hit is not mdb_read_cache.MISS:
+            self._odb_metadata_by_code = dict(hit)
+            return
+
+        # Cold: read on a worker thread, then re-render the rows that show ODB values.
+        from PySide6.QtCore import QThreadPool
+        from ui.workers.background_task import BackgroundTask
+
+        mdb_service = self._context.mdb_service
+
+        def work(_emit):
+            return mdb_odb_metadata.read(mdb_service, mdb_path, package_id)
+
+        def finished(by_code) -> None:
+            if self._odb_metadata_cache_key != cache_key:
+                return  # the source changed while reading; a newer load owns the state
+            self._odb_metadata_by_code = dict(by_code)
+            self._apply_filter()
+
+        def failed(message: str) -> None:
+            if self._odb_metadata_cache_key != cache_key:
+                return
             self._odb_metadata_by_code = {}
-            self._odb_metadata_error = str(exc)
+            self._odb_metadata_error = message
+            self._apply_filter()
 
-    def _odb_values_for_code(self, article_code: str) -> tuple[str, str, str, str]:
-        """Return OFML type, ODB manufacturer, product line and name from the selected MDB."""
-        return self._odb_metadata_by_code.get(
-            str(article_code or "").strip(), ("", "", "", "")
-        )
+        task = BackgroundTask(work)
+        task.signals.finished.connect(finished)
+        task.signals.failed.connect(failed)
+        QThreadPool.globalInstance().start(task)
+
+    def _odb_identity_values(self, snapshot) -> tuple[str, str]:
+        """``(Manufacturer, Program/Product Label)`` exactly as the Product Engineering Context shows them."""
+        if snapshot is None or getattr(snapshot, "product", None) is None:
+            return ("", "")
+        from services.product_mdb_export_service import ProductIdentity
+        identity = ProductIdentity.from_snapshot(snapshot)
+        manufacturer = identity.manufacturer_code
+        mdb_sourced = getattr(getattr(snapshot, "metadata", None), "source", "") == "MDB"
+        if not identity.manufacturer_explicit and not mdb_sourced:
+            try:
+                session = self._context.mdb_export_session_service.get_active(snapshot)
+            except Exception:
+                session = None
+            manufacturer = (session.manufacturer_id if session is not None else "") or manufacturer
+        return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
+
+    def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
+        """ODB type (package ODB OFML type), Manufacturer and Product Label (as in the Product
+        workflow), and ODB name (``W_`` + Base Article). The same for every row."""
+        from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
+        base = str(base or "").strip()
+        stored = ("", "", "", "")
+        for key in (str(article_code or "").strip(), base):
+            if key and key in self._odb_metadata_by_code:
+                stored = self._odb_metadata_by_code[key]
+                break
+        default = self._odb_metadata_by_code.get(PACKAGE_DEFAULT_KEY, ("", "", "", ""))
+        manufacturer, label = getattr(self, "_odb_identity", ("", ""))
+        if getattr(self, "_odb_program_from_mdb", False):
+            from services.mdb_odb_metadata import PACKAGE_PROGRAM_KEY
+            label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
+        name = f"W_{base}" if base else stored[3]
+        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], name)
 
     def _mapping_signature(self):
         if self._mdb_mapping is None:
@@ -1407,11 +1478,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if refresh:
             self._apply_filter()
 
-    def _auto_reduce_all_sets(self) -> None:
-        """Reduce only families confirmed by legacy PDM ProductsList."""
+    def _auto_reduce_all_sets(self, validations=None) -> None:
+        """Reduce only families confirmed by legacy PDM ProductsList.
+
+        ``validations`` are the PDM verdicts, obtained off the UI thread; without them nothing is
+        computed here (no synchronous PDM validation on the UI thread).
+        """
         snapshot = self._context.active_snapshot
         service = self._context.engineering_reduction_service
-        validations = service.validate_article_sets(snapshot)
+        if validations is None:
+            validations = service.take_prewarmed_validation(snapshot)
+            if validations is None:
+                return
         self._blocked_article_ids = service.blocked_article_ids(snapshot, validations)
         held = [v for v in validations if v.blocks_reduction]
         short = {}
@@ -1612,6 +1690,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Article rows are always grouped under their Class Creation groups.
         class_groups = self._article_class_groups(rows)
         if class_groups is not None:
+            # Resolve the snapshot's base identities once per rebuild, not per row.
+            identities = self._identities()
             for group_name, group_rows in class_groups:
                 header_row = self._table.rowCount()
                 self._table.insertRow(header_row)
@@ -1620,7 +1700,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 # do not count the underlying variant/article records.
                 visible_count = (
                     len({
-                        self._canonical_base(self._identities(), member, article)[0]
+                        self._canonical_base(identities, member, article)[0]
                         or self._split_base(
                             article.code if article is not None else "",
                             self._applied_length(member) or self._default_base_len(),
@@ -1748,6 +1828,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
+        # The select-all overlay sits on the leading edge of the first header cell: keep room for it.
+        first_header = self._table.horizontalHeaderItem(_COL_SOURCE)
+        if first_header is not None:
+            first_header.setText("        Source Article")
         self._table.setColumnHidden(_COL_REMAINING, False)
         self._table.setToolTip(
             f"ODB metadata unavailable: {self._odb_metadata_error}"
@@ -1823,7 +1907,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._table.setItem(
                 row, _COL_SCHEME, QTableWidgetItem(member.code_scheme or base)
             )
-            odb_values = self._odb_values_for_code(code)
+            odb_values = self._odb_values_for_code(code, base)
             for column, value in zip(
                 (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME),
                 odb_values,
@@ -1850,7 +1934,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # The overlay checkbox occupies the leading edge of this header cell.
         base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if base_header is not None:
-            base_header.setText("   Base Article")
+            base_header.setText("        Base Article")
         # Grouped view has no per-line "Remaining"; hide that column here.
         self._table.setColumnHidden(_COL_REMAINING, True)
         self._table.setToolTip(
@@ -1883,7 +1967,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 groups[base] = group
                 order_keys.append(base)
             group["members"].append(member)
-            group["odb_values"].append(self._odb_values_for_code(code))
+            group["odb_values"].append(self._odb_values_for_code(code, base))
             member_bases = bases_of_member.setdefault(id(member), [])
             if base not in member_bases:
                 member_bases.append(base)
@@ -2284,7 +2368,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if rows:
             item = self._table.item(rows[0].row(), _COL_SOURCE)
             record = item.data(Qt.ItemDataRole.UserRole) if item else None
-            if record:
+            if record and not isinstance(record, str):  # str = class-group header marker
                 if record[0] == "__base__":
                     members = list(record[2])
                     lengths = [
@@ -2306,7 +2390,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
         item = self._table.item(rows[0].row(), _COL_SOURCE)
         record = item.data(Qt.ItemDataRole.UserRole) if item else None
-        if not record:
+        if not record or isinstance(record, str):  # str = class-group header marker
             return
         self._details_box.setVisible(True)
         if record[0] == "__base__":

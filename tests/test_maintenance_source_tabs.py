@@ -231,6 +231,9 @@ def test_mdb_class_creation_skips_ensure_standard_classes(monkeypatch):
 def test_mdb_articles_does_not_reduce(monkeypatch):
     ctx = _context()
     page = _page(ArticlesPage, ctx)
+    # Page construction may start PDM validation on a worker; let it finish before patching.
+    from PySide6.QtCore import QThreadPool
+    QThreadPool.globalInstance().waitForDone()
     calls = []
     monkeypatch.setattr(
         ctx.engineering_reduction_service, "validate_article_sets",

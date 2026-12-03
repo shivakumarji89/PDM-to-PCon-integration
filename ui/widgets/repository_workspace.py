@@ -36,6 +36,50 @@ from PySide6.QtWidgets import (
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.workers.background_task import ReportedTask
 from core.cancellation import checkpoint
+from services import mdb_odb_metadata, mdb_read_cache
+from services.maintenance_repository_link_service import MaintenanceRepositoryLinkService
+
+
+def _warm_repository_lookups(context, repository: dict, snapshot, is_template: bool,
+                             data=None, signature=None) -> None:
+    """Pre-read, on the worker, the MDB lookups the ``repository_loaded`` consumers display.
+
+    The Articles ODB metadata and the Product "required defaults" would otherwise read MDBs when the UI
+    handles the loaded signal. Everything read here lands in the file-identity cache
+    (:mod:`services.mdb_read_cache`), so those consumers are served without touching an MDB. A failure
+    here never fails the load: the consumers report their own problem.
+    """
+    try:
+        from services.product_mdb_export_service import ProductMdbExportService
+
+        ocd_path = repository["ocd_path"]
+        marker = "mdb:package:"
+        product_id = str(getattr(getattr(snapshot, "product", None), "id", "") or "")
+        if product_id.startswith(marker):
+            package_id = product_id[len(marker):]
+            extras = getattr(data, "extras", None) or {}
+            if "odb_ofml_types" in extras:
+                # Built from rows the structural read already holds: no MDB access.
+                mdb_odb_metadata.store(ocd_path, package_id, mdb_odb_metadata.build_metadata(
+                    {"odb_articles": list(data.rows("tCOMd_Article")),
+                     "odb_ofml_types": extras["odb_ofml_types"],
+                     "odb_packages": extras.get("odb_packages", [])}, package_id), signature)
+            else:
+                mdb_odb_metadata.read(context.mdb_service, ocd_path, package_id)
+
+        pdm = context.pdm_snapshot
+        source = pdm if (pdm is not None and pdm.product is not None) else snapshot
+        target_path = None
+        try:
+            session = context.mdb_export_session_service.get_active(source)
+            target_path = session.mdb_path if session is not None else None
+        except Exception:
+            target_path = None
+        repo_info = dict(repository)
+        repo_info["is_template"] = is_template
+        ProductMdbExportService(context).required_default_items(source, repo_info, target_path)
+    except Exception:
+        pass
 
 
 class RepositoryWorkspace(QWidget):
@@ -283,20 +327,19 @@ class RepositoryWorkspace(QWidget):
             if Path(root).is_dir()
         )
         try:
-            inspection = self._context.maintenance_repository_link_service.inspect_repository(path)
+            # Filesystem checks only: the MDB itself is read on the worker thread, never here.
+            location = self._context.maintenance_repository_link_service.locate_repository(path)
         except Exception as error:
             QMessageBox.warning(self, "Repository", str(error))
             return
 
-        self._repository_path_value = str(inspection["path"])
+        self._repository_path_value = str(location["path"])
         if self._embedded:
             self._clear_repository_btn.setVisible(True)
         self._repository_path.setText(self._repository_path_value)
-        self._repository_status.setText(
-            f"Loading: {inspection['name']}  |  "
-            f"Code: {inspection['code'] or '-'}  |  "
-            f"Version: {inspection['version'] or '-'}"
-        )
+        self._repository_status.setText(f"Loading: {location['name']}")
+        # Explicitly opening a repository always reads it fresh.
+        mdb_read_cache.invalidate(location["ocd_path"])
         self._start_repository_extraction(self._repository_path_value, token)
 
     def _start_repository_extraction(self, path: str, token: int) -> None:
@@ -323,19 +366,29 @@ class RepositoryWorkspace(QWidget):
         progress_dialog.raise_()
 
         context = self._context
+        is_template = self._selected_is_template
 
         def work(emit):
             reporter.advance("Inspecting repository package...")
-            repository = context.maintenance_repository_link_service.inspect_repository(path)
+            ocd_path = str(Path(path) / MaintenanceRepositoryLinkService.OCD_FILE)
+            signature = mdb_read_cache.file_signature(ocd_path)
             checkpoint()
             reporter.advance("Reading MDB structural tables...")
-            data = context.mdb_reverse_engineering_service.read(repository["ocd_path"], include_prices=True)
+            # The light batch also carries the one lookup table the ODB metadata still needs.
+            data = context.mdb_reverse_engineering_service.read(
+                ocd_path, include_prices=True, extra_queries=mdb_odb_metadata.EXTRA_QUERIES)
+            # The package identity is the first tCOMd_Package row the structural read already holds, so
+            # inspecting the repository costs no further MDB launch.
+            repository = context.maintenance_repository_link_service.inspect_repository(
+                path, package_row=getattr(data, "package", None), signature=signature)
             checkpoint()
             reporter.advance("Mapping MDB data to Workbench workflows...")
             snapshot = context.mdb_reverse_engineering_service.import_snapshot(data)
             checkpoint()
             reporter.advance("Initializing engineering workspace...")
             context.engineering_initialization_service.initialize(snapshot)
+            checkpoint()
+            _warm_repository_lookups(context, repository, snapshot, is_template, data, signature)
             checkpoint()
             return repository, data, snapshot, sum(data.table_counts.values())
 
