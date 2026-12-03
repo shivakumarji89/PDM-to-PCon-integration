@@ -1349,6 +1349,28 @@ class ProductPage(BasePage):
                 session = None
             manufacturer = session.manufacturer_id if session is not None else ""
 
+        # Keep the unmodified product-derived values as the comparison baseline.
+        # Saving one edited field must not turn every displayed default into a
+        # persisted override (or copy a session manufacturer into the snapshot).
+        from types import SimpleNamespace
+        baseline_snapshot = SimpleNamespace(
+            export_manufacturer_override=(
+                identity.manufacturer_code if identity.manufacturer_explicit else ""
+            ),
+            material_manufacturer_code="",
+            material_package_code="",
+        )
+        baseline_identity = ProductIdentity.from_product(product, baseline_snapshot)
+        self._identity_defaults = {
+            "manufacturer": manufacturer or baseline_identity.manufacturer_code,
+            "product_line": baseline_identity.comgroup_code,
+            "line_label": baseline_identity.comgroup_label,
+            "program": baseline_identity.program_code,
+            "program_label": baseline_identity.program_label,
+            "material": f"{baseline_identity.material_mf}/{baseline_identity.material_pk}",
+            "range_id": baseline_identity.pdm_range_id,
+        }
+
         self._info_manufacturer.setText(
             (identity.manufacturer_code if identity.manufacturer_explicit else
              manufacturer or identity.manufacturer_code) if same else "-"
@@ -1426,20 +1448,33 @@ class ProductPage(BasePage):
             return
         if snapshot.product.code != product.code:
             return
-        snapshot.export_manufacturer_override = self._identity_text(self._info_manufacturer)
-        snapshot.generation_series = self._identity_text(self._info_product_line)
-        snapshot.generation_series_label = self._identity_text(self._info_line_label)
-        snapshot.generation_program = self._identity_text(self._info_program)
-        snapshot.generation_program_label = self._identity_text(self._info_program_label)
+        defaults = getattr(self, "_identity_defaults", {})
+        def override(edit, key):
+            value = self._identity_text(edit)
+            return "" if value == defaults.get(key, object()) else value
+
+        snapshot.export_manufacturer_override = override(self._info_manufacturer, "manufacturer")
+        snapshot.generation_series = override(self._info_product_line, "product_line")
+        snapshot.generation_series_label = override(self._info_line_label, "line_label")
+        snapshot.generation_program = override(self._info_program, "program")
+        snapshot.generation_program_label = override(self._info_program_label, "program_label")
+
         material = self._identity_text(self._info_material)
         if "/" in material:
-            mf, pk = material.split("/", 1)
-            snapshot.material_manufacturer_code = mf.strip()
-            snapshot.material_package_code = pk.strip()
+            mf, pk = (part.strip() for part in material.split("/", 1))
         elif material:
-            # A single value is treated as package code, preserving manufacturer.
-            snapshot.material_package_code = material
-        snapshot.export_pdm_range_id_override = self._identity_text(self._info_range_id)
+            mf = (snapshot.material_manufacturer_code or "").strip()
+            pk = material
+        else:
+            mf = pk = ""
+        default_material = defaults.get("material")
+        if material == default_material:
+            snapshot.material_manufacturer_code = ""
+            snapshot.material_package_code = ""
+        else:
+            snapshot.material_manufacturer_code = mf
+            snapshot.material_package_code = pk
+        snapshot.export_pdm_range_id_override = override(self._info_range_id, "range_id")
         self._refresh_required_defaults(snapshot)
 
     def _selected_product(self) -> Product | None:
