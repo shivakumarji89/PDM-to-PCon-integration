@@ -1,8 +1,8 @@
 # Article Workflow – Complete MDB Export Requirements Investigation
 
-Branch `main`, HEAD `df074a2f1ae86c7a7c5d5a79f5207c84d0f52acc`. Investigation only: no application code, MDB, test, `.claude/` or Git state was changed.
+Branch `main`. This document records the original investigation and subsequent implementation status; it is not a claim that the local application or MDB runtime was tested.
 
-**No tests were run and the application was not launched, as instructed.**
+**Runtime tests and application launch were not performed during the original investigation. Later code/test additions are listed in the implementation status below; their runtime execution remains pending.**
 
 Evidence legend: **[V]** verified in code or in a real MDB · **[A]** assumption · **[U]** unresolved question.
 
@@ -164,12 +164,12 @@ Priority: **P1** = produces wrong or incomplete data, **P2** = incomplete or mis
 | **D-4 (P2)** | UI **Code Scheme** column is stored (`MemberArticle.code_scheme`) but ignored by export; scheme name is forced to the base code | `articles_page.py:1634`, `engineering_member_service.py:243` vs `article_mdb_export_service.py:116-118` | Editable field with no effect. Also the data source Class Creation depends on |
 | **D-5 (P2)** | Minimum code-scheme body `@,@,…` is the app's own grammar. Real MDBs also use `CODE:CodeXXX` (179 rows), other `Class:Prop` forms (360) and empty (20). Only 589 + 13 match the app's grammar | Survey | Fine for Development flows; for attached production schemes the policy preserves them, which is right. No conflict, but the app cannot create the other grammars |
 | **D-6 (P2)** | Relation object name resolved independently in two exporters (UI name vs `RelationObject.article_codes`) | `article_mdb_export_service.py:130-134` vs `relation_mdb_export_service.py:394-397` | **[U]** possible disagreement |
-| **D-7 (P2)** | `ArticleTypeCode`, `Discountable`, `OrderUnitCode`, `ComGroupID`, `PackageID` are overwritten on **existing** rows whenever they differ, with no attached-workspace preservation (only scheme and relobj use `decide()`) | `:363-417` | Latent. Safe on current data (100% `C`/`True`/`C62`), but it will silently overwrite non-default values |
-| **D-8 (P2)** | ComGroup fallback to "first `tCOMd_ComGroup` row" | `:261-262` | Wrong group in multi-group MDB. Survey shows legitimate package-vs-article group mismatch exists (Ratio_Rebuild) |
+| **D-7 (P2)** | Attached Article type, discountability, order unit and ComGroup are overwritten | `services/article_mdb_export_service.py` | **Implemented:** attached rows preserve existing non-NULL values for these fields; template-initialized workspaces retain application defaults. Package ID remains scoped to the session package. Regression tests added; not run locally |
+| **D-8 (P2)** | ComGroup fallback to "first `tCOMd_ComGroup` row" | `services/article_mdb_export_service.py` | **Implemented:** existing Article ComGroup is preserved; new Articles use the package ComGroup; missing package ComGroup fails safely rather than guessing. Regression tests added; not run locally |
 | **D-9 (P2)** | No `P` (plain / non-configurable) article path | constant `"C"` | All 1,161 rows are `C` today, so no known need. Accessories-type products may need it **[U]** |
-| **D-10 (P3)** | Read-back verifies only 8 fields (`:496-511`); it ignores type, unit, discountable, OfmlType and ODB columns | | Cannot detect D-1 |
-| **D-11 (P3)** | Non-session `export()` (`export_to_path`) uses the same `TOP 1` prototype with no scheme creation | `:236`, `:335` | Legacy path; same D-1 exposure |
-| **D-12 (P3)** | Test fixtures do not include OfmlType / ODB / TransferFilter columns, so nothing guards D-1 | `tests/test_article_mdb_export_service.py:18-22` (read, not run) | No regression protection |
+| **D-10 (P3)** | Read-back omitted application-owned Article attributes | `services/article_mdb_export_service.py` | **Implemented:** read-back now verifies ArticleTypeCode, Discountable and OrderUnitCode as well as existing IDs/links. Deferred OFML/ODB fields remain intentionally outside verification because the app does not resolve or write them. Regression tests added; not run locally |
+| **D-11 (P3)** | Non-session `export()` uses a `TOP 1` Article prototype and does not create a missing Code Scheme | `services/article_mdb_export_service.py` | **Partially mitigated:** shared prototype hygiene strips unsafe OFML/ODB/export-filter identity fields for both session and non-session inserts. Legacy no-session scheme creation remains unsupported; no new behaviour added without a defined ownership/workflow rule |
+| **D-12 (P3)** | Test fixtures do not include all OFML / ODB / TransferFilter columns | `tests/test_article_mdb_export_service.py` | **Partially addressed:** donor prototype fixture includes identity-bearing fields and tests ensure they are not inherited and existing values survive updates. Runtime tests not run locally |
 
 ---
 
@@ -241,14 +241,30 @@ Not implemented. For review only.
 * DB-mandatory (NOT NULL) columns on `tCOMd_Article`: `com_ArticleID`, `com_PackageID`, `com_ComGroupID`, `com_ArticleTypeCode`, `com_Discountable`, `com_ArticleCode`, `com_OrderUnitCode`. All are written by the app, so inserts will not fail on NOT NULL. The problem is functional completeness, not schema validity.
 * Survey (87 MDBs, 1,161 articles): type `C` 100%, discountable `True` 100%, unit `C62` 100%, FastSupply `0` 100%, ODB params empty 100%, no cross-package links.
 
-**No tests were run and the application was not launched, as instructed.**
+**Runtime tests and application launch have not been performed for the implementation commits recorded below.**
 
 
 ## Owner decisions and implementation notes
 
-* Article type remains `C` for this phase; Code Scheme remains named after the base article code.
+* Article type remains `C` for this phase; Code Scheme remains named after the base article code. The UI Code Scheme value is therefore intentionally not authoritative in this phase; changing its editability is a separate UI decision.
 * ODB-MF, ODB-PK, ODB-name, ODB parameters, OFML type and export-filter mapping remain deferred. No values are inferred or fabricated. Existing ODB values are not modified; unsafe identity-bearing values are excluded from new-row prototype inheritance.
 * Article export creates or reuses blank `artshort` and `artlong` records keyed by the base article code, then links their IDs to the Article row in the same MDB transaction. New placeholders start with blank language columns.
 * Text export remains the owner of text content. It resolves the same (type, name) natural key, fills blank translations, preserves existing populated translations under its existing attached-workspace policy, and does not create duplicate rows for the placeholders.
 * Reusable cross-workflow principle: a dependent workflow may create a stable placeholder when it needs a reference; it stores that ID immediately. The owning workflow later resolves the same natural key and populates the record. Reuse the existing record and preserve populated data unless the applicable replacement authorization is supplied. Apply this only to real dependency patterns; do not introduce broad abstractions or blur workflow ownership.
 * Tests and application launch were not run as part of this implementation.
+
+
+## Current implementation status (2026-12-03)
+
+The following changes are committed on `main`:
+
+| Area | Status | Commit |
+|---|---|---|
+| D-1: unsafe donor ODB / OFML / export-filter identity inheritance | Implemented: unsafe columns excluded from new-Article prototypes; existing values preserved on updates | `3636db8` |
+| D-7: attached Article attributes | Implemented: existing type, discountability, order unit and ComGroup preserved | `79c88dc`, `53a47b8` |
+| D-8: ComGroup selection | Implemented: no arbitrary first-group fallback; fail safely if a new Article has no package group | `7ea9316`, `ac6fac1` |
+| D-10: Article read-back | Implemented: verify app-owned Article attributes as well as existing links/IDs | `d268234`, `eec40a9` |
+
+D-4 is governed by the owner decision that Code Scheme remains named after the base Article code; the UI editability mismatch remains a separate UI cleanup. D-5 and D-9 remain deferred by scope (no grammar expansion or plain Article type support). D-6 remains unresolved: member-level relation naming and explicit `RelationObject.article_codes` bindings are distinct inputs, and no approved precedence rule exists. D-11's unsafe prototype inheritance is mitigated by D-1, but legacy non-session scheme creation remains unsupported.
+
+No local Windows/ACE MDB tests have been executed for these commits. All added regression tests require execution in the local project environment before release.
