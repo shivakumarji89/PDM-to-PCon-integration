@@ -998,40 +998,49 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return mapping
 
     def _load_odb_metadata(self) -> None:
-        """Load read-only ODB identity fields from the selected OCD repository.
+        """Read ODB identity from the MDB belonging to the active Article source.
 
-        Article codes are matched exactly. OFML type labels are resolved through
-        the package-scoped (com_PackageID, com_OfmlTypeID) relationship.
+        Maintenance's loaded repository MDB takes precedence when the MDB tab is
+        active. Otherwise use the active Product export session MDB. No Product
+        identity defaults are substituted for values stored in the database.
         """
-        if not self.is_maintenance_module():
-            self._odb_metadata_by_code = {}
-            self._odb_metadata_error = ""
-            self._odb_metadata_cache_key = None
-            return
-
-        repository = self._context.maintenance_repository_info or {}
-        mdb_path = str(repository.get("ocd_path") or "").strip()
-        mdb_snapshot = self._context.real.mdb_import_snapshot
-        if not mdb_path or mdb_snapshot is None:
-            self._odb_metadata_by_code = {}
-            self._odb_metadata_error = ""
-            self._odb_metadata_cache_key = None
-            return
-
-        cache_key = (mdb_path.casefold(), id(mdb_snapshot))
-        if cache_key == self._odb_metadata_cache_key:
-            return
-        self._odb_metadata_cache_key = cache_key
         self._odb_metadata_by_code = {}
         self._odb_metadata_error = ""
 
-        product = getattr(mdb_snapshot, "product", None)
-        product_id = str(getattr(product, "id", "") or "")
-        package_marker = "mdb:package:"
-        if not product_id.startswith(package_marker):
-            self._odb_metadata_error = "The selected MDB package ID is unavailable."
+        snapshot = self._context.active_snapshot
+        mdb_path = ""
+        package_id = None
+
+        # A loaded Maintenance MDB is the source of truth while its snapshot is active.
+        mdb_snapshot = getattr(self._context.real, "mdb_import_snapshot", None)
+        repository = self._context.maintenance_repository_info or {}
+        repository_path = str(repository.get("ocd_path") or "").strip()
+        if mdb_snapshot is not None and repository_path:
+            marker = "mdb:package:"
+            product_id = str(getattr(getattr(mdb_snapshot, "product", None), "id", "") or "")
+            if product_id.startswith(marker):
+                mdb_path = repository_path
+                package_id = product_id[len(marker):]
+
+        # Development/new-series Articles use the MDB initialized by Product workflow.
+        if not mdb_path and snapshot is not None:
+            try:
+                sessions = self._context.mdb_export_session_service
+                session = sessions.get_active(snapshot)
+            except Exception:
+                session = None
+            if session is not None:
+                mdb_path = str(session.mdb_path or "").strip()
+                package_id = session.package_id
+
+        if not mdb_path or package_id in (None, ""):
+            self._odb_metadata_cache_key = None
             return
-        package_id = product_id[len(package_marker):]
+
+        cache_key = (mdb_path.casefold(), str(package_id), id(snapshot), id(mdb_snapshot))
+        if cache_key == self._odb_metadata_cache_key:
+            return
+        self._odb_metadata_cache_key = cache_key
 
         def normalize_id(value) -> str:
             if value is None:
