@@ -265,7 +265,7 @@ The following changes are committed on `main`:
 | D-8: ComGroup selection | Implemented: no arbitrary first-group fallback; fail safely if a new Article has no package group | `7ea9316`, `ac6fac1` |
 | D-10: Article read-back | Implemented: verify app-owned Article attributes as well as existing links/IDs | `d268234`, `eec40a9` |
 
-D-4 is governed by the owner decision that Code Scheme remains named after the base Article code; the UI editability mismatch remains a separate UI cleanup. D-5 and D-9 remain deferred by scope (no grammar expansion or plain Article type support). D-6 remains unresolved: member-level relation naming and explicit `RelationObject.article_codes` bindings are distinct inputs, and no approved precedence rule exists. D-11's unsafe prototype inheritance is mitigated by D-1, but legacy non-session scheme creation remains unsupported.
+D-4 is governed by the owner decision that Code Scheme remains named after the base Article code; the UI editability mismatch remains a separate UI cleanup. D-5 and D-9 remain deferred by scope (no grammar expansion or plain Article type support). D-6: mismatch diagnostics are implemented. Article export now warns when `MemberArticle.relation_object` disagrees with an explicit `RelationObject.article_codes` binding, continues to use the existing member-level Article-export value, and does not silently replace links. No precedence rule is inferred. D-11's unsafe prototype inheritance is mitigated by D-1, but legacy non-session Code Scheme creation remains unsupported and requires a separate schema-safe implementation.
 
 No local Windows/ACE MDB tests have been executed for these commits. All added regression tests require execution in the local project environment before release.
 
@@ -280,3 +280,12 @@ The GitHub Actions push run for `3d750fb` completed with these results:
 - The run did not execute the Windows/ACE real-MDB integration validation. A successful EXE build is not a substitute for launching the application or validating an actual MDB export.
 
 Run: [GitHub Actions run 47083738360](https://github.com/shivakumarji89/PDM-to-PCon-integration/actions/runs/47083738360).
+
+
+## D-6 implementation note (2026-12-03)
+
+Committed on `main`:
+- Service: `80ab0e4` — Article export compares member-level relation names with explicit Relation Object Article bindings and reports disagreements as warnings.
+- Test: `f2e7a61` — verifies that a mismatch is reported and the Article export's existing member-level relation binding is not silently replaced.
+
+This is a safe diagnostic resolution, not a semantic precedence decision. Article export retains its current member-level source; Relation export continues to use explicit Relation Object bindings. The user has not approved changing either source's authority.
