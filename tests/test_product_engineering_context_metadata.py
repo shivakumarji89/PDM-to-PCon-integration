@@ -117,6 +117,28 @@ def test_pdm_product_info_unavailable_shows_dashes():
 
 
 
+def test_saving_one_identity_edit_does_not_persist_unchanged_defaults():
+    page = _page()
+    product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
+    snapshot = Snapshot(product=product)
+    page._context.register_pdm_snapshot(snapshot)
+    page._context_module = WorkbenchModule.MAINTENANCE
+    page._repository_link_product = lambda: product
+    with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
+        page._refresh_export_metadata(product)
+    page._info_program_label.setText("Aeron Collection")
+    page._save_export_identity_edits()
+
+    assert snapshot.generation_program_label == "Aeron Collection"
+    assert snapshot.export_manufacturer_override == ""
+    assert snapshot.generation_series == ""
+    assert snapshot.generation_series_label == ""
+    assert snapshot.generation_program == ""
+    assert snapshot.material_manufacturer_code == ""
+    assert snapshot.material_package_code == ""
+    assert snapshot.export_pdm_range_id_override == ""
+
+
 def test_editable_export_identity_values_save_to_snapshot():
     page = _page()
     product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
