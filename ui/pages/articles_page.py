@@ -1595,28 +1595,42 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for group_name, group_rows in class_groups:
                 header_row = self._table.rowCount()
                 self._table.insertRow(header_row)
-                # In grouped view count the Base Article rows that will
-                # actually be rendered, not the underlying source variants.
+                # First count the visible rows in this view; for grouped
+                # mode that means distinct Base Articles after filtering.
                 if self._group_by_base:
                     identities = self._identities()
                     default_len = self._default_base_len()
-                    displayed_bases = set()
-                    for _family, member, article in group_rows:
-                        code = article.code if article is not None else ""
-                        base, _source = self._canonical_base(
-                            identities, member, article
-                        )
-                        if not base:
-                            base, _remaining = self._split_base(
-                                code, self._applied_length(member) or default_len
+
+                    def base_count(source_rows):
+                        bases = set()
+                        for _family, member, article in source_rows:
+                            code = article.code if article is not None else ""
+                            base, _source = self._canonical_base(
+                                identities, member, article
                             )
-                        if base:
-                            displayed_bases.add(base)
-                    group_count = len(displayed_bases)
+                            if not base:
+                                base, _remaining = self._split_base(
+                                    code, self._applied_length(member) or default_len
+                                )
+                            if base:
+                                bases.add(base)
+                        return len(bases)
+
+                    visible_count = base_count(group_rows)
                 else:
-                    group_count = len(group_rows)
+                    visible_count = len(group_rows)
+
+                # Full count is based on the unfiltered loaded rows, so search
+                # text changes the first number but never the bracketed total.
+                full_groups = self._article_class_groups(self._rows)
+                full_rows = next(
+                    (items for name, items in (full_groups or [])
+                     if name == group_name),
+                    [],
+                )
+                full_count = len(full_rows)
                 header_item = QTableWidgetItem(
-                    f"{group_name}  ({group_count})"
+                    f"{group_name}  {visible_count:,} ({full_count:,})"
                 )
                 font = header_item.font()
                 font.setBold(True)
