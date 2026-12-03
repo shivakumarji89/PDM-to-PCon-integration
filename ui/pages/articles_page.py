@@ -512,9 +512,27 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         header = self._table.horizontalHeader()
         base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if base_header is not None:
-            base_header.setFlags(base_header.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            base_header.setCheckState(Qt.CheckState.Unchecked)
+            # Reserve room for a dedicated checkbox; the header label itself
+            # must not act as a select-all control.
+            base_header.setText("   Source Article")
             base_header.setToolTip("Select or deselect all visible Articles for MDB export.")
+        self._export_header_checkbox = QCheckBox(header.viewport())
+        self._export_header_checkbox.setObjectName("exportSelectAllCheckbox")
+        self._export_header_checkbox.setTristate(True)
+        self._export_header_checkbox.setToolTip("Select or deselect all visible Articles for MDB export.")
+        self._export_header_checkbox.setFixedSize(18, 18)
+        self._export_header_checkbox.clicked.connect(self._on_export_header_checkbox_clicked)
+        def position_export_header_checkbox(*_args):
+            section_x = header.sectionViewportPosition(_COL_SOURCE)
+            self._export_header_checkbox.move(
+                section_x + 4,
+                max(0, (header.height() - self._export_header_checkbox.height()) // 2),
+            )
+            self._export_header_checkbox.raise_()
+        header.sectionResized.connect(position_export_header_checkbox)
+        header.sectionMoved.connect(position_export_header_checkbox)
+        header.geometriesChanged.connect(position_export_header_checkbox)
+        position_export_header_checkbox()
         header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_BASE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_REMAINING, QHeaderView.ResizeMode.ResizeToContents)
@@ -533,7 +551,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setColumnWidth(_COL_SCHEME, 160)
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
-        header.sectionClicked.connect(self._on_header_section_clicked)
         self._table.itemChanged.connect(self._on_item_changed)
         return self._table
 
@@ -1766,8 +1783,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return ids
 
     def _update_export_header_state(self) -> None:
-        header_item = self._table.horizontalHeaderItem(_COL_SOURCE)
-        if header_item is None:
+        checkbox = getattr(self, "_export_header_checkbox", None)
+        if checkbox is None:
             return
         visible_ids = self._visible_export_article_ids()
         selected = visible_ids & self._export_selected_article_ids
@@ -1776,20 +1793,20 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             else Qt.CheckState.Checked if visible_ids and selected == visible_ids
             else Qt.CheckState.PartiallyChecked
         )
-        header_item.setCheckState(state)
+        checkbox.blockSignals(True)
+        checkbox.setCheckState(state)
+        checkbox.blockSignals(False)
 
-    def _on_header_section_clicked(self, section: int) -> None:
-        if section != _COL_SOURCE or self._populating:
+    def _on_export_header_checkbox_clicked(self, checked: bool) -> None:
+        if self._populating:
             return
         visible_ids = self._visible_export_article_ids()
         if not visible_ids:
             return
-        header_item = self._table.horizontalHeaderItem(_COL_SOURCE)
-        current = header_item.checkState() if header_item else Qt.CheckState.Unchecked
-        if current == Qt.CheckState.Checked:
-            self._export_selected_article_ids.difference_update(visible_ids)
-        else:
+        if checked:
             self._export_selected_article_ids.update(visible_ids)
+        else:
+            self._export_selected_article_ids.difference_update(visible_ids)
         self._sync_export_row_checkboxes()
         self._update_export_header_state()
 
