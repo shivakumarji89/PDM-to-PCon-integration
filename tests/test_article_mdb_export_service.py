@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
 from models.article import Article
+from models.text_block import TextBlock
 from services.article_mdb_export_service import ArticleMdbExportService
 
 
@@ -76,11 +77,16 @@ def make_snapshot(code="BASE", relation="P_BASE", scheme=None):
     member = SimpleNamespace(
         id="m1", article_id="a1", reduced_article=code,
         relation_object=relation, code_scheme=scheme or code,
-        short_description="", long_description="",
+        short_description="Member short", long_description="Member long",
     )
     family = SimpleNamespace(id="f1", name="Family", members=[member])
     snapshot = Snapshot(product=SimpleNamespace(id="p1"), articles=[article])
     snapshot.engineering.families = [family]
+    # Text workflow English is authoritative for the initial Article Text rows.
+    snapshot.text_blocks = [
+        TextBlock(name=code, type_code="artshort", en="Text workflow short"),
+        TextBlock(name=code, type_code="artlong", en="Text workflow long"),
+    ]
     return snapshot
 
 
@@ -122,8 +128,20 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertNotIn("com_TransferFilterString", row)
         self.assertEqual(result["text_placeholders_created"], 2)
         self.assertEqual([r["com_TextTypeCode"] for r in self.db.rows["texts"]], ["artshort", "artlong"])
-        self.assertTrue(all(r["com_Text_1_en"] == "" for r in self.db.rows["texts"]))
+        self.assertEqual(
+            [r["com_Text_1_en"] for r in self.db.rows["texts"]],
+            ["Text workflow short", "Text workflow long"],
+        )
         self.assertEqual(result["verified"], 1)
+
+    def test_article_export_requires_english_text_before_creating_placeholders(self):
+        self.snapshot.text_blocks = []
+        self.snapshot.engineering.families[0].members[0].short_description = ""
+        self.snapshot.engineering.families[0].members[0].long_description = ""
+        result = self.service.export(self.snapshot, self.path)
+        self.assertFalse(result["ok"])
+        self.assertIn("no English artshort text", result["error"])
+        self.assertEqual(self.db.ops, [])
 
     def test_existing_article_id_is_preserved(self):
         self.db.rows["texts"] = [
