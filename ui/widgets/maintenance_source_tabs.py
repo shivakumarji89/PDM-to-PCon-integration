@@ -163,6 +163,13 @@ class MaintenanceSourceTabs(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("maintenanceSourceTabs")
+        # Fill the unused horizontal area beside the tabs with the same quiet
+        # background as the unselected tab instead of the global white widget
+        # background. Keep the source indicator transparent over that surface.
+        self.setStyleSheet(
+            "QWidget#maintenanceSourceTabs { background: #F6F8FA; } "
+            "QLabel { background: transparent; }"
+        )
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self._bar = QTabBar(self)
