@@ -80,7 +80,7 @@ class ProductIdentity:
         ).strip()
         program_label = (
             program_label_override
-            or (getattr(product, "range_name", "") or getattr(product, "name", "") or "").strip()
+            or (getattr(product, "range_name", "") or "").strip()
         )
         # One human-readable label is the source of both MDB identifiers.
         # Spaces are removed; casing distinguishes Program Code from Product Line.
