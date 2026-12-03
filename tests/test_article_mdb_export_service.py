@@ -418,5 +418,40 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(stored["com_ODBParam1"], "keep-param")
         self.assertEqual(stored["com_TransferFilterString"], "KEEP-FILTER")
 
+
+    def test_existing_article_comgroup_is_preserved_when_it_differs_from_package(self):
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 99,
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": False, "com_OrderUnitCode": "C62",
+        }]
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
+
+        result = self.service.export(self.snapshot, self.path)
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["updated"], 1)
+        self.assertEqual(self.db.rows["articles"][0]["com_ComGroupID"], 99)
+        update = next(
+            op for op in self.db.ops
+            if op["op"] == "update" and op["table"] == "tCOMd_Article"
+        )
+        self.assertEqual(update["set"]["com_ComGroupID"], 99)
+
+    def test_new_article_fails_without_package_comgroup_instead_of_using_first_group(self):
+        self.db.rows["package"] = [{"com_PackageID": 10, "com_ComGroupID": None}]
+        # An unrelated first row must never be used as a guessed fallback.
+        self.db.rows["group"] = [{"com_ComGroupID": 999}]
+
+        result = self.service.export(self.snapshot, self.path)
+
+        self.assertFalse(result["ok"])
+        self.assertIn("will not guess from an arbitrary", result["error"])
+        self.assertEqual(self.db.ops, [])
+
 if __name__ == "__main__":
     unittest.main()
