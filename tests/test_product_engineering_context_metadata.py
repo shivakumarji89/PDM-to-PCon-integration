@@ -68,7 +68,7 @@ def test_missing_values_show_dash_and_no_snapshot_does_not_use_session():
     page._refresh_export_metadata(product)
     assert page._info_manufacturer.text() == "-"
     assert page._info_material.text() == "-"
-    assert page._info_program_label.text() == "X1"
+    assert page._info_program_label.text() == "-"
 
 
 def test_updates_when_selection_changes_and_resets():
