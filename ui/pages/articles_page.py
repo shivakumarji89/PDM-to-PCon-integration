@@ -498,6 +498,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             ["Source Article", "Len", "Base Article", "Remaining",
              "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
         )
+        # Keep the select-all checkbox clear of the header caption.
+        source_header = self._table.horizontalHeaderItem(_COL_SOURCE)
+        if source_header is not None:
+            source_header.setText("   Source Article")
         self._table.setColumnHidden(_COL_ORDER, True)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(28)  # match tree rows app-wide
@@ -1668,6 +1672,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             ["Base Article", "Length", "Variants", "",
              "Short Text", "Long Text", "Relation Object", "Code Scheme", ""]
         )
+        # The overlay checkbox occupies the leading edge of this header cell.
+        base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
+        if base_header is not None:
+            base_header.setText("   Base Article")
         # Grouped view has no per-line "Remaining"; hide that column here.
         self._table.setColumnHidden(_COL_REMAINING, True)
         default_len = self._default_base_len()
