@@ -200,22 +200,23 @@ def test_engineering_context_shows_inline_product_mdb_defaults(monkeypatch):
     snapshot = Snapshot(product=product)
     page._context.register_pdm_snapshot(snapshot)
     entries = [
-        {"name": "Manufacturer master record", "value": "hmx", "status": "Not checked", "source": "Manufacturer source not configured"},
+        {"name": "Manufacturer master record", "value": "hmx · HM · Herman Miller", "status": "Not checked", "source": "Manufacturer source not configured"},
         {"name": "Package donor", "value": "ratiodesks", "status": "Available", "source": "template.mdb"},
         {"name": "Distribution Region", "value": "5", "status": "Available", "source": "template.mdb"},
-        {"name": "Product Line label", "value": "Ratio Desks", "status": "Available", "source": "Engineering Context"},
         {"name": "Language, validity and package defaults", "value": "Valid 2020-01-01 → 9999-12-31; OCD_4", "status": "Available", "source": "template.mdb"},
-        {"name": "Material MF / PK", "value": "hmx/basics", "status": "Available", "source": "template.mdb"},
         {"name": "Database IDs", "value": "Generated on export", "status": "Not checked", "source": "template.mdb"},
         {"name": "OFML Types", "value": "ANY, ODB", "status": "Available", "source": "template.mdb"},
     ]
     monkeypatch.setattr(ProductMdbExportService, "required_default_items", lambda self, *a, **k: entries)
 
+    page._info_material.setText("custom-mf/custom-pkg")
     page._refresh_required_defaults(snapshot)
 
     assert page._required_default_labels["Distribution Region"].text() == "5   ✓ Available"
     assert page._required_default_labels["OFML Types"].text() == "ANY, ODB   ✓ Available"
-    assert page._required_default_labels["Product Line label"].text() == "Ratio Desks   ✓ Available"
+    assert "Product Line label" not in page._required_default_labels
+    assert "Material MF / PK" not in page._required_default_labels
+    assert page._info_material.text() == "custom-mf/custom-pkg"
     assert "template.mdb" in page._required_default_labels["OFML Types"].toolTip()
     assert page.findChildren(QScrollArea)
 
