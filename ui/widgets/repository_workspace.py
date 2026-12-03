@@ -203,12 +203,19 @@ class RepositoryWorkspace(QWidget):
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}
         available = sum(1 for root in roots.values() if Path(root).is_dir())
         if self._embedded:
+            connected = bool(self._repository_path_value)
             self._repository_status.setText(
-                f"Not connected  ·  {available}/{len(roots)} repository roots available"
+                (
+                    f"Connected  ·  {Path(self._repository_path_value).name}"
+                    if connected else
+                    f"Not connected  ·  {available}/{len(roots)} repository roots available"
+                )
             )
             self._repository_status.setToolTip(
-                "Open Workspace to select a repository series."
+                self._repository_path_value
+                if connected else "Open Workspace to select a repository series."
             )
+            self._clear_repository_btn.setVisible(connected)
         else:
             self._repository_status.setText(
                 f"{available} of {len(roots)} configured repository roots available. "
