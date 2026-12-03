@@ -131,9 +131,10 @@ class RepositoryWorkspace(QWidget):
     repository_loaded = Signal(object)  # (snapshot)
     repository_cleared = Signal()
 
-    def __init__(self, context, parent=None) -> None:
+    def __init__(self, context, parent=None, *, embedded: bool = False) -> None:
         super().__init__(parent)
         self._context = context
+        self._embedded = embedded
         self._pool = QThreadPool.globalInstance()
         self._repository_path_value = ""
         self._repository_load_token = 0
@@ -149,10 +150,18 @@ class RepositoryWorkspace(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        repository_section = QGroupBox("Workspace", self)
-        repository_layout = QVBoxLayout(repository_section)
-        repository_layout.setContentsMargins(8, 6, 8, 8)
-        repository_layout.setSpacing(6)
+        if self._embedded:
+            repository_section = self
+            repository_layout = layout
+            repository_layout.setSpacing(5)
+            heading = QLabel("Workspace", self)
+            heading.setObjectName("sectionHeading")
+            repository_layout.addWidget(heading)
+        else:
+            repository_section = QGroupBox("Workspace", self)
+            repository_layout = QVBoxLayout(repository_section)
+            repository_layout.setContentsMargins(8, 6, 8, 8)
+            repository_layout.setSpacing(6)
 
         self._repository_path = QLabel("Not connected", repository_section)
         self._repository_path.setObjectName("pageSubtitle")
@@ -180,9 +189,9 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.clicked.connect(self.clear_repository)
         buttons.addWidget(self._clear_repository_btn)
         repository_layout.addLayout(buttons)
-        layout.addWidget(repository_section)
-
-        layout.addStretch(1)
+        if not self._embedded:
+            layout.addWidget(repository_section)
+            layout.addStretch(1)
 
     def refresh(self) -> None:
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}
