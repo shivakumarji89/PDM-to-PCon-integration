@@ -117,6 +117,22 @@ class ArticleMdbExportService(BaseService):
                     continue
                 # One MDB base-article row per base code. The first member is
                 # representative; conflicting metadata is surfaced as a warning.
+                product_type = (
+                    self.context.product_type_name(article.product_id)
+                    if article is not None and callable(
+                        getattr(self.context, "product_type_name", None)
+                    ) else ""
+                )
+                short_default = (
+                    str(getattr(member, "short_description", "") or "").strip()
+                    or product_type
+                    or str(getattr(article, "description", "") or "").strip()
+                )
+                long_default = (
+                    str(getattr(member, "long_description", "") or "").strip()
+                    or product_type
+                    or str(getattr(article, "name", "") or "").strip()
+                )
                 entry = unique.setdefault(code, {
                     "code": code,
                     "relation_name": str(getattr(member, "relation_object", "") or "").strip()
@@ -124,8 +140,8 @@ class ArticleMdbExportService(BaseService):
                     # Development _code_schemes() names each scheme after its
                     # base article code; member.code_scheme is not its authority.
                     "scheme_name": code,
-                    "short_text": str(getattr(member, "short_description", "") or "").strip(),
-                    "long_text": str(getattr(member, "long_description", "") or "").strip(),
+                    "short_text": short_default,
+                    "long_text": long_default,
                     "member_ids": [],
                     "source_ids": [],
                     "source_codes": [],
