@@ -453,5 +453,58 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertIn("will not guess from an arbitrary", result["error"])
         self.assertEqual(self.db.ops, [])
 
+
+    def test_attached_article_preserves_type_discountable_unit_and_comgroup(self):
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "P", "com_PackageID": 10, "com_ComGroupID": 99,
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": False, "com_OrderUnitCode": "MTR",
+        }]
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
+        session = self._attached()
+
+        result = self.service.export(self.snapshot, self.path, session=session)
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["updated"], 0)
+        self.assertEqual(result["unchanged"], 1)
+        self.assertEqual(self.db.ops, [])
+        stored = self.db.rows["articles"][0]
+        self.assertEqual(stored["com_ArticleTypeCode"], "P")
+        self.assertFalse(stored["com_Discountable"])
+        self.assertEqual(stored["com_OrderUnitCode"], "MTR")
+        self.assertEqual(stored["com_ComGroupID"], 99)
+        self.assertEqual(stored["com_PackageID"], 10)
+
+    def test_template_initialized_article_still_uses_application_defaults(self):
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "P", "com_PackageID": 10, "com_ComGroupID": 99,
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": False, "com_OrderUnitCode": "MTR",
+        }]
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
+
+        result = self.service.export(self.snapshot, self.path, session=self._attached(attached=False))
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["updated"], 1)
+        update = next(
+            op for op in self.db.ops
+            if op["op"] == "update" and op["table"] == "tCOMd_Article"
+        )
+        self.assertEqual(update["set"]["com_ArticleTypeCode"], "C")
+        self.assertTrue(update["set"]["com_Discountable"])
+        self.assertEqual(update["set"]["com_OrderUnitCode"], "C62")
+        # ComGroup is preserved independently by the D-8 rule.
+        self.assertEqual(update["set"]["com_ComGroupID"], 99)
+
 if __name__ == "__main__":
     unittest.main()
