@@ -90,7 +90,9 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._search.setMinimumWidth(220)
         self._search.setMaximumWidth(320)
         self._search.textChanged.connect(self._schedule_filter)
-        layout.addWidget(self._search)
+        layout.addWidget(self._search, 1)
+
+        box.add_divider()
 
         layout.addWidget(QLabel("Type:", box))
         self._filter = QComboBox(box)
@@ -104,6 +106,8 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._group.addItems([_GROUP_NONE, _GROUP_TYPE])
         self._group.currentIndexChanged.connect(self._apply_filter)
         layout.addWidget(self._group)
+
+        box.add_divider()
 
         self._fill_btn = QPushButton("Fill from EN", box)
         self._fill_btn.setToolTip("Copy English into empty German/French/Dutch cells (shown rows).")
