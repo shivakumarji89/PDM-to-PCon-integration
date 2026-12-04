@@ -25,6 +25,14 @@ class OdbArticleObjectExportService(BaseService):
     def _key(value: Any) -> str:
         return str(value or "").strip().casefold()
 
+    @staticmethod
+    def _is_true(value: Any) -> bool:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return value != 0
+        return str(value or "").strip().casefold() in {"1", "true", "yes", "-1"}
+
     def export(self, ocd_mdb_path: str | Path, article_odb_values: list[dict[str, Any]],
                *, dry_run: bool = False) -> dict[str, Any]:
         names = []
@@ -115,7 +123,7 @@ class OdbArticleObjectExportService(BaseService):
                         "error": f"ODB object '{item['odb_name']}' has multiple rows in package "
                                  f"'{item['odb_pk']}'; cannot choose a geometry object safely."}
             if matches:
-                if not bool(matches[0].get("geo_ObjectRoot")):
+                if not self._is_true(matches[0].get("geo_ObjectRoot")):
                     return {"ok": False, "attempted": True, "created": 0, "reused": reused,
                             "error": f"ODB object '{item['odb_name']}' exists in package "
                                      f"'{item['odb_pk']}' but is not marked as a root object. "
@@ -172,7 +180,7 @@ class OdbArticleObjectExportService(BaseService):
         for item in names:
             package_id = package_for[(self._key(item["odb_mf"]), self._key(item["odb_pk"]))]
             matches = by_key.get((str(package_id), self._key(item["odb_name"])), [])
-            if len(matches) != 1 or not bool(matches[0].get("geo_ObjectRoot")):
+            if len(matches) != 1 or not self._is_true(matches[0].get("geo_ObjectRoot")):
                 failures.append(f"{item['odb_pk']}/{item['odb_name']}")
         if failures:
             return {"ok": False, "attempted": True, "created": len(inserts),
