@@ -123,6 +123,17 @@ class _ArticleTextDelegate(QStyledItemDelegate):
         super().paint(painter, shifted, index)
 
     def editorEvent(self, event, model, option, index):  # noqa: N802 (Qt override)
+        # Product Range headers are group selectors, never editable text.
+        # Double-clicking a header selects every article in that range.
+        if (
+            index.data(self._PRODUCT_RANGE_HEADER_ROLE) == "__product_range_header__"
+            and event.type() == QEvent.Type.MouseButtonDblClick
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            item = model.itemFromIndex(index)
+            if item is not None:
+                item.setCheckState(Qt.CheckState.Checked)
+            return True
         shifted = self._shift_product_range_option(option, index)
         return super().editorEvent(event, model, shifted, index)
 
@@ -2187,7 +2198,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             else Qt.CheckState.Checked if selected_count == len(article_ids)
             else Qt.CheckState.PartiallyChecked
         )
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        flags = item.flags() | Qt.ItemFlag.ItemIsUserCheckable
+        if group_header:
+            flags &= ~Qt.ItemFlag.ItemIsEditable
+        item.setFlags(flags)
         if group_header:
             # Partial state is display-only; clicking it toggles directly to
             # checked, rather than cycling through three user states.
