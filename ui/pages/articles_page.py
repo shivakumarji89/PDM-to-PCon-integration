@@ -1836,8 +1836,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             header_item.setFont(font)
             header_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
             header_item.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
-            self._table.setItem(header_row, 0, header_item)
-            self._table.setSpan(header_row, 0, 1, self._table.columnCount())
+            self._table.setItem(header_row, _COL_SOURCE, header_item)
+            self._table.setSpan(
+                header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
+            )
+            range_article_ids = {
+                str(article.id) for _family, _member, article in group_rows
+                if article is not None and getattr(article, "id", None) is not None
+            }
+            range_checkbox = QTableWidgetItem()
+            self._set_export_checkbox_item(range_checkbox, range_article_ids, group_header=True)
+            self._table.setItem(header_row, _COL_EXPORT, range_checkbox)
             if self._group_by_base:
                 self._populate_grouped(group_rows)
             else:
@@ -1918,6 +1927,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 base, remaining = self._split_base(code, length)
                 source = _PROPOSAL
 
+            export_item = QTableWidgetItem()
+            self._set_export_checkbox_item(
+                export_item, {str(article.id)} if article is not None else set()
+            )
+            self._table.setItem(row, _COL_EXPORT, export_item)
+
             source_item = QTableWidgetItem(code)
             source_item.setData(Qt.ItemDataRole.UserRole, (family, member, article))
             self._set_readonly(source_item)
@@ -1979,7 +1994,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(source_item, {str(article.id)} if article is not None else set())
+            self._set_export_checkbox_item(export_item, {str(article.id)} if article is not None else set())
     
     def _populate_grouped(self, rows: list[tuple]) -> None:
         """One row per Base Article (the reduced prefix): line-item count +
@@ -2045,6 +2060,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             row = self._table.rowCount()
             self._table.insertRow(row)
 
+            export_item = QTableWidgetItem()
+            self._set_export_checkbox_item(
+                export_item, article_ids_by_base[base]
+            )
+            self._table.setItem(row, _COL_EXPORT, export_item)
+
             base_item = QTableWidgetItem(base)
             base_item.setData(
                 Qt.ItemDataRole.UserRole,
@@ -2104,11 +2125,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(
-                base_item,
-                article_ids_by_base[base],
-                show_checkbox=True,
-            )
 
     _EXPORT_IDS_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -2117,25 +2133,22 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         item: QTableWidgetItem,
         article_ids: set[str],
         *,
-        show_checkbox: bool = True,
+        group_header: bool = False,
     ) -> None:
         item.setData(self._EXPORT_IDS_ROLE, tuple(sorted(article_ids)))
-        checked = bool(article_ids) and article_ids.issubset(self._export_selected_article_ids)
-        if show_checkbox:
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(
-                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-            )
-            item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+        selected_count = len(article_ids & self._export_selected_article_ids)
+        state = (
+            Qt.CheckState.Unchecked if selected_count == 0
+            else Qt.CheckState.Checked if selected_count == len(article_ids)
+            else Qt.CheckState.PartiallyChecked
+        )
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        if group_header:
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserTristate)
+            item.setToolTip("Select or deselect every visible article in this Product Range.")
         else:
-            # A single grouped row has no useful per-group choice: the header
-            # Select All control remains available for the only visible group.
-            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
-            item.setData(
-                Qt.ItemDataRole.CheckStateRole,
-                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked,
-            )
-            item.setToolTip("Use the header checkbox to include this Base Article in Export to MDB.")
+            item.setToolTip("Select or deselect this article or Base Article group for MDB export.")
+        item.setCheckState(state)
 
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
@@ -2395,7 +2408,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         column = item.column()
-        if column == _COL_SOURCE and item.data(self._EXPORT_IDS_ROLE) is not None:
+        if column == _COL_EXPORT and item.data(self._EXPORT_IDS_ROLE) is not None:
             ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
             if item.checkState() == Qt.CheckState.Checked:
                 self._export_selected_article_ids.update(ids)
