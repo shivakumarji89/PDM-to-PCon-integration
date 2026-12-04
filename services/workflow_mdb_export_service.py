@@ -110,7 +110,12 @@ class WorkflowMdbExportService(BaseService):
             approve_supporting=approve_supporting,
         )
         if not outcome.get("ok"):
-            return {"outcome": outcome, "session": None, "bind_error": None}
+            return {"outcome": outcome, "session": None, "bind_error": None,
+                    "odb": {"ok": False, "attempted": False,
+                            "error": "Not attempted because the OCD export failed."}}
+        # The OCD export is committed; the ODB export is a separate database and is never allowed to
+        # undo it. Its outcome (including failure) is reported alongside, and a retry is safe.
+        odb = self.export_product_odb(prepared["mdb_path"], identity, prepared_state.get("plan"))
         try:
             session = exporter.bind_session(
                 sessions, snapshot, prepared["mdb_path"], identity,
@@ -118,8 +123,19 @@ class WorkflowMdbExportService(BaseService):
                 rebind=bool(prepared.get("rebind")),
             )
         except Exception as exc:
-            return {"outcome": outcome, "session": None, "bind_error": str(exc)}
-        return {"outcome": outcome, "session": session, "bind_error": None}
+            return {"outcome": outcome, "session": None, "bind_error": str(exc), "odb": odb}
+        return {"outcome": outcome, "session": session, "bind_error": None, "odb": odb}
+
+    def export_product_odb(self, ocd_mdb_path, identity, ocd_plan=None) -> dict[str, Any]:
+        """Export the Product's Manufacturer / Package identity to the ODB MDB beside the OCD MDB."""
+        from services.odb_product_export_service import OdbProductExportService
+        manufacturer = getattr(ocd_plan, "manufacturer", None) or {}
+        try:
+            return OdbProductExportService(self.context).export(
+                ocd_mdb_path, identity,
+                manufacturer_label=str(manufacturer.get("reg_ManufacturerLabel") or ""))
+        except Exception as exc:  # reported, never raised: the OCD export already succeeded
+            return {"ok": False, "attempted": True, "error": str(exc), "warnings": []}
 
     def prepare_articles_session(self, snapshot, sessions, repository_info: dict | None,
                                  output_folder: str | Path | None = None):

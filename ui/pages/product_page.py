@@ -892,9 +892,21 @@ class ProductPage(BasePage):
                 if session is not None:
                     text += (f"\n\nExport session ready: package {session.package_id}, "
                              f"product line {session.comgroup_id}, program '{session.program_code}'.")
+                odb = result.get("odb")
+                odb_failed = False
+                if odb is not None:
+                    text = f"OCD export: succeeded\n{text}\n\n" + self._odb_result_text(odb)
+                    odb_failed = not odb.get("ok")
+                else:
+                    odb = {}
+                if odb_failed:
+                    text += ("\n\nPARTIAL SUCCESS: the OCD MDB was written; the ODB MDB was not. "
+                             "Fix the ODB problem and export again (already written rows are reused).")
                 if bind_error:
                     QMessageBox.warning(self, title, text + "\n\nThe rows were written, but the export "
                                         f"session could not be bound:\n{bind_error}")
+                elif odb_failed or odb.get("warnings"):
+                    QMessageBox.warning(self, title, text)
                 else:
                     QMessageBox.information(self, title, text)
                 self.snapshot_changed.emit()
@@ -911,6 +923,23 @@ class ProductPage(BasePage):
             QMessageBox.warning(self, title, f"Could not prepare the MDB:\n{message}")
 
         runner.run(prepare, finished=prepared_ok, failed=prepare_failed)
+
+    @staticmethod
+    def _odb_result_text(odb: dict) -> str:
+        """ODB half of the combined Product export result."""
+        if not odb.get("attempted", True):
+            return f"ODB export: not attempted\n{odb.get('error', '')}"
+        lines = [f"ODB export: {'succeeded' if odb.get('ok') else 'FAILED'}"]
+        if odb.get("odb_path"):
+            lines.append(f"MDB: {odb['odb_path']}")
+        if odb.get("manufacturer"):
+            lines.append(f"Manufacturer: {odb['manufacturer']} (ID {odb.get('manufacturer_id')})")
+        if odb.get("package"):
+            lines.append(f"Package: {odb['package']} (ID {odb.get('package_id')})")
+        if odb.get("error"):
+            lines.append(f"Error: {odb['error']}")
+        lines.extend(f"Warning: {w}" for w in odb.get("warnings", []))
+        return "\n".join(lines)
 
     def _on_establish_repository(self) -> None:
         """Persist the Product <-> Repository relationship for the shared workspace."""
