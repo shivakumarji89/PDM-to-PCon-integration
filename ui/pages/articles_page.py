@@ -2140,7 +2140,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         if group_header:
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsTristate)
+            # Partial state is display-only; clicking it toggles directly to
+            # checked, rather than cycling through three user states.
             item.setToolTip("Select or deselect every visible article in this Product Range.")
         else:
             item.setToolTip("Select or deselect this article or Base Article group for MDB export.")
