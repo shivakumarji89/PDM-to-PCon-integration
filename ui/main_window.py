@@ -2404,8 +2404,6 @@ class MainWindow(QMainWindow):
                 mode = "overwrite" if chosen == overwrite_button else "merge"
                 runner.run(lambda emit: work(emit, mode), finished=finished, failed=failed)
 
-            selected_mode = {"value": "merge"}
-
             def finished(result) -> None:
                 runner.end()
                 if not result.get("ok"):
