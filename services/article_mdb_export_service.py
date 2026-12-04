@@ -352,6 +352,18 @@ class ArticleMdbExportService(BaseService):
             f"Package {package_id} has {'no' if not odb_type_rows else 'multiple'} "
             "package-scoped OFML type 'ODB'; ODB metadata cannot be refreshed for this export."
         )
+        # ODB manufacturer / program are the SAME identity as the OCD manufacturer / program: both
+        # come from ProductIdentity (the Product workflow's configuration). Only the target columns differ.
+        from services.product_mdb_export_service import ProductIdentity
+        identity = ProductIdentity.from_snapshot(snapshot)
+        odb_mf, odb_pk = identity.manufacturer_code.strip(), identity.program_code.strip()
+        odb_identity_known = bool(odb_mf and odb_pk)
+        if not odb_identity_known:
+            odb_warning = (odb_warning + " " if odb_warning else "") + (
+                "Product identity has no Manufacturer / Program Code (set the Program Label in the "
+                "Product workflow); new Articles take com_ODBMF / com_ODBPK from the package's ODB "
+                "OFML type instead.")
+        odb_name_proposed = False
         if package_id in (None, ""):
             if in_session:
                 return {"ok": False, "error": (
@@ -586,10 +598,16 @@ class ArticleMdbExportService(BaseService):
             if odb_defaults is not None:
                 # Bind inserted and overwritten Articles to this Product package's own
                 # ODB OFML type row; never retain stale package-specific ODB identity.
+                if odb_identity_known:
+                    row_odb_mf, row_odb_pk = odb_mf, odb_pk
+                else:
+                    row_odb_mf = str(odb_defaults.get("com_OfmlTypeMF") or "").strip()
+                    row_odb_pk = str(odb_defaults.get("com_OfmlTypePK") or "").strip()
+                odb_name_proposed = True
                 row_values.update({
                     "com_OfmlTypeID": odb_defaults.get("com_OfmlTypeID"),
-                    "com_ODBMF": str(odb_defaults.get("com_OfmlTypeMF") or "").strip() or None,
-                    "com_ODBPK": str(odb_defaults.get("com_OfmlTypePK") or "").strip() or None,
+                    "com_ODBMF": row_odb_mf or None,
+                    "com_ODBPK": row_odb_pk or None,
                     "com_ODBName": f"W_{code}",
                 })
             if scheme_id is not None and old is not None:
@@ -708,6 +726,10 @@ class ArticleMdbExportService(BaseService):
                                "com_CodeSchemeID" if kind == "code_scheme" else "com_RelObjID")
                 for kind, entity, existing, incoming, action in conflicts
             ]
+        if odb_name_proposed:
+            warnings.append(
+                "com_ODBName for new Articles is the proposal W_<article code>; it is not verified "
+                "against tGEOd_Object in the ODB MDB (the geometry must be supplied separately).")
         warnings.extend(conflict_message(entry) for entry in conflicts)
         plan = scheme_inserts + text_inserts + updates + inserts
         result = {
