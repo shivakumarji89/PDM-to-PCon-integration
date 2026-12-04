@@ -2138,7 +2138,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         if group_header:
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserTristate)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsTristate)
             item.setToolTip("Select or deselect every visible article in this Product Range.")
         else:
             item.setToolTip("Select or deselect this article or Base Article group for MDB export.")
@@ -2147,7 +2147,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, _COL_SOURCE)
+            item = self._table.item(row, _COL_EXPORT)
             if item is not None:
                 ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
         return ids
@@ -2184,12 +2184,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         try:
             for row in range(self._table.rowCount()):
-                item = self._table.item(row, _COL_SOURCE)
+                item = self._table.item(row, _COL_EXPORT)
                 if item is None:
                     continue
                 ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
-                checked = bool(ids) and ids.issubset(self._export_selected_article_ids)
-                item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+                selected_count = len(ids & self._export_selected_article_ids)
+                state = (
+                    Qt.CheckState.Unchecked if selected_count == 0
+                    else Qt.CheckState.Checked if selected_count == len(ids)
+                    else Qt.CheckState.PartiallyChecked
+                )
+                item.setCheckState(state)
         finally:
             self._populating = False
 
