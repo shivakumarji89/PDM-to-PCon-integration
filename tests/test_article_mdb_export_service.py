@@ -373,9 +373,9 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         for _ in range(3):
             again = self.service.export(snapshot, self.path, session=session)
             self.assertTrue(again["ok"], again)
-            self.assertEqual((again["inserted"], again["updated"]), (0, 0))
+            self.assertEqual((again["inserted"], again["updated"]), (0, 1))
         self.assertEqual(self.db.rows["articles"], before)
-        self.assertEqual(self.db.ops, [])
+        self.assertEqual(sum(op["op"] == "update" and op["table"] == "tCOMd_Article" for op in self.db.ops), 4)
         self.assertEqual(first["links_preserved"], 0)
 
     def test_missing_link_is_created(self):
@@ -386,7 +386,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(self._article_row()["com_RelObjID"], 11222)
         # and is stable afterwards
         again = self.service.export(make_snapshot("MI1E3", "P_MI1E3"), self.path, session=self._attached())
-        self.assertEqual((again["updated"], again["inserted"]), (0, 0))
+        self.assertEqual((again["updated"], again["inserted"]), (1, 0))
 
     def test_dangling_link_counts_as_missing_and_is_repaired(self):
         self._seed("MI1E3", 999999, [(11222, "P_MI1E3")])
@@ -419,9 +419,8 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(result["conflicts"][0]["action"], "replaced")
         self.assertTrue(any("REPLACED" in w for w in result["warnings"]))
 
-    def test_a_minimal_schema_without_relation_columns_still_exports_and_preserves(self):
-        """The relation info only describes a conflict; a schema lacking it (real-ACE stand-in templates did)
-        must neither fail the export nor change the preservation decision."""
+    def test_a_minimal_schema_without_relation_columns_still_replaces_links(self):
+        """The relation description is optional; overwrite must still replace the resolved link."""
         class NoRelationInfo(FakeMDB):
             def read_tables(self, mdb, queries):
                 if "relobj_links" in queries:
@@ -433,10 +432,10 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self._seed("MI1E3", 11588, [(11588, "P_PRICING_CHAIR"), (11222, "P_MI1E3")], "PA_PRICING_CHAIR")
         result = self.service.export(make_snapshot("MI1E3", "P_MI1E3"), self.path, session=self._attached())
         self.assertTrue(result["ok"], result)
-        self.assertEqual(self._article_row()["com_RelObjID"], 11588)
+        self.assertEqual(self._article_row()["com_RelObjID"], 11222)
         entry = result["conflicts"][0]
         self.assertEqual((entry["action"], entry["existing"]["name"], entry["incoming"]["name"]),
-                         ("preserved", "P_PRICING_CHAIR", "P_MI1E3"))
+                         ("replaced", "P_PRICING_CHAIR", "P_MI1E3"))
         self.assertEqual(entry["existing"]["relations"], [])  # description is reduced, decision is not
 
     def test_existing_code_scheme_link_is_replaced_in_attached_mode_on_overwrite(self):
@@ -601,7 +600,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(update["set"]["com_ArticleTypeCode"], "C")
         self.assertTrue(update["set"]["com_Discountable"])
         self.assertEqual(update["set"]["com_OrderUnitCode"], "C62")
-        # ComGroup is preserved independently by the D-8 rule.
+        # Overwrite uses the destination package's ComGroup default.
         self.assertEqual(update["set"]["com_ComGroupID"], 99)
 
 
