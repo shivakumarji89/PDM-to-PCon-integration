@@ -74,6 +74,7 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         layout = box.controls_layout
         self._name_label = QLabel("", box)
         layout.addWidget(self._name_label, 1)
+        box.add_divider()
         self._copy_btn = QPushButton("Copy", box)
         self._copy_btn.clicked.connect(self._on_copy)
         layout.addWidget(self._copy_btn)
