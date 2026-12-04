@@ -363,6 +363,7 @@ def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
 
 
 def test_articles_page_groups_by_product_range_not_class_creation_basis():
+    from PySide6.QtCore import Qt
     from core.modules import WorkbenchModule
     from ui.pages.articles_page import ArticlesPage
 
@@ -402,7 +403,7 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
         row for row in range(page._table.rowCount())
         if page._table.item(row, 0) is not None
         and page._table.item(row, 0).data(
-            __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.ItemDataRole.UserRole
+            Qt.ItemDataRole.UserRole
         ) == "__product_range_header__"
     ]
     data_rows = page._table.rowCount() - len(header_rows)
