@@ -1796,8 +1796,10 @@ class ProductPage(BasePage):
                 self._on_refresh_hierarchy()
             return
 
-        # Single product selection.
-        load = menu.addAction("Load Product")
+        # Single product selection follows the same fresh-load / session-merge
+        # choice as family selections.
+        load_label = "Load Product to Session" if has_snapshot else "Load Product"
+        load = menu.addAction(load_label)
         load.setEnabled(scope == "product")
         clear_action = menu.addAction("Clear Snapshot")
         clear_action.setEnabled(has_snapshot)
@@ -1807,7 +1809,10 @@ class ProductPage(BasePage):
         if chosen is None:
             return
         if chosen is load:
-            self._on_load_product()
+            if has_snapshot:
+                self._on_add_product_to_session()
+            else:
+                self._on_load_product()
         elif chosen is clear_action:
             self._on_clear_snapshot()
         elif chosen is refresh_hierarchy:
@@ -1896,6 +1901,7 @@ class ProductPage(BasePage):
         self._family_dialog = dialog
         self._family_products = products
         self._family_name = family_name
+        self._session_add_label = item_label
 
         service = self._context.pdm_service
         working_products = deepcopy(products)
@@ -1909,15 +1915,16 @@ class ProductPage(BasePage):
             cancelled=self._on_family_cancelled,
         )
 
-    def _on_add_family_to_session(self) -> None:
-        """Merge the selected family into the CURRENT session (accumulate).
+    def _on_add_product_to_session(self) -> None:
+        """Merge the selected product into the CURRENT session."""
+        self._on_add_family_to_session(item_label="Product")
 
-        Unlike Load Family (which starts a fresh session), this unions the
-        family's articles/properties/options into the active snapshot and
-        re-groups the article sets, reduction and Class Creation across every
-        family now in the session. Falls back to a fresh load when there is no
-        active session yet.
-        """
+    def _on_add_family_to_session(self) -> None:
+        """Merge the selected family into the CURRENT session (accumulate)."""
+        self._on_add_selection_to_session(item_label="Family")
+
+    def _on_add_selection_to_session(self, item_label: str) -> None:
+        """Merge selected products into the current session without replacing it."""
         # Products come from every selected node (products / categories /
         # catalogues), so multi-selection adds them all to the session.
         if self._family_run_in_progress():
@@ -1936,16 +1943,17 @@ class ProductPage(BasePage):
         if hasattr(main, "log_activity"):
             reporter.activity.connect(main.log_activity)
         # connect+articles+info+props+options+links+merge+sets+save(9) + refresh(1)
-        reporter.begin(10, title="Add Family to Session", subject=family_name)
-        reporter.log("info", "Adding family to session")
+        reporter.begin(10, title=f"Add {item_label} to Session", subject=family_name)
+        reporter.log("info", f"Adding {item_label.lower()} to session")
         activity = self._context.activity_service.start_activity(
-            f"Adding Family: {family_name}" if family_name else "Adding Family",
+            f"Adding {item_label}: {family_name}" if family_name else f"Adding {item_label}",
             ActivityType.LOAD,
             total_items=len(products),
-            context={"Family": family_name, "Products": len(products)},
+            context={"Selection": family_name, "Products": len(products)},
         )
         activity.add_log(
-            f"Adding family '{family_name}' ({len(products)} product(s)) to session"
+            f"Adding {item_label.lower()} '{family_name}' "
+            f"({len(products)} product(s)) to session"
         )
         self._family_activity = activity
         self._family_activity_bridge = _ActivityProgressBridge(reporter, activity)
@@ -1962,7 +1970,7 @@ class ProductPage(BasePage):
         run.start(
             lambda emit: service.add_family_to_session(working_products, family_name, reporter=reporter,
                                                        sync_engineering=True),
-            finished=self._on_add_family_finished, failed=self._on_family_load_failed,
+            finished=self._on_add_selection_finished, failed=self._on_add_selection_failed,
             cancelled=self._on_family_cancelled,
         )
 
@@ -1974,17 +1982,17 @@ class ProductPage(BasePage):
         self._search_status.setText(message)
         self._finalize_load()
 
-    def _on_add_family_finished(self, result) -> None:
-        """A family was merged into the session: sync engineering additively and
-        re-group (article sets, Class Creation, reduction) across all families."""
+    def _on_add_selection_finished(self, result) -> None:
+        """A product or family was merged into the session; refresh all workspaces."""
         reporter = self._family_reporter
         activity = getattr(self, "_family_activity", None)
+        item_label = getattr(self, "_session_add_label", "Family")
         if not result.ok:
             reporter.log("error", result.message)
             reporter.finish(False, result.message)
             if activity is not None:
                 activity.fail(result.message)
-            QMessageBox.warning(self, "Load Family to Session", result.message)
+            QMessageBox.warning(self, f"Load {item_label} to Session", result.message)
             self._finalize_load()
             return
 
@@ -2000,10 +2008,11 @@ class ProductPage(BasePage):
         )
         self.snapshot_published.emit()
         self.engineering_ready.emit()
-        reporter.log("success", "Family added to session")
-        reporter.finish(True, "Family added to session")
+        completion_message = f"{item_label} added to session"
+        reporter.log("success", completion_message)
+        reporter.finish(True, completion_message)
         if activity is not None:
-            activity.complete("Family added to session")
+            activity.complete(completion_message)
         # One final refresh of Articles + Class Creation now everything is in.
         self.load_complete.emit()
         self._finalize_load()
@@ -2070,6 +2079,18 @@ class ProductPage(BasePage):
             activity.update_items(processed=len(products), total=len(products))
             activity.complete("Family loaded successfully")
         self.load_complete.emit()
+        self._finalize_load()
+
+    def _on_add_selection_failed(self, message: str) -> None:
+        item_label = getattr(self, "_session_add_label", "Family")
+        reporter = self._family_reporter
+        reporter.log("error", message)
+        reporter.finish(False, message)
+        activity = getattr(self, "_family_activity", None)
+        if activity is not None:
+            activity.add_log(message, LogLevel.ERROR)
+            activity.fail(message)
+        QMessageBox.warning(self, f"Load {item_label} to Session", message)
         self._finalize_load()
 
     def _on_family_load_failed(self, message: str) -> None:
