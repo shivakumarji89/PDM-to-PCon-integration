@@ -446,6 +446,14 @@ def test_grouped_base_rows_keep_individual_export_checkboxes():
     assert item.flags() & Qt.ItemFlag.ItemIsUserCheckable
     assert item.checkState() == Qt.CheckState.Unchecked
 
+    # The actual table itemChanged handler must select and deselect its IDs.
+    page._table.setRowCount(1)
+    page._table.setItem(0, 0, item)
+    item.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == {"article-1"}
+    item.setCheckState(Qt.CheckState.Unchecked)
+    assert page.selected_export_article_ids() == set()
+
 
 def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     from core.modules import WorkbenchModule
