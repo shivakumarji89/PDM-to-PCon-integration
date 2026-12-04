@@ -638,12 +638,13 @@ class ProductPage(BasePage):
         widget.setText(text or "-")
         source_label = self._engineering_context_sources.get(field_name)
         if source_label is not None:
-            source_label.setText(source or "—")
+            effective_source = source if text else ""
+            source_label.setText(effective_source or "—")
             source_label.setToolTip(
-                "Stored in the active MDB." if source == "MDB"
+                "Stored in the active MDB." if effective_source == "MDB"
                 else "Reference from PDM; this value is not stored in the MDB."
-                if source == "PDM reference"
-                else "Read from PDM." if source == "PDM"
+                if effective_source == "PDM reference"
+                else "Read from PDM." if effective_source == "PDM"
                 else "No value found in the available sources."
             )
 
