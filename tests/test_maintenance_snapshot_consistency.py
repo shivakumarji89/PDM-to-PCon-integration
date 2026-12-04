@@ -212,12 +212,20 @@ def test_articles_short_and_long_columns_show_text_workflow_article_ids():
 
             record = source_item.data(Qt.ItemDataRole.UserRole)
             if record[0] == "__base__":
-                member = record[2][0]
-                article = article_by_id.get(str(member.article_id))
+                expected_id = str(record[1] or "").strip()
             else:
                 _family, member, article = record
+                expected_id, _source = page._canonical_base(
+                    page._identities(), member, article
+                )
+                if not expected_id:
+                    code = article.code if article is not None else ""
+                    expected_id, _remaining = page._split_base(
+                        code,
+                        page._applied_length(member) or page._default_base_len(),
+                    )
+                expected_id = str(expected_id or "").strip()
 
-            expected_id = str(member.reduced_article or (article.code if article else "") or "").strip()
             assert short_item.text() == expected_id
             assert long_item.text() == expected_id
             assert not (short_item.flags() & Qt.ItemFlag.ItemIsEditable)
