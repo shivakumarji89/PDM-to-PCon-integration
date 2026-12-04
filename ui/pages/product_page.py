@@ -642,9 +642,8 @@ class ProductPage(BasePage):
             source_label.setText(effective_source or "—")
             source_label.setToolTip(
                 "Stored in the active MDB." if effective_source == "MDB"
-                else "Reference from PDM; this value is not stored in the MDB."
-                if effective_source == "PDM reference"
-                else "Read from PDM." if effective_source == "PDM"
+                else "Read from PDM; used when the MDB has no value for this field."
+                if effective_source == "PDM"
                 else "No value found in the available sources."
             )
 
@@ -681,7 +680,7 @@ class ProductPage(BasePage):
         self._product_context_empty.hide()
         self._product_context_form.show()
         self._required_defaults_section.show()
-        fallback_source = "PDM reference" if mdb_snapshot is not None else "PDM"
+        fallback_source = "PDM"
 
         # Category and Catalogue are not populated by the current MDB importer.
         # Never mistake reg_ProgramLabel (mapped to Product.description) for Catalogue.
