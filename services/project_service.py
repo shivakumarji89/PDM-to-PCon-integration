@@ -46,8 +46,20 @@ class ProjectService(BaseService):
 
     # -- lifecycle ---------------------------------------------------------
     def new_project(self, name: str = "") -> None:
-        """Start a fresh project: discard the active snapshot and reset state."""
-        self.context.snapshot_manager.clear_snapshot()
+        """Start a fresh project and clear all project-scoped snapshot references.
+
+        Per-product MDB session files are deliberately retained on disk; they
+        remain recoverable if the user later reopens that product's project.
+        """
+        context = self.context
+        context.register_pdm_snapshot(None)
+        context.register_mdb_import_snapshot(None)
+        context.register_mdb_export_snapshot(None)
+        context.register_qa_snapshot(None)
+        context.register_maintenance_repository_info(None)
+        context.register_maintenance_snapshot(None)
+        context.activate_snapshot_source("pdm")
+        context.snapshot_manager.clear_snapshot()
         self._name = name
         self._path = None
 
@@ -215,10 +227,8 @@ class ProjectService(BaseService):
         return self.activate_project(project, path)
 
     def close_project(self) -> None:
-        """Discard the active snapshot and clear project state."""
-        self.context.snapshot_manager.clear_snapshot()
-        self._name = ""
-        self._path = None
+        """Discard in-memory project state without deleting any linked MDB file."""
+        self.new_project()
 
     # -- helpers -----------------------------------------------------------
     @staticmethod
