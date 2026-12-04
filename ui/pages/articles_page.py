@@ -77,20 +77,19 @@ from ui.widgets.maintenance_source_tabs import (
 from ui.widgets.busy_popup import BusyPopup
 
 # Column indices for the articles reduction table.
-_COL_EXPORT = 0      # Dedicated article / Product Range export selection checkbox
-_COL_SOURCE = 1      # Source Article (full code, read-only)
-_COL_LEN = 2         # Base length (narrow, read-only)
-_COL_BASE = 3        # Base Article (derived prefix, read-only)
-_COL_REMAINING = 4   # Remaining Characters (derived tail, read-only)
-_COL_SHORT = 5       # Short Text (editable)
-_COL_LONG = 6        # Long Text (editable)
-_COL_RELATION = 7    # Relation Object (editable, default P_<base>)
-_COL_SCHEME = 8      # Code Scheme (editable)
-_COL_ODB_TYPE = 9    # ODB / OFML type (read-only)
-_COL_ODB_MF = 10     # ODB manufacturer (read-only)
-_COL_ODB_PK = 11     # ODB product line (read-only)
-_COL_ODB_NAME = 12   # ODB name (read-only)
-_COL_ORDER = 13      # Hidden natural-order sort key.
+_COL_SOURCE = 0      # Article label and export checkbox share this cell
+_COL_LEN = 1         # Base length (narrow, read-only)
+_COL_BASE = 2        # Base Article (derived prefix, read-only)
+_COL_REMAINING = 3   # Remaining Characters (derived tail, read-only)
+_COL_SHORT = 4       # Short Text (editable)
+_COL_LONG = 5        # Long Text (editable)
+_COL_RELATION = 6    # Relation Object (editable, default P_<base>)
+_COL_SCHEME = 7      # Code Scheme (editable)
+_COL_ODB_TYPE = 8    # ODB / OFML type (read-only)
+_COL_ODB_MF = 9      # ODB manufacturer (read-only)
+_COL_ODB_PK = 10     # ODB product line (read-only)
+_COL_ODB_NAME = 11   # ODB name (read-only)
+_COL_ORDER = 12      # Hidden natural-order sort key.
 
 
 class _ArticleTextDelegate(QStyledItemDelegate):
@@ -514,17 +513,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _build_table(self) -> QWidget:
-        self._table = QTableWidget(0, 14, self)
+        self._table = QTableWidget(0, 13, self)
         self._table.setObjectName("articlesTable")
         self._table.setHorizontalHeaderLabels(
-            ["", "Source Article", "Len", "Base Article", "Remaining",
+            ["Source Article", "Len", "Base Article", "Remaining",
              "Short Text", "Long Text", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
-        export_header = self._table.horizontalHeaderItem(_COL_EXPORT)
-        if export_header is not None:
-            export_header.setToolTip("Select or deselect all visible Articles for MDB export.")
         self._table.setColumnHidden(_COL_ORDER, True)
         # Keep ODB metadata available to the exporter, but remove these
         # package-level read-only fields from the Articles reduction grid.
@@ -549,8 +545,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_header_checkbox.setFixedSize(18, 18)
         self._export_header_checkbox.clicked.connect(self._on_export_header_checkbox_clicked)
         def position_export_header_checkbox(*_args):
-            section_x = header.sectionViewportPosition(_COL_EXPORT)
-            section_width = header.sectionSize(_COL_EXPORT)
+            section_x = header.sectionViewportPosition(_COL_SOURCE)
+            section_width = header.sectionSize(_COL_SOURCE)
             self._export_header_checkbox.move(
                 section_x + max(0, (section_width - self._export_header_checkbox.width()) // 2),
                 max(0, (header.height() - self._export_header_checkbox.height()) // 2),
@@ -560,8 +556,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         header.sectionMoved.connect(position_export_header_checkbox)
         header.geometriesChanged.connect(position_export_header_checkbox)
         position_export_header_checkbox()
-        header.setSectionResizeMode(_COL_EXPORT, QHeaderView.ResizeMode.Fixed)
-        self._table.setColumnWidth(_COL_EXPORT, 38)
         header.setSectionResizeMode(_COL_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_BASE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_REMAINING, QHeaderView.ResizeMode.ResizeToContents)
@@ -1887,7 +1881,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _populate_individual(self, rows: list[tuple]) -> None:
         self._table.setHorizontalHeaderLabels(
-            ["", "Source Article", "Len", "Base Article", "Remaining",
+            ["Source Article", "Len", "Base Article", "Remaining",
              "Short Text", "Long Text", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
@@ -1992,7 +1986,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """One row per Base Article (the reduced prefix): line-item count +
         distinct variants, with per-base text/relation applying to all members."""
         self._table.setHorizontalHeaderLabels(
-            ["", "Base Article", "Length", "Variants", "",
+            ["Base Article", "Length", "Variants", "",
              "Short Text", "Long Text", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
@@ -2179,7 +2173,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         try:
             for row in range(self._table.rowCount()):
-                for column in (_COL_EXPORT, _COL_SOURCE):
+                for column in (_COL_SOURCE,):
                     item = self._table.item(row, column)
                     if item is None or item.data(self._EXPORT_IDS_ROLE) is None:
                         continue
