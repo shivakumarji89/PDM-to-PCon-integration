@@ -265,16 +265,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)
 
-        # Bulk actions are exposed only through the Actions dropdown below.
-        self._actions_combo = QComboBox(box)
-        self._actions_combo.addItem("Actions", None)
-        self._actions_combo.addItem("Filter Components", "filter_components")
-        self._actions_combo.setToolTip("Choose an article action.")
-        # Keep the compact toolbar control, but widen its popup so action labels
-        # are fully readable instead of being elided to the combo's button width.
-        self._actions_combo.view().setMinimumWidth(210)
-        self._actions_combo.activated.connect(self._on_actions_combo_activated)
-        layout.addWidget(self._actions_combo)
+        self._components_btn = QPushButton("Filter Components", box)
+        self._components_btn.setToolTip(
+            "Exclude component, accessory and hardware Product Ranges from the active snapshot."
+        )
+        self._components_btn.clicked.connect(self._on_filter_components)
+        layout.addWidget(self._components_btn)
 
         self._group_check = QCheckBox("Group by Base", box)
         self._group_check.setChecked(self._group_by_base)
@@ -293,24 +289,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._view_combo.currentIndexChanged.connect(
             lambda index: self._on_group_toggled(bool(self._view_combo.itemData(index)))
         )
-        # Match the Actions menu button to the view selector's dimensions.
-        self._actions_combo.setFixedSize(self._view_combo.sizeHint())
         layout.addWidget(self._view_combo)
 
         self._maintenance_export_component = "Articles"
         return box
-
-    def _on_actions_combo_activated(self, index: int) -> None:
-        action = self._actions_combo.itemData(index)
-        handlers = {
-            "filter_components": self._on_filter_components,
-        }
-        handler = handlers.get(action)
-        if handler is not None:
-            handler()
-        self._actions_combo.blockSignals(True)
-        self._actions_combo.setCurrentIndex(0)
-        self._actions_combo.blockSignals(False)
 
     def _build_body(self) -> QWidget:
         container = QWidget(self)
@@ -1203,7 +1185,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_apply_len_btn", "_base_len_spin", "_table",
+                "_apply_len_btn", "_components_btn", "_base_len_spin", "_table",
             )
         ]
 
