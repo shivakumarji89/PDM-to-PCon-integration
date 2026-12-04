@@ -2245,7 +2245,11 @@ class MainWindow(QMainWindow):
 
         runner.run(work, finished=finished, failed=failed)
 
-    def _on_export_articles_to_mdb(self, selected_article_ids: set[str] | None = None) -> None:
+    def _on_export_articles_to_mdb(
+        self,
+        selected_article_ids: set[str] | None = None,
+        odb_values_by_base: dict[str, dict[str, str]] | None = None,
+    ) -> None:
         """ProductStudio Articles export into the product's single MDB.
 
         First export creates the MDB from the category template (asking for a
@@ -2350,13 +2354,15 @@ class MainWindow(QMainWindow):
                 emit("Checking for existing Articles in the MDB...")
                 return coordinator.export(
                     export_snapshot, session, "articles", dry_run=True,
-                    selected_article_ids=selected_article_ids)
+                    selected_article_ids=selected_article_ids,
+                    odb_values_by_base=odb_values_by_base)
 
             def work(emit, mode="overwrite"):
                 emit("Writing the articles to the MDB...")
                 return coordinator.export(
                     export_snapshot, session, "articles",
                     selected_article_ids=selected_article_ids,
+                    odb_values_by_base=odb_values_by_base,
                     overwrite_existing=(mode == "overwrite"),
                     merge_existing=(mode == "merge"),
                     replace_existing_links=(mode in ("overwrite", "merge")))
@@ -2457,6 +2463,10 @@ class MainWindow(QMainWindow):
                     + (f"Ambiguous matches (not modified): {result['skipped_ambiguous']}\n"
                        if result.get("skipped_ambiguous") else "")
                     + f"Code schemes created: {result['schemes_created']}"
+                    + (f"\nODB root objects created: {result.get('odb_objects_created', 0)}"
+                       if result.get("odb") is not None else "")
+                    + (f"\nODB root objects reused: {result.get('odb_objects_reused', 0)}"
+                       if result.get("odb") is not None else "")
                     + (f"\nExisting links preserved (not re-pointed): {result['links_preserved']}"
                        if result.get("links_preserved") else "")
                 )
