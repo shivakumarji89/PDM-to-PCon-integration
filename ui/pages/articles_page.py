@@ -2144,13 +2144,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         selected = self.selected_export_article_ids()
         if not selected:
             return {}
-        snapshot = self._context.active_snapshot
         identities = self._identities()
         by_base: dict[str, list[dict[str, str]]] = {}
+        covered: set[str] = set()
         default_len = self._default_base_len()
         for _family, member, article in self._rows:
             if article is None or str(article.id) not in selected:
                 continue
+            covered.add(str(article.id))
             code = str(getattr(article, "code", "") or "")
             base, _source = self._canonical_base(identities, member, article)
             if not base:
@@ -2166,6 +2167,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "odb_pk": odb_pk,
                 "odb_name": odb_name,
             })
+        missing_ids = selected - covered
+        if missing_ids:
+            raise ValueError(
+                "Some selected Articles are not present in the current Articles table. "
+                "Refresh the Articles view and select them again."
+            )
         output: dict[str, dict[str, str]] = {}
         for base, rows in by_base.items():
             distinct = {
