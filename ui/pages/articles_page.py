@@ -546,9 +546,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_header_checkbox.clicked.connect(self._on_export_header_checkbox_clicked)
         def position_export_header_checkbox(*_args):
             section_x = header.sectionViewportPosition(_COL_SOURCE)
-            section_width = header.sectionSize(_COL_SOURCE)
             self._export_header_checkbox.move(
-                section_x + max(0, (section_width - self._export_header_checkbox.width()) // 2),
+                section_x + 4,
                 max(0, (header.height() - self._export_header_checkbox.height()) // 2),
             )
             self._export_header_checkbox.raise_()
