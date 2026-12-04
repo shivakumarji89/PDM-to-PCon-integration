@@ -1829,8 +1829,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 str(article.id) for _family, _member, article in group_rows
                 if article is not None and getattr(article, "id", None) is not None
             }
-            # Put the Product Range checkbox inside the heading cell, immediately
-            # to the right of the dedicated Export checkbox column.
+            # Product Range selection shares the leading Source Article cell;
+            # no separate checkbox column is reserved.
             range_checkbox = QTableWidgetItem(
                 f"{group_name}  {visible_count:,} ({full_count:,})"
             )
@@ -1923,15 +1923,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 base, remaining = self._split_base(code, length)
                 source = _PROPOSAL
 
-            export_item = QTableWidgetItem()
-            self._set_export_checkbox_item(
-                export_item, {str(article.id)} if article is not None else set()
-            )
-            self._table.setItem(row, _COL_EXPORT, export_item)
-
             source_item = QTableWidgetItem(code)
             source_item.setData(Qt.ItemDataRole.UserRole, (family, member, article))
             self._set_readonly(source_item)
+            self._set_export_checkbox_item(
+                source_item, {str(article.id)} if article is not None else set()
+            )
             self._table.setItem(row, _COL_SOURCE, source_item)
     
             base_item = QTableWidgetItem(base)
@@ -2055,18 +2052,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             row = self._table.rowCount()
             self._table.insertRow(row)
 
-            export_item = QTableWidgetItem()
-            self._set_export_checkbox_item(
-                export_item, article_ids_by_base[base]
-            )
-            self._table.setItem(row, _COL_EXPORT, export_item)
-
             base_item = QTableWidgetItem(base)
             base_item.setData(
                 Qt.ItemDataRole.UserRole,
                 ("__base__", base, tuple(members), family),
             )
             self._set_readonly(base_item)
+            self._set_export_checkbox_item(base_item, article_ids_by_base[base])
             self._mark_base_status(base_item, self._group_status(sources_by_base.get(base, set())))
             self._table.setItem(row, _COL_SOURCE, base_item)
 
@@ -2149,7 +2141,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
         for row in range(self._table.rowCount()):
-            for column in (_COL_EXPORT, _COL_SOURCE):
+            for column in (_COL_SOURCE,):
                 item = self._table.item(row, column)
                 if item is not None:
                     ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
@@ -2411,7 +2403,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         column = item.column()
-        if column in (_COL_EXPORT, _COL_SOURCE) and item.data(self._EXPORT_IDS_ROLE) is not None:
+        if column == _COL_SOURCE and item.data(self._EXPORT_IDS_ROLE) is not None:
             ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
             if item.checkState() == Qt.CheckState.Checked:
                 self._export_selected_article_ids.update(ids)
