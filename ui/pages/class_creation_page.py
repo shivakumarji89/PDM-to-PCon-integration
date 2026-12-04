@@ -331,6 +331,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(False)
         layout.addWidget(self._manage_classifications_btn)
 
+        box.add_divider()
+
         # Split the classes into one group per product range (desk / screen /
         # wire management). Off = the historical flat <Category>_* classes.
         self._split_cb = QCheckBox("Split by group", box)
@@ -363,6 +365,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._group_combo.currentIndexChanged.connect(self._on_group_changed)
         self._group_combo.setVisible(False)
         layout.addWidget(self._group_combo)
+
+        box.add_divider()
 
         # Property order remains a first-class Class Creation operation.
         self._move_up_btn = QPushButton("Move Up", box)
