@@ -216,7 +216,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     # -- construction ------------------------------------------------------
     def _build_toolbar(self) -> QWidget:
-        box = SharedToolbar(self)
+        box = SharedToolbar(self, surface=False)
         layout = box.controls_layout
 
         layout.addStretch(1)
