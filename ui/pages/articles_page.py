@@ -219,14 +219,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         box = SharedToolbar(self, surface=False)
         layout = box.controls_layout
 
-        layout.addStretch(1)
         self._search = QLineEdit(box)
         self._search.setPlaceholderText("Search code or description...")
         self._search.setClearButtonEnabled(True)
         self._search.setMinimumWidth(170)
         self._search.setMaximumWidth(230)
         self._search.textChanged.connect(self._schedule_filter)
-        layout.addWidget(self._search)
+        layout.addWidget(self._search, 1)
 
         base_label = QLabel("Base:", box)
         self._base_len_spin = QSpinBox(box)
@@ -767,7 +766,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         self._shell_toolbar_flow = QHBoxLayout(self._shell_toolbar)
         standard_layout(self._shell_toolbar_flow, "toolbar")
-        self._shell_toolbar_flow.addStretch(1)
         # Related controls travel together when the toolbar wraps.
         loose = [w for w, _ in self._toolbar_widgets]
         base_label = loose[loose.index(self._base_len_spin) - 1]
@@ -788,7 +786,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             lay.setContentsMargins(theme.SPACE_3 if index else 0, 0, 0, 0)
             lay.setSpacing(theme.SPACE_2)
             self._toolbar_groups.append((lay, widgets))
-            self._shell_toolbar_flow.addWidget(host)
+            self._shell_toolbar_flow.addWidget(host, 1 if index == 0 else 0)
         # Article details: two-column host inside the existing details box.
         self._detail_keys = {}
         self._details_host = QWidget(self._details_box)
