@@ -57,7 +57,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QScrollArea,
     QStackedWidget,
-    QSizePolicy,
     QWidget,
 )
 
@@ -389,7 +388,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._inferred_hint)
 
         self._maintenance_export_component = "Class Creation"
-        box.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         return box
 
     def _build_top_row(self) -> QWidget:
