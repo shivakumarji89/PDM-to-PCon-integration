@@ -645,8 +645,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for group_layout, widgets in self._toolbar_groups:
                 for widget in widgets:
                     group_layout.addWidget(widget)
-            self._search.setMinimumWidth(170)
-            self._search.setFixedWidth(200)
+            self._search.setMinimumWidth(240)
+            self._search.setMaximumWidth(16777215)
+            self._search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self._base_len_spin.setMaximumWidth(72)
             header = self._table.horizontalHeader()
             self._table_header_alignment = header.defaultAlignment()
