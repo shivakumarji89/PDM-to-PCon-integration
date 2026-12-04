@@ -114,6 +114,21 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_base_article_uses_exact_odb_values_supplied_by_articles_grid(self):
+        rows = self.service._base_articles(
+            self.snapshot,
+            {"a1"},
+            {"BASE": {
+                "odb_mf": "hmx",
+                "odb_pk": "ratiodesks",
+                "odb_name": "W_SHARED_MODEL",
+            }},
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["odb_mf"], "hmx")
+        self.assertEqual(rows[0]["odb_pk"], "ratiodesks")
+        self.assertEqual(rows[0]["odb_name"], "W_SHARED_MODEL")
+
     def test_explicit_relation_article_binding_mismatch_is_reported_without_rebinding(self):
         explicit = SimpleNamespace(
             name="P_EXPLICIT",
