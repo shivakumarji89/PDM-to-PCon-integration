@@ -513,6 +513,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if source_header is not None:
             source_header.setText("        Source Article")
         self._table.setColumnHidden(_COL_ORDER, True)
+        # Keep ODB metadata available to the exporter, but remove these
+        # package-level read-only fields from the Articles reduction grid.
+        # ODB Name remains visible as the Article geometry reference.
+        for column in (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK):
+            self._table.setColumnHidden(column, True)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(28)  # match tree rows app-wide
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
