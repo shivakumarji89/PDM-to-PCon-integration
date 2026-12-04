@@ -269,7 +269,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._actions_combo = QComboBox(box)
         self._actions_combo.addItem("Actions", None)
         self._actions_combo.addItem("Filter Components", "filter_components")
-        self._actions_combo.addItem("Clear Base Length", "clear_length")
         self._actions_combo.setToolTip("Choose an article action.")
         # Keep the compact toolbar control, but widen its popup so action labels
         # are fully readable instead of being elided to the combo's button width.
@@ -305,7 +304,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         action = self._actions_combo.itemData(index)
         handlers = {
             "filter_components": self._on_filter_components,
-            "clear_length": self._on_clear_length,
         }
         handler = handlers.get(action)
         if handler is not None:
