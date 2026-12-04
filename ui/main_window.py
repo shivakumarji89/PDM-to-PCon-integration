@@ -2291,21 +2291,16 @@ class MainWindow(QMainWindow):
                 return
         else:
             # On a first export, preparing the destination creates the MDB/session.
-            # Give No Changes an exit before that preparation can create anything.
+            # Continue previews the export; Cancel exits before creating the session.
             initial_dialog = QMessageBox(self)
             initial_dialog.setWindowTitle(title)
             initial_dialog.setIcon(QMessageBox.Icon.Question)
             initial_dialog.setText(
                 "No active product MDB session exists yet.\n\n"
-                "Continue to prepare the destination and preview the Article export? "
-                "You can then choose Overwrite, Merge, or No Changes.\n"
-                "Choosing No Changes now exits without creating the MDB session."
+                "Continue to prepare the destination and preview the Article export?"
             )
             continue_button = initial_dialog.addButton(
                 "Continue to preview", QMessageBox.ButtonRole.AcceptRole
-            )
-            initial_dialog.addButton(
-                "No – No changes", QMessageBox.ButtonRole.DestructiveRole
             )
             initial_dialog.addButton(QMessageBox.StandardButton.Cancel)
             initial_dialog.setDefaultButton(continue_button)
@@ -2384,12 +2379,21 @@ class MainWindow(QMainWindow):
                     f"Existing Articles: {existing}\n"
                     f"New Articles: {new_articles}\n"
                     f"Ambiguous matches protected: {ambiguous}\n\n"
-                    "Yes – Overwrite: replace managed Article data with the current export values.\n"
-                    "Merge: update only changed fields with valid incoming values; preserve existing "
-                    "values when incoming data is blank or unavailable; insert new Articles.\n"
-                    "No – No changes: do not update or insert any Articles.\n"
-                    "Cancel: close this prompt."
                 )
+                if existing:
+                    message += (
+                        "Overwrite: replace managed data on matching Articles and insert new Articles.\n"
+                        "Merge: update only changed fields with valid incoming values; preserve existing "
+                        "values when incoming data is blank or unavailable; insert new Articles.\n"
+                        "Cancel: abort without changing the MDB."
+                    )
+                else:
+                    message += (
+                        "No matching Articles exist in the destination. The selected Articles will be "
+                        "inserted as new records.\n"
+                        "Export: insert the selected Articles.\n"
+                        "Cancel: abort without changing the MDB."
+                    )
                 if preview.get("warnings"):
                     message += "\n\nPreview warnings:\n" + "\n".join(
                         f"• {warning}" for warning in preview["warnings"][:5]
@@ -2398,33 +2402,39 @@ class MainWindow(QMainWindow):
                 dialog.setWindowTitle(title)
                 dialog.setIcon(QMessageBox.Icon.Question)
                 dialog.setText(message)
-                overwrite_button = dialog.addButton(
-                    "Yes – Overwrite", QMessageBox.ButtonRole.AcceptRole
-                )
-                merge_button = dialog.addButton(
-                    "Merge", QMessageBox.ButtonRole.ActionRole
-                )
-                no_button = dialog.addButton(
-                    "No – No changes", QMessageBox.ButtonRole.DestructiveRole
-                )
-                cancel_button = dialog.addButton(
-                    QMessageBox.StandardButton.Cancel
-                )
-                dialog.setDefaultButton(merge_button)
+                if existing:
+                    overwrite_button = dialog.addButton(
+                        "Overwrite", QMessageBox.ButtonRole.AcceptRole
+                    )
+                    merge_button = dialog.addButton(
+                        "Merge", QMessageBox.ButtonRole.ActionRole
+                    )
+                    cancel_button = dialog.addButton(
+                        QMessageBox.StandardButton.Cancel
+                    )
+                    dialog.setDefaultButton(merge_button)
+                    allowed_buttons = (overwrite_button, merge_button)
+                else:
+                    export_button = dialog.addButton(
+                        "Export Articles", QMessageBox.ButtonRole.AcceptRole
+                    )
+                    cancel_button = dialog.addButton(
+                        QMessageBox.StandardButton.Cancel
+                    )
+                    dialog.setDefaultButton(export_button)
+                    allowed_buttons = (export_button,)
                 dialog.exec()
                 chosen = dialog.clickedButton()
 
-                if chosen == no_button:
-                    runner.end()
-                    QMessageBox.information(
-                        self, title,
-                        "No Article changes were made. No Articles were inserted or updated.",
-                    )
-                    return
-                if chosen == cancel_button or chosen not in (overwrite_button, merge_button):
+                if chosen not in allowed_buttons:
                     runner.end()
                     return
-                mode = "overwrite" if chosen == overwrite_button else "merge"
+                if existing:
+                    mode = "overwrite" if chosen == overwrite_button else "merge"
+                else:
+                    # Preview found no existing matches: insert-only export needs
+                    # neither overwrite nor merge semantics.
+                    mode = "export"
                 runner.run(lambda emit: work(emit, mode), finished=finished, failed=failed)
 
             def finished(result) -> None:
