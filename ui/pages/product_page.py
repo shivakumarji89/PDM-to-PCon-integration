@@ -528,7 +528,7 @@ class ProductPage(BasePage):
             row_layout.addWidget(widget, 1)
             source = QLabel("—", row)
             source.setObjectName("engineeringContextSource")
-            source.setStyleSheet("color: #2f6fed; font-weight: 600;")
+            source.setStyleSheet("color: #777777; font-weight: 600;")
             source.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             row_layout.addWidget(source, 0)
             self._engineering_context_sources[field_name] = source
@@ -641,6 +641,10 @@ class ProductPage(BasePage):
         if source_label is not None:
             effective_source = source if text else ""
             source_label.setText(effective_source or "—")
+            source_color = "#c62828" if effective_source == "PDM" else (
+                "#2e7d32" if effective_source == "MDB" else "#777777"
+            )
+            source_label.setStyleSheet(f"color: {source_color}; font-weight: 600;")
             source_label.setToolTip(
                 "Stored in the active MDB." if effective_source == "MDB"
                 else "Read from PDM; used when the MDB has no value for this field."
@@ -698,13 +702,21 @@ class ProductPage(BasePage):
 
         # PDM status flags have no corresponding stored MDB fields.
         if pdm_product is not None:
-            self._engineering_context_sources["status"].setText(fallback_source)
-            self._engineering_context_sources["super_product"].setText(fallback_source)
+            for field_name in ("status", "super_product"):
+                source_label = self._engineering_context_sources[field_name]
+                source_label.setText(fallback_source)
+                source_label.setStyleSheet("color: #c62828; font-weight: 600;")
+                source_label.setToolTip(
+                    "Read from PDM; used because this field is not stored in the MDB."
+                )
             self._request_product_info(pdm_product)
         else:
             self._display_product_info(None)
-            self._engineering_context_sources["status"].setText("—")
-            self._engineering_context_sources["super_product"].setText("—")
+            for field_name in ("status", "super_product"):
+                source_label = self._engineering_context_sources[field_name]
+                source_label.setText("—")
+                source_label.setStyleSheet("color: #777777; font-weight: 600;")
+                source_label.setToolTip("No value found in the available sources.")
 
         # Resolve PDM identity first; MDB values below override it field by field.
         if pdm_product is not None:
@@ -2282,6 +2294,7 @@ class ProductPage(BasePage):
             label.setText("-")
         for source in getattr(self, "_engineering_context_sources", {}).values():
             source.setText("—")
+            source.setStyleSheet("color: #777777; font-weight: 600;")
             source.setToolTip("No value found in the available sources.")
         self._update_status_rows(None)
         if hasattr(self, "_required_default_labels"):
