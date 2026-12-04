@@ -1647,6 +1647,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         grouped rows carry all members represented by that base article.
         Class-group heading rows are intentionally ignored.
         """
+        snapshot = self._context.active_snapshot
+        available_ids = {
+            str(article.id) for article in (snapshot.articles if snapshot is not None else [])
+            if getattr(article, "id", None) is not None
+        }
         article_ids: set[str] = set()
         for index in self._table.selectionModel().selectedRows():
             item = self._table.item(index.row(), _COL_SOURCE)
@@ -1664,7 +1669,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 article_id = getattr(article, "id", None)
                 if article_id is not None:
                     article_ids.add(str(article_id))
-        return article_ids
+        return article_ids & available_ids
 
     def _on_table_context_menu(self, position) -> None:
         """Offer removal for the row under the pointer or the current multi-selection."""
