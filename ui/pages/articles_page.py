@@ -547,7 +547,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         def position_export_header_checkbox(*_args):
             section_x = header.sectionViewportPosition(_COL_SOURCE)
             self._export_header_checkbox.move(
-                section_x + 12,
+                section_x + 4,
                 max(0, (header.height() - self._export_header_checkbox.height()) // 2),
             )
             self._export_header_checkbox.raise_()
