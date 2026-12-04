@@ -756,9 +756,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         ]
         self._shell_toolbar = QFrame(self)
         self._shell_toolbar.setObjectName("wfShellToolbar")
+        # Match the flat Articles toolbar in both standard and compact shell modes.
         self._shell_toolbar.setStyleSheet(
-            f"QFrame#wfShellToolbar {{ background: {theme.WB_SURFACE}; border: 1px solid {theme.WB_BORDER}; "
-            f"border-radius: {theme.RADIUS_LG}px; }} "
+            "QFrame#wfShellToolbar { background: transparent; border: none; } "
             "QLabel, QCheckBox { background: transparent; } "
             f"QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {theme.LINE_STRONG}; "
             f"border-radius: 4px; background: {theme.WB_SURFACE}; }} "
