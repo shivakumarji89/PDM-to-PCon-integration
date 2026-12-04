@@ -528,6 +528,7 @@ class ProductPage(BasePage):
             row_layout.addWidget(widget, 1)
             source = QLabel("—", row)
             source.setObjectName("engineeringContextSource")
+            source.setStyleSheet("color: #2f6fed; font-weight: 600;")
             source.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             row_layout.addWidget(source, 0)
             self._engineering_context_sources[field_name] = source
