@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QLineEdit,
     QStyledItemDelegate,
+    QStyleOptionViewItem,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -107,6 +108,23 @@ class _ArticleTextDelegate(QStyledItemDelegate):
         _COL_RELATION: 280,
         _COL_SCHEME: 240,
     }
+
+    _PRODUCT_RANGE_HEADER_ROLE = Qt.ItemDataRole.UserRole
+
+    def _shift_product_range_option(self, option, index):
+        if index.data(self._PRODUCT_RANGE_HEADER_ROLE) != "__product_range_header__":
+            return option
+        shifted = QStyleOptionViewItem(option)
+        shifted.rect = shifted.rect.adjusted(30, 0, 0, 0)
+        return shifted
+
+    def paint(self, painter, option, index):  # noqa: N802 (Qt override)
+        shifted = self._shift_product_range_option(option, index)
+        super().paint(painter, shifted, index)
+
+    def editorEvent(self, event, model, option, index):  # noqa: N802 (Qt override)
+        shifted = self._shift_product_range_option(option, index)
+        return super().editorEvent(event, model, shifted, index)
 
     def createEditor(self, parent, option, index):  # noqa: N802 (Qt override)
         editor = QLineEdit(parent)
