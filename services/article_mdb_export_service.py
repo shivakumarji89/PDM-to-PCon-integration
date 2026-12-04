@@ -167,11 +167,10 @@ class ArticleMdbExportService(BaseService):
     ) -> dict[str, Any]:
         """Export the selected articles into the product's session MDB.
 
-        ``overwrite_existing=False`` leaves every existing matching Article row untouched (only
-        new Articles are inserted); the result's ``existing`` count lets a caller ask first.
-
-        When overwrite is authorized, all Article-owned fields and resolved CodeScheme / Relation Object
-        links are rewritten from the current export snapshot, including in attached production workspaces.
+        Overwrite rewrites managed Article fields from the current export snapshot.
+        Merge updates only changed fields with meaningful incoming values, preserves
+        destination values for blank/unavailable inputs, and still inserts new Articles.
+        The UI's No Changes choice does not call this writer.
 
         On success the session (``article_map``, ``scheme_map``,
         ``workflow_status``) is updated and persisted. Nothing is recorded for
