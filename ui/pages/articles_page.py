@@ -268,7 +268,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Bulk actions are exposed only through the Actions dropdown below.
         self._actions_combo = QComboBox(box)
         self._actions_combo.addItem("Actions", None)
-        self._actions_combo.addItem("Base to Dot (All)", "base_to_dot")
         self._actions_combo.addItem("Filter Components", "filter_components")
         self._actions_combo.addItem("Clear Base Length", "clear_length")
         self._actions_combo.setToolTip("Choose an article action.")
@@ -305,7 +304,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _on_actions_combo_activated(self, index: int) -> None:
         action = self._actions_combo.itemData(index)
         handlers = {
-            "base_to_dot": self._on_base_to_dot_all,
             "filter_components": self._on_filter_components,
             "clear_length": self._on_clear_length,
         }
@@ -1674,12 +1672,117 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._table.selectRow(index.row())
 
         article_ids = self._selected_removal_article_ids()
+        selected_pairs = self._selected_member_article_pairs()
         menu = QMenu(self._table)
+        base_to_dot_action = menu.addAction("Base to Dot")
+        base_to_dot_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        clear_base_length_action = menu.addAction("Clear Base Length")
+        clear_base_length_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        menu.addSeparator()
         remove_action = menu.addAction("Remove Selected")
         remove_action.setEnabled(bool(article_ids))
         chosen = menu.exec(self._table.viewport().mapToGlobal(position))
-        if chosen is remove_action:
+        if chosen is base_to_dot_action:
+            self._on_base_to_dot_selected(selected_pairs)
+        elif chosen is clear_base_length_action:
+            self._on_clear_base_length_selected(selected_pairs)
+        elif chosen is remove_action:
             self._on_remove_selected_articles(article_ids)
+
+    def _selected_member_article_pairs(self) -> list[tuple]:
+        """Return selected (member, article) pairs, expanding grouped Base rows."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            return []
+        articles_by_id = {
+            str(article.id): article
+            for article in (getattr(snapshot, "articles", []) or [])
+            if getattr(article, "id", None) is not None
+        }
+        pairs = []
+        seen = set()
+        for index in self._table.selectionModel().selectedRows():
+            item = self._table.item(index.row(), _COL_SOURCE)
+            record = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            if not isinstance(record, tuple) or not record:
+                continue
+            if record[0] == "__base__":
+                members = record[2]
+                for member in members:
+                    article = articles_by_id.get(str(getattr(member, "article_id", "")))
+                    if article is not None:
+                        key = str(getattr(member, "id", "") or getattr(article, "id", ""))
+                        if key not in seen:
+                            seen.add(key)
+                            pairs.append((member, article))
+            elif len(record) >= 3:
+                _family, member, article = record
+                if member is not None and article is not None:
+                    key = str(getattr(member, "id", "") or getattr(article, "id", ""))
+                    if key not in seen:
+                        seen.add(key)
+                        pairs.append((member, article))
+        return pairs
+
+    def _on_base_to_dot_selected(self, pairs: list[tuple] | None = None) -> None:
+        """Apply the pre-dot Base Article boundary only to selected rows."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self.is_mdb_view():
+            return
+        pairs = pairs if pairs is not None else self._selected_member_article_pairs()
+        member_service = self._context.engineering_member_service
+        changed = False
+        for member, article in pairs:
+            code = str(getattr(article, "code", "") or "")
+            if not code:
+                continue
+            length = code.find(".") if "." in code else len(code)
+            base = code[:length]
+            member_id = str(getattr(member, "id", "") or "")
+            if member_id:
+                self._base_len_by_member[member_id] = length
+            snapshot.base_length_overrides[code] = length
+            if (getattr(member, "reduced_article", "") or "") != base:
+                member_service.set_reduced_article(member, base)
+                changed = True
+        if pairs:
+            self._context.snapshot_manager.mark_modified()
+            self._invalidate_validation(snapshot)
+            self._auto_reduced_signature = object()
+            self._apply_filter()
+
+    def _on_clear_base_length_selected(self, pairs: list[tuple] | None = None) -> None:
+        """Clear manual base lengths only for selected article rows."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self.is_mdb_view():
+            return
+        pairs = pairs if pairs is not None else self._selected_member_article_pairs()
+        is_development = (
+            getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT
+        )
+        member_service = self._context.engineering_member_service
+        changed = False
+        for member, article in pairs:
+            member_id = str(getattr(member, "id", "") or "")
+            if member_id:
+                self._base_len_by_member.pop(member_id, None)
+            code = str(getattr(article, "code", "") or "")
+            if code:
+                snapshot.base_length_overrides.pop(code, None)
+            if not is_development:
+                if getattr(member, "reduced_article", ""):
+                    member_service.set_reduced_article(member, "")
+                    changed = True
+        if is_development:
+            self._context.engineering_reduction_service.materialize_class_creation_article_sets(
+                snapshot
+            )
+            changed = bool(pairs) or changed
+        if changed or pairs:
+            self._context.snapshot_manager.mark_modified()
+            self._invalidate_validation(snapshot)
+            self._auto_reduced_signature = object()
+            self._apply_filter()
 
     def _on_remove_selected_articles(self, article_ids: set[str] | None = None) -> None:
         """Delete selected line items from the active working snapshot after confirmation."""
