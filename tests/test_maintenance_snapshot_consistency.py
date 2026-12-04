@@ -81,7 +81,7 @@ def _article_row_indexes(page):
     return [
         r for r in range(table.rowCount())
         if table.item(r, 0) is not None
-        and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__class_group_header__"
+        and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
     ]
 
 
