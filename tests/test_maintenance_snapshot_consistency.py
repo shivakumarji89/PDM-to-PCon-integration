@@ -200,8 +200,6 @@ def test_articles_short_and_long_columns_show_text_workflow_article_ids():
     ctx = _context()
     page = _page(ArticlesPage, ctx)
 
-    article_by_id = {str(article.id): article for article in ctx.pdm_snapshot.articles}
-
     def assert_text_ids():
         for row in _article_row_indexes(page):
             source_item = page._table.item(row, 0)
@@ -230,6 +228,14 @@ def test_articles_short_and_long_columns_show_text_workflow_article_ids():
             assert long_item.text() == expected_id
             assert not (short_item.flags() & Qt.ItemFlag.ItemIsEditable)
             assert not (long_item.flags() & Qt.ItemFlag.ItemIsEditable)
+
+    action_labels = [
+        page._actions_combo.itemText(index)
+        for index in range(page._actions_combo.count())
+    ]
+    assert "Copy Text" not in action_labels
+    assert "Clear Long Text" not in action_labels
+    assert "Clear Short Text" not in action_labels
 
     # Default grouped view and the Individual view must expose the same
     # artshort/artlong text-block key, never the English description.
