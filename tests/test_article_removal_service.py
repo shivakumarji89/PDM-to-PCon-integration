@@ -63,7 +63,7 @@ def test_remove_multiple_articles_and_article_scoped_data():
     assert member_ids == {"m1", "m2"}
     assert [article.id for article in snapshot.articles] == ["a3"]
     assert [member.article_id for member in snapshot.engineering.families[0].members] == ["a3"]
-    assert snapshot.product.articles == [snapshot.articles[2]]
+    assert [article.id for article in snapshot.product.articles] == ["a3"]
     assert set(snapshot.article_property_value_ids) == {"a3"}
     assert set(snapshot.article_varcond_terms) == {"a3"}
     assert set(snapshot.article_components) == {"a3"}
