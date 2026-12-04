@@ -742,7 +742,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         group_defs = (
             [self._search],
             [base_label, self._base_len_spin, self._apply_len_btn],
-            [self._actions_combo, self._view_combo],
+            [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
         for index, widgets in enumerate(group_defs):
