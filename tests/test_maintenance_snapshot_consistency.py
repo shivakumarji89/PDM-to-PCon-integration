@@ -167,8 +167,8 @@ def test_product_range_checkbox_selects_and_deselects_only_its_articles():
         == "__product_range_header__"
     ]
     assert len(headers) == 2
-    range_a = page._table.item(headers[0], 0)
-    range_b = page._table.item(headers[1], 0)
+    range_a = page._table.item(headers[0], 1)
+    range_b = page._table.item(headers[1], 1)
     assert range_a is not None and range_b is not None
     assert range_a.data(page._EXPORT_IDS_ROLE)
     assert page._table.item(headers[0], 1).text().startswith("Range A")
