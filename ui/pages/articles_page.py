@@ -288,6 +288,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._group_check.toggled.connect(self._on_group_toggled)
         self._group_check.hide()  # retained as the internal compatibility/state control
 
+        group_by_label = QLabel("Group By:", box)
+        layout.addWidget(group_by_label)
+        self._group_by_combo = QComboBox(box)
+        self._group_by_combo.addItem("Product Range", "product_range")
+        self._group_by_combo.setToolTip(
+            "Group article rows by the Product Range assigned in the active snapshot. "
+            "This grouping is independent of Class Creation."
+        )
+        self._group_by_combo.setCurrentIndex(0)
+        layout.addWidget(self._group_by_combo)
+
         self._view_combo = QComboBox(box)
         self._view_combo.addItem("Grouped", True)
         self._view_combo.addItem("Individual", False)
