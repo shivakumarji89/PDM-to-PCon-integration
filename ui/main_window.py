@@ -655,8 +655,8 @@ class MainWindow(QMainWindow):
                     export_handler = lambda _checked=False, page=page: self._on_export_varcond_relations_mdb(page)
                 elif step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
                     # Product uses the incremental Product exporter, never the full-MDB handler.
-                    export_button.setText("⇩  Export Product to MDB")
-                    export_button.setToolTip("Compare the product with the target MDB and export approved changes")
+                    export_button.setText("⇩  Export Product Data")
+                    export_button.setToolTip("Export Product data to both OCD and ODB MDBs in one action")
                     export_handler = lambda _checked=False, page=page: page._on_export_product_to_mdb()
                 if not callable(export_handler):
                     export_handler = self._on_export_mdb
