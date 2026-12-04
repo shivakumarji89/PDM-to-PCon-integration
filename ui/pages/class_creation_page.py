@@ -357,21 +357,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         box.add_divider()
 
-        # Property order remains a first-class Class Creation operation.
-        self._move_up_btn = QPushButton("Move Up", box)
-        self._move_up_btn.clicked.connect(
-            lambda: self._move_selected_attr_property(-1)
-        )
-        self._move_up_btn.setEnabled(False)
-        layout.addWidget(self._move_up_btn)
-
-        self._move_down_btn = QPushButton("Move Down", box)
-        self._move_down_btn.clicked.connect(
-            lambda: self._move_selected_attr_property(1)
-        )
-        self._move_down_btn.setEnabled(False)
-        layout.addWidget(self._move_down_btn)
-
         # Amber hint shown when configuration codes were inferred (read-only
         # guesses the user must confirm before generation).
         self._inferred_hint = QLabel("", box)
@@ -876,8 +861,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             == WorkbenchModule.DEVELOPMENT
         )
         has_prop = self._selected_attr_prop is not None
-        self._move_up_btn.setEnabled(development and has_prop)
-        self._move_down_btn.setEnabled(development and has_prop)
 
     def _populate_visible_values(self, prop, group_name, backing) -> None:
         self._populating = True
@@ -1289,8 +1272,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def _lockable_widgets(self) -> list:
         views = self._page_item_views()
         return [
-            getattr(self, "_move_up_btn", None),
-            getattr(self, "_move_down_btn", None),
             getattr(self, "_group_mode_combo", None),
             *views,
         ]
@@ -2512,8 +2493,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             == WorkbenchModule.DEVELOPMENT
         )
         has_prop = self._selected_attr_prop is not None
-        self._move_up_btn.setEnabled(development and has_prop)
-        self._move_down_btn.setEnabled(development and has_prop)
 
     def _on_attr_context_menu(self, pos) -> None:
         if getattr(self.window(), "_active_module", None) != WorkbenchModule.DEVELOPMENT:
