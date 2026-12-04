@@ -179,6 +179,13 @@ def test_product_range_checkbox_selects_and_deselects_only_its_articles():
 
     range_a.setCheckState(Qt.CheckState.Checked)
     assert page.selected_export_article_ids() == ids_a
+    for row in _article_row_indexes(page):
+        item = page._table.item(row, 0)
+        article_ids = set(item.data(page._EXPORT_IDS_ROLE))
+        if article_ids & ids_a:
+            assert item.checkState() == Qt.CheckState.Checked
+        else:
+            assert item.checkState() == Qt.CheckState.Unchecked
     range_b.setCheckState(Qt.CheckState.Checked)
     assert page.selected_export_article_ids() == ids_a | ids_b
 
