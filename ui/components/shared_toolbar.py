@@ -22,7 +22,7 @@ class SharedToolbar(QFrame):
         parent: QWidget | None = None,
         *,
         title: str = "",
-        surface: bool = True,
+        surface: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("wfShellToolbar")
