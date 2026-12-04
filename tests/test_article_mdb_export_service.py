@@ -325,6 +325,19 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
             },
         )
 
+    def test_attached_session_prototype_without_autonumber_key_uses_live_text_schema(self):
+        session = self._attached()
+        # Session prototypes intentionally drop AutoNumber primary keys.
+        session.prototypes["tCOMd_Text"].pop("com_TextID", None)
+
+        result = self.service.export(
+            self.snapshot, self.path, dry_run=True, session=session
+        )
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["inserted"], 1)
+        self.assertEqual(self.db.ops, [])
+
     def _seed(self, code, existing_relobj, relobjs, relation_name_for_existing=None):
         """A production-like MDB: ``code`` is bound to ``existing_relobj`` (None = missing link)."""
         self.db.rows["relobjs"] = [
