@@ -284,6 +284,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._search.textChanged.connect(self._schedule_filter)
         controls.addWidget(self._search, 1)
 
+        box.add_divider()
+
         controls.addWidget(self._currency)
 
         controls.addWidget(QLabel("Effective date:", box))
@@ -292,6 +294,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._date.setCalendarPopup(True)
         self._date.setDate(QDate.currentDate())
         controls.addWidget(self._date)
+
+        box.add_divider()
 
         # Retain the existing site parameter and default without exposing an
         # editable Site control in the Pricing UI.
