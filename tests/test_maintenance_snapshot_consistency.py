@@ -80,13 +80,13 @@ def _article_row_indexes(page):
     table = page._table
     return [
         r for r in range(table.rowCount())
-        if table.item(r, 0) is not None
-        and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
+        if table.item(r, 1) is not None
+        and table.item(r, 1).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
     ]
 
 
 def _codes(page):
-    return {page._table.item(r, 0).text() for r in _article_row_indexes(page)}
+    return {page._table.item(r, 1).text() for r in _article_row_indexes(page)}
 
 
 # -- shared source wrapper --------------------------------------------------
@@ -151,23 +151,42 @@ def test_articles_switch_leaks_no_stale_selection_or_filter():
 
 def test_product_range_checkbox_selects_and_deselects_only_its_articles():
     ctx = _context()
+    for index, article in enumerate(ctx.pdm_snapshot.articles):
+        article.product_id = f"product-{index}"
+    ctx.pdm_snapshot.product_range = {
+        f"product-{index}": "Range A" if index < 2 else "Range B"
+        for index in range(len(ctx.pdm_snapshot.articles))
+    }
     page = _page(ArticlesPage, ctx)
 
-    # The dedicated Export column keeps group and article checkboxes separate
-    # from their descriptive labels.
-    range_checkbox = page._table.item(0, 0)
-    range_label = page._table.item(0, 1)
-    assert range_checkbox is not None
-    assert range_checkbox.data(page._EXPORT_IDS_ROLE)
-    assert range_label is not None
-    assert range_label.data(Qt.ItemDataRole.UserRole) == "__product_range_header__"
+    # Dedicated Export checkboxes are separate from Product Range/article labels.
+    headers = [
+        row for row in range(page._table.rowCount())
+        if page._table.item(row, 1) is not None
+        and page._table.item(row, 1).data(Qt.ItemDataRole.UserRole)
+        == "__product_range_header__"
+    ]
+    assert len(headers) == 2
+    range_a = page._table.item(headers[0], 0)
+    range_b = page._table.item(headers[1], 0)
+    assert range_a is not None and range_b is not None
+    assert range_a.data(page._EXPORT_IDS_ROLE)
+    assert page._table.item(headers[0], 1).text().startswith("Range A")
 
-    range_ids = set(range_checkbox.data(page._EXPORT_IDS_ROLE))
-    range_checkbox.setCheckState(Qt.CheckState.Checked)
-    assert page.selected_export_article_ids() == range_ids
+    ids_a = set(range_a.data(page._EXPORT_IDS_ROLE))
+    ids_b = set(range_b.data(page._EXPORT_IDS_ROLE))
+    assert ids_a.isdisjoint(ids_b)
 
-    range_checkbox.setCheckState(Qt.CheckState.Unchecked)
-    assert page.selected_export_article_ids() == set()
+    range_a.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == ids_a
+    range_b.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == ids_a | ids_b
+
+    # Deselecting one range after selecting both must retain the other range.
+    range_a.setCheckState(Qt.CheckState.Unchecked)
+    assert page.selected_export_article_ids() == ids_b
+    assert range_b.checkState() == Qt.CheckState.Checked
+    assert page._export_header_checkbox.checkState() == Qt.CheckState.PartiallyChecked
 
 
 def test_articles_mdb_stays_read_only():
