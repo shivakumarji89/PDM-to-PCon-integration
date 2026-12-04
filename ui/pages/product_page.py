@@ -519,13 +519,27 @@ class ProductPage(BasePage):
         self._info_catalogue.setWordWrap(True)
         self._info_category.setWordWrap(True)
 
-        product_form.addRow("Catalogue:", self._info_catalogue)
-        product_form.addRow("Category:", self._info_category)
-        product_form.addRow("Super Product:", self._info_super)
-        product_form.addRow("Status:", self._info_status)
-        product_form.addRow("Program Label:", self._info_program_label)
-        product_form.addRow("Manufacturer:", self._info_manufacturer)
-        product_form.addRow("Material Package:", self._info_material)
+        self._engineering_context_sources = {}
+        def add_context_row(label_text, field_name, widget):
+            row = QWidget(product_section)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(8)
+            row_layout.addWidget(widget, 1)
+            source = QLabel("—", row)
+            source.setObjectName("engineeringContextSource")
+            source.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row_layout.addWidget(source, 0)
+            self._engineering_context_sources[field_name] = source
+            product_form.addRow(label_text, row)
+
+        add_context_row("Catalogue:", "catalogue", self._info_catalogue)
+        add_context_row("Category:", "category", self._info_category)
+        add_context_row("Super Product:", "super_product", self._info_super)
+        add_context_row("Status:", "status", self._info_status)
+        add_context_row("Program Label:", "program_label", self._info_program_label)
+        add_context_row("Manufacturer:", "manufacturer", self._info_manufacturer)
+        add_context_row("Material Package:", "material", self._info_material)
         engineering_layout.addWidget(product_section)
 
         defaults_section = QGroupBox("Required MDB Defaults", content)
@@ -615,33 +629,50 @@ class ProductPage(BasePage):
         self._update_repository_actions()
         self.snapshot_changed.emit()
 
-    def _refresh_engineering_context_from_available_source(self) -> None:
-        """Show PDM context when available, otherwise the imported MDB context.
+    @staticmethod
+    def _has_context_value(value) -> bool:
+        return value is not None and bool(str(value).strip())
 
-        Product Workflow must remain useful when the user has loaded only one
-        source. PDM stays authoritative when both snapshots are present.
+    def _set_engineering_context_field(self, field_name: str, widget, value, source: str) -> None:
+        text = str(value).strip() if self._has_context_value(value) else ""
+        widget.setText(text or "-")
+        source_label = self._engineering_context_sources.get(field_name)
+        if source_label is not None:
+            source_label.setText(source or "—")
+            source_label.setToolTip(
+                "Stored in the active MDB." if source == "MDB"
+                else "Reference from PDM; this value is not stored in the MDB."
+                if source == "PDM reference"
+                else "Read from PDM." if source == "PDM"
+                else "No value found in the available sources."
+            )
+
+    def _refresh_engineering_context_from_available_source(self) -> None:
+        """Inspect stored MDB context first, using PDM only as a visibly marked fallback.
+
+        MDB fields are not inferred from similarly named Product fields: only values
+        mapped from actual package/manufacturer records count as stored MDB values.
         """
         pdm_snapshot = self._context.pdm_snapshot
         mdb_snapshot = self._context.mdb_import_snapshot
-        # Prefer PDM only when it contains a product; an empty PDM shell must
-        # not hide a valid imported MDB source.
-        if pdm_snapshot is not None and pdm_snapshot.product is not None:
-            snapshot = pdm_snapshot
-        else:
-            snapshot = mdb_snapshot
-        product = snapshot.product if snapshot is not None else None
+        pdm_product = (
+            pdm_snapshot.product if pdm_snapshot is not None and pdm_snapshot.product is not None
+            else self._selected_product()
+        )
+        mdb_product = mdb_snapshot.product if mdb_snapshot is not None else None
 
-        if product is None:
+        if pdm_product is None and mdb_product is None:
             self._loaded_product = None
             self._product_context_empty.show()
             self._product_context_form.hide()
             self._required_defaults_section.hide()
-            for widget in (
-                self._info_category, self._info_catalogue, self._info_status,
-                self._info_super, self._info_manufacturer, self._info_material,
-                self._info_program_label,
+            for field_name, widget in (
+                ("category", self._info_category), ("catalogue", self._info_catalogue),
+                ("status", self._info_status), ("super_product", self._info_super),
+                ("manufacturer", self._info_manufacturer), ("material", self._info_material),
+                ("program_label", self._info_program_label),
             ):
-                widget.setText("-")
+                self._set_engineering_context_field(field_name, widget, "", "")
             self._update_status_rows(None)
             self._refresh_required_defaults(None)
             return
@@ -649,16 +680,86 @@ class ProductPage(BasePage):
         self._product_context_empty.hide()
         self._product_context_form.show()
         self._required_defaults_section.show()
-        self._info_category.setText(product.category or "-")
-        self._info_catalogue.setText(product.description or "-")
-        if pdm_snapshot is not None:
-            self._request_product_info(product)
+        fallback_source = "PDM reference" if mdb_snapshot is not None else "PDM"
+
+        # Category and Catalogue are not populated by the current MDB importer.
+        # Never mistake reg_ProgramLabel (mapped to Product.description) for Catalogue.
+        self._set_engineering_context_field(
+            "category", self._info_category,
+            pdm_product.category if pdm_product is not None else "",
+            fallback_source if pdm_product is not None else "",
+        )
+        self._set_engineering_context_field(
+            "catalogue", self._info_catalogue,
+            pdm_product.description if pdm_product is not None else "",
+            fallback_source if pdm_product is not None else "",
+        )
+
+        # PDM status flags have no corresponding stored MDB fields.
+        if pdm_product is not None:
+            self._engineering_context_sources["status"].setText(fallback_source)
+            self._engineering_context_sources["super_product"].setText(fallback_source)
+            self._request_product_info(pdm_product)
         else:
-            # MDB imports do not carry the live PDM status flags.
             self._display_product_info(None)
-        self._refresh_export_metadata(product, snapshot_override=snapshot)
-        self._refresh_required_defaults(snapshot)
-        self._update_status_rows(snapshot)
+            self._engineering_context_sources["status"].setText("—")
+            self._engineering_context_sources["super_product"].setText("—")
+
+        # Resolve PDM reference identity first; MDB values below override it field by field.
+        if pdm_product is not None:
+            self._refresh_export_metadata(pdm_product, snapshot_override=pdm_snapshot)
+            pdm_program = self._info_program_label.text()
+            pdm_manufacturer = self._info_manufacturer.text()
+            pdm_material = self._info_material.text()
+        else:
+            pdm_program = pdm_manufacturer = pdm_material = ""
+
+        mdb_program = (
+            getattr(mdb_snapshot, "generation_program_label", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_manufacturer = (
+            getattr(mdb_snapshot, "export_manufacturer_override", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_material_mf = (
+            getattr(mdb_snapshot, "material_manufacturer_code", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_material_pk = (
+            getattr(mdb_snapshot, "material_package_code", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_material = (
+            f"{mdb_material_mf}/{mdb_material_pk}"
+            if self._has_context_value(mdb_material_mf)
+            and self._has_context_value(mdb_material_pk) else ""
+        )
+
+        self._set_engineering_context_field(
+            "program_label", self._info_program_label,
+            mdb_program or pdm_program,
+            "MDB" if self._has_context_value(mdb_program) else
+            fallback_source if self._has_context_value(pdm_program) else "",
+        )
+        self._set_engineering_context_field(
+            "manufacturer", self._info_manufacturer,
+            mdb_manufacturer or pdm_manufacturer,
+            "MDB" if self._has_context_value(mdb_manufacturer) else
+            fallback_source if self._has_context_value(pdm_manufacturer) else "",
+        )
+        self._set_engineering_context_field(
+            "material", self._info_material,
+            mdb_material or pdm_material,
+            "MDB" if self._has_context_value(mdb_material) else
+            fallback_source if self._has_context_value(pdm_material) else "",
+        )
+
+        # The MDB remains the inspected workspace whenever it is open. PDM is
+        # used only for missing values and never substitutes for the MDB snapshot.
+        display_snapshot = mdb_snapshot if mdb_snapshot is not None else pdm_snapshot
+        self._refresh_required_defaults(display_snapshot)
+        self._update_status_rows(display_snapshot)
 
     # -- Product Workflow: identity export to the target MDB ----------------
 
@@ -1300,21 +1401,7 @@ class ProductPage(BasePage):
         item = self._current_item()
         product = self._selected_product()
         _ = self._node_scope(item)
-        if product is not None:
-            self._info_category.setText(product.category or "-")
-            self._info_catalogue.setText(product.description or "-")
-            self._refresh_export_metadata(product)
-            active_snapshot = (
-                self._context.pdm_snapshot
-                if self._context_module == WorkbenchModule.MAINTENANCE
-                else self._context.active_snapshot
-            )
-            self._refresh_required_defaults(active_snapshot)
-            self._request_product_info(product)
-        else:
-            self._info_status.setText("-")
-            self._info_super.setText("-")
-            self._refresh_required_defaults(None)
+        self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
 
     def _request_product_info(self, product: Product) -> None:
@@ -1349,12 +1436,15 @@ class ProductPage(BasePage):
 
     def _display_product_info(self, row) -> None:
         if row is None:
-            self._info_status.setText("-")
-            self._info_super.setText("-")
+            self._set_engineering_context_field("status", self._info_status, "", "")
+            self._set_engineering_context_field("super_product", self._info_super, "", "")
             return
         status = self._context.pdm_service._status_text(row.Status)
-        self._info_status.setText(status or "-")
-        self._info_super.setText("Yes" if bool(row.IsSuperProduct) else "No")
+        self._set_engineering_context_field("status", self._info_status, status, 
+            self._engineering_context_sources["status"].text())
+        self._set_engineering_context_field("super_product", self._info_super,
+            "Yes" if bool(row.IsSuperProduct) else "No",
+            self._engineering_context_sources["super_product"].text())
 
     def _refresh_export_metadata(self, product: Product | None = None, *, snapshot_override=None) -> None:
         """Display the canonical export identity resolved by ProductIdentity."""
