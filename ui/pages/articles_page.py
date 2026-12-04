@@ -123,17 +123,7 @@ class _ArticleTextDelegate(QStyledItemDelegate):
         super().paint(painter, shifted, index)
 
     def editorEvent(self, event, model, option, index):  # noqa: N802 (Qt override)
-        # Product Range headers are group selectors, never editable text.
-        # Double-clicking a header selects every article in that range.
-        if (
-            index.data(self._PRODUCT_RANGE_HEADER_ROLE) == "__product_range_header__"
-            and event.type() == QEvent.Type.MouseButtonDblClick
-            and event.button() == Qt.MouseButton.LeftButton
-        ):
-            item = model.itemFromIndex(index)
-            if item is not None:
-                item.setCheckState(Qt.CheckState.Checked)
-            return True
+        # Keep checkbox hit-testing aligned with the 30 px visual inset.
         shifted = self._shift_product_range_option(option, index)
         return super().editorEvent(event, model, shifted, index)
 
@@ -556,6 +546,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setColumnWidth(_COL_ODB_NAME, 220)
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
+        self._table.cellDoubleClicked.connect(self._on_cell_double_clicked)
         self._table.itemChanged.connect(self._on_item_changed)
         self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._table.customContextMenuRequested.connect(self._on_table_context_menu)
@@ -2458,6 +2449,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         value = int(self._base_len_spin.value())
         self._apply_set(ids, value)
         self._context.snapshot_manager.mark_modified()
+
+    def _on_cell_double_clicked(self, row: int, column: int) -> None:
+        """Double-clicking a Product Range header checks every article in it."""
+        item = self._table.item(row, _COL_SOURCE)
+        if item is None or item.data(Qt.ItemDataRole.UserRole) != "__product_range_header__":
+            return
+        ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
+        if not ids:
+            return
+        self._export_selected_article_ids.update(ids)
+        self._sync_export_row_checkboxes()
+        self._update_export_header_state()
 
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating:
