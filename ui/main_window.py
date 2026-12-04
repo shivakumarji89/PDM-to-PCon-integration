@@ -1153,6 +1153,22 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Opened {project.name or path}" if project is not None else f"Opened {path}"
         )
+        # The project stores the MDB path and export-session maps, not a copy
+        # of the external MDB file. Warn immediately if that linked file moved.
+        session = getattr(project, "mdb_export_session", None) if project is not None else None
+        mdb_path = str((session or {}).get("mdb_path") or "")
+        if mdb_path:
+            from pathlib import Path
+            if not Path(mdb_path).is_file():
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.warning(
+                    self,
+                    "MDB File Not Found",
+                    "The project and its MDB export session were restored, but the linked MDB "
+                    "file is not available at its saved location. No new MDB will be created "
+                    "automatically, to avoid losing or overwriting existing work. Restore the "
+                    "file to this path before continuing:\\n\\n" + mdb_path,
+                )
         self._finish_project_open()
 
     def _on_project_open_failed(self, message: str) -> None:
