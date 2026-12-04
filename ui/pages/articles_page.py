@@ -253,15 +253,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setValue(0)
         self._base_len_spin.setMaximumWidth(72)
         self._base_len_spin.setToolTip(
-            "Manual base length for selected rows. If no rows are selected, "
-            "applies to all currently filtered rows. Class Creation remains "
-            "the authoritative source for automatically generated bases."
+            "Manual base length for selected rows only. Select the article rows "
+            "before clicking Apply. Class Creation remains the authoritative "
+            "source for automatically generated bases."
         )
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
 
         self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setToolTip("Apply base length to selected or filtered articles.")
+        self._apply_len_btn.setToolTip("Apply base length to selected article rows only.")
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)
 
@@ -2421,28 +2421,32 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._apply_filter()
 
     def _on_apply_base_length(self) -> None:
-        """Apply base length to selected rows, or all currently filtered rows.
+        """Apply base length only to explicitly selected article rows.
 
         In grouped mode a selected base row intentionally applies to every
-        member represented by that group. Switch off Group by Base to select
-        individual line items.
+        member represented by that group. Switch to Individual view to select
+        specific line items. An empty selection never falls back to all rows.
         """
-        value = int(self._base_len_spin.value())
         selected_rows = self._table.selectionModel().selectedRows()
+        if not selected_rows:
+            QMessageBox.information(
+                self,
+                "Apply Base Length",
+                "Select one or more article rows before applying the base length.",
+            )
+            return
+
+        value = int(self._base_len_spin.value())
         targets = []
-        if selected_rows:
-            for selected in selected_rows:
-                source = self._table.item(selected.row(), _COL_SOURCE)
-                record = source.data(Qt.ItemDataRole.UserRole) if source else None
-                if not record:
-                    continue
-                if record[0] == "__base__":
-                    targets.extend(record[2])
-                else:
-                    targets.append(record[1])
-        else:
-            targets = [member for _family, member, article in self._filtered
-                       if article is not None]
+        for selected in selected_rows:
+            source = self._table.item(selected.row(), _COL_SOURCE)
+            record = source.data(Qt.ItemDataRole.UserRole) if source else None
+            if not record:
+                continue
+            if record[0] == "__base__":
+                targets.extend(record[2])
+            else:
+                targets.append(record[1])
 
         ids = {
             str(member.article_id)
