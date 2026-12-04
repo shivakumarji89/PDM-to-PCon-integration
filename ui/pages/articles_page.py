@@ -251,11 +251,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin = QSpinBox(box)
         self._base_len_spin.setRange(0, 999)
         self._base_len_spin.setValue(0)
-        self._base_len_spin.setMaximumWidth(72)
+        self._base_len_spin.setMinimumWidth(84)
+        self._base_len_spin.setMaximumWidth(84)
+        self._base_len_spin.setAccelerated(True)
+        self._base_len_spin.setKeyboardTracking(False)
+        self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._base_len_spin.setToolTip(
-            "Manual base length for selected rows only. Select the article rows "
-            "before clicking Apply. Class Creation remains the authoritative "
-            "source for automatically generated bases."
+            "Base length to apply to checked article rows. Use the arrows or "
+            "type a value, then click Apply."
         )
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
@@ -2421,40 +2424,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._apply_filter()
 
     def _on_apply_base_length(self) -> None:
-        """Apply base length only to explicitly selected article rows.
+        """Apply base length to checked article rows only.
 
-        In grouped mode a selected base row intentionally applies to every
-        member represented by that group. Switch to Individual view to select
-        specific line items. An empty selection never falls back to all rows.
+        The Source Article checkboxes are the user's selection for this
+        workflow (and are also used by the MDB export). In grouped view a
+        checked Base Article row contributes all article IDs represented by
+        that group. Ignore checked IDs that are not currently visible.
         """
-        selected_rows = self._table.selectionModel().selectedRows()
-        if not selected_rows:
+        visible_ids = self._visible_export_article_ids()
+        ids = self._export_selected_article_ids & visible_ids
+        if not ids:
             QMessageBox.information(
                 self,
                 "Apply Base Length",
-                "Select one or more article rows before applying the base length.",
+                "Check one or more article rows before applying the base length.",
             )
             return
 
         value = int(self._base_len_spin.value())
-        targets = []
-        for selected in selected_rows:
-            source = self._table.item(selected.row(), _COL_SOURCE)
-            record = source.data(Qt.ItemDataRole.UserRole) if source else None
-            if not record:
-                continue
-            if record[0] == "__base__":
-                targets.extend(record[2])
-            else:
-                targets.append(record[1])
-
-        ids = {
-            str(member.article_id)
-            for member in targets
-            if getattr(member, "article_id", None) is not None
-        }
-        if not ids:
-            return
         self._apply_set(ids, value)
         self._context.snapshot_manager.mark_modified()
 
