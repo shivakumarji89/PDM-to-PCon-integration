@@ -868,11 +868,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._details_host.setVisible(shell)
 
     def _visible_table_count(self) -> int:
-        """Count data rows currently rendered, excluding class-group headers."""
+        """Count data rows currently rendered, excluding Product Range headers."""
         count = 0
         for row in range(self._table.rowCount()):
             item = self._table.item(row, 0)
-            if item is None or item.data(Qt.ItemDataRole.UserRole) != "__class_group_header__":
+            if item is None or item.data(Qt.ItemDataRole.UserRole) != "__product_range_header__":
                 count += 1
         return count
 
