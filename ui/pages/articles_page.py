@@ -2134,6 +2134,58 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def selected_export_article_ids(self) -> set[str]:
         return set(self._export_selected_article_ids)
 
+    def selected_export_odb_values(self) -> dict[str, dict[str, str]]:
+        """Read the exact ODB cells represented by the selected Article rows.
+
+        The Article exporter writes one row per base code. If multiple selected
+        line items collapse to that same base but show different ODB references,
+        stop rather than choosing one arbitrarily.
+        """
+        selected = self.selected_export_article_ids()
+        if not selected:
+            return {}
+        snapshot = self._context.active_snapshot
+        identities = self._identities()
+        by_base: dict[str, list[dict[str, str]]] = {}
+        default_len = self._default_base_len()
+        for _family, member, article in self._rows:
+            if article is None or str(article.id) not in selected:
+                continue
+            code = str(getattr(article, "code", "") or "")
+            base, _source = self._canonical_base(identities, member, article)
+            if not base:
+                base, _remaining = self._split_base(
+                    code, self._applied_length(member) or default_len
+                )
+            if not base:
+                continue
+            odb_type, odb_mf, odb_pk, odb_name = self._odb_values_for_code(code, base)
+            by_base.setdefault(base, []).append({
+                "odb_type": odb_type,
+                "odb_mf": odb_mf,
+                "odb_pk": odb_pk,
+                "odb_name": odb_name,
+            })
+        output: dict[str, dict[str, str]] = {}
+        for base, rows in by_base.items():
+            distinct = {
+                (row["odb_mf"], row["odb_pk"], row["odb_name"])
+                for row in rows
+            }
+            if len(distinct) > 1:
+                raise ValueError(
+                    f"Base Article '{base}' has different ODB Manufacturer / Product Line / "
+                    "ODB Name values across the selected rows. Select a consistent set or "
+                    "resolve the ODB references before exporting."
+                )
+            row = rows[0]
+            output[base] = {
+                "odb_mf": row["odb_mf"],
+                "odb_pk": row["odb_pk"],
+                "odb_name": row["odb_name"],
+            }
+        return output
+
     def _on_export_component_mdb(self) -> None:
         ids = self.selected_export_article_ids()
         if not ids:
@@ -2141,12 +2193,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             QMessageBox.information(self, "Export Selected Articles",
                 "Tick at least one Base Article before exporting.")
             return
+        try:
+            odb_values_by_base = self.selected_export_odb_values()
+        except ValueError as exc:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Export Selected Articles", str(exc))
+            return
         window = self.window()
         handler = getattr(window, "_on_export_articles_to_mdb", None) or getattr(
             window, "_on_export_mdb", None
         )
         if callable(handler):
-            handler(selected_article_ids=ids)
+            handler(
+                selected_article_ids=ids,
+                odb_values_by_base=odb_values_by_base,
+            )
 
     def _on_group_toggled(self, checked: bool) -> None:
         self._group_by_base = checked
