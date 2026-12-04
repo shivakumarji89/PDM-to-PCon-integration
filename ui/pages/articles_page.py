@@ -1165,8 +1165,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
 
     def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
-        """ODB type (package ODB OFML type), Manufacturer and Product Label (as in the Product
-        workflow), and ODB name (``W_`` + Base Article). The same for every row."""
+        """Return stored ODB metadata; never infer a geometry name from the Article code."""
         from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
         base = str(base or "").strip()
         stored = ("", "", "", "")
@@ -1179,8 +1178,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if getattr(self, "_odb_program_from_mdb", False):
             from services.mdb_odb_metadata import PACKAGE_PROGRAM_KEY
             label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
-        name = f"W_{base}" if base else stored[3]
-        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], name)
+        # ODB Name is an explicit geometry reference from tCOMd_Article.
+        # A blank source value must remain blank in the UI; W_<base> is not a safe inference.
+        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], stored[3])
 
     def _mapping_signature(self):
         if self._mdb_mapping is None:
