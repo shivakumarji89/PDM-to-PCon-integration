@@ -1901,7 +1901,6 @@ class ProductPage(BasePage):
         self._family_dialog = dialog
         self._family_products = products
         self._family_name = family_name
-        self._session_add_label = item_label
 
         service = self._context.pdm_service
         working_products = deepcopy(products)
@@ -1917,7 +1916,7 @@ class ProductPage(BasePage):
 
     def _on_add_product_to_session(self) -> None:
         """Merge the selected product into the CURRENT session."""
-        self._on_add_family_to_session(item_label="Product")
+        self._on_add_selection_to_session(item_label="Product")
 
     def _on_add_family_to_session(self) -> None:
         """Merge the selected family into the CURRENT session (accumulate)."""
