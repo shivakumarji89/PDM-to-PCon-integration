@@ -363,7 +363,7 @@ class ArticleMdbExportService(BaseService):
                 "Product identity has no Manufacturer / Program Code (set the Program Label in the "
                 "Product workflow); new Articles take com_ODBMF / com_ODBPK from the package's ODB "
                 "OFML type instead.")
-        odb_name_proposed = False
+        odb_name_unresolved = False
         if package_id in (None, ""):
             if in_session:
                 return {"ok": False, "error": (
@@ -603,13 +603,18 @@ class ArticleMdbExportService(BaseService):
                 else:
                     row_odb_mf = str(odb_defaults.get("com_OfmlTypeMF") or "").strip()
                     row_odb_pk = str(odb_defaults.get("com_OfmlTypePK") or "").strip()
-                odb_name_proposed = True
                 row_values.update({
                     "com_OfmlTypeID": odb_defaults.get("com_OfmlTypeID"),
                     "com_ODBMF": row_odb_mf or None,
                     "com_ODBPK": row_odb_pk or None,
-                    "com_ODBName": f"W_{code}",
                 })
+                # ODB geometry names are not derivable from Article codes: production
+                # data includes shared/model names and cross-package references. Keep
+                # existing Article geometry links untouched; new Articles get no
+                # invented geometry reference until an explicit mapping is available.
+                if old is None:
+                    row_values["com_ODBName"] = None
+                    odb_name_unresolved = True
             if scheme_id is not None and old is not None:
                 value, action = decide(old.get("com_CodeSchemeID"), scheme_id, attached=attached,
                                        replace_existing=replace_existing_links,
@@ -726,10 +731,11 @@ class ArticleMdbExportService(BaseService):
                                "com_CodeSchemeID" if kind == "code_scheme" else "com_RelObjID")
                 for kind, entity, existing, incoming, action in conflicts
             ]
-        if odb_name_proposed:
+        if odb_name_unresolved:
             warnings.append(
-                "com_ODBName for new Articles is the proposal W_<article code>; it is not verified "
-                "against tGEOd_Object in the ODB MDB (the geometry must be supplied separately).")
+                "com_ODBName was left blank for new Articles because Article codes do not reliably "
+                "identify ODB geometry objects. Assign and verify the geometry reference separately "
+                "against tGEOd_Object in the ODB MDB.")
         warnings.extend(conflict_message(entry) for entry in conflicts)
         plan = scheme_inserts + text_inserts + updates + inserts
         result = {
