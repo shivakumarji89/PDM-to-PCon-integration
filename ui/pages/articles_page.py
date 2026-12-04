@@ -1888,12 +1888,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _populate_individual(self, rows: list[tuple]) -> None:
         self._table.setHorizontalHeaderLabels(
-            ["Export", "Source Article", "Len", "Base Article", "Remaining",
+            ["", "Source Article", "Len", "Base Article", "Remaining",
              "Short Text", "Long Text", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
-        # The select-all overlay sits on the leading edge of the first header cell: keep room for it.
+        # The Export checkbox has its own narrow column; the article label stays unobstructed.
         first_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if first_header is not None:
             first_header.setText("        Source Article")
@@ -1991,18 +1991,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(export_item, {str(article.id)} if article is not None else set())
     
     def _populate_grouped(self, rows: list[tuple]) -> None:
         """One row per Base Article (the reduced prefix): line-item count +
         distinct variants, with per-base text/relation applying to all members."""
         self._table.setHorizontalHeaderLabels(
-            ["Export", "Base Article", "Length", "Variants", "",
+            ["", "Base Article", "Length", "Variants", "",
              "Short Text", "Long Text", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
-        # The overlay checkbox occupies the leading edge of this header cell.
+        # Base Article labels remain separate from the Export checkbox column.
         base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if base_header is not None:
             base_header.setText("        Base Article")
@@ -2416,6 +2415,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._export_selected_article_ids.update(ids)
             else:
                 self._export_selected_article_ids.difference_update(ids)
+            self._sync_export_row_checkboxes()
             self._update_export_header_state()
             return
         if column == _COL_LEN:
