@@ -395,6 +395,20 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     ]
     assert after == before
 
+    # Individual changes only the rows inside each Product Range; the outer
+    # Product Range headers remain in place.
+    page._view_combo.setCurrentIndex(1)
+    header_rows = [
+        row for row in range(page._table.rowCount())
+        if page._table.item(row, 0) is not None
+        and page._table.item(row, 0).data(
+            __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.ItemDataRole.UserRole
+        ) == "__product_range_header__"
+    ]
+    data_rows = page._table.rowCount() - len(header_rows)
+    assert len(header_rows) == 2
+    assert data_rows == len(page._rows)
+
 
 def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     from core.modules import WorkbenchModule
