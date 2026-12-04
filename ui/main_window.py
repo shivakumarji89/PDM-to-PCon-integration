@@ -2171,7 +2171,7 @@ class MainWindow(QMainWindow):
         overwrite = False
         if destination.exists():
             prompt = (
-                f"{destination} already exists.\\n\\nThe export creates a new full MDB "
+                f"{destination} already exists.\n\nThe export creates a new full MDB "
                 "and would replace it. Overwrite?"
             )
             if QMessageBox.question(
@@ -2348,14 +2348,13 @@ class MainWindow(QMainWindow):
                 if not existing:
                     runner.run(work, finished=finished, failed=failed)
                     return
-                changed = int(preview.get("updated", 0))
                 ambiguous = int(preview.get("skipped_ambiguous", 0))
                 message = (
-                    f"{existing} selected Article(s) already exist in the destination MDB.\\n\\n"
+                    f"{existing} selected Article(s) already exist in the destination MDB.\n\n"
                     "Yes: rewrite their Article data and replace resolved Code Scheme / Relation Object "
-                    "links with the current exported data.\\n"
-                    "No: leave existing Articles untouched and insert only new Articles.\\n"
-                    "Cancel: abort the export without changing the MDB.\\n"
+                    "links with the current exported data.\n"
+                    "No: leave existing Articles untouched and insert only new Articles.\n"
+                    "Cancel: abort the export without changing the MDB.\n"
                 )
                 if ambiguous:
                     message += (f"\n\n{ambiguous} ambiguous match(es) will not be overwritten "
@@ -2384,12 +2383,12 @@ class MainWindow(QMainWindow):
                 text = (
                     f"{'Created new MDB' if created else 'Updated existing MDB'}:\n{session.mdb_path}\n\n"
                     f"Articles inserted: {result['inserted']}\n"
-                    f"Articles overwritten: {result['updated']}\\n"
-                    + (f"Articles skipped (overwrite declined): {result['skipped_existing']}\\n"
+                    f"Articles overwritten: {result['updated']}\n"
+                    + (f"Articles skipped (overwrite declined): {result['skipped_existing']}\n"
                        if result.get("skipped_existing") else "")
-                    + (f"Articles unchanged: {result['unchanged']}\\n"
+                    + (f"Articles unchanged: {result['unchanged']}\n"
                        if result.get("unchanged") else "")
-                    + (f"Ambiguous matches (not modified): {result['skipped_ambiguous']}\\n"
+                    + (f"Ambiguous matches (not modified): {result['skipped_ambiguous']}\n"
                        if result.get("skipped_ambiguous") else "")
                     + f"Code schemes created: {result['schemes_created']}"
                     + (f"\nExisting links preserved (not re-pointed): {result['links_preserved']}"
