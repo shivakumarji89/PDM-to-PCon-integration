@@ -76,7 +76,7 @@ def _page(cls, ctx):
 
 
 def _article_row_indexes(page):
-    """Rows holding articles; Articles always inserts Class Creation group header rows (76623ff)."""
+    """Rows holding articles; Articles inserts Product Range header rows."""
     table = page._table
     return [
         r for r in range(table.rowCount())
@@ -186,7 +186,7 @@ def test_maintenance_article_field_edit_marks_pdm_snapshot_modified(monkeypatch)
 
     calls = []
     monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
-    first_article_row = _article_row_indexes(page)[0]  # row 0 is a Class Creation group header
+    first_article_row = _article_row_indexes(page)[0]  # row 0 is a Product Range header
     item = page._table.item(first_article_row, 6)  # Relation Object
     assert item is not None
     item.setText("PA_MAINTENANCE_TEST")
