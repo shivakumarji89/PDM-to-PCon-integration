@@ -313,9 +313,39 @@ def test_page_creates_exact_base_classes_and_titles_the_cards_with_the_base():
     page = _page(ctx)
     names = {c.name for c in snap.engineering.classes}
     assert {"PDM.A_ATTRIBUTE", "PDM.A_OPTION", "PDM.A_VISUAL", "PDM-2_ATTRIBUTE"} <= names
-    assert page._basis_combo.currentData() == BASE_ARTICLE_BASIS
-    assert page._basis_combo.styleSheet() == ""
+    assert page._group_mode_combo.currentData() == BASE_ARTICLE_BASIS
+    assert page._group_mode_combo.styleSheet() == ""
     assert page._active_token() in {"PDM.A", "PDM-2", "PDM-3", "PDM-4"}
+
+
+def test_group_mode_dropdown_controls_all_four_grouping_modes():
+    ctx, snap = _page_ctx()
+    page = _page(ctx)
+    combo = page._group_mode_combo
+
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        "No grouping", "Product Range", "Article Set", "Base Article",
+    ]
+    assert [combo.itemData(i) for i in range(combo.count())] == [
+        "none", "range", "article_set", BASE_ARTICLE_BASIS,
+    ]
+    assert combo.currentData() == BASE_ARTICLE_BASIS
+
+    combo.setCurrentIndex(combo.findData("none"))
+    assert snap.split_classes_by_group is False
+
+    combo.setCurrentIndex(combo.findData("range"))
+    assert snap.split_classes_by_group is True
+    assert snap.class_group_basis == "range"
+
+    combo.setCurrentIndex(combo.findData("article_set"))
+    assert snap.split_classes_by_group is True
+    assert snap.class_group_basis == "article_set"
+
+    combo.setCurrentIndex(combo.findData(BASE_ARTICLE_BASIS))
+    assert snap.split_classes_by_group is True
+    assert snap.class_group_basis == BASE_ARTICLE_BASIS
+    assert combo.currentData() == BASE_ARTICLE_BASIS
 
 
 def test_page_refreshes_after_an_articles_reduction():
@@ -357,8 +387,8 @@ def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
     ctx, snap = _page_ctx()
     snap.article_property_value_ids = {}
     page = _page(ctx)
-    assert "cannot be assigned" in page._basis_combo.toolTip()
-    assert page._basis_combo.styleSheet()
+    assert "cannot be assigned" in page._group_mode_combo.toolTip()
+    assert page._group_mode_combo.styleSheet()
     assert not any("PDM.A_" in c.name for c in snap.engineering.classes)
 
 
