@@ -80,8 +80,8 @@ def _article_row_indexes(page):
     table = page._table
     return [
         r for r in range(table.rowCount())
-        if table.item(r, 1) is not None
-        and table.item(r, 1).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
+        if table.item(r, 0) is not None
+        and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
     ]
 
 
@@ -162,8 +162,8 @@ def test_product_range_checkbox_selects_and_deselects_only_its_articles():
     # Dedicated Export checkboxes are separate from Product Range/article labels.
     headers = [
         row for row in range(page._table.rowCount())
-        if page._table.item(row, 1) is not None
-        and page._table.item(row, 1).data(Qt.ItemDataRole.UserRole)
+        if page._table.item(row, 0) is not None
+        and page._table.item(row, 0).data(Qt.ItemDataRole.UserRole)
         == "__product_range_header__"
     ]
     assert len(headers) == 2
