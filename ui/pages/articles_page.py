@@ -265,16 +265,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)
 
-        # Keep the existing action handlers, but expose infrequent actions in
-        # one compact menu instead of occupying permanent toolbar space.
-        self._dot_base_btn = QPushButton("Base to Dot (All)", box)
-        self._dot_base_btn.setToolTip(
-            "Set every article's base to the characters before its first dot."
-        )
-        self._dot_base_btn.clicked.connect(self._on_base_to_dot_all)
-        self._components_btn = QPushButton("Filter Components", box)
-        self._components_btn.setToolTip("Exclude component, accessory and hardware ranges.")
-        self._components_btn.clicked.connect(self._on_filter_components)
+        # Bulk actions are exposed only through the Actions dropdown below.
         self._actions_combo = QComboBox(box)
         self._actions_combo.addItem("Actions", None)
         self._actions_combo.addItem("Base to Dot (All)", "base_to_dot")
@@ -635,10 +626,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._kpi_row.setVisible(on and getattr(self.window(), "_active_module", None) != WorkbenchModule.MAINTENANCE)
         body, top = self._body_layout, self._top_layout
         toolbar = self._toolbar_box
-        buttons = (
-            (self._apply_len_btn, "secondary"), (self._dot_base_btn, "secondary"),
-            (self._copy_long_btn, "secondary"), (self._components_btn, "secondary"),
-        )
+        buttons = ((self._apply_len_btn, "secondary"),)
         if on:
             # In Maintenance the source toolbar should sit directly above the
             # table workspace; the default section gap leaves an unnecessary
@@ -783,10 +771,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Related controls travel together when the toolbar wraps.
         loose = [w for w, _ in self._toolbar_widgets]
         base_label = loose[loose.index(self._base_len_spin) - 1]
+        group_by_label = loose[loose.index(self._group_by_combo) - 1]
         group_defs = (
             [self._search],
             [base_label, self._base_len_spin, self._apply_len_btn],
-            [self._actions_combo, self._view_combo],
+            [self._actions_combo, group_by_label, self._group_by_combo, self._view_combo],
         )
         self._toolbar_groups = []
         for index, widgets in enumerate(group_defs):
@@ -920,10 +909,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
         snapshot = self._context.active_snapshot
         module = getattr(self.window(), "_active_module", None)
-        # This bulk boundary action belongs to Maintenance; Development's
-        # Class Creation workflow and toolbar remain unchanged.
-        if hasattr(self, "_dot_base_btn"):
-            self._dot_base_btn.setVisible(module == WorkbenchModule.MAINTENANCE)
+        # Bulk boundary actions remain available through the Actions menu.
         # Article Sets and Workspace Status are Development-only panels.
         # Keep their data/reduction logic intact, but remove them from the
         # Maintenance layout so the article workspace stays focused.
@@ -1232,8 +1218,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_apply_len_btn", "_dot_base_btn", "_copy_long_btn",
-                "_components_btn", "_base_len_spin", "_table",
+                "_apply_len_btn", "_base_len_spin", "_table",
             )
         ]
 
