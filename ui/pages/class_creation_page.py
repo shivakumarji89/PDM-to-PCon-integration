@@ -578,9 +578,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         self._attr_master = QTableWidget(self)
         self._attr_master.setObjectName("classAttributePropertiesTable")
-        self._attr_master.setColumnCount(6)
+        self._attr_master.setColumnCount(5)
         self._attr_master.setHorizontalHeaderLabels(
-            ["Property", "Width", "Export MDB", "Type", "Usage", "Relation Object"]
+            ["Property", "Width", "Type", "Usage", "Relation Object"]
         )
         self._attr_master.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._attr_master.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -615,7 +615,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         mh = self._attr_master.horizontalHeader()
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in range(1, 6):
+        for col in range(1, 5):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 
@@ -722,8 +722,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             label = prop.name or "-"
             name_item = QTableWidgetItem(label)
             name_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
+            name_item.setFlags(name_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            name_item.setCheckState(
+                Qt.CheckState.Checked
+                if self._mdb_export_state_for_property(prop.id)
+                else Qt.CheckState.Unchecked
+            )
             name_item.setToolTip(
-                "Select this property to edit its values."
+                "Select this property to edit its values. "
+                "Use the checkbox before the name to include it in MDB export."
                 + (f"\nGroup: {group_name}" if group_name else "")
             )
             self._attr_master.setItem(row, 0, name_item)
@@ -748,20 +755,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             width_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
             self._attr_master.setItem(row, 1, width_item)
 
-            export_cb = QCheckBox()
-            export_cb.setChecked(self._mdb_export_state_for_property(prop.id))
-            export_cb.setToolTip("Export this property to MDB.")
-            export_cb.toggled.connect(
-                lambda checked, p=prop:
-                self._on_mdb_export_toggled(p.id, checked)
-            )
-            export_host = QWidget(self._attr_master)
-            el = QHBoxLayout(export_host)
-            el.setContentsMargins(0, 0, 0, 0)
-            el.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            el.addWidget(export_cb)
-            self._attr_master.setCellWidget(row, 2, export_host)
-
             type_combo = QComboBox(self._attr_master)
             for code, desc in _TYPE_OPTIONS:
                 type_combo.addItem(f"{code} - {desc}" if code and desc else "", code)
@@ -775,7 +768,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 lambda _idx, p=prop, g=group_name, b=backing, c=type_combo:
                 self._on_visible_attr_type(p, g, b, c.currentData())
             )
-            self._attr_master.setCellWidget(row, 3, type_combo)
+            self._attr_master.setCellWidget(row, 2, type_combo)
 
             usage_combo = QComboBox(self._attr_master)
             for usage in _USAGE_OPTIONS:
@@ -792,10 +785,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 lambda text, p=prop, g=group_name, b=backing:
                 self._on_visible_attr_usage(p, g, b, text)
             )
-            self._attr_master.setCellWidget(row, 4, usage_combo)
+            self._attr_master.setCellWidget(row, 3, usage_combo)
 
             relation = self._prop_relation_object(prop)
-            self._attr_master.setItem(row, 5, QTableWidgetItem(relation))
+            self._attr_master.setItem(row, 4, QTableWidgetItem(relation))
 
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
@@ -1089,12 +1082,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._on_usage_selected(str(prop.id), usage, backing)
 
     def _on_attribute_master_changed(self, item: QTableWidgetItem) -> None:
-        if self._populating or item.column() != 1:
+        if self._populating:
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
         if not meta:
             return
         prop, group_name, backing = meta
+        if item.column() == 0:
+            self._on_mdb_export_toggled(
+                prop.id, item.checkState() == Qt.CheckState.Checked
+            )
+            return
+        if item.column() != 1:
+            return
         text = item.text().strip()
         width = int(text) if text.isdigit() else 0
         self._active_group_name = group_name or self._active_group_name
