@@ -291,7 +291,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._view_combo = QComboBox(box)
         self._view_combo.addItem("Grouped", True)
         self._view_combo.addItem("Individual", False)
-        self._view_combo.setToolTip("Choose grouped base rows or individual article rows.")
+        self._view_combo.setToolTip("Choose Base Article rows or individual article line items within each Product Range.")
         self._view_combo.setCurrentIndex(0 if self._group_by_base else 1)
         self._view_combo.currentIndexChanged.connect(
             lambda index: self._on_group_toggled(bool(self._view_combo.itemData(index)))
@@ -1783,137 +1783,77 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
-        # Article rows are always grouped under their Class Creation groups.
-        class_groups = self._article_class_groups(rows)
-        if class_groups is not None:
-            # Resolve the snapshot's base identities once per rebuild, not per row.
-            identities = self._identities()
-            for group_name, group_rows in class_groups:
-                header_row = self._table.rowCount()
-                self._table.insertRow(header_row)
-                # The table below this heading renders one row per Base
-                # Article in grouped mode. Count those exact rendered rows;
-                # do not count the underlying variant/article records.
-                visible_count = (
-                    len({
-                        self._canonical_base(identities, member, article)[0]
-                        or self._split_base(
-                            article.code if article is not None else "",
-                            self._applied_length(member) or self._default_base_len(),
-                        )[0]
-                        for _family, member, article in group_rows
-                    })
-                    if self._group_by_base
-                    else len(group_rows)
-                )
-
-                # Full count is the unfiltered source article total for this
-                # class group; the visible count responds to the active filter.
-                full_groups = self._article_class_groups(self._rows)
-                full_rows = next(
-                    (items for name, items in (full_groups or [])
-                     if name == group_name),
-                    [],
-                )
-                full_count = len(full_rows)
-                header_item = QTableWidgetItem(
-                    f"{group_name}  {visible_count:,} ({full_count:,})"
-                )
-                font = header_item.font()
-                font.setBold(True)
-                header_item.setFont(font)
-                header_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                header_item.setData(Qt.ItemDataRole.UserRole, "__class_group_header__")
-                self._table.setItem(header_row, 0, header_item)
-                self._table.setSpan(header_row, 0, 1, self._table.columnCount())
-                if self._group_by_base:
-                    self._populate_grouped(group_rows)
-                else:
-                    self._populate_individual(group_rows)
-            self._table.setSortingEnabled(False)
-        elif self._group_by_base:
-            self._populate_grouped(rows)
-            self._table.setSortingEnabled(True)
-            self._table.sortByColumn(_COL_ORDER, Qt.SortOrder.AscendingOrder)
-        else:
-            self._populate_individual(rows)
-            self._table.setSortingEnabled(True)
-            self._table.sortByColumn(_COL_ORDER, Qt.SortOrder.AscendingOrder)
+        # Product Range is the outer grouping in Articles. The view selector
+        # controls only whether each range contains Base Article rows or
+        # individual article line items; Class Creation never supplies headers.
+        range_groups = self._article_product_range_groups(rows)
+        identities = self._identities() if self._group_by_base else None
+        full_groups = self._article_product_range_groups(self._rows)
+        full_counts = {name: len(items) for name, items in full_groups}
+        for group_name, group_rows in range_groups:
+            header_row = self._table.rowCount()
+            self._table.insertRow(header_row)
+            if self._group_by_base:
+                visible_count = len({
+                    self._canonical_base(identities, member, article)[0]
+                    or self._split_base(
+                        article.code if article is not None else "",
+                        self._applied_length(member) or self._default_base_len(),
+                    )[0]
+                    for _family, member, article in group_rows
+                })
+            else:
+                visible_count = len(group_rows)
+            full_count = full_counts.get(group_name, 0)
+            header_item = QTableWidgetItem(
+                f"{group_name}  {visible_count:,} ({full_count:,})"
+            )
+            font = header_item.font()
+            font.setBold(True)
+            header_item.setFont(font)
+            header_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            header_item.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
+            self._table.setItem(header_row, 0, header_item)
+            self._table.setSpan(header_row, 0, 1, self._table.columnCount())
+            if self._group_by_base:
+                self._populate_grouped(group_rows)
+            else:
+                self._populate_individual(group_rows)
+        self._table.setSortingEnabled(False)
         self._populating = False
         self._update_export_header_state()
 
-    def _article_class_groups(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
-        """Return exclusive article buckets matching Class Creation's groups.
+    def _article_product_range_groups(
+        self, rows: list[tuple]
+    ) -> list[tuple[str, list[tuple]]]:
+        """Bucket article rows by their Product Range assignment in the snapshot.
 
-        Range basis uses each article's ProductRange assignment, never shared
-        property-name overlap. Article-set basis uses the materialized set
-        membership that Class Creation itself uses.
+        This display grouping deliberately reads only snapshot.product_range
+        and article.product_id. Class Creation grouping basis, group renames,
+        and materialised Article Sets do not affect the Articles table headers.
+        Rows without a usable Product Range assignment remain visible as
+        "Unassigned".
         """
+        if not rows:
+            return []
         snapshot = self._context.active_snapshot
-        if snapshot is None:
-            return [("Unassigned", rows)] if rows else []
-        product = getattr(snapshot, "product", None)
-        category = (
-            (getattr(product, "category", "") or getattr(product, "range_name", "") or "").strip()
-            if product is not None else ""
-        ) or "Class"
-        service = self._context.engineering_class_service
-        groups = service.resolve_class_groups(snapshot, category)
-        if not groups:
-            return [("Unassigned", rows)] if rows else []
-        # A single unsplit Class Creation group has no ProductRange membership
-        # map; keep the complete article list under that one group.
-        if len(groups) == 1 and not getattr(groups[0], "source_ranges", ()):
-            return [(groups[0].name, list(rows))] if rows else []
-
-        article_group: dict[str, str] = {}
-        basis = str(getattr(snapshot, "class_group_basis", "") or "range").lower()
-        if basis == "article_set":
-            sets = list(getattr(snapshot, "article_sets", None) or [])
-            for index, aset in enumerate(sets):
-                if index >= len(groups):
-                    continue
-                name = groups[index].name
-                for article_id in getattr(aset, "article_ids", []) or []:
-                    article_group[str(article_id)] = name
-        elif basis == "base_article":
-            # Groups ARE the canonical bases: bucket each row by the same identity the exports use.
-            identities = self._identities()
-            names = {g.name for g in groups}
-            for _family, member, article in rows:
-                base, _source = self._canonical_base(identities, member, article)
-                if base in names and article is not None:
-                    article_group[str(article.id)] = base
-        else:
-            product_ranges = getattr(snapshot, "product_range", None) or {}
-            rename = getattr(snapshot, "class_group_names", None) or {}
-            range_to_group = {}
-            for group in groups:
-                for raw_range in getattr(group, "source_ranges", ()) or ():
-                    range_to_group[str(raw_range)] = group.name
-            for _family, _member, article in rows:
-                if article is None:
-                    continue
-                raw_range = product_ranges.get(str(getattr(article, "product_id", "") or ""))
-                if raw_range:
-                    display_name = (rename.get(raw_range) or raw_range).strip()
-                    group_name = range_to_group.get(str(raw_range), display_name)
-                    if any(g.name == group_name for g in groups):
-                        article_group[str(article.id)] = group_name
-
-        buckets = {group.name: [] for group in groups}
-        unassigned = []
+        product_ranges = (
+            getattr(snapshot, "product_range", None) or {}
+            if snapshot is not None else {}
+        )
+        buckets: dict[str, list[tuple]] = {}
+        unassigned: list[tuple] = []
         for record in rows:
             article = record[2]
-            group_name = article_group.get(str(article.id)) if article is not None else None
-            if group_name in buckets:
-                buckets[group_name].append(record)
+            product_id = str(getattr(article, "product_id", "") or "") if article is not None else ""
+            range_name = product_ranges.get(product_id)
+            range_name = str(range_name).strip() if range_name is not None else ""
+            if range_name:
+                buckets.setdefault(range_name, []).append(record)
             else:
                 unassigned.append(record)
-        result = [(name, bucket) for name, bucket in buckets.items() if bucket]
+        result = list(buckets.items())
         if unassigned:
-            # Keep every source row visible even when its ProductRange/set is
-            # missing or ignored by Class Creation.
             result.append(("Unassigned", unassigned))
         return result
 
