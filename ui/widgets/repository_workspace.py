@@ -186,10 +186,22 @@ class RepositoryWorkspace(QWidget):
             )
             self._clear_repository_btn.setVisible(connected)
         else:
-            self._repository_status.setText(
-                f"{available} of {len(roots)} configured repository roots available. "
-                "Click Open Workspace to select a series."
-            )
+            connected = bool(self._repository_path_value)
+            path_exists = bool(connected and Path(self._repository_path_value).is_dir())
+            if connected:
+                self._repository_path.setText(self._repository_path_value)
+                self._repository_status.setText(
+                    "Connected to saved repository." if path_exists
+                    else "Saved repository path is unavailable. Restore the network location or reconnect."
+                )
+                self._repository_status.setToolTip(self._repository_path_value)
+                self._clear_repository_btn.setEnabled(True)
+            else:
+                self._repository_path.setText("Not connected")
+                self._repository_status.setText(
+                    f"{available} of {len(roots)} configured repository roots available. "
+                    "Click Open Workspace to select a series."
+                )
 
     def _repository_series_items(self) -> list[tuple[str, Path]]:
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}
