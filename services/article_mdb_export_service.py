@@ -372,7 +372,6 @@ class ArticleMdbExportService(BaseService):
                 "Product identity has no Manufacturer / Program Code (set the Program Label in the "
                 "Product workflow); new Articles take com_ODBMF / com_ODBPK from the package's ODB "
                 "OFML type instead.")
-        odb_name_unresolved = False
         if package_id in (None, ""):
             if in_session:
                 return {"ok": False, "error": (
@@ -799,13 +798,12 @@ class ArticleMdbExportService(BaseService):
             result["odb_objects_reused"] = int(odb_result.get("reused", 0))
         if dry_run:
             return result
+        result["odb"] = odb_result
         if not plan:
             return {**result, **retained()} if in_session else result
-        if odb_values_by_base is not None and odb_result.get("created"):
-            # ODB and OCD are separate MDB files, so they cannot share one transaction.
-            # Create and verify geometry roots first; only then write Article references.
-            # If the OCD write subsequently fails, the root objects are harmless reusable rows.
-            pass
+        # ODB and OCD are separate MDB files, so they cannot share one transaction.
+        # The ODB service has already created and verified geometry roots before this
+        # Article transaction. If this transaction fails, those roots are reusable.
         batch = db.execute_batch(mdb, plan, transaction=True)
         if not batch.ok:
             message = batch.first_error() or "Article MDB transaction failed."
