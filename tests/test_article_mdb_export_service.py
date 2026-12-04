@@ -663,5 +663,78 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         for column in ("com_ArticleTypeCode", "com_Discountable", "com_OrderUnitCode"):
             self.assertIn(column, db.article_sql)
 
+    def test_merge_updates_only_changed_nonblank_fields_and_replaces_resolved_links(self):
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "P", "com_PackageID": 10, "com_ComGroupID": 20,
+            "com_CodeSchemeID": 30, "com_RelObjID": 999, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": True, "com_OrderUnitCode": "C62",
+            "com_OfmlTypeID": 456, "com_ODBMF": "manual-mf", "com_ODBPK": "manual-pk",
+            "com_ODBName": "W_MANUAL",
+        }]
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
+        self.db.rows["relobjs"].append({
+            "com_RelObjID": 41, "com_RelObjName": "P_INCOMING", "com_PackageID": 10
+        })
+        member = self.snapshot.engineering.families[0].members[0]
+        member.relation_object = "P_INCOMING"
+
+        result = self.service.export(
+            self.snapshot, self.path, merge_existing=True, overwrite_existing=False
+        )
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["mode"], "merge")
+        self.assertEqual((result["inserted"], result["updated"]), (0, 1))
+        stored = self.db.rows["articles"][0]
+        self.assertEqual(stored["com_ArticleID"], 91)
+        self.assertEqual(stored["com_RelObjID"], 41)
+        self.assertEqual(stored["com_ArticleTypeCode"], "C")
+        update = next(op for op in self.db.ops if op["op"] == "update")
+        self.assertEqual(update["set"], {
+            "com_ArticleTypeCode": "C",
+            "com_RelObjID": 41,
+        })
+        # Unavailable ODB defaults and unchanged fields are not overwritten.
+        self.assertEqual(stored["com_ODBName"], "W_MANUAL")
+        self.assertEqual(stored["com_OrderUnitCode"], "C62")
+
+    def test_merge_preserves_existing_links_when_incoming_reference_is_unresolved(self):
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 20,
+            "com_CodeSchemeID": 30, "com_RelObjID": 999, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": True, "com_OrderUnitCode": "C62",
+        }]
+        self.db.rows["texts"] = [
+            {"com_TextID": 1, "com_TextName": "BASE", "com_TextTypeCode": "artshort", "com_PackageID": 10},
+            {"com_TextID": 2, "com_TextName": "BASE", "com_TextTypeCode": "artlong", "com_PackageID": 10},
+        ]
+        self.db.rows["relobjs"] = []
+        member = self.snapshot.engineering.families[0].members[0]
+        member.relation_object = "P_NOT_IN_DESTINATION"
+
+        result = self.service.export(
+            self.snapshot, self.path, merge_existing=True, overwrite_existing=False
+        )
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["updated"], 0)
+        self.assertEqual(self.db.ops, [])
+        self.assertEqual(self.db.rows["articles"][0]["com_RelObjID"], 999)
+
+    def test_merge_inserts_new_articles(self):
+        result = self.service.export(
+            self.snapshot, self.path, merge_existing=True, overwrite_existing=False
+        )
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["mode"], "merge")
+        self.assertEqual(result["inserted"], 1)
+        self.assertEqual(result["updated"], 0)
+        self.assertEqual(len(self.db.rows["articles"]), 1)
+
 if __name__ == "__main__":
     unittest.main()
