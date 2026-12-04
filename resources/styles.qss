@@ -116,13 +116,13 @@ QComboBox {
     border: 1px solid #D4DCE4;
     border-radius: 6px;
     background-color: #ffffff;
-    selection-background-color: #6DAE1F;
+    selection-background-color: #95C11F;
     selection-color: #ffffff;
 }
 
 QLineEdit:focus,
 QComboBox:focus {
-    border-color: #6DAE1F;
+    border-color: #95C11F;
 }
 
 /* In-cell editors: flat + compact so they fill the row (not a floating
@@ -130,13 +130,13 @@ QComboBox:focus {
    colours so the editor stays readable on a selected (blue) row. */
 QTableView QLineEdit,
 QTreeView QLineEdit {
-    border: 1px solid #6DAE1F;
+    border: 1px solid #95C11F;
     border-radius: 0;
     padding: 2px 4px;
     margin: 0;
     background-color: #ffffff;
     color: #1f2733;
-    selection-background-color: #6DAE1F;
+    selection-background-color: #95C11F;
     selection-color: #ffffff;
 }
 
@@ -263,7 +263,7 @@ QTableCornerButton::section {
 }
 
 #pdmSearch:focus {
-    border-color: #6DAE1F;
+    border-color: #95C11F;
 }
 
 #pdmTree {
@@ -453,8 +453,8 @@ QCheckBox::indicator {
 }
 
 QCheckBox::indicator:checked {
-    border-color: #6DAE1F;
-    background: #6DAE1F;
+    border-color: #95C11F;
+    background: #95C11F;
 }
 
 /* ---- Section headers (reusable) ---- */
