@@ -2535,8 +2535,27 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             block = item.data(Qt.ItemDataRole.UserRole)
             if block is None:
                 return
+            value = item.text()
+            snapshot = self._context.active_snapshot
+            # artshort is keyed by Base Article, so keep every member sharing
+            # that key aligned. TextPage may rebuild derived blocks on entry.
+            if snapshot is not None and snapshot.engineering is not None:
+                article_index = {
+                    str(article.id): article for article in snapshot.articles
+                    if article.id is not None
+                }
+                member_service = self._context.engineering_member_service
+                for family in snapshot.engineering.families:
+                    for member in family.members:
+                        article = article_index.get(str(member.article_id))
+                        key = (
+                            getattr(member, "reduced_article", "")
+                            or (article.code if article is not None else "")
+                        )
+                        if str(key or "").strip() == block.name:
+                            member_service.set_short_description(member, value)
             if self._context.engineering_text_service.set_language(
-                block, "en", item.text()
+                block, "en", value
             ):
                 if getattr(self.window(), "_active_module", None) == WorkbenchModule.MAINTENANCE:
                     self._context.snapshot_manager.mark_modified()
