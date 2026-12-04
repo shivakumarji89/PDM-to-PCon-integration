@@ -2304,12 +2304,10 @@ class MainWindow(QMainWindow):
             continue_button = initial_dialog.addButton(
                 "Continue to preview", QMessageBox.ButtonRole.AcceptRole
             )
-            no_changes_button = initial_dialog.addButton(
+            initial_dialog.addButton(
                 "No – No changes", QMessageBox.ButtonRole.DestructiveRole
             )
-            cancel_initial_button = initial_dialog.addButton(
-                QMessageBox.StandardButton.Cancel
-            )
+            initial_dialog.addButton(QMessageBox.StandardButton.Cancel)
             initial_dialog.setDefaultButton(continue_button)
             initial_dialog.exec()
             if initial_dialog.clickedButton() != continue_button:
