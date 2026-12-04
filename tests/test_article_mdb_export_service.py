@@ -279,6 +279,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         result = self.service.export(self.snapshot, self.path, overwrite_existing=False)
         self.assertTrue(result["ok"], result)
         self.assertEqual((result["existing"], result["skipped_existing"], result["updated"]), (1, 1, 0))
+        self.assertEqual((result["unchanged"], result["skipped"]), (0, 1))
         self.assertEqual(self.db.ops, [])
         self.assertIs(self.db.rows["articles"][0]["com_Discountable"], False)
         # A genuinely new Article is still inserted when the existing one is declined.
