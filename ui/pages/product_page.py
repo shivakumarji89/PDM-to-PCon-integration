@@ -1420,9 +1420,15 @@ class ProductPage(BasePage):
         self._pool.start(_ProductInfoWorker(self._context.pdm_service, product, token, self._product_info_signals))
 
     def _on_product_info_finished(self, token: int, product: Product, row) -> None:
-        if token != self._product_info_token or self._selected_product() is None:
+        if token != self._product_info_token:
             return
-        if self._selected_product().id != product.id:
+        current_product = (
+            self._context.pdm_snapshot.product
+            if self._context.pdm_snapshot is not None
+            and self._context.pdm_snapshot.product is not None
+            else self._selected_product()
+        )
+        if current_product is None or current_product.id != product.id:
             return
         if row is None:
             self._display_product_info(None)
@@ -2233,22 +2239,9 @@ class ProductPage(BasePage):
 
     # -- display -----------------------------------------------------------
     def _refresh_display(self, product, duration, warnings) -> None:
-        # Maintenance Product workflow is driven by the selected PDM snapshot;
-        # the released MDB remains the comparison target.
-        snapshot = (
-            self._context.pdm_snapshot
-            if self._context_module == WorkbenchModule.MAINTENANCE
-            else self._context.active_snapshot
-        )
-
-        # Product Information (real data only).
-        self._info_category.setText(product.category or "-")
-        self._info_catalogue.setText(product.description or "-")
-        self._refresh_export_metadata(product)
-        self._request_product_info(product)
-
-        # Snapshot status (loaded/empty + counts + readiness).
-        self._update_status_rows(snapshot)
+        # Engineering Context always inspects the MDB first when one is open;
+        # the just-loaded PDM product supplies only visibly marked fallbacks.
+        self._refresh_engineering_context_from_available_source()
 
     def _update_status_rows(self, snapshot) -> None:
         for label, attr in self._STATUS_ROWS:
@@ -2286,6 +2279,9 @@ class ProductPage(BasePage):
             self._info_program_label,
         ):
             label.setText("-")
+        for source in getattr(self, "_engineering_context_sources", {}).values():
+            source.setText("—")
+            source.setToolTip("No value found in the available sources.")
         self._update_status_rows(None)
         if hasattr(self, "_required_default_labels"):
             for label in self._required_default_labels.values():
