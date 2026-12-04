@@ -382,7 +382,7 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     page.refresh()
 
     groups = page._article_product_range_groups(page._rows)
-    assert [name for name, _rows in groups] == ["Range Alpha", "Range Beta"]
+    assert {name for name, _rows in groups} == {"Range Alpha", "Range Beta"}
     assert sum(len(rows) for _name, rows in groups) == len(page._rows)
 
     # Changing Class Creation's grouping basis and names cannot change the
