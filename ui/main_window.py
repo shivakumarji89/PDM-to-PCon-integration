@@ -2400,6 +2400,11 @@ class MainWindow(QMainWindow):
                         "Export: insert the selected Articles.\n"
                         "Cancel: abort without changing the MDB."
                     )
+                if "odb_objects_created" in preview:
+                    message += (
+                        f"\n\nODB root objects to create: {preview.get('odb_objects_created', 0)}"
+                        f"\nODB root objects to reuse: {preview.get('odb_objects_reused', 0)}"
+                    )
                 if preview.get("warnings"):
                     message += "\n\nPreview warnings:\n" + "\n".join(
                         f"• {warning}" for warning in preview["warnings"][:5]
@@ -2448,7 +2453,8 @@ class MainWindow(QMainWindow):
                 if not result.get("ok"):
                     QMessageBox.critical(
                         self, title,
-                        "Export failed. The MDB was not changed by this export.\n\n"
+                        "Article export did not complete. Check the details below; if ODB root objects "
+                        "were created before an OCD write failure, they are safe to reuse on retry.\n\n"
                         f"{result.get('error', 'unknown error')}\n\nMDB: {session.mdb_path}",
                     )
                     return
@@ -2478,7 +2484,8 @@ class MainWindow(QMainWindow):
                 runner.end()
                 QMessageBox.critical(
                     self, title,
-                    "Export failed. The MDB was not changed by this export.\n\n"
+                    "Article export did not complete. Check the details below; a failure after ODB "
+                    "object creation may leave verified, reusable root objects in the ODB MDB.\n\n"
                     f"{message}\n\nMDB: {session.mdb_path}",
                 )
 
