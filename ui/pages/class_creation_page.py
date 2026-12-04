@@ -239,8 +239,7 @@ class _CollapsibleCard(QGroupBox):
     "_on_visible_attr_type",
     "_on_visible_attr_usage",
     "_on_attribute_master_changed",
-    "_on_split_toggled",
-    "_on_basis_changed",
+    "_on_group_mode_changed",
     "_rename_group_inline",
     "_on_resolve_remaining",
     "_open_clarification_dialog",
@@ -333,30 +332,20 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         box.add_divider()
 
-        # Split the classes into one group per product range (desk / screen /
-        # wire management). Off = the historical flat <Category>_* classes.
-        self._split_cb = QCheckBox("Split by group", box)
-        self._split_cb.setToolTip(
-            "Create a separate class set per product range instead of one flat "
-            "set - scopes each group to the properties and values it carries."
+        # One grouping selector: the selected mode determines both whether
+        # classes are split and which grouping basis is used.
+        self._group_mode_combo = QComboBox(box)
+        self._group_mode_combo.addItem("No grouping", "none")
+        self._group_mode_combo.addItem("Product Range", "range")
+        self._group_mode_combo.addItem("Article Set", "article_set")
+        self._group_mode_combo.addItem("Base Article", "base_article")
+        self._group_mode_combo.setToolTip(
+            "Choose how Class Creation classes are grouped. No grouping keeps "
+            "one flat class set; the other modes create a class set per group."
         )
-        self._split_cb.toggled.connect(self._on_split_toggled)
-        layout.addWidget(self._split_cb)
-
-        # How the split groups are formed: by PDM product range, or by article
-        # set (base article). Visible only when the split is on.
-        self._basis_combo = QComboBox(box)
-        self._basis_combo.addItem("by Product range", "range")
-        self._basis_combo.addItem("by Article set", "article_set")
-        self._basis_combo.addItem("by Base article", "base_article")
-        self._basis_combo_tip = (
-            "Group basis: one class set per PDM product range, per article set, or per "
-            "canonical base article (the Articles workflow's base, exact code as class name)."
-        )
-        self._basis_combo.setToolTip(self._basis_combo_tip)
-        self._basis_combo.currentIndexChanged.connect(self._on_basis_changed)
-        self._basis_combo.setVisible(False)
-        layout.addWidget(self._basis_combo)
+        self._group_mode_combo.currentIndexChanged.connect(self._on_group_mode_changed)
+        layout.addWidget(QLabel("Group:", box))
+        layout.addWidget(self._group_mode_combo)
 
         # Active group whose classes the cards below show (only when split on).
         self._group_combo = QComboBox(box)
@@ -1302,8 +1291,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, "_move_up_btn", None),
             getattr(self, "_move_down_btn", None),
-            getattr(self, "_split_cb", None),
-            getattr(self, "_basis_combo", None),
+            getattr(self, "_group_mode_combo", None),
             *views,
         ]
 
@@ -1317,10 +1305,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def refresh(self) -> None:
         """Rebuild the cards from the active snapshot.
 
-        The cards ARE the classes. When "Split by group" is off there is one flat
-        ``<Category>_*`` set (historical). When on, the group combo selects which
-        group's ``<Group>_*`` classes the cards show; the backend classes for
-        every group are kept in sync (auto-created + auto-grouped).
+        The cards ARE the classes. The Group selector chooses a flat category-wide
+        class set or separate class sets by Product Range, Article Set or Base Article.
         """
         if self._begin_refresh():
             return
@@ -1346,10 +1332,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         scope = self._active_article_scope
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
-        split_on = bool(getattr(snap, "split_classes_by_group", False)) and len(groups) > 1
-        self._split_cb.blockSignals(True)
-        self._split_cb.setChecked(bool(getattr(snap, "split_classes_by_group", False)))
-        self._split_cb.blockSignals(False)
+        split_checked = bool(getattr(snap, "split_classes_by_group", False))
+        basis = str(getattr(snap, "class_group_basis", "") or "range").lower()
+        mode = basis if split_checked and basis in {"range", "article_set", "base_article"} else "none"
+        self._group_mode_combo.blockSignals(True)
+        mode_index = self._group_mode_combo.findData(mode)
+        self._group_mode_combo.setCurrentIndex(mode_index if mode_index >= 0 else 0)
+        self._group_mode_combo.blockSignals(False)
 
         names = [g.name for g in groups]
         self._group_combo.blockSignals(True)
@@ -1364,24 +1353,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # is retained for compatibility but is not used as a separate result table.
         self._group_combo.setVisible(False)
 
-        # The basis selector shows whenever the split is on (even for a single
-        # group), so the user can switch between range and article-set grouping.
-        split_checked = bool(getattr(snap, "split_classes_by_group", False))
-        self._basis_combo.blockSignals(True)
-        basis_idx = self._basis_combo.findData(
-            str(getattr(snap, "class_group_basis", "") or "range")
+        # Base Article grouping can degrade to the flat group when canonical
+        # bases cannot be distinguished. Surface that condition on the selector.
+        basis_problem = service.base_basis_error(snap) if mode == "base_article" else ""
+        self._group_mode_combo.setToolTip(
+            f"Base Article grouping unavailable: {basis_problem}" if basis_problem
+            else "Choose how Class Creation classes are grouped."
         )
-        self._basis_combo.setCurrentIndex(basis_idx if basis_idx >= 0 else 0)
-        self._basis_combo.blockSignals(False)
-        self._basis_combo.setVisible(split_checked)
-        # The base-article basis degrades to the flat group when the canonical bases cannot
-        # be told apart; say why instead of silently showing the wrong grouping.
-        basis_problem = service.base_basis_error(snap)
-        self._basis_combo.setToolTip(
-            f"Base article grouping unavailable: {basis_problem}" if basis_problem
-            else self._basis_combo_tip
-        )
-        self._basis_combo.setStyleSheet("color: #b22222;" if basis_problem else "")
+        self._group_mode_combo.setStyleSheet("color: #b22222;" if basis_problem else "")
 
         self._populate_attributes()
         self._populate_attribute_tables()
@@ -1403,20 +1382,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if self.is_mdb_view():
             self._lock_embedded_editors()
 
-    def _on_split_toggled(self, checked: bool) -> None:
-        """Persist the split opt-in and rebuild."""
+    def _on_group_mode_changed(self, _index: int) -> None:
+        """Persist the selected grouping mode and rebuild the class workspace."""
         snap = self._context.active_snapshot
         if snap is None or self._populating:
             return
-        snap.split_classes_by_group = bool(checked)
-        self.refresh()
-
-    def _on_basis_changed(self, _index: int) -> None:
-        """Persist the group basis (range / article set) and rebuild."""
-        snap = self._context.active_snapshot
-        if snap is None or self._populating:
-            return
-        snap.class_group_basis = self._basis_combo.currentData() or "range"
+        mode = self._group_mode_combo.currentData() or "none"
+        snap.split_classes_by_group = mode != "none"
+        if mode != "none":
+            snap.class_group_basis = mode
         self._active_group_name = ""  # let the new grouping select its first group
         self._context.snapshot_manager.mark_modified()
         self.refresh()
