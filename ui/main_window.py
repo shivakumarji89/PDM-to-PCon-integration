@@ -2289,6 +2289,31 @@ class MainWindow(QMainWindow):
             from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
             if not ensure_workspace_type_known(self, sessions, session, title):
                 return
+        else:
+            # On a first export, preparing the destination creates the MDB/session.
+            # Give No Changes an exit before that preparation can create anything.
+            initial_dialog = QMessageBox(self)
+            initial_dialog.setWindowTitle(title)
+            initial_dialog.setIcon(QMessageBox.Icon.Question)
+            initial_dialog.setText(
+                "No active product MDB session exists yet.\n\n"
+                "Continue to prepare the destination and preview the Article export? "
+                "You can then choose Overwrite, Merge, or No Changes.\n"
+                "Choosing No Changes now exits without creating the MDB session."
+            )
+            continue_button = initial_dialog.addButton(
+                "Continue to preview", QMessageBox.ButtonRole.AcceptRole
+            )
+            no_changes_button = initial_dialog.addButton(
+                "No – No changes", QMessageBox.ButtonRole.DestructiveRole
+            )
+            cancel_initial_button = initial_dialog.addButton(
+                QMessageBox.StandardButton.Cancel
+            )
+            initial_dialog.setDefaultButton(continue_button)
+            initial_dialog.exec()
+            if initial_dialog.clickedButton() != continue_button:
+                return
 
         from services.workflow_mdb_export_service import WorkflowMdbExportService
         coordinator = WorkflowMdbExportService(self._context)
