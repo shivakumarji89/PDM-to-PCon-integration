@@ -199,7 +199,11 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(inserted["com_OfmlTypeID"], 701)
         self.assertEqual(inserted["com_ODBMF"], "hmx")
         self.assertEqual(inserted["com_ODBPK"], "ratiodesks")
-        self.assertEqual(inserted["com_ODBName"], "W_BASE")
+        self.assertIsNone(inserted["com_ODBName"])
+        self.assertTrue(any(
+            "com_ODBName was left blank for new Articles" in warning
+            for warning in result["warnings"]
+        ))
 
     def test_empty_text_table_uses_destination_schema_without_row_prototype(self):
         self.db.rows["text_proto"] = []
@@ -514,7 +518,8 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(stored["com_OfmlTypeID"], 77)
         self.assertEqual(stored["com_ODBMF"], "hmx")
         self.assertEqual(stored["com_ODBPK"], "ratiodesks")
-        self.assertEqual(stored["com_ODBName"], "W_BASE")
+        # Article export must not replace an existing geometry mapping with W_<code>.
+        self.assertEqual(stored["com_ODBName"], "W_OLD")
         self.assertEqual(stored["com_ArticleTypeCode"], "C")
         self.assertTrue(stored["com_Discountable"])
         self.assertEqual(stored["com_OrderUnitCode"], "C62")
