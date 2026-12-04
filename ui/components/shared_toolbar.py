@@ -87,6 +87,17 @@ class SharedToolbar(QFrame):
     def controls_layout(self) -> QHBoxLayout:
         return self._layout
 
+    def add_divider(self) -> QFrame:
+        """Insert the shared vertical separator between logical control groups."""
+        divider = QFrame(self)
+        divider.setObjectName("wfToolbarDivider")
+        divider.setFixedSize(1, 24)
+        divider.setStyleSheet(
+            f"QFrame#wfToolbarDivider {{ background: {theme.WB_DIVIDER}; border: none; }}"
+        )
+        self._layout.addWidget(divider)
+        return divider
+
     def add_group(self, *widgets: QWidget, divider: bool = False) -> QWidget:
         """Create a transparent compact group, optionally separated by a divider."""
         host = QWidget(self)
