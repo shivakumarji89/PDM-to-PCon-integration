@@ -346,7 +346,7 @@ class ArticleMdbExportService(BaseService):
         odb_defaults = odb_type_rows[0] if len(odb_type_rows) == 1 else None
         odb_warning = "" if odb_defaults else (
             f"Package {package_id} has {'no' if not odb_type_rows else 'multiple'} "
-            "package-scoped OFML type 'ODB'; new Articles will be created without ODB metadata."
+            "package-scoped OFML type 'ODB'; ODB metadata cannot be refreshed for this export."
         )
         if package_id in (None, ""):
             if in_session:
@@ -433,7 +433,7 @@ class ArticleMdbExportService(BaseService):
         existing_count = 0
         skipped_existing = 0
         conflicts: list[dict[str, Any]] = []
-        # Link policy: in an attached production workspace an existing valid link is preserved.
+        # Link conflicts are described for audit; an explicit Article overwrite authorizes replacement.
         attached = in_session and is_attached(session)
         # The Article overwrite confirmation is the authorization to replace managed links too.
         replace_existing_links = bool(replace_existing_links or overwrite_existing)
@@ -565,8 +565,12 @@ class ArticleMdbExportService(BaseService):
                 "com_ArticleCode": code,
                 "com_ArticleTypeCode": "C",
                 "com_PackageID": package_id,
-                # Overwrite uses the current destination package's ComGroup default.
-                "com_ComGroupID": comgroup_id,
+                # Use the current package ComGroup when available; never erase an existing
+                # valid assignment merely because the package default is absent.
+                "com_ComGroupID": (
+                    comgroup_id if comgroup_id not in (None, "")
+                    else (old.get("com_ComGroupID") if old is not None else None)
+                ),
                 "com_Discountable": True,
                 "com_OrderUnitCode": "C62",
             }
