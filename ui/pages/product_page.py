@@ -1965,6 +1965,7 @@ class ProductPage(BasePage):
         service = self._context.pdm_service
         working_products = deepcopy(products)
         self._family_products = working_products
+        self._session_add_label = item_label
         dialog.show()
         dialog.raise_()
         run.start(
