@@ -2334,42 +2334,77 @@ class MainWindow(QMainWindow):
                     export_snapshot, session, "articles", dry_run=True,
                     selected_article_ids=selected_article_ids)
 
-            def work(emit, overwrite=True):
+            def work(emit, mode="overwrite"):
                 emit("Writing the articles to the MDB...")
                 return coordinator.export(
                     export_snapshot, session, "articles",
                     selected_article_ids=selected_article_ids,
-                    overwrite_existing=overwrite,
-                    replace_existing_links=overwrite)
+                    overwrite_existing=(mode == "overwrite"),
+                    merge_existing=(mode == "merge"),
+                    replace_existing_links=(mode in ("overwrite", "merge")))
 
             def previewed(preview) -> None:
-                """Ask before touching Articles that already exist; Cancel leaves the MDB alone."""
-                existing = int(preview.get("existing", 0)) if preview.get("ok") else 0
-                if not existing:
-                    runner.run(work, finished=finished, failed=failed)
+                """Choose a write policy after the read-only destination preview."""
+                if not preview.get("ok"):
+                    runner.end()
+                    QMessageBox.warning(
+                        self, title,
+                        f"Could not preview the Article export:\n{preview.get('error', 'unknown error')}",
+                    )
                     return
+
+                existing = int(preview.get("existing", 0))
+                new_articles = int(preview.get("inserted", 0))
                 ambiguous = int(preview.get("skipped_ambiguous", 0))
                 message = (
-                    f"{existing} selected Article(s) already exist in the destination MDB.\n\n"
-                    "Yes: rewrite their Article data and replace resolved Code Scheme / Relation Object "
-                    "links with the current exported data.\n"
-                    "No: leave existing Articles untouched and insert only new Articles.\n"
-                    "Cancel: abort the export without changing the MDB.\n"
+                    f"Export preview: {preview.get('articles', 0)} selected Article(s).\n"
+                    f"Existing Articles: {existing}\n"
+                    f"New Articles: {new_articles}\n"
+                    f"Ambiguous matches protected: {ambiguous}\n\n"
+                    "Yes – Overwrite: replace managed Article data with the current export values.\n"
+                    "Merge: update only changed fields with valid incoming values; preserve existing "
+                    "values when incoming data is blank or unavailable; insert new Articles.\n"
+                    "No – No changes: do not update or insert any Articles.\n"
+                    "Cancel: close this prompt."
                 )
-                if ambiguous:
-                    message += (f"\n\n{ambiguous} ambiguous match(es) will not be overwritten "
-                                "and are reported separately.")
-                answer = QMessageBox.question(
-                    self, title, message,
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-                    | QMessageBox.StandardButton.Cancel,
-                    QMessageBox.StandardButton.Cancel,
+                if preview.get("warnings"):
+                    message += "\n\nPreview warnings:\n" + "\n".join(
+                        f"• {warning}" for warning in preview["warnings"][:5]
+                    )
+                dialog = QMessageBox(self)
+                dialog.setWindowTitle(title)
+                dialog.setIcon(QMessageBox.Icon.Question)
+                dialog.setText(message)
+                overwrite_button = dialog.addButton(
+                    "Yes – Overwrite", QMessageBox.ButtonRole.AcceptRole
                 )
-                if answer == QMessageBox.StandardButton.Cancel:
+                merge_button = dialog.addButton(
+                    "Merge", QMessageBox.ButtonRole.ActionRole
+                )
+                no_button = dialog.addButton(
+                    "No – No changes", QMessageBox.ButtonRole.DestructiveRole
+                )
+                cancel_button = dialog.addButton(
+                    QMessageBox.StandardButton.Cancel
+                )
+                dialog.setDefaultButton(merge_button)
+                dialog.exec()
+                chosen = dialog.clickedButton()
+
+                if chosen == no_button:
+                    runner.end()
+                    QMessageBox.information(
+                        self, title,
+                        "No Article changes were made. No Articles were inserted or updated.",
+                    )
+                    return
+                if chosen == cancel_button or chosen not in (overwrite_button, merge_button):
                     runner.end()
                     return
-                overwrite = answer == QMessageBox.StandardButton.Yes
-                runner.run(lambda emit: work(emit, overwrite), finished=finished, failed=failed)
+                mode = "overwrite" if chosen == overwrite_button else "merge"
+                runner.run(lambda emit: work(emit, mode), finished=finished, failed=failed)
+
+            selected_mode = {"value": "merge"}
 
             def finished(result) -> None:
                 runner.end()
@@ -2383,7 +2418,7 @@ class MainWindow(QMainWindow):
                 text = (
                     f"{'Created new MDB' if created else 'Updated existing MDB'}:\n{session.mdb_path}\n\n"
                     f"Articles inserted: {result['inserted']}\n"
-                    f"Articles overwritten: {result['updated']}\n"
+                    f"Articles {'merged/updated' if result.get('mode') == 'merge' else 'overwritten'}: {result['updated']}\n"
                     + (f"Articles skipped (overwrite declined): {result['skipped_existing']}\n"
                        if result.get("skipped_existing") else "")
                     + (f"Articles unchanged: {result['unchanged']}\n"
