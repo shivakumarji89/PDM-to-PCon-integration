@@ -724,13 +724,19 @@ class ArticleMdbExportService(BaseService):
         codes = list(expected)
         sql_codes = ", ".join("'" + c.replace("'", "''") + "'" for c in codes) or "NULL"
         try:
+            readback_fields = [
+                "com_ArticleID", "com_ArticleCode", "com_ArticleTypeCode", "com_PackageID",
+                "com_ComGroupID", "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID",
+                "com_LongTextID", "com_Discountable", "com_OrderUnitCode",
+            ]
+            readback_fields.extend(
+                field for field in ("com_OfmlTypeID", "com_ODBMF", "com_ODBPK", "com_ODBName")
+                if any(field in values for values in expected.values())
+            )
             readback = db.read_table(
                 mdb,
-                "SELECT com_ArticleID, com_ArticleCode, com_ArticleTypeCode, com_PackageID, "
-                "com_ComGroupID, com_CodeSchemeID, com_RelObjID, com_ShortTextID, "
-                "com_LongTextID, com_Discountable, com_OrderUnitCode, com_OfmlTypeID, "
-                "com_ODBMF, com_ODBPK, com_ODBName "
-                "FROM [tCOMd_Article] WHERE com_ArticleCode IN (" + sql_codes + ")",
+                "SELECT " + ", ".join(readback_fields)
+                + " FROM [tCOMd_Article] WHERE com_ArticleCode IN (" + sql_codes + ")",
             )
             expected_text_ids = {str(value) for value in new_text_ids.values()}
             text_readback = db.read_table(
