@@ -105,7 +105,9 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self._search.setMinimumWidth(220)
         self._search.setMaximumWidth(320)
         self._search.textChanged.connect(self._schedule_filter)
-        layout.addWidget(self._search)
+        layout.addWidget(self._search, 1)
+
+        box.add_divider()
 
         layout.addWidget(QLabel("Type:", box))
         self._filter = QComboBox(box)
@@ -120,6 +122,8 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self._group.addItems([_GROUP_NONE, _GROUP_TYPE, _GROUP_PROPERTY])
         self._group.currentIndexChanged.connect(self._apply_filter)
         layout.addWidget(self._group)
+
+        box.add_divider()
 
         self._rebuild_btn = QPushButton("Rebuild", box)
         self._rebuild_btn.setToolTip("Re-derive relation objects from the snapshot (discards edits).")
