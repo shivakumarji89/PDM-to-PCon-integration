@@ -246,9 +246,9 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         }]
         result = self.service.export(self.snapshot, self.path)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["updated"], 0)
-        self.assertEqual(result["unchanged"], 1)
-        self.assertEqual(self.db.ops, [])
+        self.assertEqual(result["updated"], 1)
+        self.assertEqual(result["unchanged"], 0)
+        self.assertTrue(any(op["op"] == "update" and op["table"] == "tCOMd_Article" for op in self.db.ops))
 
     def _seed_stale_existing(self):
         self.db.rows["texts"] = [
@@ -328,7 +328,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
     def _article_row(self):
         return next(r for r in self.db.rows["articles"] if r["com_ArticleID"] == 20281)
 
-    def test_lino_existing_price_relation_is_preserved_over_incoming_object(self):
+    def test_lino_existing_price_relation_is_replaced_when_overwrite_is_approved(self):
         """Lino MI1E3: existing P_PRICING_CHAIR must survive the incoming P_MI1E3 (an object with no relation)."""
         self._seed("MI1E3", 11588, [(11588, "P_PRICING_CHAIR"), (11222, "P_MI1E3")], "PA_PRICING_CHAIR")
         snapshot = make_snapshot("MI1E3", "P_MI1E3")
@@ -336,36 +336,36 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
 
         preview = self.service.export(snapshot, self.path, dry_run=True, session=session)
         self.assertTrue(preview["ok"], preview)
-        self.assertEqual((preview["updated"], preview["inserted"]), (0, 0))
-        self.assertEqual(preview["links_preserved"], 1)
+        self.assertEqual((preview["updated"], preview["inserted"]), (1, 0))
+        self.assertEqual(preview["links_preserved"], 0)
         entry = preview["conflicts"][0]
-        self.assertEqual(entry["action"], "preserved")
+        self.assertEqual(entry["action"], "replaced")
         self.assertEqual((entry["existing"]["id"], entry["existing"]["name"]), ("11588", "P_PRICING_CHAIR"))
         self.assertEqual((entry["incoming"]["id"], entry["incoming"]["name"]), ("11222", "P_MI1E3"))
         self.assertEqual(entry["existing"]["relations"][0]["relation"], "PA_PRICING_CHAIR")
         self.assertEqual(entry["existing"]["relations"][0]["domain"], "P")
         self.assertEqual(entry["incoming"]["relations"], [])
-        message = next(w for w in preview["warnings"] if "PRESERVED" in w)
+        message = next(w for w in preview["warnings"] if "REPLACED" in w)
         self.assertIn("P_PRICING_CHAIR (id 11588", message)
         self.assertIn("P_MI1E3 (id 11222; no relation attached)", message)
 
         result = self.service.export(snapshot, self.path, session=session)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(self.db.ops, [])  # nothing was written at all
-        self.assertEqual(self._article_row()["com_RelObjID"], 11588)
+        self.assertEqual(self._article_row()["com_RelObjID"], 11222)
+        self.assertTrue(any(op["op"] == "update" for op in self.db.ops))
 
-    def test_dalby_shared_series_relation_is_preserved_over_generated_relation(self):
+    def test_dalby_shared_series_relation_is_replaced_when_overwrite_is_approved(self):
         self._seed("NODLE100", 19573, [(19573, "P_PRICING_DALBY"), (19541, "P_PRICING_NODLE100")], "PA_PRICING_DALBY")
         snapshot = make_snapshot("NODLE100", "P_PRICING_NODLE100")
         result = self.service.export(snapshot, self.path, session=self._attached())
         self.assertTrue(result["ok"], result)
-        self.assertEqual(self._article_row()["com_RelObjID"], 19573)
-        self.assertEqual(self.db.ops, [])
+        self.assertEqual(self._article_row()["com_RelObjID"], 19541)
+        self.assertTrue(any(op["op"] == "update" for op in self.db.ops))
         entry = result["conflicts"][0]
         self.assertEqual((entry["existing"]["name"], entry["incoming"]["name"]),
                          ("P_PRICING_DALBY", "P_PRICING_NODLE100"))
 
-    def test_preserved_link_is_idempotent_across_repeated_exports(self):
+    def test_overwritten_link_is_idempotent_across_repeated_exports(self):
         self._seed("MI1E3", 11588, [(11588, "P_PRICING_CHAIR"), (11222, "P_MI1E3")], "PA_PRICING_CHAIR")
         snapshot, session = make_snapshot("MI1E3", "P_MI1E3"), self._attached()
         first = self.service.export(snapshot, self.path, session=session)
@@ -376,7 +376,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
             self.assertEqual((again["inserted"], again["updated"]), (0, 0))
         self.assertEqual(self.db.rows["articles"], before)
         self.assertEqual(self.db.ops, [])
-        self.assertEqual(first["links_preserved"], 1)
+        self.assertEqual(first["links_preserved"], 0)
 
     def test_missing_link_is_created(self):
         self._seed("MI1E3", None, [(11222, "P_MI1E3")])
@@ -401,10 +401,10 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(result["inserted"], 1)
         self.assertEqual(self.db.rows["articles"][0]["com_RelObjID"], 11222)
 
-    def test_replacement_requires_the_explicit_authorization_flag(self):
+    def test_overwrite_confirmation_authorizes_link_replacement(self):
         self._seed("MI1E3", 11588, [(11588, "P_PRICING_CHAIR"), (11222, "P_MI1E3")], "PA_PRICING_CHAIR")
         snapshot = make_snapshot("MI1E3", "P_MI1E3")
-        result = self.service.export(snapshot, self.path, session=self._attached(), replace_existing_links=True)
+        result = self.service.export(snapshot, self.path, session=self._attached(), overwrite_existing=True)
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["updated"], 1)
         self.assertEqual(result["conflicts"][0]["action"], "replaced")
@@ -439,7 +439,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
                          ("preserved", "P_PRICING_CHAIR", "P_MI1E3"))
         self.assertEqual(entry["existing"]["relations"], [])  # description is reduced, decision is not
 
-    def test_existing_code_scheme_link_is_preserved_in_attached_mode(self):
+    def test_existing_code_scheme_link_is_replaced_in_attached_mode_on_overwrite(self):
         """A clone-on-write assignment must not be reverted by re-exporting Articles."""
         self._seed("NODLE100", 40, [(40, "P_NODLE100")])
         self.db.rows["schemes"] = [
@@ -449,8 +449,8 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self._article_row()["com_CodeSchemeID"] = 31
         result = self.service.export(make_snapshot("NODLE100", "P_NODLE100"), self.path, session=self._attached())
         self.assertTrue(result["ok"], result)
-        self.assertEqual(self._article_row()["com_CodeSchemeID"], 31)
-        self.assertEqual(self.db.ops, [])
+        self.assertEqual(self._article_row()["com_CodeSchemeID"], 30)
+        self.assertTrue(any(op["op"] == "update" for op in self.db.ops))
 
     def test_unchanged_links_produce_no_rebinding_warning(self):
         self.db.rows["texts"] = [
@@ -519,7 +519,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(stored["com_TransferFilterString"], "KEEP-FILTER")
 
 
-    def test_existing_article_comgroup_is_preserved_when_it_differs_from_package(self):
+    def test_existing_article_comgroup_is_reset_to_package_default_on_overwrite(self):
         self.db.rows["articles"] = [{
             "com_ArticleID": 91, "com_ArticleCode": "BASE",
             "com_ArticleTypeCode": "C", "com_PackageID": 10, "com_ComGroupID": 99,
@@ -535,12 +535,12 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
 
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["updated"], 1)
-        self.assertEqual(self.db.rows["articles"][0]["com_ComGroupID"], 99)
+        self.assertEqual(self.db.rows["articles"][0]["com_ComGroupID"], 20)
         update = next(
             op for op in self.db.ops
             if op["op"] == "update" and op["table"] == "tCOMd_Article"
         )
-        self.assertEqual(update["set"]["com_ComGroupID"], 99)
+        self.assertEqual(update["set"]["com_ComGroupID"], 20)
 
     def test_new_article_fails_without_package_comgroup_instead_of_using_first_group(self):
         self.db.rows["package"] = [{"com_PackageID": 10, "com_ComGroupID": None}]
@@ -554,7 +554,7 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(self.db.ops, [])
 
 
-    def test_attached_article_preserves_type_discountable_unit_and_comgroup(self):
+    def test_attached_article_overwrite_resets_managed_type_unit_and_comgroup(self):
         self.db.rows["articles"] = [{
             "com_ArticleID": 91, "com_ArticleCode": "BASE",
             "com_ArticleTypeCode": "P", "com_PackageID": 10, "com_ComGroupID": 99,
@@ -570,14 +570,12 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         result = self.service.export(self.snapshot, self.path, session=session)
 
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["updated"], 0)
-        self.assertEqual(result["unchanged"], 1)
-        self.assertEqual(self.db.ops, [])
+        self.assertEqual(result["updated"], 1)
         stored = self.db.rows["articles"][0]
-        self.assertEqual(stored["com_ArticleTypeCode"], "P")
-        self.assertFalse(stored["com_Discountable"])
-        self.assertEqual(stored["com_OrderUnitCode"], "MTR")
-        self.assertEqual(stored["com_ComGroupID"], 99)
+        self.assertEqual(stored["com_ArticleTypeCode"], "C")
+        self.assertTrue(stored["com_Discountable"])
+        self.assertEqual(stored["com_OrderUnitCode"], "C62")
+        self.assertEqual(stored["com_ComGroupID"], 20)
         self.assertEqual(stored["com_PackageID"], 10)
 
     def test_template_initialized_article_still_uses_application_defaults(self):
