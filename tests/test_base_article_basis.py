@@ -367,11 +367,11 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     from ui.pages.articles_page import ArticlesPage
 
     ctx, snap = _page_ctx()
-    product_ids = list(dict.fromkeys(
-        str(a.product_id) for a in snap.articles if a.product_id
-    ))
+    for index, article in enumerate(snap.articles):
+        article.product_id = f"product-{index}"
+    product_ids = [str(a.product_id) for a in snap.articles]
     snap.product_range = {
-        product_id: ("Range Alpha" if index == 0 else "Range Beta")
+        product_id: ("Range Alpha" if index < 2 else "Range Beta")
         for index, product_id in enumerate(product_ids)
     }
     snap.class_group_basis = BASE_ARTICLE_BASIS
@@ -401,9 +401,9 @@ def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     from ui.pages.articles_page import ArticlesPage
 
     ctx, snap = _page_ctx()
-    product_ids = list(dict.fromkeys(
-        str(a.product_id) for a in snap.articles if a.product_id
-    ))
+    for index, article in enumerate(snap.articles):
+        article.product_id = f"product-{index}"
+    product_ids = [str(a.product_id) for a in snap.articles]
     snap.product_range = {product_id: "Assigned Range" for product_id in product_ids}
     page = ArticlesPage(ctx)
     page._active_module = WorkbenchModule.MAINTENANCE
