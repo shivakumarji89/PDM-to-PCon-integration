@@ -2045,16 +2045,38 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(base_item, article_ids_by_base[base])
+            self._set_export_checkbox_item(
+                base_item,
+                article_ids_by_base[base],
+                show_checkbox=len(order_keys) > 1,
+            )
 
     _EXPORT_IDS_ROLE = Qt.ItemDataRole.UserRole + 1
 
-    def _set_export_checkbox_item(self, item: QTableWidgetItem, article_ids: set[str]) -> None:
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+    def _set_export_checkbox_item(
+        self,
+        item: QTableWidgetItem,
+        article_ids: set[str],
+        *,
+        show_checkbox: bool = True,
+    ) -> None:
         item.setData(self._EXPORT_IDS_ROLE, tuple(sorted(article_ids)))
         checked = bool(article_ids) and article_ids.issubset(self._export_selected_article_ids)
-        item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-        item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+        if show_checkbox:
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            )
+            item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+        else:
+            # A single grouped row has no useful per-group choice: the header
+            # Select All control remains available for the only visible group.
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+            item.setData(
+                Qt.ItemDataRole.CheckStateRole,
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked,
+            )
+            item.setToolTip("Use the header checkbox to include this Base Article in Export to MDB.")
 
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
