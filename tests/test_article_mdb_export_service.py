@@ -494,6 +494,31 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         ):
             self.assertNotIn(column, inserted)
 
+    def test_overwrite_refreshes_existing_odb_identity_from_package_defaults(self):
+        self.db.rows["ofml_types"] = [{
+            "com_OfmlTypeID": 77, "com_PackageID": 10, "com_OfmlTypeLabel": "ODB",
+            "com_OfmlTypeMF": "hmx", "com_OfmlTypePK": "ratiodesks",
+        }]
+        self.db.rows["articles"] = [{
+            "com_ArticleID": 91, "com_ArticleCode": "BASE",
+            "com_ArticleTypeCode": "P", "com_PackageID": 10, "com_ComGroupID": 99,
+            "com_CodeSchemeID": 30, "com_RelObjID": 40, "com_ShortTextID": 1,
+            "com_LongTextID": 2, "com_Discountable": False, "com_OrderUnitCode": "MTR",
+            "com_OfmlTypeID": 456, "com_ODBMF": "old-mf", "com_ODBPK": "old-line",
+            "com_ODBName": "W_OLD",
+        }]
+        result = self.service.export(self.snapshot, self.path, overwrite_existing=True)
+        self.assertTrue(result["ok"], result)
+        stored = self.db.rows["articles"][0]
+        self.assertEqual(stored["com_OfmlTypeID"], 77)
+        self.assertEqual(stored["com_ODBMF"], "hmx")
+        self.assertEqual(stored["com_ODBPK"], "ratiodesks")
+        self.assertEqual(stored["com_ODBName"], "W_BASE")
+        self.assertEqual(stored["com_ArticleTypeCode"], "C")
+        self.assertTrue(stored["com_Discountable"])
+        self.assertEqual(stored["com_OrderUnitCode"], "C62")
+        self.assertEqual(stored["com_ComGroupID"], 20)
+
     def test_existing_odb_identity_is_preserved_when_other_article_fields_update(self):
         self.db.rows["articles"] = [{
             "com_ArticleID": 91, "com_ArticleCode": "BASE",
