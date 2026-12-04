@@ -286,17 +286,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._group_check.toggled.connect(self._on_group_toggled)
         self._group_check.hide()  # retained as the internal compatibility/state control
 
-        group_by_label = QLabel("Group By:", box)
-        layout.addWidget(group_by_label)
-        self._group_by_combo = QComboBox(box)
-        self._group_by_combo.addItem("Product Range", "product_range")
-        self._group_by_combo.setToolTip(
-            "Group article rows by the Product Range assigned in the active snapshot. "
-            "This grouping is independent of Class Creation."
-        )
-        self._group_by_combo.setCurrentIndex(0)
-        layout.addWidget(self._group_by_combo)
-
+        # Product Range is the fixed Articles grouping; no selector is needed.
         self._view_combo = QComboBox(box)
         self._view_combo.addItem("Grouped", True)
         self._view_combo.addItem("Individual", False)
@@ -771,11 +761,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Related controls travel together when the toolbar wraps.
         loose = [w for w, _ in self._toolbar_widgets]
         base_label = loose[loose.index(self._base_len_spin) - 1]
-        group_by_label = loose[loose.index(self._group_by_combo) - 1]
         group_defs = (
             [self._search],
             [base_label, self._base_len_spin, self._apply_len_btn],
-            [self._actions_combo, group_by_label, self._group_by_combo, self._view_combo],
+            [self._actions_combo, self._view_combo],
         )
         self._toolbar_groups = []
         for index, widgets in enumerate(group_defs):
