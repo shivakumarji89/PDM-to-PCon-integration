@@ -2497,21 +2497,52 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._update_export_header_state()
 
     def _make_english_description_item(self, base: str) -> QTableWidgetItem:
-        """Return the editable English value for the Base Article's artshort block."""
+        """Return the editable English artshort value keyed by the resolved Base Article."""
+        from models.text_block import TextBlock
+
         snapshot = self._context.active_snapshot
         service = self._context.engineering_text_service
         blocks = service.ensure_text_blocks(snapshot)
         key = str(base or "").strip()
         block = next(
             (entry for entry in blocks
-             if entry.type_code == "artshort" and entry.name == key),
+             if entry.type_code == "artshort" and entry.name.strip().casefold()
+             == key.casefold()),
             None,
         )
+        if block is None and key:
+            # Some legacy snapshots derive artshort keys from member.reduced_article,
+            # while the Articles grid resolves the canonical base from overrides or
+            # price-base identity. Create the missing canonical Text block instead of
+            # displaying a blank cell; Text workflow and MDB Text export use this key.
+            identities = self._identities()
+            article_index = {
+                str(article.id): article for article in snapshot.articles
+                if article.id is not None
+            }
+            initial = ""
+            if snapshot.engineering is not None:
+                for family in snapshot.engineering.families:
+                    for member in family.members:
+                        article = article_index.get(str(member.article_id))
+                        if article is None or identities.base_of(str(article.id)) != key:
+                            continue
+                        initial = (
+                            str(getattr(member, "short_description", "") or "").strip()
+                            or self._context.product_type_name(article.product_id)
+                            or str(getattr(article, "description", "") or "").strip()
+                        )
+                        if initial:
+                            break
+                    if initial:
+                        break
+            block = TextBlock(name=key, type_code="artshort", en=initial)
+            blocks.append(block)
         item = QTableWidgetItem(block.get_language("en") if block else "")
         if block is not None:
             item.setData(Qt.ItemDataRole.UserRole, block)
         item.setToolTip(
-            "Edit the English artshort translation. Changes are reflected in the Text workflow."
+            "Edit the English artshort translation. This is the same text used by the Text workflow and Text MDB export."
         )
         return item
 
@@ -2544,15 +2575,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     str(article.id): article for article in snapshot.articles
                     if article.id is not None
                 }
+                identities = self._identities()
                 member_service = self._context.engineering_member_service
                 for family in snapshot.engineering.families:
                     for member in family.members:
                         article = article_index.get(str(member.article_id))
-                        key = (
-                            getattr(member, "reduced_article", "")
-                            or (article.code if article is not None else "")
-                        )
-                        if str(key or "").strip() == block.name:
+                        if article is None:
+                            continue
+                        if identities.base_of(str(article.id)) == block.name:
                             member_service.set_short_description(member, value)
             if self._context.engineering_text_service.set_language(
                 block, "en", value
