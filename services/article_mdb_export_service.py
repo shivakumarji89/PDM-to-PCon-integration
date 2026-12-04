@@ -163,7 +163,7 @@ class ArticleMdbExportService(BaseService):
     def export_to_session(
         self, snapshot: Snapshot, session: MdbExportSession, selected_article_ids: set[str],
         dry_run: bool = False, replace_existing_links: bool = False,
-        overwrite_existing: bool = True,
+        overwrite_existing: bool = True, merge_existing: bool = False,
     ) -> dict[str, Any]:
         """Export the selected articles into the product's session MDB.
 
@@ -199,6 +199,7 @@ class ArticleMdbExportService(BaseService):
             selected_article_ids=selected_article_ids, session=session,
             replace_existing_links=replace_existing_links,
             overwrite_existing=overwrite_existing,
+            merge_existing=merge_existing,
         )
         if not result.get("ok") or dry_run:
             return result
@@ -225,7 +226,11 @@ class ArticleMdbExportService(BaseService):
         session: MdbExportSession | None = None,
         replace_existing_links: bool = False,
         overwrite_existing: bool = True,
+        merge_existing: bool = False,
     ) -> dict[str, Any]:
+        # Merge is a distinct policy: it must not fall through to overwrite.
+        if merge_existing:
+            overwrite_existing = False
         mdb = Path(mdb_path)
         if not mdb.is_file():
             return {"ok": False, "error": "Select an existing OCD MDB file."}
@@ -435,8 +440,11 @@ class ArticleMdbExportService(BaseService):
         conflicts: list[dict[str, Any]] = []
         # Link conflicts are described for audit; an explicit Article overwrite authorizes replacement.
         attached = in_session and is_attached(session)
-        # The Article overwrite confirmation is the authorization to replace managed links too.
-        replace_existing_links = bool(replace_existing_links or overwrite_existing)
+        # Explicit Overwrite and Merge both authorize replacing a link when the
+        # incoming reference resolves. Merge still preserves unresolved/blank links.
+        replace_existing_links = bool(
+            replace_existing_links or overwrite_existing or merge_existing
+        )
         describer = LinkDescriber(data.get("relobjs", []))  # existence + names; relation info is read lazily
         scheme_rows = {str(r.get("com_CodeSchemeID")): r for r in data.get("schemes", [])}
         scheme_describer = LinkDescriber(
@@ -486,8 +494,10 @@ class ArticleMdbExportService(BaseService):
                     warnings.append(f"Article '{code}': existing row has no com_ArticleID; skipped.")
                     continue
                 existing_count += 1
-                if not overwrite_existing:
-                    # Declined overwrite: keep the row, its key and links exactly as they are.
+                if not overwrite_existing and not merge_existing:
+                    # Legacy API callers that explicitly decline overwrite retain
+                    # the historical skip-existing behavior. The UI's No choice
+                    # exits before invoking the writer at all.
                     skipped_existing += 1
                     expected[code] = {"id": old.get("com_ArticleID")}
                     continue
@@ -635,10 +645,29 @@ class ArticleMdbExportService(BaseService):
                     warnings.append(f"Article '{code}': existing row has no com_ArticleID; skipped.")
                     continue
                 values = {k: v for k, v in row_values.items() if allowed(k)}
-                # Explicit overwrite means rewrite the matching row even when the values
-                # compare equal; the result must reflect that the overwrite was applied.
-                if overwrite_existing or any(old.get(k) != v for k, v in values.items()):
-                    updates.append({"op": "update", "table": self.TABLE, "set": values, "where": {self.PK: row_id}})
+                if merge_existing:
+                    # Merge is additive/conservative: only write a field when the
+                    # export supplies a meaningful value and it differs. None and
+                    # blank strings never erase destination data in Merge mode.
+                    values = {
+                        key: value for key, value in values.items()
+                        if value is not None
+                        and (not isinstance(value, str) or bool(value.strip()))
+                        and old.get(key) != value
+                    }
+                    if values:
+                        updates.append({
+                            "op": "update", "table": self.TABLE, "set": values,
+                            "where": {self.PK: row_id},
+                        })
+                else:
+                    # Explicit overwrite means rewrite the matching row even when
+                    # values compare equal, so the result reflects the operation.
+                    if overwrite_existing or any(old.get(k) != v for k, v in values.items()):
+                        updates.append({
+                            "op": "update", "table": self.TABLE, "set": values,
+                            "where": {self.PK: row_id},
+                        })
                 expected[code] = {"id": row_id, **values}
             else:
                 if comgroup_id in (None, ""):
@@ -686,7 +715,9 @@ class ArticleMdbExportService(BaseService):
             "conflicts": conflicts,
             "links_preserved": sum(1 for entry in conflicts if entry["action"] == "preserved"),
             "ok": True, "dry_run": dry_run, "inserted": len(inserts),
-            "updated": len(updates), "unchanged": len(articles) - len(inserts) - len(updates) - skipped_ambiguous - skipped_existing,
+            "updated": len(updates), "mode": (
+                "merge" if merge_existing else "overwrite" if overwrite_existing else "skip_existing"
+            ), "unchanged": len(articles) - len(inserts) - len(updates) - skipped_ambiguous - skipped_existing,
             "skipped_ambiguous": skipped_ambiguous, "warnings": warnings,
             "existing": existing_count, "skipped_existing": skipped_existing,
             "articles": len(articles), "mdb_path": str(mdb),
