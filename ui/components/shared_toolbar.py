@@ -5,9 +5,46 @@ container, spacing, sizing and presentation metrics. Metrics mirror Articles.
 """
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QComboBox,
+    QDateEdit,
+    QFrame,
+    QHBoxLayout,
+    QLineEdit,
+    QSizePolicy,
+    QSpinBox,
+    QWidget,
+)
 from ui import theme
 from ui.components.workflow_styles import standard_layout
+
+
+def standardize_toolbar_controls(toolbar: QWidget) -> None:
+    """Apply precision-workbench sizing to controls in every workflow toolbar.
+
+    Inputs share a consistent height; search fields take the available width;
+    action buttons keep a common height and minimum hit target while retaining
+    content-based widths for clear labels.
+    """
+    control_height = 36
+    for edit in toolbar.findChildren(QLineEdit):
+        edit.setMinimumHeight(control_height)
+        edit.setMaximumHeight(control_height)
+        edit.setMinimumWidth(max(240, edit.minimumWidth()))
+        edit.setMaximumWidth(16777215)
+        edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    for button in toolbar.findChildren(QAbstractButton):
+        button.setMinimumHeight(control_height)
+        button.setMaximumHeight(control_height)
+        button.setMinimumWidth(max(96, button.minimumWidth()))
+        button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+
+    for control in toolbar.findChildren((QComboBox, QSpinBox, QDateEdit)):
+        control.setMinimumHeight(control_height)
+        control.setMaximumHeight(control_height)
+        control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
 
 class SharedToolbar(QFrame):
@@ -77,6 +114,7 @@ class SharedSourceToolbarRow(QWidget):
         standard_layout(row, "section")
         if source_tabs is not None:
             row.addWidget(source_tabs)
+        standardize_toolbar_controls(toolbar)
         row.addWidget(toolbar, 1)
         # A row never claims vertical space: only the workspace below grows.
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
