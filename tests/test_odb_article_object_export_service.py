@@ -79,7 +79,6 @@ class OdbArticleObjectExportServiceTests(unittest.TestCase):
             "geo_ObjectID": 100,
         }])
         self.assertEqual(self.db.ops[0]["identity"], "geo_ObjectID")
-        self.assertNotIn("geo_ObjectID", self.db.ops[0]["rows"][0]) if False else None
         self.assertTrue(result["verified"])
 
     def test_reuses_existing_root_object_without_duplicate(self):
