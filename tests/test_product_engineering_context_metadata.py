@@ -240,7 +240,7 @@ def test_mdb_values_take_precedence_and_missing_values_use_marked_pdm_fallback()
     mdb_snapshot = Snapshot(product=mdb_product)
     mdb_snapshot.generation_program_label = "MDB Program"
     mdb_snapshot.export_manufacturer_override = "mdb-mf"
-    # Material is absent in MDB, so PDM is displayed as a reference only.
+    # Material is absent in MDB, so the PDM value is used as fallback.
 
     page._context.register_pdm_snapshot(pdm_snapshot)
     page._context.register_mdb_import_snapshot(mdb_snapshot)
@@ -250,15 +250,15 @@ def test_mdb_values_take_precedence_and_missing_values_use_marked_pdm_fallback()
 
     assert page._info_category.text() == "Seating"
     assert page._info_catalogue.text() == "PDM Catalogue"
-    assert page._engineering_context_sources["category"].text() == "PDM reference"
-    assert page._engineering_context_sources["catalogue"].text() == "PDM reference"
+    assert page._engineering_context_sources["category"].text() == "PDM"
+    assert page._engineering_context_sources["catalogue"].text() == "PDM"
     assert page._info_program_label.text() == "MDB Program"
     assert page._engineering_context_sources["program_label"].text() == "MDB"
     assert page._info_manufacturer.text() == "mdb-mf"
     assert page._engineering_context_sources["manufacturer"].text() == "MDB"
     assert page._info_material.text() == "pdm-mf/pdm-pkg"
-    assert page._engineering_context_sources["material"].text() == "PDM reference"
-    assert "not stored in the MDB" in page._engineering_context_sources["material"].toolTip().lower()
+    assert page._engineering_context_sources["material"].text() == "PDM"
+    assert "used when the mdb has no value" in page._engineering_context_sources["material"].toolTip().lower()
 
 
 def test_clearing_mdb_resets_context_when_no_pdm_source_exists():
