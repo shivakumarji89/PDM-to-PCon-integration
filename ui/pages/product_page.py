@@ -706,7 +706,7 @@ class ProductPage(BasePage):
             self._engineering_context_sources["status"].setText("—")
             self._engineering_context_sources["super_product"].setText("—")
 
-        # Resolve PDM reference identity first; MDB values below override it field by field.
+        # Resolve PDM identity first; MDB values below override it field by field.
         if pdm_product is not None:
             self._refresh_export_metadata(pdm_product, snapshot_override=pdm_snapshot)
             pdm_program = self._info_program_label.text()
