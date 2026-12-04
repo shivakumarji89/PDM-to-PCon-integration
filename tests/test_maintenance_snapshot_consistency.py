@@ -196,6 +196,40 @@ def test_product_range_checkbox_selects_and_deselects_only_its_articles():
     assert page._export_header_checkbox.checkState() == Qt.CheckState.PartiallyChecked
 
 
+def test_articles_short_and_long_columns_show_text_workflow_article_ids():
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+
+    article_by_id = {str(article.id): article for article in ctx.pdm_snapshot.articles}
+
+    def assert_text_ids():
+        for row in _article_row_indexes(page):
+            source_item = page._table.item(row, 0)
+            short_item = page._table.item(row, 4)
+            long_item = page._table.item(row, 5)
+            assert source_item is not None
+            assert short_item is not None and long_item is not None
+
+            record = source_item.data(Qt.ItemDataRole.UserRole)
+            if record[0] == "__base__":
+                member = record[2][0]
+                article = article_by_id.get(str(member.article_id))
+            else:
+                _family, member, article = record
+
+            expected_id = str(member.reduced_article or (article.code if article else "") or "").strip()
+            assert short_item.text() == expected_id
+            assert long_item.text() == expected_id
+            assert not (short_item.flags() & Qt.ItemFlag.ItemIsEditable)
+            assert not (long_item.flags() & Qt.ItemFlag.ItemIsEditable)
+
+    # Default grouped view and the Individual view must expose the same
+    # artshort/artlong text-block key, never the English description.
+    assert_text_ids()
+    page._group_check.setChecked(False)
+    assert_text_ids()
+
+
 def test_articles_mdb_stays_read_only():
     ctx = _context()
     page = _page(ArticlesPage, ctx)
