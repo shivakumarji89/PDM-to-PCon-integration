@@ -519,13 +519,28 @@ class ProductPage(BasePage):
         self._info_catalogue.setWordWrap(True)
         self._info_category.setWordWrap(True)
 
-        product_form.addRow("Catalogue:", self._info_catalogue)
-        product_form.addRow("Category:", self._info_category)
-        product_form.addRow("Super Product:", self._info_super)
-        product_form.addRow("Status:", self._info_status)
-        product_form.addRow("Program Label:", self._info_program_label)
-        product_form.addRow("Manufacturer:", self._info_manufacturer)
-        product_form.addRow("Material Package:", self._info_material)
+        self._engineering_context_sources = {}
+        def add_context_row(label_text, field_name, widget):
+            row = QWidget(product_section)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(8)
+            row_layout.addWidget(widget, 1)
+            source = QLabel("—", row)
+            source.setObjectName("engineeringContextSource")
+            source.setStyleSheet("color: #777777; font-weight: 600;")
+            source.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row_layout.addWidget(source, 0)
+            self._engineering_context_sources[field_name] = source
+            product_form.addRow(label_text, row)
+
+        add_context_row("Catalogue:", "catalogue", self._info_catalogue)
+        add_context_row("Category:", "category", self._info_category)
+        add_context_row("Super Product:", "super_product", self._info_super)
+        add_context_row("Status:", "status", self._info_status)
+        add_context_row("Program Label:", "program_label", self._info_program_label)
+        add_context_row("Manufacturer:", "manufacturer", self._info_manufacturer)
+        add_context_row("Material Package:", "material", self._info_material)
         engineering_layout.addWidget(product_section)
 
         defaults_section = QGroupBox("Required MDB Defaults", content)
@@ -615,33 +630,54 @@ class ProductPage(BasePage):
         self._update_repository_actions()
         self.snapshot_changed.emit()
 
-    def _refresh_engineering_context_from_available_source(self) -> None:
-        """Show PDM context when available, otherwise the imported MDB context.
+    @staticmethod
+    def _has_context_value(value) -> bool:
+        return value is not None and bool(str(value).strip())
 
-        Product Workflow must remain useful when the user has loaded only one
-        source. PDM stays authoritative when both snapshots are present.
+    def _set_engineering_context_field(self, field_name: str, widget, value, source: str) -> None:
+        text = str(value).strip() if self._has_context_value(value) else ""
+        widget.setText(text or "-")
+        source_label = self._engineering_context_sources.get(field_name)
+        if source_label is not None:
+            effective_source = source if text else ""
+            source_label.setText(effective_source or "—")
+            source_color = "#FF3300" if effective_source == "PDM" else (
+                "#95c11f" if effective_source == "MDB" else "#777777"
+            )
+            source_label.setStyleSheet(f"color: {source_color}; font-weight: 600;")
+            source_label.setToolTip(
+                "Stored in the active MDB." if effective_source == "MDB"
+                else "Read from PDM; used when the MDB has no value for this field."
+                if effective_source == "PDM"
+                else "No value found in the available sources."
+            )
+
+    def _refresh_engineering_context_from_available_source(self) -> None:
+        """Inspect stored MDB context first, using PDM only as a visibly marked fallback.
+
+        MDB fields are not inferred from similarly named Product fields: only values
+        mapped from actual package/manufacturer records count as stored MDB values.
         """
         pdm_snapshot = self._context.pdm_snapshot
         mdb_snapshot = self._context.mdb_import_snapshot
-        # Prefer PDM only when it contains a product; an empty PDM shell must
-        # not hide a valid imported MDB source.
-        if pdm_snapshot is not None and pdm_snapshot.product is not None:
-            snapshot = pdm_snapshot
-        else:
-            snapshot = mdb_snapshot
-        product = snapshot.product if snapshot is not None else None
+        pdm_product = (
+            pdm_snapshot.product if pdm_snapshot is not None and pdm_snapshot.product is not None
+            else self._selected_product()
+        )
+        mdb_product = mdb_snapshot.product if mdb_snapshot is not None else None
 
-        if product is None:
+        if pdm_product is None and mdb_product is None:
             self._loaded_product = None
             self._product_context_empty.show()
             self._product_context_form.hide()
             self._required_defaults_section.hide()
-            for widget in (
-                self._info_category, self._info_catalogue, self._info_status,
-                self._info_super, self._info_manufacturer, self._info_material,
-                self._info_program_label,
+            for field_name, widget in (
+                ("category", self._info_category), ("catalogue", self._info_catalogue),
+                ("status", self._info_status), ("super_product", self._info_super),
+                ("manufacturer", self._info_manufacturer), ("material", self._info_material),
+                ("program_label", self._info_program_label),
             ):
-                widget.setText("-")
+                self._set_engineering_context_field(field_name, widget, "", "")
             self._update_status_rows(None)
             self._refresh_required_defaults(None)
             return
@@ -649,16 +685,94 @@ class ProductPage(BasePage):
         self._product_context_empty.hide()
         self._product_context_form.show()
         self._required_defaults_section.show()
-        self._info_category.setText(product.category or "-")
-        self._info_catalogue.setText(product.description or "-")
-        if pdm_snapshot is not None:
-            self._request_product_info(product)
+        fallback_source = "PDM"
+
+        # Category and Catalogue are not populated by the current MDB importer.
+        # Never mistake reg_ProgramLabel (mapped to Product.description) for Catalogue.
+        self._set_engineering_context_field(
+            "category", self._info_category,
+            pdm_product.category if pdm_product is not None else "",
+            fallback_source if pdm_product is not None else "",
+        )
+        self._set_engineering_context_field(
+            "catalogue", self._info_catalogue,
+            pdm_product.description if pdm_product is not None else "",
+            fallback_source if pdm_product is not None else "",
+        )
+
+        # PDM status flags have no corresponding stored MDB fields.
+        if pdm_product is not None:
+            for field_name in ("status", "super_product"):
+                source_label = self._engineering_context_sources[field_name]
+                source_label.setText(fallback_source)
+                source_label.setStyleSheet("color: #FF3300; font-weight: 600;")
+                source_label.setToolTip(
+                    "Read from PDM; used because this field is not stored in the MDB."
+                )
+            self._request_product_info(pdm_product)
         else:
-            # MDB imports do not carry the live PDM status flags.
             self._display_product_info(None)
-        self._refresh_export_metadata(product, snapshot_override=snapshot)
-        self._refresh_required_defaults(snapshot)
-        self._update_status_rows(snapshot)
+            for field_name in ("status", "super_product"):
+                source_label = self._engineering_context_sources[field_name]
+                source_label.setText("—")
+                source_label.setStyleSheet("color: #777777; font-weight: 600;")
+                source_label.setToolTip("No value found in the available sources.")
+
+        # Resolve PDM identity first; MDB values below override it field by field.
+        if pdm_product is not None:
+            self._refresh_export_metadata(pdm_product, snapshot_override=pdm_snapshot)
+            pdm_program = self._info_program_label.text()
+            pdm_manufacturer = self._info_manufacturer.text()
+            pdm_material = self._info_material.text()
+        else:
+            pdm_program = pdm_manufacturer = pdm_material = ""
+
+        mdb_program = (
+            getattr(mdb_snapshot, "generation_program_label", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_manufacturer = (
+            getattr(mdb_snapshot, "export_manufacturer_override", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_material_mf = (
+            getattr(mdb_snapshot, "material_manufacturer_code", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_material_pk = (
+            getattr(mdb_snapshot, "material_package_code", "")
+            if mdb_snapshot is not None else ""
+        )
+        mdb_material = (
+            f"{mdb_material_mf}/{mdb_material_pk}"
+            if self._has_context_value(mdb_material_mf)
+            and self._has_context_value(mdb_material_pk) else ""
+        )
+
+        self._set_engineering_context_field(
+            "program_label", self._info_program_label,
+            mdb_program or pdm_program,
+            "MDB" if self._has_context_value(mdb_program) else
+            fallback_source if self._has_context_value(pdm_program) else "",
+        )
+        self._set_engineering_context_field(
+            "manufacturer", self._info_manufacturer,
+            mdb_manufacturer or pdm_manufacturer,
+            "MDB" if self._has_context_value(mdb_manufacturer) else
+            fallback_source if self._has_context_value(pdm_manufacturer) else "",
+        )
+        self._set_engineering_context_field(
+            "material", self._info_material,
+            mdb_material or pdm_material,
+            "MDB" if self._has_context_value(mdb_material) else
+            fallback_source if self._has_context_value(pdm_material) else "",
+        )
+
+        # The MDB remains the inspected workspace whenever it is open. PDM is
+        # used only for missing values and never substitutes for the MDB snapshot.
+        display_snapshot = mdb_snapshot if mdb_snapshot is not None else pdm_snapshot
+        self._refresh_required_defaults(display_snapshot)
+        self._update_status_rows(display_snapshot)
 
     # -- Product Workflow: identity export to the target MDB ----------------
 
@@ -778,9 +892,21 @@ class ProductPage(BasePage):
                 if session is not None:
                     text += (f"\n\nExport session ready: package {session.package_id}, "
                              f"product line {session.comgroup_id}, program '{session.program_code}'.")
+                odb = result.get("odb")
+                odb_failed = False
+                if odb is not None:
+                    text = f"OCD export: succeeded\n{text}\n\n" + self._odb_result_text(odb)
+                    odb_failed = not odb.get("ok")
+                else:
+                    odb = {}
+                if odb_failed:
+                    text += ("\n\nPARTIAL SUCCESS: the OCD MDB was written; the ODB MDB was not. "
+                             "Fix the ODB problem and export again (already written rows are reused).")
                 if bind_error:
                     QMessageBox.warning(self, title, text + "\n\nThe rows were written, but the export "
                                         f"session could not be bound:\n{bind_error}")
+                elif odb_failed or odb.get("warnings"):
+                    QMessageBox.warning(self, title, text)
                 else:
                     QMessageBox.information(self, title, text)
                 self.snapshot_changed.emit()
@@ -797,6 +923,23 @@ class ProductPage(BasePage):
             QMessageBox.warning(self, title, f"Could not prepare the MDB:\n{message}")
 
         runner.run(prepare, finished=prepared_ok, failed=prepare_failed)
+
+    @staticmethod
+    def _odb_result_text(odb: dict) -> str:
+        """ODB half of the combined Product export result."""
+        if not odb.get("attempted", True):
+            return f"ODB export: not attempted\n{odb.get('error', '')}"
+        lines = [f"ODB export: {'succeeded' if odb.get('ok') else 'FAILED'}"]
+        if odb.get("odb_path"):
+            lines.append(f"MDB: {odb['odb_path']}")
+        if odb.get("manufacturer"):
+            lines.append(f"Manufacturer: {odb['manufacturer']} (ID {odb.get('manufacturer_id')})")
+        if odb.get("package"):
+            lines.append(f"Package: {odb['package']} (ID {odb.get('package_id')})")
+        if odb.get("error"):
+            lines.append(f"Error: {odb['error']}")
+        lines.extend(f"Warning: {w}" for w in odb.get("warnings", []))
+        return "\n".join(lines)
 
     def _on_establish_repository(self) -> None:
         """Persist the Product <-> Repository relationship for the shared workspace."""
@@ -1300,21 +1443,7 @@ class ProductPage(BasePage):
         item = self._current_item()
         product = self._selected_product()
         _ = self._node_scope(item)
-        if product is not None:
-            self._info_category.setText(product.category or "-")
-            self._info_catalogue.setText(product.description or "-")
-            self._refresh_export_metadata(product)
-            active_snapshot = (
-                self._context.pdm_snapshot
-                if self._context_module == WorkbenchModule.MAINTENANCE
-                else self._context.active_snapshot
-            )
-            self._refresh_required_defaults(active_snapshot)
-            self._request_product_info(product)
-        else:
-            self._info_status.setText("-")
-            self._info_super.setText("-")
-            self._refresh_required_defaults(None)
+        self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
 
     def _request_product_info(self, product: Product) -> None:
@@ -1333,9 +1462,15 @@ class ProductPage(BasePage):
         self._pool.start(_ProductInfoWorker(self._context.pdm_service, product, token, self._product_info_signals))
 
     def _on_product_info_finished(self, token: int, product: Product, row) -> None:
-        if token != self._product_info_token or self._selected_product() is None:
+        if token != self._product_info_token:
             return
-        if self._selected_product().id != product.id:
+        current_product = (
+            self._context.pdm_snapshot.product
+            if self._context.pdm_snapshot is not None
+            and self._context.pdm_snapshot.product is not None
+            else self._selected_product()
+        )
+        if current_product is None or current_product.id != product.id:
             return
         if row is None:
             self._display_product_info(None)
@@ -1349,12 +1484,15 @@ class ProductPage(BasePage):
 
     def _display_product_info(self, row) -> None:
         if row is None:
-            self._info_status.setText("-")
-            self._info_super.setText("-")
+            self._set_engineering_context_field("status", self._info_status, "", "")
+            self._set_engineering_context_field("super_product", self._info_super, "", "")
             return
         status = self._context.pdm_service._status_text(row.Status)
-        self._info_status.setText(status or "-")
-        self._info_super.setText("Yes" if bool(row.IsSuperProduct) else "No")
+        self._set_engineering_context_field("status", self._info_status, status, 
+            self._engineering_context_sources["status"].text())
+        self._set_engineering_context_field("super_product", self._info_super,
+            "Yes" if bool(row.IsSuperProduct) else "No",
+            self._engineering_context_sources["super_product"].text())
 
     def _refresh_export_metadata(self, product: Product | None = None, *, snapshot_override=None) -> None:
         """Display the canonical export identity resolved by ProductIdentity."""
@@ -1658,8 +1796,10 @@ class ProductPage(BasePage):
                 self._on_refresh_hierarchy()
             return
 
-        # Single product selection.
-        load = menu.addAction("Load Product")
+        # Single product selection follows the same fresh-load / session-merge
+        # choice as family selections.
+        load_label = "Load Product to Session" if has_snapshot else "Load Product"
+        load = menu.addAction(load_label)
         load.setEnabled(scope == "product")
         clear_action = menu.addAction("Clear Snapshot")
         clear_action.setEnabled(has_snapshot)
@@ -1669,7 +1809,10 @@ class ProductPage(BasePage):
         if chosen is None:
             return
         if chosen is load:
-            self._on_load_product()
+            if has_snapshot:
+                self._on_add_product_to_session()
+            else:
+                self._on_load_product()
         elif chosen is clear_action:
             self._on_clear_snapshot()
         elif chosen is refresh_hierarchy:
@@ -1771,15 +1914,16 @@ class ProductPage(BasePage):
             cancelled=self._on_family_cancelled,
         )
 
-    def _on_add_family_to_session(self) -> None:
-        """Merge the selected family into the CURRENT session (accumulate).
+    def _on_add_product_to_session(self) -> None:
+        """Merge the selected product into the CURRENT session."""
+        self._on_add_selection_to_session(item_label="Product")
 
-        Unlike Load Family (which starts a fresh session), this unions the
-        family's articles/properties/options into the active snapshot and
-        re-groups the article sets, reduction and Class Creation across every
-        family now in the session. Falls back to a fresh load when there is no
-        active session yet.
-        """
+    def _on_add_family_to_session(self) -> None:
+        """Merge the selected family into the CURRENT session (accumulate)."""
+        self._on_add_selection_to_session(item_label="Family")
+
+    def _on_add_selection_to_session(self, item_label: str) -> None:
+        """Merge selected products into the current session without replacing it."""
         # Products come from every selected node (products / categories /
         # catalogues), so multi-selection adds them all to the session.
         if self._family_run_in_progress():
@@ -1798,16 +1942,17 @@ class ProductPage(BasePage):
         if hasattr(main, "log_activity"):
             reporter.activity.connect(main.log_activity)
         # connect+articles+info+props+options+links+merge+sets+save(9) + refresh(1)
-        reporter.begin(10, title="Add Family to Session", subject=family_name)
-        reporter.log("info", "Adding family to session")
+        reporter.begin(10, title=f"Add {item_label} to Session", subject=family_name)
+        reporter.log("info", f"Adding {item_label.lower()} to session")
         activity = self._context.activity_service.start_activity(
-            f"Adding Family: {family_name}" if family_name else "Adding Family",
+            f"Adding {item_label}: {family_name}" if family_name else f"Adding {item_label}",
             ActivityType.LOAD,
             total_items=len(products),
-            context={"Family": family_name, "Products": len(products)},
+            context={"Selection": family_name, "Products": len(products)},
         )
         activity.add_log(
-            f"Adding family '{family_name}' ({len(products)} product(s)) to session"
+            f"Adding {item_label.lower()} '{family_name}' "
+            f"({len(products)} product(s)) to session"
         )
         self._family_activity = activity
         self._family_activity_bridge = _ActivityProgressBridge(reporter, activity)
@@ -1819,12 +1964,13 @@ class ProductPage(BasePage):
         service = self._context.pdm_service
         working_products = deepcopy(products)
         self._family_products = working_products
+        self._session_add_label = item_label
         dialog.show()
         dialog.raise_()
         run.start(
             lambda emit: service.add_family_to_session(working_products, family_name, reporter=reporter,
                                                        sync_engineering=True),
-            finished=self._on_add_family_finished, failed=self._on_family_load_failed,
+            finished=self._on_add_selection_finished, failed=self._on_add_selection_failed,
             cancelled=self._on_family_cancelled,
         )
 
@@ -1836,17 +1982,17 @@ class ProductPage(BasePage):
         self._search_status.setText(message)
         self._finalize_load()
 
-    def _on_add_family_finished(self, result) -> None:
-        """A family was merged into the session: sync engineering additively and
-        re-group (article sets, Class Creation, reduction) across all families."""
+    def _on_add_selection_finished(self, result) -> None:
+        """A product or family was merged into the session; refresh all workspaces."""
         reporter = self._family_reporter
         activity = getattr(self, "_family_activity", None)
+        item_label = getattr(self, "_session_add_label", "Family")
         if not result.ok:
             reporter.log("error", result.message)
             reporter.finish(False, result.message)
             if activity is not None:
                 activity.fail(result.message)
-            QMessageBox.warning(self, "Load Family to Session", result.message)
+            QMessageBox.warning(self, f"Load {item_label} to Session", result.message)
             self._finalize_load()
             return
 
@@ -1862,10 +2008,11 @@ class ProductPage(BasePage):
         )
         self.snapshot_published.emit()
         self.engineering_ready.emit()
-        reporter.log("success", "Family added to session")
-        reporter.finish(True, "Family added to session")
+        completion_message = f"{item_label} added to session"
+        reporter.log("success", completion_message)
+        reporter.finish(True, completion_message)
         if activity is not None:
-            activity.complete("Family added to session")
+            activity.complete(completion_message)
         # One final refresh of Articles + Class Creation now everything is in.
         self.load_complete.emit()
         self._finalize_load()
@@ -1932,6 +2079,18 @@ class ProductPage(BasePage):
             activity.update_items(processed=len(products), total=len(products))
             activity.complete("Family loaded successfully")
         self.load_complete.emit()
+        self._finalize_load()
+
+    def _on_add_selection_failed(self, message: str) -> None:
+        item_label = getattr(self, "_session_add_label", "Family")
+        reporter = self._family_reporter
+        reporter.log("error", message)
+        reporter.finish(False, message)
+        activity = getattr(self, "_family_activity", None)
+        if activity is not None:
+            activity.add_log(message, LogLevel.ERROR)
+            activity.fail(message)
+        QMessageBox.warning(self, f"Load {item_label} to Session", message)
         self._finalize_load()
 
     def _on_family_load_failed(self, message: str) -> None:
@@ -2143,22 +2302,9 @@ class ProductPage(BasePage):
 
     # -- display -----------------------------------------------------------
     def _refresh_display(self, product, duration, warnings) -> None:
-        # Maintenance Product workflow is driven by the selected PDM snapshot;
-        # the released MDB remains the comparison target.
-        snapshot = (
-            self._context.pdm_snapshot
-            if self._context_module == WorkbenchModule.MAINTENANCE
-            else self._context.active_snapshot
-        )
-
-        # Product Information (real data only).
-        self._info_category.setText(product.category or "-")
-        self._info_catalogue.setText(product.description or "-")
-        self._refresh_export_metadata(product)
-        self._request_product_info(product)
-
-        # Snapshot status (loaded/empty + counts + readiness).
-        self._update_status_rows(snapshot)
+        # Engineering Context always inspects the MDB first when one is open;
+        # the just-loaded PDM product supplies only visibly marked fallbacks.
+        self._refresh_engineering_context_from_available_source()
 
     def _update_status_rows(self, snapshot) -> None:
         for label, attr in self._STATUS_ROWS:
@@ -2196,6 +2342,10 @@ class ProductPage(BasePage):
             self._info_program_label,
         ):
             label.setText("-")
+        for source in getattr(self, "_engineering_context_sources", {}).values():
+            source.setText("—")
+            source.setStyleSheet("color: #777777; font-weight: 600;")
+            source.setToolTip("No value found in the available sources.")
         self._update_status_rows(None)
         if hasattr(self, "_required_default_labels"):
             for label in self._required_default_labels.values():

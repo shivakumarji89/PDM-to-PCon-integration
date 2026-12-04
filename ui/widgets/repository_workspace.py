@@ -157,13 +157,25 @@ class RepositoryWorkspace(QWidget):
             self.refresh()
 
     def refresh(self) -> None:
+        # Rehydrate the visible repository connection from the opened project.
+        # Keep the saved path visible even when the network share is unavailable.
+        saved = self._context.maintenance_repository_info
+        if saved:
+            self._repository_path_value = str(saved.get("path") or "")
+            self._selected_is_template = bool(saved.get("is_template", False))
+        else:
+            self._repository_path_value = ""
+            self._selected_is_template = False
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}
         available = sum(1 for root in roots.values() if Path(root).is_dir())
         if self._embedded:
             connected = bool(self._repository_path_value)
+            path_exists = bool(self._repository_path_value and Path(self._repository_path_value).is_dir())
             self._repository_status.setText(
                 (
                     f"Connected  ·  {Path(self._repository_path_value).name}"
+                    if connected and path_exists else
+                    f"Saved connection unavailable  ·  {self._repository_path_value}"
                     if connected else
                     f"Not connected  ·  {available}/{len(roots)} repository roots available"
                 )
@@ -174,10 +186,22 @@ class RepositoryWorkspace(QWidget):
             )
             self._clear_repository_btn.setVisible(connected)
         else:
-            self._repository_status.setText(
-                f"{available} of {len(roots)} configured repository roots available. "
-                "Click Open Workspace to select a series."
-            )
+            connected = bool(self._repository_path_value)
+            path_exists = bool(connected and Path(self._repository_path_value).is_dir())
+            if connected:
+                self._repository_path.setText(self._repository_path_value)
+                self._repository_status.setText(
+                    "Connected to saved repository." if path_exists
+                    else "Saved repository path is unavailable. Restore the network location or reconnect."
+                )
+                self._repository_status.setToolTip(self._repository_path_value)
+                self._clear_repository_btn.setEnabled(True)
+            else:
+                self._repository_path.setText("Not connected")
+                self._repository_status.setText(
+                    f"{available} of {len(roots)} configured repository roots available. "
+                    "Click Open Workspace to select a series."
+                )
 
     def _repository_series_items(self) -> list[tuple[str, Path]]:
         roots = getattr(self._context.config, "repository_browser_roots", {}) or {}

@@ -402,3 +402,23 @@ def test_set_attributes_matches_reference_and_is_not_quadratic():
     n = LARGE_ARTICLES
     elapsed = _check_set_attributes_matches_reference(n)
     assert elapsed < 2.0, f"_set_attributes took {elapsed:.2f}s for {n} articles"
+
+
+def test_single_product_can_be_added_to_an_existing_session():
+    """The product-level 'to Session' action uses the family merge semantics."""
+    repo = FakeFamilyRepo(products=2, per_product=3)
+    service = make_service(repo)
+    products = products_of(repo)
+
+    initial = service.load_family([products[0]], "Existing").snapshot
+    service.context.snapshot_manager.load_snapshot(initial)
+
+    result = service.add_family_to_session([products[1]], "Single Product")
+
+    assert result.ok, result.message
+    assert result.snapshot is initial
+    assert len(result.snapshot.articles) == 6
+    assert {str(article.product_id) for article in result.snapshot.articles} == {
+        products[0].id, products[1].id,
+    }
+    assert set(result.snapshot.product_range) == {products[0].id, products[1].id}

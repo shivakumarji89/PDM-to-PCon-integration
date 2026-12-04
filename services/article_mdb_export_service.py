@@ -92,6 +92,7 @@ class ArticleMdbExportService(BaseService):
 
     def _base_articles(
         self, snapshot: Snapshot, selected_article_ids: set[str] | None = None,
+        odb_values_by_base: dict[str, dict[str, str]] | None = None,
     ) -> list[dict[str, Any]]:
         articles = {str(a.id): a for a in snapshot.articles if a.id is not None}
         selected = (
@@ -146,6 +147,11 @@ class ArticleMdbExportService(BaseService):
                     "source_ids": [],
                     "source_codes": [],
                 })
+                if odb_values_by_base is not None:
+                    odb_values = odb_values_by_base.get(code, {})
+                    entry["odb_name"] = str(odb_values.get("odb_name") or "").strip()
+                    entry["odb_mf"] = str(odb_values.get("odb_mf") or "").strip()
+                    entry["odb_pk"] = str(odb_values.get("odb_pk") or "").strip()
                 entry["member_ids"].append(str(getattr(member, "id", "") or ""))
                 if article_id not in entry["source_ids"]:
                     entry["source_ids"].append(article_id)
@@ -163,16 +169,15 @@ class ArticleMdbExportService(BaseService):
     def export_to_session(
         self, snapshot: Snapshot, session: MdbExportSession, selected_article_ids: set[str],
         dry_run: bool = False, replace_existing_links: bool = False,
-        overwrite_existing: bool = True,
+        overwrite_existing: bool = True, merge_existing: bool = False,
+        odb_values_by_base: dict[str, dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Export the selected articles into the product's session MDB.
 
-        ``overwrite_existing=False`` leaves every existing matching Article row untouched (only
-        new Articles are inserted); the result's ``existing`` count lets a caller ask first.
-
-        In an attached production workspace an existing valid relation-object / code-scheme link of an
-        article is preserved and reported in ``conflicts``; ``replace_existing_links=True`` is the
-        separate, explicit authorization to replace them (not used by the normal export buttons).
+        Overwrite rewrites managed Article fields from the current export snapshot.
+        Merge updates only changed fields with meaningful incoming values, preserves
+        destination values for blank/unavailable inputs, and still inserts new Articles.
+        The UI's No Changes choice does not call this writer.
 
         On success the session (``article_map``, ``scheme_map``,
         ``workflow_status``) is updated and persisted. Nothing is recorded for
@@ -200,6 +205,8 @@ class ArticleMdbExportService(BaseService):
             selected_article_ids=selected_article_ids, session=session,
             replace_existing_links=replace_existing_links,
             overwrite_existing=overwrite_existing,
+            merge_existing=merge_existing,
+            odb_values_by_base=odb_values_by_base,
         )
         if not result.get("ok") or dry_run:
             return result
@@ -226,7 +233,12 @@ class ArticleMdbExportService(BaseService):
         session: MdbExportSession | None = None,
         replace_existing_links: bool = False,
         overwrite_existing: bool = True,
+        merge_existing: bool = False,
+        odb_values_by_base: dict[str, dict[str, str]] | None = None,
     ) -> dict[str, Any]:
+        # Merge is a distinct policy: it must not fall through to overwrite.
+        if merge_existing:
+            overwrite_existing = False
         mdb = Path(mdb_path)
         if not mdb.is_file():
             return {"ok": False, "error": "Select an existing OCD MDB file."}
@@ -235,7 +247,7 @@ class ArticleMdbExportService(BaseService):
         from services.engineering.base_identity import BaseIdentityConflict
 
         try:
-            articles = self._base_articles(snapshot, selected_article_ids)
+            articles = self._base_articles(snapshot, selected_article_ids, odb_values_by_base)
         except BaseIdentityConflict as exc:
             return {"ok": False, "error": str(exc)}
         if not articles:
@@ -347,8 +359,19 @@ class ArticleMdbExportService(BaseService):
         odb_defaults = odb_type_rows[0] if len(odb_type_rows) == 1 else None
         odb_warning = "" if odb_defaults else (
             f"Package {package_id} has {'no' if not odb_type_rows else 'multiple'} "
-            "package-scoped OFML type 'ODB'; new Articles will be created without ODB metadata."
+            "package-scoped OFML type 'ODB'; ODB metadata cannot be refreshed for this export."
         )
+        # ODB manufacturer / program are the SAME identity as the OCD manufacturer / program: both
+        # come from ProductIdentity (the Product workflow's configuration). Only the target columns differ.
+        from services.product_mdb_export_service import ProductIdentity
+        identity = ProductIdentity.from_snapshot(snapshot)
+        odb_mf, odb_pk = identity.manufacturer_code.strip(), identity.program_code.strip()
+        odb_identity_known = bool(odb_mf and odb_pk)
+        if not odb_identity_known:
+            odb_warning = (odb_warning + " " if odb_warning else "") + (
+                "Product identity has no Manufacturer / Program Code (set the Program Label in the "
+                "Product workflow); new Articles take com_ODBMF / com_ODBPK from the package's ODB "
+                "OFML type instead.")
         if package_id in (None, ""):
             if in_session:
                 return {"ok": False, "error": (
@@ -434,8 +457,13 @@ class ArticleMdbExportService(BaseService):
         existing_count = 0
         skipped_existing = 0
         conflicts: list[dict[str, Any]] = []
-        # Link policy: in an attached production workspace an existing valid link is preserved.
+        # Link conflicts are described for audit; an explicit Article overwrite authorizes replacement.
         attached = in_session and is_attached(session)
+        # Explicit Overwrite and Merge both authorize replacing a link when the
+        # incoming reference resolves. Merge still preserves unresolved/blank links.
+        replace_existing_links = bool(
+            replace_existing_links or overwrite_existing or merge_existing
+        )
         describer = LinkDescriber(data.get("relobjs", []))  # existence + names; relation info is read lazily
         scheme_rows = {str(r.get("com_CodeSchemeID")): r for r in data.get("schemes", [])}
         scheme_describer = LinkDescriber(
@@ -485,8 +513,10 @@ class ArticleMdbExportService(BaseService):
                     warnings.append(f"Article '{code}': existing row has no com_ArticleID; skipped.")
                     continue
                 existing_count += 1
-                if not overwrite_existing:
-                    # Declined overwrite: keep the row, its key and links exactly as they are.
+                if not overwrite_existing and not merge_existing:
+                    # Legacy API callers that explicitly decline overwrite retain
+                    # the historical skip-existing behavior. The UI's No choice
+                    # exits before invoking the writer at all.
                     skipped_existing += 1
                     expected[code] = {"id": old.get("com_ArticleID")}
                     continue
@@ -564,32 +594,38 @@ class ArticleMdbExportService(BaseService):
                 "com_ArticleCode": code,
                 "com_ArticleTypeCode": "C",
                 "com_PackageID": package_id,
-                # Existing Articles can legitimately belong to a ComGroup different from the
-                # package default. Preserve that assignment; only new rows use the package group.
+                # Use the current package ComGroup when available; never erase an existing
+                # valid assignment merely because the package default is absent.
                 "com_ComGroupID": (
-                    old.get("com_ComGroupID") if old is not None else comgroup_id
+                    comgroup_id if comgroup_id not in (None, "")
+                    else (old.get("com_ComGroupID") if old is not None else None)
                 ),
                 "com_Discountable": True,
                 "com_OrderUnitCode": "C62",
             }
-            if old is None and odb_defaults is not None:
-                # Bind each new Article to this Product package's own ODB OFML type row.
-                # Never copy package-specific foreign keys from a donor article prototype.
+            if odb_defaults is not None:
+                # Bind inserted and overwritten Articles to this Product package's own
+                # ODB OFML type row; never retain stale package-specific ODB identity.
+                if odb_identity_known:
+                    row_odb_mf, row_odb_pk = odb_mf, odb_pk
+                else:
+                    row_odb_mf = str(odb_defaults.get("com_OfmlTypeMF") or "").strip()
+                    row_odb_pk = str(odb_defaults.get("com_OfmlTypePK") or "").strip()
                 row_values.update({
                     "com_OfmlTypeID": odb_defaults.get("com_OfmlTypeID"),
-                    "com_ODBMF": str(odb_defaults.get("com_OfmlTypeMF") or "").strip() or None,
-                    "com_ODBPK": str(odb_defaults.get("com_OfmlTypePK") or "").strip() or None,
-                    "com_ODBName": f"W_{code}",
+                    "com_ODBMF": row_odb_mf or None,
+                    "com_ODBPK": row_odb_pk or None,
                 })
-            if old is not None and attached:
-                # These values describe an existing production Article, not merely an export
-                # default. Do not silently normalize them during an attached-workspace export.
-                for column in (
-                    "com_ArticleTypeCode", "com_Discountable", "com_OrderUnitCode",
-                    "com_ComGroupID",
-                ):
-                    if old.get(column) is not None:
-                        row_values[column] = old[column]
+                # ODB geometry names are not derivable from Article codes: production
+                # data includes shared/model names and cross-package references. Keep
+                # existing Article geometry links untouched; new Articles get no
+                # invented geometry reference until an explicit mapping is available.
+                if odb_values_by_base is not None:
+                    # The Articles grid is the authority: write its exact ODB cells.
+                    # Blank grid values remain blank; no Article-code naming rule is applied.
+                    row_values["com_ODBMF"] = item.get("odb_mf") or None
+                    row_values["com_ODBPK"] = item.get("odb_pk") or None
+                    row_values["com_ODBName"] = item.get("odb_name") or None
             if scheme_id is not None and old is not None:
                 value, action = decide(old.get("com_CodeSchemeID"), scheme_id, attached=attached,
                                        replace_existing=replace_existing_links,
@@ -615,6 +651,7 @@ class ArticleMdbExportService(BaseService):
             elif relobj_id is not None:
                 row_values["com_RelObjID"] = relobj_id
             elif old is not None:
+                # No incoming relation object resolved: retain the valid existing reference.
                 row_values["com_RelObjID"] = old.get("com_RelObjID")
             else:
                 row_values["com_RelObjID"] = None
@@ -641,8 +678,29 @@ class ArticleMdbExportService(BaseService):
                     warnings.append(f"Article '{code}': existing row has no com_ArticleID; skipped.")
                     continue
                 values = {k: v for k, v in row_values.items() if allowed(k)}
-                if any(old.get(k) != v for k, v in values.items()):
-                    updates.append({"op": "update", "table": self.TABLE, "set": values, "where": {self.PK: row_id}})
+                if merge_existing:
+                    # Merge is additive/conservative: only write a field when the
+                    # export supplies a meaningful value and it differs. None and
+                    # blank strings never erase destination data in Merge mode.
+                    values = {
+                        key: value for key, value in values.items()
+                        if value is not None
+                        and (not isinstance(value, str) or bool(value.strip()))
+                        and old.get(key) != value
+                    }
+                    if values:
+                        updates.append({
+                            "op": "update", "table": self.TABLE, "set": values,
+                            "where": {self.PK: row_id},
+                        })
+                else:
+                    # Explicit overwrite means rewrite the matching row even when
+                    # values compare equal, so the result reflects the operation.
+                    if overwrite_existing or any(old.get(k) != v for k, v in values.items()):
+                        updates.append({
+                            "op": "update", "table": self.TABLE, "set": values,
+                            "where": {self.PK: row_id},
+                        })
                 expected[code] = {"id": row_id, **values}
             else:
                 if comgroup_id in (None, ""):
@@ -690,14 +748,16 @@ class ArticleMdbExportService(BaseService):
             "conflicts": conflicts,
             "links_preserved": sum(1 for entry in conflicts if entry["action"] == "preserved"),
             "ok": True, "dry_run": dry_run, "inserted": len(inserts),
-            "updated": len(updates), "unchanged": len(articles) - len(inserts) - len(updates) - skipped_ambiguous,
+            "updated": len(updates), "mode": (
+                "merge" if merge_existing else "overwrite" if overwrite_existing else "skip_existing"
+            ), "unchanged": len(articles) - len(inserts) - len(updates) - skipped_ambiguous - skipped_existing,
             "skipped_ambiguous": skipped_ambiguous, "warnings": warnings,
             "existing": existing_count, "skipped_existing": skipped_existing,
             "articles": len(articles), "mdb_path": str(mdb),
             "schemes_created": len(scheme_inserts),
             "text_placeholders_created": len(text_inserts),
         }
-        result["skipped"] = result["unchanged"] + skipped_ambiguous
+        result["skipped"] = result["unchanged"] + skipped_existing + skipped_ambiguous
 
         def retained() -> dict[str, Any]:
             """Identity maps handed back for the session to persist."""
@@ -716,24 +776,61 @@ class ArticleMdbExportService(BaseService):
                                     ((s["rows"][0]["com_CodeSchemeName"], s["rows"][0][self.SCHEME_PK])
                                      for s in scheme_inserts)}}
 
+        odb_result = {"ok": True, "attempted": False, "created": 0, "reused": 0}
+        if odb_values_by_base is not None:
+            odb_values = [
+                {
+                    "article_code": item["code"],
+                    "odb_name": item.get("odb_name", ""),
+                    "odb_mf": item.get("odb_mf", ""),
+                    "odb_pk": item.get("odb_pk", ""),
+                }
+                for item in articles
+            ]
+            from services.odb_article_object_export_service import OdbArticleObjectExportService
+            odb_service = OdbArticleObjectExportService(self.context)
+            odb_result = odb_service.export(mdb, odb_values, dry_run=dry_run)
+            if not odb_result.get("ok"):
+                return {**result, "ok": False,
+                        "error": odb_result.get("error", "ODB object preflight failed."),
+                        "odb": odb_result}
+            result["odb_objects_created"] = int(odb_result.get("created", 0))
+            result["odb_objects_reused"] = int(odb_result.get("reused", 0))
         if dry_run:
             return result
+        result["odb"] = odb_result
         if not plan:
             return {**result, **retained()} if in_session else result
+        # ODB and OCD are separate MDB files, so they cannot share one transaction.
+        # The ODB service has already created and verified geometry roots before this
+        # Article transaction. If this transaction fails, those roots are reusable.
         batch = db.execute_batch(mdb, plan, transaction=True)
         if not batch.ok:
-            return {**result, "ok": False, "error": batch.first_error() or "Article MDB transaction failed."}
+            message = batch.first_error() or "Article MDB transaction failed."
+            if odb_result.get("created"):
+                message += (
+                    f" ODB root objects ({odb_result['created']}) were created and verified first; "
+                    "the OCD Article transaction failed. Re-running export will reuse those objects."
+                )
+            return {**result, "ok": False, "error": message, "odb": odb_result}
 
         # Verify each changed row by natural key and primary key after commit.
         codes = list(expected)
         sql_codes = ", ".join("'" + c.replace("'", "''") + "'" for c in codes) or "NULL"
         try:
+            readback_fields = [
+                "com_ArticleID", "com_ArticleCode", "com_ArticleTypeCode", "com_PackageID",
+                "com_ComGroupID", "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID",
+                "com_LongTextID", "com_Discountable", "com_OrderUnitCode",
+            ]
+            readback_fields.extend(
+                field for field in ("com_OfmlTypeID", "com_ODBMF", "com_ODBPK", "com_ODBName")
+                if any(field in values for values in expected.values())
+            )
             readback = db.read_table(
                 mdb,
-                "SELECT com_ArticleID, com_ArticleCode, com_ArticleTypeCode, com_PackageID, "
-                "com_ComGroupID, com_CodeSchemeID, com_RelObjID, com_ShortTextID, "
-                "com_LongTextID, com_Discountable, com_OrderUnitCode "
-                "FROM [tCOMd_Article] WHERE com_ArticleCode IN (" + sql_codes + ")",
+                "SELECT " + ", ".join(readback_fields)
+                + " FROM [tCOMd_Article] WHERE com_ArticleCode IN (" + sql_codes + ")",
             )
             expected_text_ids = {str(value) for value in new_text_ids.values()}
             text_readback = db.read_table(
@@ -750,7 +847,12 @@ class ArticleMdbExportService(BaseService):
             if got is None or str(got.get("com_ArticleID")) != str(want["id"]):
                 failures.append(f"{code}: article row/id not found after write")
                 continue
-            for field in ("com_ArticleTypeCode", "com_PackageID", "com_ComGroupID", "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID", "com_LongTextID", "com_Discountable", "com_OrderUnitCode"):
+            for field in (
+                "com_ArticleTypeCode", "com_PackageID", "com_ComGroupID",
+                "com_CodeSchemeID", "com_RelObjID", "com_ShortTextID", "com_LongTextID",
+                "com_Discountable", "com_OrderUnitCode", "com_OfmlTypeID",
+                "com_ODBMF", "com_ODBPK", "com_ODBName",
+            ):
                 if field in want and str(got.get(field) or "") != str(want.get(field) or ""):
                     failures.append(f"{code}: {field} did not match intended value")
         verified_text_ids = {str(row.get("com_TextID")) for row in text_readback}
@@ -759,4 +861,5 @@ class ArticleMdbExportService(BaseService):
         if failures:
             return {**result, "ok": False, "error": "Article read-back validation failed: " + "; ".join(failures[:12])}
         result["verified"] = len(expected)
+        result["odb"] = odb_result
         return {**result, **retained()} if in_session else result

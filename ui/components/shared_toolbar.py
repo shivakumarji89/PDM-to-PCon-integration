@@ -5,9 +5,49 @@ container, spacing, sizing and presentation metrics. Metrics mirror Articles.
 """
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QWidget
+from PySide6.QtWidgets import (
+    QPushButton,
+    QComboBox,
+    QDateEdit,
+    QFrame,
+    QHBoxLayout,
+    QLineEdit,
+    QSizePolicy,
+    QSpinBox,
+    QWidget,
+)
 from ui import theme
 from ui.components.workflow_styles import standard_layout
+
+
+def standardize_toolbar_controls(toolbar: QWidget) -> None:
+    """Apply precision-workbench sizing to controls in every workflow toolbar.
+
+    Inputs share a consistent height; search fields take the available width;
+    action buttons keep a common height and minimum hit target while retaining
+    content-based widths for clear labels.
+    """
+    control_height = 36
+    for edit in toolbar.findChildren(QLineEdit):
+        edit.setMinimumHeight(control_height)
+        edit.setMaximumHeight(control_height)
+        configured_minimum = edit.property("toolbarMinimumWidth")
+        minimum_width = int(configured_minimum) if configured_minimum is not None else 240
+        edit.setMinimumWidth(minimum_width)
+        edit.setMaximumWidth(16777215)
+        edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    for button in toolbar.findChildren(QPushButton):
+        button.setMinimumHeight(control_height)
+        button.setMaximumHeight(control_height)
+        button.setMinimumWidth(max(96, button.minimumWidth()))
+        button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+
+    for control_type in (QComboBox, QSpinBox, QDateEdit):
+        for control in toolbar.findChildren(control_type):
+            control.setMinimumHeight(control_height)
+            control.setMaximumHeight(control_height)
+            control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
 
 class SharedToolbar(QFrame):
@@ -17,12 +57,23 @@ class SharedToolbar(QFrame):
     CONTROL_SPACING = theme.SPACE_2
     GROUP_SPACING = theme.SPACE_2
 
-    def __init__(self, parent: QWidget | None = None, *, title: str = "") -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        title: str = "",
+        surface: bool = False,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("wfShellToolbar")
-        self.setStyleSheet(
+        surface_style = (
             f"QFrame#wfShellToolbar {{ background: {theme.WB_SURFACE}; "
-            f"border: 1px solid {theme.WB_BORDER}; border-radius: {theme.RADIUS_LG}px; }} "
+            f"border: 1px solid {theme.WB_BORDER}; border-radius: {theme.RADIUS_LG}px; }}"
+            if surface
+            else "QFrame#wfShellToolbar { background: transparent; border: none; }"
+        )
+        self.setStyleSheet(
+            surface_style + " "
             "QLabel, QCheckBox { background: transparent; } "
             f"QCheckBox::indicator {{ width: 16px; height: 16px; "
             f"border: 1px solid {theme.LINE_STRONG}; border-radius: 4px; "
@@ -37,6 +88,17 @@ class SharedToolbar(QFrame):
     @property
     def controls_layout(self) -> QHBoxLayout:
         return self._layout
+
+    def add_divider(self) -> QFrame:
+        """Insert the shared vertical separator between logical control groups."""
+        divider = QFrame(self)
+        divider.setObjectName("wfToolbarDivider")
+        divider.setFixedSize(1, 24)
+        divider.setStyleSheet(
+            f"QFrame#wfToolbarDivider {{ background: {theme.WB_DIVIDER}; border: none; }}"
+        )
+        self._layout.addWidget(divider)
+        return divider
 
     def add_group(self, *widgets: QWidget, divider: bool = False) -> QWidget:
         """Create a transparent compact group, optionally separated by a divider."""
@@ -66,6 +128,7 @@ class SharedSourceToolbarRow(QWidget):
         standard_layout(row, "section")
         if source_tabs is not None:
             row.addWidget(source_tabs)
+        standardize_toolbar_controls(toolbar)
         row.addWidget(toolbar, 1)
         # A row never claims vertical space: only the workspace below grows.
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)

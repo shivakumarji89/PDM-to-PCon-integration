@@ -131,8 +131,9 @@ class VarCondGenerationPanel(QWidget):
         )
         # Allow the filter to shrink on narrower workspace widths without
         # disappearing behind adjacent toolbar controls.
-        self._filter.setMinimumWidth(90)
-        self._filter.setMaximumWidth(230)
+        self._filter.setProperty("toolbarMinimumWidth", 150)
+        self._filter.setMinimumWidth(150)
+        self._filter.setMaximumWidth(16777215)
         self._filter.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
@@ -143,10 +144,10 @@ class VarCondGenerationPanel(QWidget):
         self._filter_timer.setInterval(self.FILTER_DEBOUNCE_MS)
         self._filter_timer.timeout.connect(self._refresh_relations)
         self._filter.textChanged.connect(lambda *_: self._filter_timer.start())
-        # Add the search field to the toolbar layout (it was floating and
-        # overlapped the other controls when the panel was resized).
-        controls.addStretch(1)
-        controls.addWidget(self._filter)
+        # Search is the flexible first group, matching the shared workflow
+        # toolbar pattern. It yields space before the fixed action controls.
+        controls.addWidget(self._filter, 1)
+        self.controls_widget.add_divider()
         # Use the same compact Actions selector pattern as the Articles toolbar.
         self._actions_combo = QComboBox(self.controls_widget)
         self._actions_combo.addItem("Actions", None)
@@ -156,10 +157,12 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         self._actions_combo.activated.connect(self._on_actions_activated)
         self._actions_combo.view().setMinimumWidth(190)
+        self._actions_combo.setMaximumWidth(150)
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         controls.addWidget(self._actions_combo)
 
-        self._relation_length_label = QLabel("Relation Prefix Length:", self.controls_widget)
+        self.controls_widget.add_divider()
+        self._relation_length_label = QLabel("Prefix Length:", self.controls_widget)
         controls.addWidget(self._relation_length_label)
         self._relation_length = QSpinBox(self.controls_widget)
         self._relation_length.setRange(1, 30)
@@ -170,6 +173,7 @@ class VarCondGenerationPanel(QWidget):
         self._relation_length.setMaximumWidth(72)
         self._relation_length.valueChanged.connect(self._refresh_relations)
         controls.addWidget(self._relation_length)
+        self.controls_widget.add_divider()
         self._compute_button = QPushButton("Compute Relation", self.controls_widget)
         self._compute_button.clicked.connect(self._on_compute_relation)
         controls.addWidget(self._compute_button)

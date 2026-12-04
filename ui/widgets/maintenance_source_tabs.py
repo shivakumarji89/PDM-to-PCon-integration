@@ -174,10 +174,15 @@ class MaintenanceSourceTabs(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         self._bar = QTabBar(self)
         self._bar.setExpanding(False)
+        # Both source tabs must remain fully visible; scroll arrows are
+        # unnecessary and consume width from the workflow toolbar.
+        self._bar.setUsesScrollButtons(False)
+        self._bar.setElideMode(Qt.TextElideMode.ElideNone)
         self._bar.setDrawBase(False)
         self._bar.setStyleSheet(self._STYLE)
         self._bar.addTab("PDM")
         self._bar.addTab("MDB")
+        self._bar.setMinimumWidth(self._bar.sizeHint().width())
         self._bar.currentChanged.connect(self._on_current_changed)
         layout.addWidget(self._bar)
         self._indicator = QLabel("", self)

@@ -57,7 +57,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QScrollArea,
     QStackedWidget,
-    QSizePolicy,
     QWidget,
 )
 
@@ -332,6 +331,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(False)
         layout.addWidget(self._manage_classifications_btn)
 
+        box.add_divider()
+
         # Split the classes into one group per product range (desk / screen /
         # wire management). Off = the historical flat <Category>_* classes.
         self._split_cb = QCheckBox("Split by group", box)
@@ -365,6 +366,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._group_combo.setVisible(False)
         layout.addWidget(self._group_combo)
 
+        box.add_divider()
+
         # Property order remains a first-class Class Creation operation.
         self._move_up_btn = QPushButton("Move Up", box)
         self._move_up_btn.clicked.connect(
@@ -389,7 +392,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._inferred_hint)
 
         self._maintenance_export_component = "Class Creation"
-        box.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         return box
 
     def _build_top_row(self) -> QWidget:

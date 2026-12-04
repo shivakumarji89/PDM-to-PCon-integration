@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QMessageBox,
     QPushButton,
     QToolButton,
     QComboBox,
@@ -50,6 +51,7 @@ from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
 from core.engines.status import warnings_text
 from PySide6.QtGui import QColor
+from services.article_removal_service import ArticleRemovalService
 from services.engineering.base_identity import (
     SOURCE_OVERRIDE,
     SOURCE_PRICE_BASE,
@@ -216,17 +218,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     # -- construction ------------------------------------------------------
     def _build_toolbar(self) -> QWidget:
-        box = SharedToolbar(self)
+        box = SharedToolbar(self, surface=False)
         layout = box.controls_layout
 
-        layout.addStretch(1)
         self._search = QLineEdit(box)
         self._search.setPlaceholderText("Search code or description...")
         self._search.setClearButtonEnabled(True)
         self._search.setMinimumWidth(170)
         self._search.setMaximumWidth(230)
         self._search.textChanged.connect(self._schedule_filter)
-        layout.addWidget(self._search)
+        layout.addWidget(self._search, 1)
 
         base_label = QLabel("Base:", box)
         self._base_len_spin = QSpinBox(box)
@@ -514,6 +515,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if source_header is not None:
             source_header.setText("        Source Article")
         self._table.setColumnHidden(_COL_ORDER, True)
+        # Keep ODB metadata available to the exporter, but remove these
+        # package-level read-only fields from the Articles reduction grid.
+        # ODB Name remains visible as the Article geometry reference.
+        for column in (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK):
+            self._table.setColumnHidden(column, True)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(28)  # match tree rows app-wide
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -573,6 +579,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
         self._table.itemChanged.connect(self._on_item_changed)
+        self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._table.customContextMenuRequested.connect(self._on_table_context_menu)
         return self._table
 
     def _build_details_panel(self) -> QWidget:
@@ -645,8 +653,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             for group_layout, widgets in self._toolbar_groups:
                 for widget in widgets:
                     group_layout.addWidget(widget)
-            self._search.setMinimumWidth(170)
-            self._search.setFixedWidth(200)
+            self._search.setMinimumWidth(240)
+            self._search.setMaximumWidth(16777215)
+            self._search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self._base_len_spin.setMaximumWidth(72)
             header = self._table.horizontalHeader()
             self._table_header_alignment = header.defaultAlignment()
@@ -756,9 +765,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         ]
         self._shell_toolbar = QFrame(self)
         self._shell_toolbar.setObjectName("wfShellToolbar")
+        # Match the flat Articles toolbar in both standard and compact shell modes.
         self._shell_toolbar.setStyleSheet(
-            f"QFrame#wfShellToolbar {{ background: {theme.WB_SURFACE}; border: 1px solid {theme.WB_BORDER}; "
-            f"border-radius: {theme.RADIUS_LG}px; }} "
+            "QFrame#wfShellToolbar { background: transparent; border: none; } "
             "QLabel, QCheckBox { background: transparent; } "
             f"QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {theme.LINE_STRONG}; "
             f"border-radius: 4px; background: {theme.WB_SURFACE}; }} "
@@ -766,7 +775,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         self._shell_toolbar_flow = QHBoxLayout(self._shell_toolbar)
         standard_layout(self._shell_toolbar_flow, "toolbar")
-        self._shell_toolbar_flow.addStretch(1)
         # Related controls travel together when the toolbar wraps.
         loose = [w for w, _ in self._toolbar_widgets]
         base_label = loose[loose.index(self._base_len_spin) - 1]
@@ -787,7 +795,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             lay.setContentsMargins(theme.SPACE_3 if index else 0, 0, 0, 0)
             lay.setSpacing(theme.SPACE_2)
             self._toolbar_groups.append((lay, widgets))
-            self._shell_toolbar_flow.addWidget(host)
+            self._shell_toolbar_flow.addWidget(host, 1 if index == 0 else 0)
         # Article details: two-column host inside the existing details box.
         self._detail_keys = {}
         self._details_host = QWidget(self._details_box)
@@ -1161,8 +1169,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
 
     def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
-        """ODB type (package ODB OFML type), Manufacturer and Product Label (as in the Product
-        workflow), and ODB name (``W_`` + Base Article). The same for every row."""
+        """Return stored ODB metadata; never infer a geometry name from the Article code."""
         from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
         base = str(base or "").strip()
         stored = ("", "", "", "")
@@ -1175,8 +1182,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if getattr(self, "_odb_program_from_mdb", False):
             from services.mdb_odb_metadata import PACKAGE_PROGRAM_KEY
             label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
-        name = f"W_{base}" if base else stored[3]
-        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], name)
+        # ODB Name is an explicit geometry reference from tCOMd_Article.
+        # A blank source value must remain blank in the UI; W_<base> is not a safe inference.
+        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], stored[3])
 
     def _mapping_signature(self):
         if self._mdb_mapping is None:
@@ -1631,6 +1639,94 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._auto_reduced_signature = object()
         self.refresh()
 
+    # -- selected line-item removal ---------------------------------------
+    def _selected_removal_article_ids(self) -> set[str]:
+        """Resolve selected table rows to their underlying source article IDs.
+
+        Individual view rows carry one (family, member, article) record;
+        grouped rows carry all members represented by that base article.
+        Class-group heading rows are intentionally ignored.
+        """
+        snapshot = self._context.active_snapshot
+        available_ids = {
+            str(article.id) for article in (snapshot.articles if snapshot is not None else [])
+            if getattr(article, "id", None) is not None
+        }
+        article_ids: set[str] = set()
+        for index in self._table.selectionModel().selectedRows():
+            item = self._table.item(index.row(), _COL_SOURCE)
+            record = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            if not isinstance(record, tuple) or not record:
+                continue
+            if record[0] == "__base__":
+                members = record[2]
+                for member in members:
+                    article_id = getattr(member, "article_id", None)
+                    if article_id is not None:
+                        article_ids.add(str(article_id))
+            elif len(record) >= 3:
+                article = record[2]
+                article_id = getattr(article, "id", None)
+                if article_id is not None:
+                    article_ids.add(str(article_id))
+        return article_ids & available_ids
+
+    def _on_table_context_menu(self, position) -> None:
+        """Offer removal for the row under the pointer or the current multi-selection."""
+        index = self._table.indexAt(position)
+        if index.isValid():
+            selected_rows = {
+                row.row() for row in self._table.selectionModel().selectedRows()
+            }
+            if index.row() not in selected_rows:
+                self._table.clearSelection()
+                self._table.selectRow(index.row())
+
+        article_ids = self._selected_removal_article_ids()
+        menu = QMenu(self._table)
+        remove_action = menu.addAction("Remove Selected")
+        remove_action.setEnabled(bool(article_ids))
+        chosen = menu.exec(self._table.viewport().mapToGlobal(position))
+        if chosen is remove_action:
+            self._on_remove_selected_articles(article_ids)
+
+    def _on_remove_selected_articles(self, article_ids: set[str] | None = None) -> None:
+        """Delete selected line items from the active working snapshot after confirmation."""
+        snapshot = self._context.active_snapshot
+        targets = set(article_ids or self._selected_removal_article_ids())
+        if snapshot is None or not targets:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Remove Selected Articles",
+            f"Remove {len(targets):,} selected article line item(s) from the active snapshot?\n\n"
+            "Their engineering members and article-specific links will also be removed. "
+            "Shared properties and options will be retained. This does not modify PDM.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        removed_count, removed_member_ids = ArticleRemovalService.remove(snapshot, targets)
+        if not removed_count:
+            return
+        for member_id in removed_member_ids:
+            self._base_len_by_member.pop(member_id, None)
+        self._export_selected_article_ids.difference_update(targets)
+        self._invalidate_validation(snapshot)
+        self._validation = None
+        self._auto_reduced_signature = object()
+        self._blocked_article_ids = frozenset(
+            aid for aid in self._blocked_article_ids if str(aid) not in targets
+        )
+        self._context.snapshot_manager.mark_modified()
+
+        self._rows = self._collect_rows()
+        self._rebuild_family_list()
+        self._populate_sets()
+        self._apply_filter()
+
     # -- filtering / populate ---------------------------------------------
     def _schedule_filter(self, *_args) -> None:
         """Debounce search typing so the snapshot-scoped validation runs once the
@@ -2045,16 +2141,38 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(base_item, article_ids_by_base[base])
+            self._set_export_checkbox_item(
+                base_item,
+                article_ids_by_base[base],
+                show_checkbox=len(order_keys) > 1,
+            )
 
     _EXPORT_IDS_ROLE = Qt.ItemDataRole.UserRole + 1
 
-    def _set_export_checkbox_item(self, item: QTableWidgetItem, article_ids: set[str]) -> None:
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+    def _set_export_checkbox_item(
+        self,
+        item: QTableWidgetItem,
+        article_ids: set[str],
+        *,
+        show_checkbox: bool = True,
+    ) -> None:
         item.setData(self._EXPORT_IDS_ROLE, tuple(sorted(article_ids)))
         checked = bool(article_ids) and article_ids.issubset(self._export_selected_article_ids)
-        item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-        item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+        if show_checkbox:
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            )
+            item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+        else:
+            # A single grouped row has no useful per-group choice: the header
+            # Select All control remains available for the only visible group.
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+            item.setData(
+                Qt.ItemDataRole.CheckStateRole,
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked,
+            )
+            item.setToolTip("Use the header checkbox to include this Base Article in Export to MDB.")
 
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
@@ -2108,6 +2226,65 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def selected_export_article_ids(self) -> set[str]:
         return set(self._export_selected_article_ids)
 
+    def selected_export_odb_values(self) -> dict[str, dict[str, str]]:
+        """Read the exact ODB cells represented by the selected Article rows.
+
+        The Article exporter writes one row per base code. If multiple selected
+        line items collapse to that same base but show different ODB references,
+        stop rather than choosing one arbitrarily.
+        """
+        selected = self.selected_export_article_ids()
+        if not selected:
+            return {}
+        identities = self._identities()
+        by_base: dict[str, list[dict[str, str]]] = {}
+        covered: set[str] = set()
+        default_len = self._default_base_len()
+        for _family, member, article in self._rows:
+            if article is None or str(article.id) not in selected:
+                continue
+            covered.add(str(article.id))
+            code = str(getattr(article, "code", "") or "")
+            base, _source = self._canonical_base(identities, member, article)
+            if not base:
+                base, _remaining = self._split_base(
+                    code, self._applied_length(member) or default_len
+                )
+            if not base:
+                continue
+            odb_type, odb_mf, odb_pk, odb_name = self._odb_values_for_code(code, base)
+            by_base.setdefault(base, []).append({
+                "odb_type": odb_type,
+                "odb_mf": odb_mf,
+                "odb_pk": odb_pk,
+                "odb_name": odb_name,
+            })
+        missing_ids = selected - covered
+        if missing_ids:
+            raise ValueError(
+                "Some selected Articles are not present in the current Articles table. "
+                "Refresh the Articles view and select them again."
+            )
+        output: dict[str, dict[str, str]] = {}
+        for base, rows in by_base.items():
+            distinct = {
+                (row["odb_mf"], row["odb_pk"], row["odb_name"])
+                for row in rows
+            }
+            if len(distinct) > 1:
+                raise ValueError(
+                    f"Base Article '{base}' has different ODB Manufacturer / Product Line / "
+                    "ODB Name values across the selected rows. Select a consistent set or "
+                    "resolve the ODB references before exporting."
+                )
+            row = rows[0]
+            output[base] = {
+                "odb_mf": row["odb_mf"],
+                "odb_pk": row["odb_pk"],
+                "odb_name": row["odb_name"],
+            }
+        return output
+
     def _on_export_component_mdb(self) -> None:
         ids = self.selected_export_article_ids()
         if not ids:
@@ -2115,12 +2292,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             QMessageBox.information(self, "Export Selected Articles",
                 "Tick at least one Base Article before exporting.")
             return
+        try:
+            odb_values_by_base = self.selected_export_odb_values()
+        except ValueError as exc:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Export Selected Articles", str(exc))
+            return
         window = self.window()
         handler = getattr(window, "_on_export_articles_to_mdb", None) or getattr(
             window, "_on_export_mdb", None
         )
         if callable(handler):
-            handler(selected_article_ids=ids)
+            handler(
+                selected_article_ids=ids,
+                odb_values_by_base=odb_values_by_base,
+            )
 
     def _on_group_toggled(self, checked: bool) -> None:
         self._group_by_base = checked

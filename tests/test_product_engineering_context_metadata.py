@@ -197,34 +197,68 @@ def test_program_label_is_the_only_editable_product_line_and_program_source():
 
 
 
-def test_mdb_only_populates_engineering_context():
+def test_mdb_only_populates_only_values_actually_mapped_from_mdb():
     page = _page()
-    product = Product(code="MDB-1", name="Imported chair", category="Seating",
-                      description="Released catalogue", range_name="Classic")
+    product = Product(code="MDB-1", name="Imported chair", description="Classic",
+                      range_name="mdb-program")
     snapshot = Snapshot(product=product)
+    snapshot.generation_program_label = "Classic"
+    snapshot.export_manufacturer_override = "kno"
+    snapshot.material_manufacturer_code = "kno"
+    snapshot.material_package_code = "os_basics"
     snapshot.articles = [object(), object()]
     page._context.register_mdb_import_snapshot(snapshot)
 
     page._on_shared_repository_loaded(snapshot)
 
-    assert page._info_category.text() == "Seating"
-    assert page._info_catalogue.text() == "Released catalogue"
+    # The MDB importer maps reg_ProgramLabel to Program Label, not Catalogue.
+    assert page._info_category.text() == "-"
+    assert page._info_catalogue.text() == "-"
     assert page._info_program_label.text() == "Classic"
+    assert page._info_manufacturer.text() == "kno"
+    assert page._info_material.text() == "kno/os_basics"
+    assert page._engineering_context_sources["program_label"].text() == "MDB"
+    assert page._engineering_context_sources["manufacturer"].text() == "MDB"
+    assert page._engineering_context_sources["material"].text() == "MDB"
     assert page._info_status.text() == "-"
     assert page._status_labels["Product"].text() == "Loaded"
     assert page._status_labels["Articles"].text() == "Loaded (2)"
 
 
-def test_pdm_context_takes_precedence_when_both_sources_are_loaded():
+def test_mdb_values_take_precedence_and_missing_values_use_marked_pdm_fallback():
     page = _page()
-    pdm_product = Product(code="PDM-1", name="PDM product")
+    pdm_product = Product(
+        code="PDM-1", name="PDM product", category="Seating",
+        description="PDM Catalogue", range_name="PDM Program",
+    )
+    pdm_snapshot = Snapshot(product=pdm_product)
+    pdm_snapshot.export_manufacturer_override = "pdm-mf"
+    pdm_snapshot.material_manufacturer_code = "pdm-mf"
+    pdm_snapshot.material_package_code = "pdm-pkg"
+
     mdb_product = Product(code="MDB-1", name="MDB product")
-    page._context.register_pdm_snapshot(Snapshot(product=pdm_product))
-    page._context.register_mdb_import_snapshot(Snapshot(product=mdb_product))
+    mdb_snapshot = Snapshot(product=mdb_product)
+    mdb_snapshot.generation_program_label = "MDB Program"
+    mdb_snapshot.export_manufacturer_override = "mdb-mf"
+    # Material is absent in MDB, so the PDM value is used as fallback.
+
+    page._context.register_pdm_snapshot(pdm_snapshot)
+    page._context.register_mdb_import_snapshot(mdb_snapshot)
+    page._request_product_info = lambda _product: None
 
     page._refresh_engineering_context_from_available_source()
 
-    assert page._info_category.text() == "-"
+    assert page._info_category.text() == "Seating"
+    assert page._info_catalogue.text() == "PDM Catalogue"
+    assert page._engineering_context_sources["category"].text() == "PDM"
+    assert page._engineering_context_sources["catalogue"].text() == "PDM"
+    assert page._info_program_label.text() == "MDB Program"
+    assert page._engineering_context_sources["program_label"].text() == "MDB"
+    assert page._info_manufacturer.text() == "mdb-mf"
+    assert page._engineering_context_sources["manufacturer"].text() == "MDB"
+    assert page._info_material.text() == "pdm-mf/pdm-pkg"
+    assert page._engineering_context_sources["material"].text() == "PDM"
+    assert "used when the mdb has no value" in page._engineering_context_sources["material"].toolTip().lower()
 
 
 def test_clearing_mdb_resets_context_when_no_pdm_source_exists():

@@ -655,8 +655,8 @@ class MainWindow(QMainWindow):
                     export_handler = lambda _checked=False, page=page: self._on_export_varcond_relations_mdb(page)
                 elif step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
                     # Product uses the incremental Product exporter, never the full-MDB handler.
-                    export_button.setText("⇩  Export Product to MDB")
-                    export_button.setToolTip("Compare the product with the target MDB and export approved changes")
+                    export_button.setText("⇩  Export Product Data")
+                    export_button.setToolTip("Export Product data to both OCD and ODB MDBs in one action")
                     export_handler = lambda _checked=False, page=page: page._on_export_product_to_mdb()
                 if not callable(export_handler):
                     export_handler = self._on_export_mdb
@@ -1153,6 +1153,22 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Opened {project.name or path}" if project is not None else f"Opened {path}"
         )
+        # The project stores the MDB path and export-session maps, not a copy
+        # of the external MDB file. Warn immediately if that linked file moved.
+        session = getattr(project, "mdb_export_session", None) if project is not None else None
+        mdb_path = str((session or {}).get("mdb_path") or "")
+        if mdb_path:
+            from pathlib import Path
+            if not Path(mdb_path).is_file():
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.warning(
+                    self,
+                    "MDB File Not Found",
+                    "The project and its MDB export session were restored, but the linked MDB "
+                    "file is not available at its saved location. No new MDB will be created "
+                    "automatically, to avoid losing or overwriting existing work. Restore the "
+                    "file to this path before continuing:\\n\\n" + mdb_path,
+                )
         self._finish_project_open()
 
     def _on_project_open_failed(self, message: str) -> None:
@@ -2171,7 +2187,7 @@ class MainWindow(QMainWindow):
         overwrite = False
         if destination.exists():
             prompt = (
-                f"{destination} already exists.\\n\\nThe export creates a new full MDB "
+                f"{destination} already exists.\n\nThe export creates a new full MDB "
                 "and would replace it. Overwrite?"
             )
             if QMessageBox.question(
@@ -2245,7 +2261,11 @@ class MainWindow(QMainWindow):
 
         runner.run(work, finished=finished, failed=failed)
 
-    def _on_export_articles_to_mdb(self, selected_article_ids: set[str] | None = None) -> None:
+    def _on_export_articles_to_mdb(
+        self,
+        selected_article_ids: set[str] | None = None,
+        odb_values_by_base: dict[str, dict[str, str]] | None = None,
+    ) -> None:
         """ProductStudio Articles export into the product's single MDB.
 
         First export creates the MDB from the category template (asking for a
@@ -2288,6 +2308,24 @@ class MainWindow(QMainWindow):
         if session is not None:
             from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
             if not ensure_workspace_type_known(self, sessions, session, title):
+                return
+        else:
+            # On a first export, preparing the destination creates the MDB/session.
+            # Continue previews the export; Cancel exits before creating the session.
+            initial_dialog = QMessageBox(self)
+            initial_dialog.setWindowTitle(title)
+            initial_dialog.setIcon(QMessageBox.Icon.Question)
+            initial_dialog.setText(
+                "No active product MDB session exists yet.\n\n"
+                "Continue to prepare the destination and preview the Article export?"
+            )
+            continue_button = initial_dialog.addButton(
+                "Continue to preview", QMessageBox.ButtonRole.AcceptRole
+            )
+            initial_dialog.addButton(QMessageBox.StandardButton.Cancel)
+            initial_dialog.setDefaultButton(continue_button)
+            initial_dialog.exec()
+            if initial_dialog.clickedButton() != continue_button:
                 return
 
         from services.workflow_mdb_export_service import WorkflowMdbExportService
@@ -2332,62 +2370,125 @@ class MainWindow(QMainWindow):
                 emit("Checking for existing Articles in the MDB...")
                 return coordinator.export(
                     export_snapshot, session, "articles", dry_run=True,
-                    selected_article_ids=selected_article_ids)
+                    selected_article_ids=selected_article_ids,
+                    odb_values_by_base=odb_values_by_base)
 
-            def work(emit, overwrite=True):
+            def work(emit, mode="overwrite"):
                 emit("Writing the articles to the MDB...")
                 return coordinator.export(
                     export_snapshot, session, "articles",
                     selected_article_ids=selected_article_ids,
-                    overwrite_existing=overwrite)
+                    odb_values_by_base=odb_values_by_base,
+                    overwrite_existing=(mode == "overwrite"),
+                    merge_existing=(mode == "merge"),
+                    replace_existing_links=(mode in ("overwrite", "merge")))
 
             def previewed(preview) -> None:
-                """Ask before touching Articles that already exist; Cancel leaves the MDB alone."""
-                existing = int(preview.get("existing", 0)) if preview.get("ok") else 0
-                if not existing:
-                    runner.run(work, finished=finished, failed=failed)
+                """Choose a write policy after the read-only destination preview."""
+                if not preview.get("ok"):
+                    runner.end()
+                    QMessageBox.warning(
+                        self, title,
+                        f"Could not preview the Article export:\n{preview.get('error', 'unknown error')}",
+                    )
                     return
-                changed = int(preview.get("updated", 0))
+
+                existing = int(preview.get("existing", 0))
+                new_articles = int(preview.get("inserted", 0))
                 ambiguous = int(preview.get("skipped_ambiguous", 0))
                 message = (
-                    f"{existing} selected Article(s) already exist in the destination MDB "
-                    f"({changed} would change).\n\n"
-                    "Yes: overwrite them with the current exported data.\n"
-                    "No: skip them and insert only new Articles.\n"
-                    "Cancel: abort the export without changing the MDB."
+                    f"Export preview: {preview.get('articles', 0)} selected Article(s).\n"
+                    f"Existing Articles: {existing}\n"
+                    f"New Articles: {new_articles}\n"
+                    f"Ambiguous matches protected: {ambiguous}\n\n"
                 )
-                if ambiguous:
-                    message += (f"\n\n{ambiguous} ambiguous match(es) will not be overwritten "
-                                "and are reported separately.")
-                answer = QMessageBox.question(
-                    self, title, message,
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-                    | QMessageBox.StandardButton.Cancel,
-                    QMessageBox.StandardButton.Cancel,
-                )
-                if answer == QMessageBox.StandardButton.Cancel:
+                if existing:
+                    message += (
+                        "Overwrite: replace managed data on matching Articles and insert new Articles.\n"
+                        "Merge: update only changed fields with valid incoming values; preserve existing "
+                        "values when incoming data is blank or unavailable; insert new Articles.\n"
+                        "Cancel: abort without changing the MDB."
+                    )
+                else:
+                    message += (
+                        "No matching Articles exist in the destination. The selected Articles will be "
+                        "inserted as new records.\n"
+                        "Export: insert the selected Articles.\n"
+                        "Cancel: abort without changing the MDB."
+                    )
+                if "odb_objects_created" in preview:
+                    message += (
+                        f"\n\nODB root objects to create: {preview.get('odb_objects_created', 0)}"
+                        f"\nODB root objects to reuse: {preview.get('odb_objects_reused', 0)}"
+                    )
+                if preview.get("warnings"):
+                    message += "\n\nPreview warnings:\n" + "\n".join(
+                        f"• {warning}" for warning in preview["warnings"][:5]
+                    )
+                dialog = QMessageBox(self)
+                dialog.setWindowTitle(title)
+                dialog.setIcon(QMessageBox.Icon.Question)
+                dialog.setText(message)
+                if existing:
+                    overwrite_button = dialog.addButton(
+                        "Overwrite", QMessageBox.ButtonRole.AcceptRole
+                    )
+                    merge_button = dialog.addButton(
+                        "Merge", QMessageBox.ButtonRole.ActionRole
+                    )
+                    cancel_button = dialog.addButton(
+                        QMessageBox.StandardButton.Cancel
+                    )
+                    dialog.setDefaultButton(merge_button)
+                    allowed_buttons = (overwrite_button, merge_button)
+                else:
+                    export_button = dialog.addButton(
+                        "Export Articles", QMessageBox.ButtonRole.AcceptRole
+                    )
+                    cancel_button = dialog.addButton(
+                        QMessageBox.StandardButton.Cancel
+                    )
+                    dialog.setDefaultButton(export_button)
+                    allowed_buttons = (export_button,)
+                dialog.exec()
+                chosen = dialog.clickedButton()
+
+                if chosen not in allowed_buttons:
                     runner.end()
                     return
-                overwrite = answer == QMessageBox.StandardButton.Yes
-                runner.run(lambda emit: work(emit, overwrite), finished=finished, failed=failed)
+                if existing:
+                    mode = "overwrite" if chosen == overwrite_button else "merge"
+                else:
+                    # Preview found no existing matches: insert-only export needs
+                    # neither overwrite nor merge semantics.
+                    mode = "export"
+                runner.run(lambda emit: work(emit, mode), finished=finished, failed=failed)
 
             def finished(result) -> None:
                 runner.end()
                 if not result.get("ok"):
                     QMessageBox.critical(
                         self, title,
-                        "Export failed. The MDB was not changed by this export.\n\n"
+                        "Article export did not complete. Check the details below; if ODB root objects "
+                        "were created before an OCD write failure, they are safe to reuse on retry.\n\n"
                         f"{result.get('error', 'unknown error')}\n\nMDB: {session.mdb_path}",
                     )
                     return
                 text = (
                     f"{'Created new MDB' if created else 'Updated existing MDB'}:\n{session.mdb_path}\n\n"
                     f"Articles inserted: {result['inserted']}\n"
-                    f"Articles updated: {result['updated']}\n"
-                    f"Articles skipped (unchanged, declined or ambiguous): {result['skipped']}\n"
+                    f"Articles {'merged/updated' if result.get('mode') == 'merge' else ('exported' if result.get('mode') == 'export' else 'overwritten')}: {result['updated']}\n"
+                    + (f"Articles skipped (overwrite declined): {result['skipped_existing']}\n"
+                       if result.get("skipped_existing") else "")
+                    + (f"Articles unchanged: {result['unchanged']}\n"
+                       if result.get("unchanged") else "")
                     + (f"Ambiguous matches (not modified): {result['skipped_ambiguous']}\n"
                        if result.get("skipped_ambiguous") else "")
                     + f"Code schemes created: {result['schemes_created']}"
+                    + (f"\nODB root objects created: {result.get('odb_objects_created', 0)}"
+                       if result.get("odb") is not None else "")
+                    + (f"\nODB root objects reused: {result.get('odb_objects_reused', 0)}"
+                       if result.get("odb") is not None else "")
                     + (f"\nExisting links preserved (not re-pointed): {result['links_preserved']}"
                        if result.get("links_preserved") else "")
                 )
@@ -2399,7 +2500,8 @@ class MainWindow(QMainWindow):
                 runner.end()
                 QMessageBox.critical(
                     self, title,
-                    "Export failed. The MDB was not changed by this export.\n\n"
+                    "Article export did not complete. Check the details below; a failure after ODB "
+                    "object creation may leave verified, reusable root objects in the ODB MDB.\n\n"
                     f"{message}\n\nMDB: {session.mdb_path}",
                 )
 

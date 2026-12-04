@@ -130,4 +130,4 @@ def test_articles_page_odb_lookup_resolves_permutation_through_base():
     page._odb_metadata_by_code = {"BASE1": ("ODB", "hmx", "pk", "W_BASE1")}
     assert page._odb_values_for_code("BASE1-A", "BASE1") == ("ODB", "hmx", "pk", "W_BASE1")
     assert page._odb_values_for_code("BASE1", "") == ("ODB", "hmx", "pk", "W_BASE1")
-    assert page._odb_values_for_code("OTHER", "OTHER") == ("", "", "", "W_OTHER")
+    assert page._odb_values_for_code("OTHER", "OTHER") == ("", "", "", "")

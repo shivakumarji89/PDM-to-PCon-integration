@@ -16,10 +16,11 @@ from core.enums import SnapshotStatus, WorkflowStep
 from models.project import Project
 from services.base_service import BaseService
 from services.snapshot_serialization import snapshot_from_dict, snapshot_to_dict
+from models.mdb_export_session import MdbExportSession
 
 #: On-disk format marker and current schema version for ``.mkproj`` files.
 PROJECT_FORMAT = "mkproj"
-PROJECT_VERSION = 1
+PROJECT_VERSION = 2
 #: Default project file extension.
 PROJECT_SUFFIX = ".mkproj"
 
@@ -45,35 +46,85 @@ class ProjectService(BaseService):
 
     # -- lifecycle ---------------------------------------------------------
     def new_project(self, name: str = "") -> None:
-        """Start a fresh project: discard the active snapshot and reset state."""
-        self.context.snapshot_manager.clear_snapshot()
+        """Start a fresh project and clear all project-scoped snapshot references.
+
+        Per-product MDB session files are deliberately retained on disk; they
+        remain recoverable if the user later reopens that product's project.
+        """
+        context = self.context
+        context.register_pdm_snapshot(None)
+        context.register_mdb_import_snapshot(None)
+        context.register_mdb_export_snapshot(None)
+        context.register_qa_snapshot(None)
+        context.register_maintenance_repository_info(None)
+        context.register_maintenance_snapshot(None)
+        context.activate_snapshot_source("pdm")
+        context.snapshot_manager.clear_snapshot()
         self._name = name
         self._path = None
+
+    @staticmethod
+    def _snapshot_payload(snapshot):
+        return snapshot_to_dict(snapshot) if snapshot is not None else None
 
     def save_project(
         self, path: str | Path, name: str = "", current_step: str = ""
     ) -> Path:
-        """Write the active session to ``path`` as a ``.mkproj`` JSON document.
+        """Persist the complete Workbench workspace and its external MDB link.
 
-        ``current_step`` is the workflow step value to restore on reopen. Raises
-        :class:`ValueError` when there is no active snapshot to save.
+        The MDB itself remains an external file; the project stores its absolute
+        path plus the full per-product export-session identity maps so reopening
+        does not silently start a new export session.
         """
-        snapshot = self.context.active_snapshot
-        if snapshot is None:
+        context = self.context
+        active = context.active_snapshot
+        pdm = context.pdm_snapshot
+        mdb_import = context.mdb_import_snapshot
+        if pdm is None and context.snapshot_source == "pdm":
+            pdm = active
+        if mdb_import is None and context.snapshot_source == "mdb_import":
+            mdb_import = active
+        if active is None and pdm is None and mdb_import is None:
             raise ValueError("No active snapshot to save.")
 
         target = Path(path)
         if target.suffix == "":
             target = target.with_suffix(PROJECT_SUFFIX)
         target.parent.mkdir(parents=True, exist_ok=True)
-
         name = name or self._name or target.stem
+
+        # The product session is already maintained independently per product.
+        # Embed a copy in the project as well, so project portability/recovery
+        # does not depend on the LocalAppData session file surviving.
+        session = None
+        session_owner = pdm or active
+        if session_owner is not None and session_owner.product is not None:
+            session = context.mdb_export_session_service.load(session_owner)
+        session_payload = session.to_dict() if session is not None else None
+        if session_payload is not None:
+            session_payload["mdb_file_available_at_save"] = Path(session.mdb_path).is_file()
+
+        repository_info = context.maintenance_repository_info
+        # Repository metadata is JSON-only (paths, names, package identity and flags).
+        # Round-trip through JSON to reject accidental runtime objects before writing.
+        repository_payload = (
+            json.loads(json.dumps(repository_info, ensure_ascii=False))
+            if repository_info is not None else None
+        )
         document = {
             "format": PROJECT_FORMAT,
             "version": PROJECT_VERSION,
             "name": name,
             "current_step": current_step,
-            "snapshot": snapshot_to_dict(snapshot),
+            "snapshot_source": context.snapshot_source,
+            # Legacy key: retains compatibility with v1 readers and scripts.
+            "snapshot": self._snapshot_payload(active),
+            "pdm_snapshot": self._snapshot_payload(pdm),
+            "mdb_import_snapshot": self._snapshot_payload(mdb_import),
+            "mdb_export_snapshot": self._snapshot_payload(context.mdb_export_snapshot),
+            "qa_snapshot": self._snapshot_payload(context.qa_snapshot),
+            "mdb_export_session": session_payload,
+            "maintenance_repository_info": repository_payload,
         }
         target.write_text(
             json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -81,38 +132,87 @@ class ProjectService(BaseService):
 
         self._name = name
         self._path = target
-        # A freshly-saved snapshot is no longer "modified".
-        snapshot.status = SnapshotStatus.READY
+        if active is not None:
+            active.status = SnapshotStatus.READY
         return target
 
     def read_project(self, path: str | Path) -> Project:
-        """Read and reconstruct a project without changing active application state.
-
-        Safe to run in a worker thread: this performs file I/O and pure snapshot
-        deserialization only. The returned Project is activated on the GUI thread.
-        """
+        """Read and reconstruct a project without changing active application state."""
         source = Path(path)
         document = json.loads(source.read_text(encoding="utf-8"))
         if not isinstance(document, dict) or document.get("format") != PROJECT_FORMAT:
             raise ValueError(f"Not a {PROJECT_SUFFIX} project file: {source}")
 
-        snapshot = snapshot_from_dict(document.get("snapshot") or {})
+        legacy_snapshot = snapshot_from_dict(document.get("snapshot") or {})
+        is_v2 = int(document.get("version", 1) or 1) >= 2
+        if is_v2:
+            pdm_data = document.get("pdm_snapshot")
+            mdb_data = document.get("mdb_import_snapshot")
+            export_data = document.get("mdb_export_snapshot")
+            qa_data = document.get("qa_snapshot")
+            pdm_snapshot = snapshot_from_dict(pdm_data) if pdm_data else None
+            mdb_import_snapshot = snapshot_from_dict(mdb_data) if mdb_data else None
+            mdb_export_snapshot = snapshot_from_dict(export_data) if export_data else None
+            qa_snapshot = snapshot_from_dict(qa_data) if qa_data else None
+            source_name = document.get("snapshot_source", "pdm")
+            if source_name not in {"pdm", "mdb_import"}:
+                source_name = "pdm"
+            active_snapshot = (
+                mdb_import_snapshot if source_name == "mdb_import" else pdm_snapshot
+            ) or legacy_snapshot
+        else:
+            # v1 projects held only one snapshot, historically treated as PDM.
+            pdm_snapshot = legacy_snapshot
+            mdb_import_snapshot = None
+            mdb_export_snapshot = None
+            qa_snapshot = None
+            source_name = "pdm"
+            active_snapshot = legacy_snapshot
+
+        session_payload = document.get("mdb_export_session")
+        if session_payload is not None:
+            # Validate before activation; never silently ignore malformed identity maps.
+            MdbExportSession.from_dict(session_payload)
+        repository_info = document.get("maintenance_repository_info")
+        if repository_info is not None and not isinstance(repository_info, dict):
+            raise ValueError("Project maintenance repository metadata is invalid.")
+
         return Project(
             name=document.get("name", "") or source.stem,
-            selected_product=snapshot.product,
-            snapshot=snapshot,
+            selected_product=active_snapshot.product if active_snapshot else None,
+            snapshot=active_snapshot,
             current_step=self._step_from(document.get("current_step")),
+            pdm_snapshot=pdm_snapshot,
+            mdb_import_snapshot=mdb_import_snapshot,
+            mdb_export_snapshot=mdb_export_snapshot,
+            qa_snapshot=qa_snapshot,
+            snapshot_source=source_name,
+            mdb_export_session=session_payload,
+            maintenance_repository_info=repository_info,
         )
 
     def activate_project(self, project: Project, path: str | Path) -> Project:
-        """Publish a previously-read project into active application state.
+        """Restore all snapshots, repository metadata and the product MDB session."""
+        context = self.context
+        # Publish both sources before selecting the active one. This avoids
+        # treating an imported MDB snapshot as the PDM baseline.
+        context.register_pdm_snapshot(project.pdm_snapshot or (
+            project.snapshot if project.snapshot_source == "pdm" else None
+        ))
+        context.register_mdb_import_snapshot(project.mdb_import_snapshot)
+        context.register_mdb_export_snapshot(project.mdb_export_snapshot)
+        context.register_qa_snapshot(project.qa_snapshot)
+        context.register_maintenance_repository_info(project.maintenance_repository_info)
+        context.activate_snapshot_source(project.snapshot_source)
+        # Legacy projects have no source-specific fields; their snapshot is PDM.
+        if context.active_snapshot is None and project.snapshot is not None:
+            context.snapshot_manager.load_snapshot(project.snapshot)
+            context.adopt_loaded_pdm_snapshot()
 
-        Must be called on the GUI thread because it mutates the shared context.
-        """
-        self.context.snapshot_manager.load_snapshot(project.snapshot)
-        # A saved project is a PDM-side working snapshot: publish it as such so
-        # Maintenance's PDM tab resolves it (the MDB snapshot is left alone).
-        self.context.adopt_loaded_pdm_snapshot()
+        if project.mdb_export_session is not None:
+            session = MdbExportSession.from_dict(project.mdb_export_session)
+            context.mdb_export_session_service.save(session)
+
         self._name = project.name
         self._path = Path(path)
         return project
@@ -127,10 +227,8 @@ class ProjectService(BaseService):
         return self.activate_project(project, path)
 
     def close_project(self) -> None:
-        """Discard the active snapshot and clear project state."""
-        self.context.snapshot_manager.clear_snapshot()
-        self._name = ""
-        self._path = None
+        """Discard in-memory project state without deleting any linked MDB file."""
+        self.new_project()
 
     # -- helpers -----------------------------------------------------------
     @staticmethod
