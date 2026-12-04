@@ -17,12 +17,23 @@ class SharedToolbar(QFrame):
     CONTROL_SPACING = theme.SPACE_2
     GROUP_SPACING = theme.SPACE_2
 
-    def __init__(self, parent: QWidget | None = None, *, title: str = "") -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        title: str = "",
+        surface: bool = True,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("wfShellToolbar")
-        self.setStyleSheet(
+        surface_style = (
             f"QFrame#wfShellToolbar {{ background: {theme.WB_SURFACE}; "
-            f"border: 1px solid {theme.WB_BORDER}; border-radius: {theme.RADIUS_LG}px; }} "
+            f"border: 1px solid {theme.WB_BORDER}; border-radius: {theme.RADIUS_LG}px; }}"
+            if surface
+            else "QFrame#wfShellToolbar { background: transparent; border: none; }"
+        )
+        self.setStyleSheet(
+            surface_style + " "
             "QLabel, QCheckBox { background: transparent; } "
             f"QCheckBox::indicator {{ width: 16px; height: 16px; "
             f"border: 1px solid {theme.LINE_STRONG}; border-radius: 4px; "
