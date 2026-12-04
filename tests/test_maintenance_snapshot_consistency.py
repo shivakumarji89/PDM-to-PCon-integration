@@ -149,6 +149,27 @@ def test_articles_switch_leaks_no_stale_selection_or_filter():
     assert page._active_set_ids is None
 
 
+def test_product_range_checkbox_selects_and_deselects_only_its_articles():
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+
+    # The dedicated Export column keeps group and article checkboxes separate
+    # from their descriptive labels.
+    range_checkbox = page._table.item(0, 0)
+    range_label = page._table.item(0, 1)
+    assert range_checkbox is not None
+    assert range_checkbox.data(page._EXPORT_IDS_ROLE)
+    assert range_label is not None
+    assert range_label.data(Qt.ItemDataRole.UserRole) == "__product_range_header__"
+
+    range_ids = set(range_checkbox.data(page._EXPORT_IDS_ROLE))
+    range_checkbox.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == range_ids
+
+    range_checkbox.setCheckState(Qt.CheckState.Unchecked)
+    assert page.selected_export_article_ids() == set()
+
+
 def test_articles_mdb_stays_read_only():
     ctx = _context()
     page = _page(ArticlesPage, ctx)
@@ -187,7 +208,7 @@ def test_maintenance_article_field_edit_marks_pdm_snapshot_modified(monkeypatch)
     calls = []
     monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
     first_article_row = _article_row_indexes(page)[0]  # row 0 is a Product Range header
-    item = page._table.item(first_article_row, 6)  # Relation Object
+    item = page._table.item(first_article_row, 7)  # Relation Object
     assert item is not None
     item.setText("PA_MAINTENANCE_TEST")
 
