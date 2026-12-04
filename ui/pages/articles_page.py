@@ -85,13 +85,14 @@ _COL_BASE = 2        # Base Article (derived prefix, read-only)
 _COL_REMAINING = 3   # Remaining Characters (derived tail, read-only)
 _COL_SHORT = 4       # Short Text workflow key (read-only)
 _COL_LONG = 5        # Long Text workflow key (read-only)
-_COL_RELATION = 6    # Relation Object (editable, default P_<base>)
-_COL_SCHEME = 7      # Code Scheme (editable)
-_COL_ODB_TYPE = 8    # ODB / OFML type (read-only)
-_COL_ODB_MF = 9      # ODB manufacturer (read-only)
-_COL_ODB_PK = 10     # ODB product line (read-only)
-_COL_ODB_NAME = 11   # ODB name (read-only)
-_COL_ORDER = 12      # Hidden natural-order sort key.
+_COL_ENGLISH = 6     # English artshort translation (editable, Text workflow source)
+_COL_RELATION = 7    # Relation Object (editable, default P_<base>)
+_COL_SCHEME = 8      # Code Scheme (editable)
+_COL_ODB_TYPE = 9    # ODB / OFML type (read-only)
+_COL_ODB_MF = 10     # ODB manufacturer (read-only)
+_COL_ODB_PK = 11     # ODB product line (read-only)
+_COL_ODB_NAME = 12   # ODB name (read-only)
+_COL_ORDER = 13      # Hidden natural-order sort key.
 
 
 class _ArticleTextDelegate(QStyledItemDelegate):
@@ -502,11 +503,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _build_table(self) -> QWidget:
-        self._table = QTableWidget(0, 13, self)
+        self._table = QTableWidget(0, 14, self)
         self._table.setObjectName("articlesTable")
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "Short Text", "Long Text", "English Description", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
@@ -552,6 +553,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # space too aggressively. Users can still resize columns manually.
         header.setSectionResizeMode(_COL_SHORT, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_LONG, QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(_COL_ENGLISH, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_RELATION, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_SCHEME, QHeaderView.ResizeMode.Interactive)
         for column in (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME):
@@ -560,6 +562,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setColumnWidth(_COL_LEN, 48)
         self._table.setColumnWidth(_COL_SHORT, 300)
         self._table.setColumnWidth(_COL_LONG, 430)
+        self._table.setColumnWidth(_COL_ENGLISH, 300)
         self._table.setColumnWidth(_COL_RELATION, 180)
         self._table.setColumnWidth(_COL_SCHEME, 160)
         self._table.setColumnWidth(_COL_ODB_TYPE, 150)
@@ -1970,7 +1973,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _populate_individual(self, rows: list[tuple]) -> None:
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "Short Text", "Long Text", "English Description", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
@@ -2045,6 +2048,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 )
                 self._table.setItem(row, column, text_id_item)
     
+            # Editable English artshort translation. The Text workflow
+            # owns this value; this cell edits that same TextBlock directly.
+            english_item = self._make_english_description_item(base)
+            self._table.setItem(row, _COL_ENGLISH, english_item)
+
             # Editable: relation object defaults to P_<base>; the user's
             # override (member.relation_object) wins when present.
             relation_default = member.relation_object or (f"P_{base}" if base else "")
@@ -2073,7 +2081,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         distinct variants, with per-base text/relation applying to all members."""
         self._table.setHorizontalHeaderLabels(
             ["Base Article", "Length", "Variants", "",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "Short Text", "Long Text", "English Description", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
@@ -2171,6 +2179,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     "Text workflow identifier. Edit the four language values in the Text workflow."
                 )
                 self._table.setItem(row, column, text_id_item)
+            # One shared artshort TextBlock per Base Article group.
+            english_item = self._make_english_description_item(base)
+            self._table.setItem(row, _COL_ENGLISH, english_item)
             self._table.setItem(
                 row, _COL_RELATION,
                 QTableWidgetItem(
@@ -2485,6 +2496,25 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._sync_export_row_checkboxes()
         self._update_export_header_state()
 
+    def _make_english_description_item(self, base: str) -> QTableWidgetItem:
+        """Return the editable English value for the Base Article's artshort block."""
+        snapshot = self._context.active_snapshot
+        service = self._context.engineering_text_service
+        blocks = service.ensure_text_blocks(snapshot)
+        key = str(base or "").strip()
+        block = next(
+            (entry for entry in blocks
+             if entry.type_code == "artshort" and entry.name == key),
+            None,
+        )
+        item = QTableWidgetItem(block.get_language("en") if block else "")
+        if block is not None:
+            item.setData(Qt.ItemDataRole.UserRole, block)
+        item.setToolTip(
+            "Edit the English artshort translation. Changes are reflected in the Text workflow."
+        )
+        return item
+
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating:
             return
@@ -2501,7 +2531,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if column == _COL_LEN:
             self._on_base_length_cell_changed(item)
             return
-        if column not in (_COL_SHORT, _COL_LONG, _COL_RELATION, _COL_SCHEME):
+        if column == _COL_ENGLISH:
+            block = item.data(Qt.ItemDataRole.UserRole)
+            if block is None:
+                return
+            if self._context.engineering_text_service.set_language(
+                block, "en", item.text()
+            ):
+                if getattr(self.window(), "_active_module", None) == WorkbenchModule.MAINTENANCE:
+                    self._context.snapshot_manager.mark_modified()
+            return
+        if column not in (_COL_RELATION, _COL_SCHEME):
             return
         source = self._table.item(item.row(), _COL_SOURCE)
         record = source.data(Qt.ItemDataRole.UserRole) if source else None
