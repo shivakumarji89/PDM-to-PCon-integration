@@ -6,7 +6,7 @@ container, spacing, sizing and presentation metrics. Metrics mirror Articles.
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QAbstractButton,
+    QPushButton,
     QComboBox,
     QDateEdit,
     QFrame,
@@ -35,16 +35,17 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
         edit.setMaximumWidth(16777215)
         edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-    for button in toolbar.findChildren(QAbstractButton):
+    for button in toolbar.findChildren(QPushButton):
         button.setMinimumHeight(control_height)
         button.setMaximumHeight(control_height)
         button.setMinimumWidth(max(96, button.minimumWidth()))
         button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
 
-    for control in toolbar.findChildren((QComboBox, QSpinBox, QDateEdit)):
-        control.setMinimumHeight(control_height)
-        control.setMaximumHeight(control_height)
-        control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+    for control_type in (QComboBox, QSpinBox, QDateEdit):
+        for control in toolbar.findChildren(control_type):
+            control.setMinimumHeight(control_height)
+            control.setMaximumHeight(control_height)
+            control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
 
 class SharedToolbar(QFrame):
