@@ -31,7 +31,9 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
     for edit in toolbar.findChildren(QLineEdit):
         edit.setMinimumHeight(control_height)
         edit.setMaximumHeight(control_height)
-        edit.setMinimumWidth(max(240, edit.minimumWidth()))
+        configured_minimum = edit.property("toolbarMinimumWidth")
+        minimum_width = int(configured_minimum) if configured_minimum is not None else 240
+        edit.setMinimumWidth(minimum_width)
         edit.setMaximumWidth(16777215)
         edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
