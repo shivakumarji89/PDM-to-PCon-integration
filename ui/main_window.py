@@ -2449,7 +2449,7 @@ class MainWindow(QMainWindow):
                 text = (
                     f"{'Created new MDB' if created else 'Updated existing MDB'}:\n{session.mdb_path}\n\n"
                     f"Articles inserted: {result['inserted']}\n"
-                    f"Articles {'merged/updated' if result.get('mode') == 'merge' else 'overwritten'}: {result['updated']}\n"
+                    f"Articles {'merged/updated' if result.get('mode') == 'merge' else ('exported' if result.get('mode') == 'export' else 'overwritten')}: {result['updated']}\n"
                     + (f"Articles skipped (overwrite declined): {result['skipped_existing']}\n"
                        if result.get("skipped_existing") else "")
                     + (f"Articles unchanged: {result['unchanged']}\n"
