@@ -1825,25 +1825,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             else:
                 visible_count = len(group_rows)
             full_count = full_counts.get(group_name, 0)
-            header_item = QTableWidgetItem(
-                f"{group_name}  {visible_count:,} ({full_count:,})"
-            )
-            font = header_item.font()
-            font.setBold(True)
-            header_item.setFont(font)
-            header_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            header_item.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
-            self._table.setItem(header_row, _COL_SOURCE, header_item)
-            self._table.setSpan(
-                header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
-            )
             range_article_ids = {
                 str(article.id) for _family, _member, article in group_rows
                 if article is not None and getattr(article, "id", None) is not None
             }
-            range_checkbox = QTableWidgetItem()
+            # Put the Product Range checkbox inside the heading cell, immediately
+            # to the right of the dedicated Export checkbox column.
+            range_checkbox = QTableWidgetItem(
+                f"{group_name}  {visible_count:,} ({full_count:,})"
+            )
+            font = range_checkbox.font()
+            font.setBold(True)
+            range_checkbox.setFont(font)
+            range_checkbox.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
             self._set_export_checkbox_item(range_checkbox, range_article_ids, group_header=True)
-            self._table.setItem(header_row, _COL_EXPORT, range_checkbox)
+            self._table.setItem(header_row, _COL_SOURCE, range_checkbox)
+            self._table.setSpan(
+                header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
+            )
             if self._group_by_base:
                 self._populate_grouped(group_rows)
             else:
@@ -2150,9 +2149,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, _COL_EXPORT)
-            if item is not None:
-                ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
+            for column in (_COL_EXPORT, _COL_SOURCE):
+                item = self._table.item(row, column)
+                if item is not None:
+                    ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
         return ids
 
     def _update_export_header_state(self) -> None:
@@ -2187,17 +2187,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         try:
             for row in range(self._table.rowCount()):
-                item = self._table.item(row, _COL_EXPORT)
-                if item is None:
-                    continue
-                ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
-                selected_count = len(ids & self._export_selected_article_ids)
-                state = (
-                    Qt.CheckState.Unchecked if selected_count == 0
-                    else Qt.CheckState.Checked if selected_count == len(ids)
-                    else Qt.CheckState.PartiallyChecked
-                )
-                item.setCheckState(state)
+                for column in (_COL_EXPORT, _COL_SOURCE):
+                    item = self._table.item(row, column)
+                    if item is None or item.data(self._EXPORT_IDS_ROLE) is None:
+                        continue
+                    ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
+                    selected_count = len(ids & self._export_selected_article_ids)
+                    state = (
+                        Qt.CheckState.Unchecked if selected_count == 0
+                        else Qt.CheckState.Checked if selected_count == len(ids)
+                        else Qt.CheckState.PartiallyChecked
+                    )
+                    item.setCheckState(state)
         finally:
             self._populating = False
 
@@ -2410,7 +2411,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         column = item.column()
-        if column == _COL_EXPORT and item.data(self._EXPORT_IDS_ROLE) is not None:
+        if column in (_COL_EXPORT, _COL_SOURCE) and item.data(self._EXPORT_IDS_ROLE) is not None:
             ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
             if item.checkState() == Qt.CheckState.Checked:
                 self._export_selected_article_ids.update(ids)
