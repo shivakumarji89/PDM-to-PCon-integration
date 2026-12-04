@@ -1,5 +1,6 @@
 from models.article import Article
 from models.article_set import ArticleSet, SetAttribute, SetValue
+from models.engineering import Engineering
 from models.engineering_family import EngineeringFamily
 from models.member_article import MemberArticle
 from models.product import Product
@@ -31,9 +32,7 @@ def make_snapshot():
         article_code_scheme_ids={"a1": "s1", "a2": "s2", "a3": "s2"},
         base_length_overrides={"BASE-1": 4, "BASE-2": 4},
         scope_reduced_articles={"m1": ("BASE", ""), "m2": ("BASE", ""), "m3": ("BASE", "")},
-        engineering=__import__("models.engineering", fromlist=["Engineering"]).Engineering(
-            families=[family]
-        ),
+        engineering=Engineering(families=[family]),
         article_sets=[
             ArticleSet(
                 id="set1",
