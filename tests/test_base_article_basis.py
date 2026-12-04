@@ -411,6 +411,42 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     assert data_rows == len(page._rows)
 
 
+def test_articles_odb_name_uses_mdb_value_or_generated_base_fallback():
+    from ui.pages.articles_page import ArticlesPage
+    from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
+
+    ctx, _snap = _page_ctx()
+    page = ArticlesPage(ctx)
+    page._odb_identity = ("hmx", "ratiodesks")
+    page._odb_program_from_mdb = False
+    page._odb_metadata_by_code = {
+        PACKAGE_DEFAULT_KEY: ("ODB", "mdb-mf", "mdb-pk", ""),
+        "ARTICLE-1": ("", "", "", "W_MDB_NAME"),
+        "ARTICLE-2": ("", "", "", ""),
+    }
+
+    # An exact MDB ODB Name wins over the generated fallback.
+    assert page._odb_values_for_code("ARTICLE-1", "BASE-1")[3] == "W_MDB_NAME"
+    # Missing/blank MDB ODB Name is generated from the resolved Base Article.
+    assert page._odb_values_for_code("ARTICLE-2", "BASE-2")[3] == "W_BASE-2"
+    # A populated MDB base row is used even when the exact article row is blank.
+    page._odb_metadata_by_code["BASE-3"] = ("", "", "", "W_BASE_FROM_MDB")
+    assert page._odb_values_for_code("ARTICLE-3", "BASE-3")[3] == "W_BASE_FROM_MDB"
+
+
+def test_grouped_base_rows_keep_individual_export_checkboxes():
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QTableWidgetItem
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, _snap = _page_ctx()
+    page = ArticlesPage(ctx)
+    item = QTableWidgetItem("ONLY-BASE-IN-RANGE")
+    page._set_export_checkbox_item(item, {"article-1"})
+    assert item.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    assert item.checkState() == Qt.CheckState.Unchecked
+
+
 def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     from core.modules import WorkbenchModule
     from ui.pages.articles_page import ArticlesPage
