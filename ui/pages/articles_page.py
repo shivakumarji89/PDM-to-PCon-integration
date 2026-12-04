@@ -517,11 +517,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table = QTableWidget(0, 14, self)
         self._table.setObjectName("articlesTable")
         self._table.setHorizontalHeaderLabels(
-            ["Export", "Source Article", "Len", "Base Article", "Remaining",
+            ["", "Source Article", "Len", "Base Article", "Remaining",
              "Short Text", "Long Text", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
+        export_header = self._table.horizontalHeaderItem(_COL_EXPORT)
+        if export_header is not None:
+            export_header.setToolTip("Select or deselect all visible Articles for MDB export.")
         self._table.setColumnHidden(_COL_ORDER, True)
         # Keep ODB metadata available to the exporter, but remove these
         # package-level read-only fields from the Articles reduction grid.
