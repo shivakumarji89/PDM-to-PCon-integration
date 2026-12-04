@@ -23,13 +23,13 @@ MUTED = "#63707e"        # helper / disabled text
 LINE = "#e1e6ec"         # borders / dividers
 SURFACE = "#ffffff"      # panels / inputs
 CANVAS = "#f4f6f8"       # window background
-ACCENT = "#6DAE1F"       # primary / current
-ACCENT_DARK = "#4D941D"
+ACCENT = "#95C11F"       # primary / current
+ACCENT_DARK = "#95C11F"
 
-COLOR_OK = "#1f9d55"
+COLOR_OK = "#95C11F"
 COLOR_WARNING = "#c77f0a"
-COLOR_ERROR = "#c0392b"
-COLOR_INFO = "#6DAE1F"
+COLOR_ERROR = "#FF3300"
+COLOR_INFO = "#95C11F"
 COLOR_MUTED = "#63707e"
 
 # Additive V1 surfaces / soft tints (design system).
@@ -47,12 +47,12 @@ INFO_SOFT = "#F1F7E8"
 # the tokens above. Meaning: green = ready/valid, red = failed/attention,
 # amber = pending/caution, neutral = informational/inactive.
 # --------------------------------------------------------------------------
-WB_GREEN = "#6DAE1F"
-WB_GREEN_DARK = "#4D941D"
+WB_GREEN = "#95C11F"
+WB_GREEN_DARK = "#95C11F"
 WB_GREEN_SOFT = "#F1F7E8"      # light green background
 WB_GREEN_BORDER = "#CFE3B0"
-WB_RED = "#E8341C"
-WB_RED_DARK = "#C42A15"
+WB_RED = "#FF3300"
+WB_RED_DARK = "#FF3300"
 WB_RED_SOFT = "#FFF1EE"        # light red background
 WB_RED_BORDER = "#F5C2BA"
 WB_AMBER = "#D9822B"
