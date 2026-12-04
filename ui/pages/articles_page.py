@@ -5,8 +5,8 @@ code into a common **Base Article** (the shared leading characters) and the
 variable **Remaining Characters**, with a **Len** column showing each article's
 base length. The base length is applied per *subset*: narrow the table with the
 search box, set a base length, and click **Apply base length** to stamp it onto
-the shown rows. Short/Long text are editable inline. All data comes from the
-active snapshot (no database queries); edits update the in-memory members only.
+the shown rows. Short/Long Text display the resolved Base Article identifier
+used by the Text workflow. All data comes from the active snapshot.
 """
 from __future__ import annotations
 
