@@ -362,16 +362,63 @@ def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
     assert not any("PDM.A_" in c.name for c in snap.engineering.classes)
 
 
-def test_articles_page_buckets_rows_by_canonical_base():
+def test_articles_page_groups_by_product_range_not_class_creation_basis():
     from core.modules import WorkbenchModule
     from ui.pages.articles_page import ArticlesPage
 
     ctx, snap = _page_ctx()
+    product_ids = list(dict.fromkeys(
+        str(a.product_id) for a in snap.articles if a.product_id
+    ))
+    snap.product_range = {
+        product_id: ("Range Alpha" if index == 0 else "Range Beta")
+        for index, product_id in enumerate(product_ids)
+    }
+    snap.class_group_basis = BASE_ARTICLE_BASIS
+    snap.class_group_names = {"Range Alpha": "Class-Creation Rename"}
     page = ArticlesPage(ctx)
     page._active_module = WorkbenchModule.MAINTENANCE
     page.refresh()
-    buckets = dict((name, len(rows)) for name, rows in page._article_class_groups(page._rows))
-    assert buckets == {"PDM.A": 2, "PDM-2": 1, "PDM-3": 1, "PDM-4": 1}
+
+    groups = page._article_product_range_groups(page._rows)
+    assert [name for name, _rows in groups] == ["Range Alpha", "Range Beta"]
+    assert sum(len(rows) for _name, rows in groups) == len(page._rows)
+
+    # Changing Class Creation's grouping basis and names cannot change the
+    # Articles display grouping.
+    before = [(name, [row[2].id for row in rows]) for name, rows in groups]
+    snap.class_group_basis = "article_set"
+    snap.class_group_names = {"Range Alpha": "Another Rename"}
+    after = [
+        (name, [row[2].id for row in rows])
+        for name, rows in page._article_product_range_groups(page._rows)
+    ]
+    assert after == before
+
+
+def test_articles_page_keeps_rows_without_product_range_as_unassigned():
+    from core.modules import WorkbenchModule
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, snap = _page_ctx()
+    product_ids = list(dict.fromkeys(
+        str(a.product_id) for a in snap.articles if a.product_id
+    ))
+    snap.product_range = {product_id: "Assigned Range" for product_id in product_ids}
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.MAINTENANCE
+    page.refresh()
+
+    missing_id = product_ids[0]
+    snap.product_range.pop(missing_id)
+    groups = page._article_product_range_groups(page._rows)
+    assert groups[-1][0] == "Unassigned"
+    unassigned_ids = {row[2].id for row in groups[-1][1]}
+    assert unassigned_ids == {
+        row[2].id for row in page._rows
+        if str(row[2].product_id) == missing_id
+    }
+    assert sum(len(rows) for _name, rows in groups) == len(page._rows)
 
 
 # -- export selection with a base that resolves ONLY through the price tier ------------------
