@@ -895,7 +895,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "neutral" if not total else ("danger" if issues else "success"),
                 "!" if issues else "\u2713",
             )
-            # The filtered article count is shown in each class-group heading,
+            # The filtered article count is shown in each Product Range heading,
             # so do not repeat it as a separate line above the table.
             self._shell_card.set_subtitle("")
 
@@ -2505,7 +2505,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if rows:
             item = self._table.item(rows[0].row(), _COL_SOURCE)
             record = item.data(Qt.ItemDataRole.UserRole) if item else None
-            if record and not isinstance(record, str):  # str = class-group header marker
+            if record and not isinstance(record, str):  # str = Product Range header marker
                 if record[0] == "__base__":
                     members = list(record[2])
                     lengths = [
@@ -2527,7 +2527,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
         item = self._table.item(rows[0].row(), _COL_SOURCE)
         record = item.data(Qt.ItemDataRole.UserRole) if item else None
-        if not record or isinstance(record, str):  # str = class-group header marker
+        if not record or isinstance(record, str):  # str = Product Range header marker
             return
         self._details_box.setVisible(True)
         if record[0] == "__base__":
