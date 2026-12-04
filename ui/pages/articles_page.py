@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QMessageBox,
     QPushButton,
     QToolButton,
     QComboBox,
@@ -50,6 +51,7 @@ from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
 from core.engines.status import warnings_text
 from PySide6.QtGui import QColor
+from services.article_removal_service import ArticleRemovalService
 from services.engineering.base_identity import (
     SOURCE_OVERRIDE,
     SOURCE_PRICE_BASE,
@@ -577,6 +579,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
         self._table.itemChanged.connect(self._on_item_changed)
+        self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._table.customContextMenuRequested.connect(self._on_table_context_menu)
         return self._table
 
     def _build_details_panel(self) -> QWidget:
@@ -1634,6 +1638,89 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Force the reduced view to rebuild for the new active set.
         self._auto_reduced_signature = object()
         self.refresh()
+
+    # -- selected line-item removal ---------------------------------------
+    def _selected_removal_article_ids(self) -> set[str]:
+        """Resolve selected table rows to their underlying source article IDs.
+
+        Individual view rows carry one (family, member, article) record;
+        grouped rows carry all members represented by that base article.
+        Class-group heading rows are intentionally ignored.
+        """
+        article_ids: set[str] = set()
+        for index in self._table.selectionModel().selectedRows():
+            item = self._table.item(index.row(), _COL_SOURCE)
+            record = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            if not isinstance(record, tuple) or not record:
+                continue
+            if record[0] == "__base__":
+                members = record[2]
+                for member in members:
+                    article_id = getattr(member, "article_id", None)
+                    if article_id is not None:
+                        article_ids.add(str(article_id))
+            elif len(record) >= 3:
+                article = record[2]
+                article_id = getattr(article, "id", None)
+                if article_id is not None:
+                    article_ids.add(str(article_id))
+        return article_ids
+
+    def _on_table_context_menu(self, position) -> None:
+        """Offer removal for the row under the pointer or the current multi-selection."""
+        index = self._table.indexAt(position)
+        if index.isValid():
+            selected_rows = {
+                row.row() for row in self._table.selectionModel().selectedRows()
+            }
+            if index.row() not in selected_rows:
+                self._table.clearSelection()
+                self._table.selectRow(index.row())
+
+        article_ids = self._selected_removal_article_ids()
+        menu = QMenu(self._table)
+        remove_action = menu.addAction("Remove Selected")
+        remove_action.setEnabled(bool(article_ids))
+        chosen = menu.exec(self._table.viewport().mapToGlobal(position))
+        if chosen is remove_action:
+            self._on_remove_selected_articles(article_ids)
+
+    def _on_remove_selected_articles(self, article_ids: set[str] | None = None) -> None:
+        """Delete selected line items from the active working snapshot after confirmation."""
+        snapshot = self._context.active_snapshot
+        targets = set(article_ids or self._selected_removal_article_ids())
+        if snapshot is None or not targets:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Remove Selected Articles",
+            f"Remove {len(targets):,} selected article line item(s) from the active snapshot?\n\n"
+            "Their engineering members and article-specific links will also be removed. "
+            "Shared properties and options will be retained. This does not modify PDM.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        removed_count, removed_member_ids = ArticleRemovalService.remove(snapshot, targets)
+        if not removed_count:
+            return
+        for member_id in removed_member_ids:
+            self._base_len_by_member.pop(member_id, None)
+        self._export_selected_article_ids.difference_update(targets)
+        self._invalidate_validation(snapshot)
+        self._validation = None
+        self._auto_reduced_signature = object()
+        self._blocked_article_ids = frozenset(
+            aid for aid in self._blocked_article_ids if str(aid) not in targets
+        )
+        self._context.snapshot_manager.mark_modified()
+
+        self._rows = self._collect_rows()
+        self._rebuild_family_list()
+        self._populate_sets()
+        self._apply_filter()
 
     # -- filtering / populate ---------------------------------------------
     def _schedule_filter(self, *_args) -> None:
