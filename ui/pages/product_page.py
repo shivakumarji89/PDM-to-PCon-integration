@@ -641,8 +641,8 @@ class ProductPage(BasePage):
         if source_label is not None:
             effective_source = source if text else ""
             source_label.setText(effective_source or "—")
-            source_color = "#c62828" if effective_source == "PDM" else (
-                "#2e7d32" if effective_source == "MDB" else "#777777"
+            source_color = "#FF3300" if effective_source == "PDM" else (
+                "#95c11f" if effective_source == "MDB" else "#777777"
             )
             source_label.setStyleSheet(f"color: {source_color}; font-weight: 600;")
             source_label.setToolTip(
@@ -705,7 +705,7 @@ class ProductPage(BasePage):
             for field_name in ("status", "super_product"):
                 source_label = self._engineering_context_sources[field_name]
                 source_label.setText(fallback_source)
-                source_label.setStyleSheet("color: #c62828; font-weight: 600;")
+                source_label.setStyleSheet("color: #FF3300; font-weight: 600;")
                 source_label.setToolTip(
                     "Read from PDM; used because this field is not stored in the MDB."
                 )
