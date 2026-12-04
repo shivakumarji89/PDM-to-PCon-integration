@@ -1180,22 +1180,34 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
 
     def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
-        """Return stored ODB metadata; never infer a geometry name from the Article code."""
+        """Return MDB ODB metadata, proposing W_<base> when the MDB has no name."""
         from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
+        article_key = str(article_code or "").strip()
         base = str(base or "").strip()
         stored = ("", "", "", "")
-        for key in (str(article_code or "").strip(), base):
+        for key in (article_key, base):
             if key and key in self._odb_metadata_by_code:
                 stored = self._odb_metadata_by_code[key]
                 break
+        # Prefer an explicitly stored name on the exact article, then the base
+        # row. A blank exact-article value must not hide a populated base value.
+        stored_name = next(
+            (
+                str(self._odb_metadata_by_code[key][3] or "").strip()
+                for key in (article_key, base)
+                if key and key in self._odb_metadata_by_code
+                and len(self._odb_metadata_by_code[key]) > 3
+                and str(self._odb_metadata_by_code[key][3] or "").strip()
+            ),
+            "",
+        )
+        odb_name = stored_name or (f"W_{base}" if base else "")
         default = self._odb_metadata_by_code.get(PACKAGE_DEFAULT_KEY, ("", "", "", ""))
         manufacturer, label = getattr(self, "_odb_identity", ("", ""))
         if getattr(self, "_odb_program_from_mdb", False):
             from services.mdb_odb_metadata import PACKAGE_PROGRAM_KEY
             label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
-        # ODB Name is an explicit geometry reference from tCOMd_Article.
-        # A blank source value must remain blank in the UI; W_<base> is not a safe inference.
-        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], stored[3])
+        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], odb_name)
 
     def _mapping_signature(self):
         if self._mdb_mapping is None:
@@ -2095,7 +2107,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._set_export_checkbox_item(
                 base_item,
                 article_ids_by_base[base],
-                show_checkbox=len(order_keys) > 1,
+                show_checkbox=True,
             )
 
     _EXPORT_IDS_ROLE = Qt.ItemDataRole.UserRole + 1
