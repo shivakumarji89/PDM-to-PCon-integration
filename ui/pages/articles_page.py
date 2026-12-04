@@ -272,25 +272,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             "Set every article's base to the characters before its first dot."
         )
         self._dot_base_btn.clicked.connect(self._on_base_to_dot_all)
-        self._copy_long_btn = QPushButton("Copy Text", box)
-        self._copy_long_btn.setToolTip("Copy each shown article's Long Text into Short Text.")
-        self._copy_long_btn.clicked.connect(self._on_copy_long_to_short)
         self._components_btn = QPushButton("Filter Components", box)
         self._components_btn.setToolTip("Exclude component, accessory and hardware ranges.")
         self._components_btn.clicked.connect(self._on_filter_components)
-        clear_menu = QMenu(box)
-        clear_menu.addAction("Base Length", self._on_clear_length)
-        clear_menu.addAction("Long Text", self._on_clear_long)
-        clear_menu.addAction("Short Text", self._on_clear_short)
-
         self._actions_combo = QComboBox(box)
         self._actions_combo.addItem("Actions", None)
         self._actions_combo.addItem("Base to Dot (All)", "base_to_dot")
-        self._actions_combo.addItem("Copy Text", "copy_text")
         self._actions_combo.addItem("Filter Components", "filter_components")
         self._actions_combo.addItem("Clear Base Length", "clear_length")
-        self._actions_combo.addItem("Clear Long Text", "clear_long")
-        self._actions_combo.addItem("Clear Short Text", "clear_short")
         self._actions_combo.setToolTip("Choose an article action.")
         # Keep the compact toolbar control, but widen its popup so action labels
         # are fully readable instead of being elided to the combo's button width.
@@ -336,11 +325,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         action = self._actions_combo.itemData(index)
         handlers = {
             "base_to_dot": self._on_base_to_dot_all,
-            "copy_text": self._on_copy_long_to_short,
             "filter_components": self._on_filter_components,
             "clear_length": self._on_clear_length,
-            "clear_long": self._on_clear_long,
-            "clear_short": self._on_clear_short,
         }
         handler = handlers.get(action)
         if handler is not None:
@@ -1963,9 +1949,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             # Short/Long Text cells show the text-block key, not translated
             # content. TextPage uses this same key for artshort and artlong
             # records, where the four language values are authored.
-            text_block_id = str(
-                getattr(member, "reduced_article", "") or code or ""
-            ).strip()
+            # Use the exact Base Article resolved for this row. This is the
+            # same identifier used by the Articles export and Text workflow.
+            text_block_id = str(base or "").strip()
             for column in (_COL_SHORT, _COL_LONG):
                 text_id_item = QTableWidgetItem(text_block_id)
                 self._set_readonly(text_id_item)
@@ -2091,11 +2077,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
             # Both columns display the shared Text workflow key. The
             # artshort/artlong translations are maintained separately in Text.
-            text_block_id = str(
-                getattr(rep_member, "reduced_article", "")
-                or (rep_article.code if rep_article is not None else "")
-                or ""
-            ).strip()
+            # The group key is the Base Article used by export and Text workflow.
+            text_block_id = str(base or "").strip()
             for column in (_COL_SHORT, _COL_LONG):
                 text_id_item = QTableWidgetItem(text_block_id)
                 self._set_readonly(text_id_item)
