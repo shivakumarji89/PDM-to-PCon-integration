@@ -1960,21 +1960,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             len_item.setToolTip("Edit the base length for this article.")
             self._table.setItem(row, _COL_LEN, len_item)
     
-            # Editable: short text defaults to the generic product-TYPE name
-            # (product name up to the first '/', e.g. 'Always Chair') so the
-            # shortened article reads generically, not the full permutation; the
-            # user's override (member.short_description) wins when present.
-            short_default = member.short_description or (
-                self._context.product_type_name(article.product_id)
-                if article is not None else ""
-            ) or (article.description if article is not None else "")
-            self._table.setItem(row, _COL_SHORT, QTableWidgetItem(short_default))
-    
-            # Editable: long text defaults to the article's product name (from
-            # the shared product registry), falling back to the article's own
-            # name; the user's override (member.long_description) wins.
-            long_default = self._effective_long_text(member, article)
-            self._table.setItem(row, _COL_LONG, QTableWidgetItem(long_default))
+            # Short/Long Text cells show the text-block key, not translated
+            # content. TextPage uses this same key for artshort and artlong
+            # records, where the four language values are authored.
+            text_block_id = str(
+                getattr(member, "reduced_article", "") or code or ""
+            ).strip()
+            for column in (_COL_SHORT, _COL_LONG):
+                text_id_item = QTableWidgetItem(text_block_id)
+                self._set_readonly(text_id_item)
+                text_id_item.setToolTip(
+                    "Text workflow identifier. Edit the four language values in the Text workflow."
+                )
+                self._table.setItem(row, column, text_id_item)
     
             # Editable: relation object defaults to P_<base>; the user's
             # override (member.relation_object) wins when present.
@@ -2091,14 +2089,20 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._set_readonly(blank)
             self._table.setItem(row, _COL_REMAINING, blank)
 
-            short_default = rep_member.short_description or (
-                rep_article.description if rep_article is not None else ""
-            )
-            self._table.setItem(row, _COL_SHORT, QTableWidgetItem(short_default))
-            self._table.setItem(
-                row, _COL_LONG,
-                QTableWidgetItem(self._effective_long_text(rep_member, rep_article)),
-            )
+            # Both columns display the shared Text workflow key. The
+            # artshort/artlong translations are maintained separately in Text.
+            text_block_id = str(
+                getattr(rep_member, "reduced_article", "")
+                or (rep_article.code if rep_article is not None else "")
+                or ""
+            ).strip()
+            for column in (_COL_SHORT, _COL_LONG):
+                text_id_item = QTableWidgetItem(text_block_id)
+                self._set_readonly(text_id_item)
+                text_id_item.setToolTip(
+                    "Text workflow identifier. Edit the four language values in the Text workflow."
+                )
+                self._table.setItem(row, column, text_id_item)
             self._table.setItem(
                 row, _COL_RELATION,
                 QTableWidgetItem(
