@@ -86,7 +86,7 @@ def _article_row_indexes(page):
 
 
 def _codes(page):
-    return {page._table.item(r, 1).text() for r in _article_row_indexes(page)}
+    return {page._table.item(r, 0).text() for r in _article_row_indexes(page)}
 
 
 # -- shared source wrapper --------------------------------------------------
@@ -167,11 +167,11 @@ def test_product_range_checkbox_selects_and_deselects_only_its_articles():
         == "__product_range_header__"
     ]
     assert len(headers) == 2
-    range_a = page._table.item(headers[0], 1)
-    range_b = page._table.item(headers[1], 1)
+    range_a = page._table.item(headers[0], 0)
+    range_b = page._table.item(headers[1], 0)
     assert range_a is not None and range_b is not None
     assert range_a.data(page._EXPORT_IDS_ROLE)
-    assert page._table.item(headers[0], 1).text().startswith("Range A")
+    assert page._table.item(headers[0], 0).text().startswith("Range A")
 
     ids_a = set(range_a.data(page._EXPORT_IDS_ROLE))
     ids_b = set(range_b.data(page._EXPORT_IDS_ROLE))
@@ -234,7 +234,7 @@ def test_maintenance_article_field_edit_marks_pdm_snapshot_modified(monkeypatch)
     calls = []
     monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
     first_article_row = _article_row_indexes(page)[0]  # row 0 is a Product Range header
-    item = page._table.item(first_article_row, 7)  # Relation Object
+    item = page._table.item(first_article_row, 6)  # Relation Object
     assert item is not None
     item.setText("PA_MAINTENANCE_TEST")
 
