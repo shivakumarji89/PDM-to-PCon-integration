@@ -401,8 +401,8 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     page._view_combo.setCurrentIndex(1)
     header_rows = [
         row for row in range(page._table.rowCount())
-        if page._table.item(row, 0) is not None
-        and page._table.item(row, 0).data(
+        if page._table.item(row, 1) is not None
+        and page._table.item(row, 1).data(
             Qt.ItemDataRole.UserRole
         ) == "__product_range_header__"
     ]
