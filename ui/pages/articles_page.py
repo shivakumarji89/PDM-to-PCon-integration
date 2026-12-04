@@ -868,7 +868,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """Count data rows currently rendered, excluding Product Range headers."""
         count = 0
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, 0)
+            item = self._table.item(row, _COL_SOURCE)
             if item is None or item.data(Qt.ItemDataRole.UserRole) != "__product_range_header__":
                 count += 1
         return count
