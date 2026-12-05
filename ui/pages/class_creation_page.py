@@ -2630,6 +2630,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if item is None:
             return
         self._set_active_group_from_attr_item(item)
+        group_name = self._group_name_for_attr_item(item)
         data = item.data(_COL_NAME, Qt.ItemDataRole.UserRole)
         if not data:
             return
@@ -2639,7 +2640,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             menu.addAction("Move up", lambda p=prop: self._move_attr_property(p, -1))
             menu.addAction("Move down", lambda p=prop: self._move_attr_property(p, 1))
             menu.addSeparator()
-            missing = self._missing_pdm_values(prop)
+            missing = self._missing_pdm_values(prop, group_name)
             add_menu = menu.addMenu("Add missing value")
             coded_missing = [
                 v for v in missing if (getattr(v, "code", "") or "").strip()
@@ -2649,13 +2650,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 label = f"{pdm_value.value or '(unnamed)'}  [{code}]"
                 add_menu.addAction(
                     label,
-                    lambda p=prop, v=pdm_value: self._add_pdm_value(p, v),
+                    lambda p=prop, v=pdm_value, g=group_name: self._add_pdm_value(p, v, g),
                 )
             if len(coded_missing) > 1:
                 add_menu.addSeparator()
                 add_menu.addAction(
                     f"Add all {len(coded_missing)} coded missing values",
-                    lambda p=prop, vals=coded_missing: self._add_pdm_values(p, vals),
+                    lambda p=prop, vals=coded_missing, g=group_name: self._add_pdm_values(p, vals, g),
                 )
             if not coded_missing:
                 add_menu.addAction("No coded missing values", lambda: None).setEnabled(False)
@@ -2742,8 +2743,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             ) not in existing_pairs
         ]
 
-    def _add_pdm_value(self, prop, pdm_value) -> None:
-        cls = self._attribute_class()
+    def _add_pdm_value(self, prop, pdm_value, group_name: str | None = None) -> None:
+        cls = self._attribute_class_for_group(group_name)
         snapshot = self._context.active_snapshot
         if cls is None or snapshot is None:
             return
@@ -2761,8 +2762,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._sync_development_article_sets()
         self.refresh()
 
-    def _add_pdm_values(self, prop, values) -> None:
-        cls = self._attribute_class()
+    def _add_pdm_values(self, prop, values, group_name: str | None = None) -> None:
+        cls = self._attribute_class_for_group(group_name)
         snapshot = self._context.active_snapshot
         if cls is None or snapshot is None:
             return
