@@ -158,7 +158,10 @@ def configuration_combinations(configuration_set: dict) -> list[dict]:
 
 
 
-def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None) -> dict:
+def analyse_configuration_set(
+    snapshot, set_id: str, decoded: dict | None = None,
+    base_article_entries: list[tuple[str, str]] | None = None,
+) -> dict:
     """Derive dependencies from one wide set, without changing PDM or article-set data.
 
     Feature/property and value mappings must be unique. Unresolved rows are retained
@@ -241,7 +244,38 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
     # Use the same Attribute scope, property matching and value matching as Import & Compare.
     # Row-wise combinations are retained: each product row is compared independently.
     features_by_name = {norm(feature.name): feature for feature in scoped.features}
-    pdm = matcher.pdm_properties_all(snapshot)
+    # Match the normal Import & Compare article workflow exactly: resolve the selected
+    # Base Article's article IDs, build its class-creation scope, and compare only the
+    # Attribute properties/values carried by that scope.
+    entries = list(base_article_entries or [])
+    article_ids = {
+        str(article_id) for article_id, base in entries
+        if str(base or "").strip().casefold() == str(entry.get("base_article") or "").strip().casefold()
+    }
+    if not article_ids:
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "base_article_scope",
+            "message": (
+                f"No PDM article scope could be resolved for Base Article "
+                f"{entry.get('base_article')}. Use the same Base Article source as Import & Compare."
+            ),
+        }]
+        entry["analysis_status"] = "Needs Base Article scope"
+        return entry
+    pdm_scope = matcher.base_scope(snapshot, article_ids, str(entry.get("base_article") or ""))
+    pdm = matcher.pdm_properties_for_scope(snapshot, pdm_scope)
+    if not pdm:
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "base_article_scope",
+            "message": (
+                f"The PDM snapshot carries no Attribute properties for Base Article "
+                f"{entry.get('base_article')}."
+            ),
+        }]
+        entry["analysis_status"] = "Needs Base Article scope"
+        return entry
     review = []
     mapped_rows = []
     for combination in combinations:
