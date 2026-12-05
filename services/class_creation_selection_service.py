@@ -161,7 +161,14 @@ def build_class_creation_scope(
 
     # ArticleSet is the richer Class Creation mapping. It includes derived
     # ModelSuffix values and exact per-value article coverage that may not be
-    # represented in the direct PDM BaseAttributeValues links.
+    # represented in direct PDM links or the product-wide value menu.
+    # Where explicit ArticleSet coverage exists for a property/option, it is
+    # authoritative and REPLACES a product-menu fallback; it must not be unioned
+    # with the menu, or every base article inherits every offered value.
+    article_set_property_coverage: dict[str, set[str]] = {}
+    article_set_option_coverage: dict[str, set[str]] = {}
+    article_set_scoped_properties: set[str] = set()
+    article_set_scoped_options: set[str] = set()
     for article_set in getattr(snapshot, "article_sets", []) or []:
         selected_in_set = selected.intersection(
             str(value) for value in (getattr(article_set, "article_ids", []) or [])
@@ -173,21 +180,36 @@ def build_class_creation_scope(
             if not property_id:
                 continue
             property_ids.add(property_id)
-            for value in getattr(attribute, "values", []) or []:
-                value_id = str(getattr(value, "id", "") or "")
-                carriers = {str(a) for a in (getattr(value, "article_ids", []) or [])}
-                if value_id and selected_in_set.intersection(carriers):
-                    property_value_ids.setdefault(property_id, set()).add(value_id)
+            values = list(getattr(attribute, "values", []) or [])
+            # Non-empty carrier lists are the evidence that this ArticleSet has
+            # article-level membership for this property.
+            if any(getattr(value, "article_ids", None) for value in values):
+                article_set_scoped_properties.add(property_id)
+                scoped = article_set_property_coverage.setdefault(property_id, set())
+                for value in values:
+                    value_id = str(getattr(value, "id", "") or "")
+                    carriers = {str(a) for a in (getattr(value, "article_ids", []) or [])}
+                    if value_id and selected_in_set.intersection(carriers):
+                        scoped.add(value_id)
         for option in getattr(article_set, "options", []) or []:
             option_id = str(getattr(option, "id", "") or "")
             if not option_id:
                 continue
             option_ids.add(option_id)
-            for value in getattr(option, "values", []) or []:
-                value_id = str(getattr(value, "id", "") or "")
-                carriers = {str(a) for a in (getattr(value, "article_ids", []) or [])}
-                if value_id and selected_in_set.intersection(carriers):
-                    option_value_ids.setdefault(option_id, set()).add(value_id)
+            values = list(getattr(option, "values", []) or [])
+            if any(getattr(value, "article_ids", None) for value in values):
+                article_set_scoped_options.add(option_id)
+                scoped = article_set_option_coverage.setdefault(option_id, set())
+                for value in values:
+                    value_id = str(getattr(value, "id", "") or "")
+                    carriers = {str(a) for a in (getattr(value, "article_ids", []) or [])}
+                    if value_id and selected_in_set.intersection(carriers):
+                        scoped.add(value_id)
+
+    for property_id in article_set_scoped_properties:
+        property_value_ids[property_id] = article_set_property_coverage.get(property_id, set())
+    for option_id in article_set_scoped_options:
+        option_value_ids[option_id] = article_set_option_coverage.get(option_id, set())
 
     group_names: set[str] = set()
     if _uses_base_basis(snapshot):
