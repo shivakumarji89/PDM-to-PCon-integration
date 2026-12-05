@@ -2109,7 +2109,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     ):
                         vids = {str(v.id) for v in prop.values if gname in value_range.get(str(v.id), [])}
                         self._add_attr_property_node(
-                            gnode, prop, *ctx, value_ids=vids, group_name=gname
+                            gnode, prop, *ctx, value_ids=vids
                         )
                 orphans = [p for p in props if not ranges.get(str(p.id))]
                 if orphans:
@@ -2117,9 +2117,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         self._attr_tree, "General", "__none__", collapsed_groups
                     )
                     for prop in orphans:
-                        self._add_attr_property_node(
-                            gnode, prop, *ctx, group_name="General"
-                        )
+                        self._add_attr_property_node(gnode, prop, *ctx)
             else:
                 for prop in _class_ordered_props(props, cls):
                     vids = None
