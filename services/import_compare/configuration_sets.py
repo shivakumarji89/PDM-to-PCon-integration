@@ -362,7 +362,7 @@ def consolidated_configuration_dependencies(snapshot, base_article: str | None =
             buckets.setdefault(signature, []).append(dep)
     consolidated = []
     conflicts = []
-    by_target = {}
+    by_value = {}
     for signature, evidence in buckets.items():
         dependent_id, value_ids, conditions = signature
         item = {
@@ -375,13 +375,18 @@ def consolidated_configuration_dependencies(snapshot, base_article: str | None =
             "base_articles": sorted({d["base_article"] for d in evidence}),
         }
         consolidated.append(item)
-        by_target.setdefault((dependent_id, value_ids), []).append(item)
-    for (dependent_id, value_ids), variants in by_target.items():
-        if len(variants) > 1:
+        for value_id in value_ids:
+            by_value.setdefault((dependent_id, value_id), []).append(item)
+    for (dependent_id, value_id), variants in by_value.items():
+        condition_signatures = {
+            tuple((c["parent_id"], tuple(c["value_ids"])) for c in item["conditions"])
+            for item in variants
+        }
+        if len(condition_signatures) > 1:
             conflicts.append({
                 "dependent_id": dependent_id,
-                "value_ids": list(value_ids),
+                "value_ids": [value_id],
                 "alternatives": variants,
-                "message": "Different conditions were derived for the same dependent value(s); manual review required.",
+                "message": "Different conditions were derived for the same dependent value; manual review required.",
             })
     return {"dependencies": consolidated, "conflicts": conflicts}
