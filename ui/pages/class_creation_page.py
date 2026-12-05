@@ -2253,6 +2253,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 self._on_ignore_toggled(p_id, checked, n)
             )
             self._attr_tree.setItemWidget(node, _COL_IGNORE, ignore_cb)
+            if missing_values:
+                for column in (_COL_TYPE, _COL_USAGE):
+                    widget = self._attr_tree.itemWidget(node, column)
+                    if isinstance(widget, QComboBox):
+                        widget.setStyleSheet("QComboBox { color: #c62828; }")
             for value in display_values:
                 # Value text-block key matches the Text workflow / PDM:
                 # <Property>_<code> (e.g. Type_1), using the stored or decoded code.
@@ -2342,6 +2347,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         )
                     )
                     self._attr_tree.setItemWidget(item, _COL_CODE, combo)
+                    if inferred:
+                        combo.setStyleSheet("QComboBox { color: #1565c0; }")
+                    elif not display_value_code(value, class_value, decoded.get(str(value.id), "")).strip():
+                        combo.setStyleSheet("QComboBox { color: #e07800; }")
                     # Grow the row so the combo (and its selected code) is fully
                     # visible instead of being vertically clipped.
                     item.setSizeHint(_COL_CODE, combo.sizeHint())
@@ -2423,10 +2432,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._update_sliced(prop_node, prop)
         if value_item is not None:
             value_item.setText(_COL_RELATION, self._value_relation_object(prop, value))
-            self._set_attribute_row_status(
-                value_item, None if new_code else "#e07800",
-                "" if new_code else "Missing code: enter or select a code for this value.",
+            missing_value = not (getattr(value, "value", "") or "").strip()
+            status_color = "#c62828" if missing_value else ("#e07800" if not new_code else None)
+            status_tip = (
+                "Missing value description." if missing_value else
+                ("Missing code: enter or select a code for this value." if not new_code else "")
             )
+            self._set_attribute_row_status(value_item, status_color, status_tip)
 
     def _on_type_selected(
         self, prop_id: str, code: str, prop_node
@@ -2618,16 +2630,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
     def _set_attribute_row_status(self, item, color: str | None, tooltip: str = "") -> None:
         """Apply a status colour to all text cells in an Attribute tree row."""
-        if color:
-            brush = QBrush(QColor(color))
-            for column in range(self._attr_tree.columnCount()):
-                item.setForeground(column, brush)
-                widget = self._attr_tree.itemWidget(item, column)
-                if isinstance(widget, QComboBox):
-                    widget.setStyleSheet("QComboBox { color: " + color + "; }")
+        brush = QBrush(QColor(color)) if color else QBrush()
+        for column in range(self._attr_tree.columnCount()):
+            item.setForeground(column, brush)
+            widget = self._attr_tree.itemWidget(item, column)
+            if isinstance(widget, QComboBox):
+                widget.setStyleSheet(
+                    "QComboBox { color: " + color + "; }" if color else ""
+                )
         if tooltip:
             existing = item.toolTip(_COL_NAME)
             item.setToolTip(_COL_NAME, "\n".join(part for part in (existing, tooltip) if part))
+        elif color is None:
+            item.setToolTip(_COL_NAME, "")
 
     def _missing_pdm_values(self, prop, group_name: str | None = None) -> list:
         """PDM values that are not yet represented by this Class Creation property."""
