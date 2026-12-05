@@ -318,29 +318,22 @@ def test_page_creates_exact_base_classes_and_titles_the_cards_with_the_base():
     assert page._active_token() in {"PDM.A", "PDM-2", "PDM-3", "PDM-4"}
 
 
-def test_group_mode_dropdown_controls_all_four_grouping_modes():
+def test_group_mode_dropdown_exposes_only_product_range_and_base_article():
     ctx, snap = _page_ctx()
     page = _page(ctx)
     combo = page._group_mode_combo
 
     assert [combo.itemText(i) for i in range(combo.count())] == [
-        "No grouping", "Product Range", "Article Set", "Base Article",
+        "Product Range", "Base Article",
     ]
     assert [combo.itemData(i) for i in range(combo.count())] == [
-        "none", "range", "article_set", BASE_ARTICLE_BASIS,
+        "range", BASE_ARTICLE_BASIS,
     ]
     assert combo.currentData() == BASE_ARTICLE_BASIS
-
-    combo.setCurrentIndex(combo.findData("none"))
-    assert snap.split_classes_by_group is False
 
     combo.setCurrentIndex(combo.findData("range"))
     assert snap.split_classes_by_group is True
     assert snap.class_group_basis == "range"
-
-    combo.setCurrentIndex(combo.findData("article_set"))
-    assert snap.split_classes_by_group is True
-    assert snap.class_group_basis == "article_set"
 
     combo.setCurrentIndex(combo.findData(BASE_ARTICLE_BASIS))
     assert snap.split_classes_by_group is True
