@@ -341,6 +341,18 @@ def test_group_mode_dropdown_exposes_only_product_range_and_base_article():
     assert combo.currentData() == BASE_ARTICLE_BASIS
 
 
+def test_sliced_remainders_are_scoped_to_the_selected_base_article():
+    ctx, _snap = _page_ctx()
+    page = _page(ctx)
+
+    base_a = page._split_members("PDM.A")
+    base_b = page._split_members("PDM-2")
+
+    assert len(base_a) == 2
+    assert len(base_b) == 1
+    assert base_a != base_b
+
+
 def test_page_refreshes_after_an_articles_reduction():
     ctx, snap = _page_ctx()
     page = _page(ctx)
