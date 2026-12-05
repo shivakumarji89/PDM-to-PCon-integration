@@ -286,9 +286,12 @@ class ImportCompareDialog(QDialog):
 
         identity = QHBoxLayout()
         identity.addWidget(QLabel("Base Article:", w))
-        self._config_base = QLineEdit(w)
-        self._config_base.setPlaceholderText("Enter one Base Article code")
+        self._config_base = QComboBox(w)
+        self._config_base.setMinimumWidth(220)
+        self._config_base.setToolTip(
+            "Choose a Base Article from the loaded PDM snapshot. Saved sets are filtered to this article.")
         identity.addWidget(self._config_base, 1)
+        self._config_base.currentIndexChanged.connect(self._refresh_configuration_sets)
         identity.addWidget(QLabel("Set name:", w))
         self._config_name = QLineEdit(w)
         self._config_name.setPlaceholderText("e.g. Standard Product")
@@ -337,10 +340,46 @@ class ImportCompareDialog(QDialog):
         self._refresh_configuration_sets()
         return w
 
-    def _refresh_configuration_sets(self) -> None:
+    def _refresh_configuration_sets(self, *_a) -> None:
         if not hasattr(self, "_config_table"):
             return
-        rows = list_configuration_sets(self._snapshot) if self._snapshot is not None else []
+        snap = self._snapshot
+        selected_base = self._config_base.currentData() if hasattr(self, "_config_base") else None
+        bases: list[str] = []
+        if snap is not None:
+            try:
+                xocd = self._context.xocd_export_service
+                bases = xocd.base_codes_from_entries(xocd.base_code_entries(snap))
+            except Exception:
+                # Keep previously saved sets accessible even if base identities
+                # cannot currently be resolved from the loaded snapshot.
+                bases = []
+        stored_bases = [
+            str(entry.get("base_article") or "").strip()
+            for entry in list_configuration_sets(snap) if snap is not None
+        ]
+        for base in stored_bases:
+            if base and base not in bases:
+                bases.append(base)
+
+        if hasattr(self, "_config_base"):
+            wanted = str(selected_base or "")
+            current_values = [
+                self._config_base.itemData(i) for i in range(self._config_base.count())
+            ]
+            desired_values = [None] + bases
+            if current_values != desired_values:
+                self._config_base.blockSignals(True)
+                self._config_base.clear()
+                self._config_base.addItem("- select Base Article -", None)
+                for base in bases:
+                    self._config_base.addItem(base, base)
+                restore = self._config_base.findData(wanted) if wanted else 0
+                self._config_base.setCurrentIndex(restore if restore >= 0 else 0)
+                self._config_base.blockSignals(False)
+
+        selected_base = self._config_base.currentData() if hasattr(self, "_config_base") else None
+        rows = list_configuration_sets(snap, selected_base) if snap is not None and selected_base else []
         self._config_rows = rows
         self._config_table.setRowCount(len(rows))
         for i, entry in enumerate(rows):
@@ -367,8 +406,14 @@ class ImportCompareDialog(QDialog):
             QMessageBox.warning(self, "Configuration Sets", "Load a PDM snapshot first.")
             return
         try:
+            base_article = self._config_base.currentData()
+            if not base_article:
+                QMessageBox.warning(
+                    self, "Configuration Sets",
+                    "Select a Base Article from the loaded PDM snapshot before saving.")
+                return
             entry = add_configuration_set(
-                snap, self._config_base.text(), self._config_name.text(),
+                snap, str(base_article), self._config_name.text(),
                 self._config_input.toPlainText(), source_sheet=self._config_source.text())
         except ValueError as exc:
             QMessageBox.warning(self, "Configuration Sets", str(exc))
@@ -430,7 +475,12 @@ class ImportCompareDialog(QDialog):
     def _preview_configuration_dependencies(self) -> None:
         if self._snapshot is None:
             return
-        result = consolidated_configuration_dependencies(self._snapshot)
+        selected_base = self._config_base.currentData()
+        if not selected_base:
+            QMessageBox.information(
+                self, "Configuration Sets", "Select a Base Article to preview its consolidated dependencies.")
+            return
+        result = consolidated_configuration_dependencies(self._snapshot, str(selected_base))
         dependencies = result["dependencies"]
         conflicts = result["conflicts"]
         lines = [f"Consolidated identical dependency signatures: {len(dependencies)}",
