@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from services.engineering.engineering_class_service import EngineeringClassService
 from services.class_creation_selection_service import (
     build_class_creation_scope,
     classes_for_article,
@@ -146,3 +147,55 @@ def test_article_set_coverage_keeps_an_empty_membership_for_selected_article():
 
     assert scope.property_ids == frozenset({"p1"})
     assert scope.property_value_ids["p1"] == frozenset()
+
+def test_base_article_class_groups_keep_property_specific_article_set_values():
+    snapshot = _snapshot()
+    snapshot.product_property_value_ids = {"prod1": ["pv1", "pv2"]}
+    snapshot.article_property_value_ids = {}
+    snapshot.article_sets = [
+        SimpleNamespace(
+            article_ids=["a1", "a2"],
+            properties=[
+                SimpleNamespace(
+                    id="p1",
+                    values=[
+                        SimpleNamespace(id="pv1", article_ids=["a1"]),
+                        SimpleNamespace(id="pv2", article_ids=["a2"]),
+                    ],
+                )
+            ],
+            options=[],
+        )
+    ]
+    snapshot.engineering = SimpleNamespace(properties=[])
+    context = SimpleNamespace(
+        xocd_export_service=SimpleNamespace(
+            base_code_entries=lambda _snapshot: [("a1", "BASE1"), ("a2", "BASE2")]
+        )
+    )
+
+    groups = EngineeringClassService(context).base_article_groups(snapshot)
+    by_name = {group.name: group for group in groups}
+
+    assert by_name["BASE1"].property_value_ids == {"p1": frozenset({"pv1"})}
+    assert by_name["BASE2"].property_value_ids == {"p1": frozenset({"pv2"})}
+
+
+def test_product_range_class_groups_keep_property_specific_value_membership():
+    snapshot = _snapshot()
+    snapshot.engineering = SimpleNamespace(properties=[])
+    snapshot.split_classes_by_group = True
+    snapshot.class_group_basis = "range"
+    snapshot.attribute_range = {"p1": ["Desks", "Screens"]}
+    snapshot.value_range = {"pv1": ["Desks"], "pv2": ["Screens"]}
+    snapshot.ignored_ranges = []
+    snapshot.product_range = {}
+    snapshot.product_option_value_ids = {}
+    snapshot.options = []
+    snapshot.class_group_names = {}
+
+    groups = EngineeringClassService(None).resolve_class_groups(snapshot, "Desk")
+    by_name = {group.name: group for group in groups}
+
+    assert by_name["Desks"].property_value_ids == {"p1": frozenset({"pv1"})}
+    assert by_name["Screens"].property_value_ids == {"p1": frozenset({"pv2"})}
