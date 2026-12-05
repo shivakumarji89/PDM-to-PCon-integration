@@ -400,8 +400,22 @@ class ImportCompareDialog(QDialog):
             f"Proposed dependency groups: {len(result.get('dependencies') or [])}",
             f"Review findings: {len(findings)}",
         ]
+        props = {str(p.id): p.name for p in (self._snapshot.properties or [])}
+        values = {
+            str(v.id): str(getattr(v, "value", "") or "")
+            for p in (self._snapshot.properties or []) for v in (p.values or [])
+        }
+        for dep in (result.get("dependencies") or [])[:30]:
+            child = props.get(dep["dependent_id"], dep["dependent_id"])
+            child_values = ", ".join(values.get(v, v) for v in dep["value_ids"])
+            conditions = []
+            for condition in dep["conditions"]:
+                parent = props.get(condition["parent_id"], condition["parent_id"])
+                allowed = ", ".join(values.get(v, v) for v in condition["value_ids"])
+                conditions.append(f"{parent} IN ({allowed})")
+            lines.append(f"- {child} [{child_values}] available when " + " AND ".join(conditions))
         for item in findings[:30]:
-            lines.append("- " + str(item.get("message") or item.get("kind") or item))
+            lines.append("- Review: " + str(item.get("message") or item.get("kind") or item))
         QMessageBox.information(self, "Configuration Set Analysis", "\\n".join(lines))
 
     def _remove_configuration_set(self) -> None:
@@ -421,10 +435,11 @@ class ImportCompareDialog(QDialog):
         conflicts = result["conflicts"]
         lines = [f"Consolidated identical dependency signatures: {len(dependencies)}",
                  f"Conflicting conditions requiring review: {len(conflicts)}"]
+        props = {str(p.id): p.name for p in (self._snapshot.properties or [])}
         for item in conflicts[:20]:
             lines.append(
-                f"- {item['dependent_id']} / {', '.join(item['value_ids'])}: "
-                f"{len(item['alternatives'])} different conditions")
+                f"- {props.get(item['dependent_id'], item['dependent_id'])} / "
+                f"{', '.join(item['value_ids'])}: {len(item['alternatives'])} different conditions")
         QMessageBox.information(self, "Dependency Consolidation Preview", "\\n".join(lines))
 
     # -- helpers -------------------------------------------------------
