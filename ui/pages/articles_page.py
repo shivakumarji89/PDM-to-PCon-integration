@@ -176,6 +176,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # snapshot so a PDM <-> MDB tab switch does not re-run it unnecessarily.
         self._validation_cache: dict[int, object] = {}
         self._populating = False
+        self._english_cleared: set[str] = set()
         self._families: list = []
         self._active_family_id: str | None = None  # None = all families
         self._active_set_ids: frozenset[str] | None = None  # None = all sets
@@ -2498,53 +2499,41 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _make_english_description_item(self, base: str) -> QTableWidgetItem:
         """Return the editable English artshort value keyed by the resolved Base Article."""
-        from models.text_block import TextBlock
-
         snapshot = self._context.active_snapshot
         service = self._context.engineering_text_service
-        blocks = service.ensure_text_blocks(snapshot)
         key = str(base or "").strip()
-        block = next(
-            (entry for entry in blocks
-             if entry.type_code == "artshort" and entry.name.strip().casefold()
-             == key.casefold()),
-            None,
-        )
-        if block is None and key:
-            # Some legacy snapshots derive artshort keys from member.reduced_article,
-            # while the Articles grid resolves the canonical base from overrides or
-            # price-base identity. Create the missing canonical Text block instead of
-            # displaying a blank cell; Text workflow and MDB Text export use this key.
-            identities = self._identities()
-            article_index = {
-                str(article.id): article for article in snapshot.articles
-                if article.id is not None
-            }
-            initial = ""
-            if snapshot.engineering is not None:
-                for family in snapshot.engineering.families:
-                    for member in family.members:
-                        article = article_index.get(str(member.article_id))
-                        if article is None or identities.base_of(str(article.id)) != key:
-                            continue
-                        initial = (
-                            str(getattr(member, "short_description", "") or "").strip()
-                            or self._context.product_type_name(article.product_id)
-                            or str(getattr(article, "description", "") or "").strip()
-                        )
-                        if initial:
-                            break
-                    if initial:
-                        break
-            block = TextBlock(name=key, type_code="artshort", en=initial)
-            blocks.append(block)
+        block = service.ensure_artshort_block(
+            snapshot, key, self._english_candidates(snapshot, key),
+            seed=key.casefold() not in self._english_cleared)
         item = QTableWidgetItem(block.get_language("en") if block else "")
         if block is not None:
             item.setData(Qt.ItemDataRole.UserRole, block)
         item.setToolTip(
-            "Edit the English artshort translation. This is the same text used by the Text workflow and Text MDB export."
+            "Edit the English artshort translation. This is the same text used by the Text workflow. "
+            "This column is not part of any export."
         )
         return item
+
+    def _english_candidates(self, snapshot, key: str) -> list[str]:
+        """PDM-derived English texts of every line item under the Base Article ``key``, in
+        priority order (authored short text, product type, PDM Item description). Used only to
+        fill a blank block; never taken from another base."""
+        out: list[str] = []
+        if snapshot is None or snapshot.engineering is None or not key:
+            return out
+        identities = self._identities()
+        article_index = {str(a.id): a for a in snapshot.articles if a.id is not None}
+        for family in snapshot.engineering.families:
+            for member in family.members:
+                article = article_index.get(str(member.article_id))
+                if article is None or identities.base_of(str(article.id)) != key:
+                    continue
+                out += [
+                    str(getattr(member, "short_description", "") or "").strip(),
+                    self._context.product_type_name(article.product_id),
+                    str(getattr(article, "description", "") or "").strip(),
+                ]
+        return out
 
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating:
@@ -2568,6 +2557,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 return
             value = item.text()
             snapshot = self._context.active_snapshot
+            # A deliberately cleared cell must not be re-seeded on the next refresh.
+            if value.strip():
+                self._english_cleared.discard(str(block.name).strip().casefold())
+            else:
+                self._english_cleared.add(str(block.name).strip().casefold())
             # artshort is keyed by Base Article, so keep every member sharing
             # that key aligned. TextPage may rebuild derived blocks on entry.
             if snapshot is not None and snapshot.engineering is not None:
