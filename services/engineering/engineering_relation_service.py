@@ -2,8 +2,8 @@
 
 Preserves imported OCD relations and derives configuration-domain
 ``A_Code_<Prop>`` encoding actions and the value-bound
-``B_<ChildOption>_<ParentCode>`` preconditions of ``DependentOptionValues``
-(one object shared by every child value). Article coverage is used only for
+``B_<ChildOption>_<ParentCode>`` preconditions of ``DependentAttributeValues``
+and ``DependentOptionValues`` (one object shared by every child value). Article coverage is used only for
 generic/base ArtBase classification; it is not evidence for a validity
 precondition. A validity relation is retained only when it already exists as
 an explicitly authored, target-bound OCD Relation Object.
@@ -56,9 +56,13 @@ class EngineeringRelationService(BaseService):
 
     def build_relation_objects(self, snapshot: Snapshot) -> list[RelationObject]:
         """Retain imported relations and derive independent code actions."""
+        # Imported (MDB-keyed) and hand-authored relations are never discarded;
+        # only previously derived ones are regenerated.
         relations = [
             relation for relation in (snapshot.relation_objects or [])
-            if getattr(relation, "rel_obj_id", "") or getattr(relation, "relation_id", "")
+            if getattr(relation, "rel_obj_id", "")
+            or getattr(relation, "relation_id", "")
+            or getattr(relation, "authored", False)
         ]
         seen = {relation.name for relation in relations if relation.name}
 
@@ -122,29 +126,45 @@ class EngineeringRelationService(BaseService):
 
         # Option values carry the bulk of the configurable choice relations (e.g.
         # fabrics), authored identically to property value preconditions.
-        for rel in self._option_dependency_preconditions(snapshot):
+        for rel in self._dependency_preconditions(
+            snapshot, decoded, self._bound_precondition_values(relations)
+        ):
             add(rel)
 
         return relations
 
-    def _option_dependency_preconditions(
-        self, snapshot: Snapshot
+    def _dependency_preconditions(
+        self,
+        snapshot: Snapshot,
+        decoded: dict[str, dict[str, str]] | None = None,
+        bound_values: set[str] | None = None,
     ) -> list[RelationObject]:
-        """Value-bound validity preconditions from ``DependentOptionValues``.
+        """Value-bound validity preconditions from both PDM dependency tables.
 
-        One relation object per (parent option value, child option), shared by
-        every child value that parent value enables - the real MDB shape, e.g.
+        * ``DependentAttributeValues``: attribute value -> option value
+        * ``DependentOptionValues``: option value -> option value
+
+        One relation object per (parent condition, child option), shared by
+        every child value that condition enables - the real MDB shape, e.g.
         ``B_FABRIC_COLOUR_V26`` = ``(SPECIFIED Fabric) AND (Fabric IN ('V26'))``
-        bound to all ``V26xx`` colour values. Type 1 (Precondition), domain C.
+        bound to all ``V26xx`` colour values. Type 1 (Precondition), domain C,
+        order 100, defined relation ``BA_<name>``.
 
         A PropValue holds a single ``com_RelObjID``, so a child value enabled by
-        several values of the same parent option gets ONE object listing them
-        all (``Parent IN ('A', 'B')``), shared by every child with that same
-        parent set.
+        several values of the same parent gets ONE object listing them all
+        (``Parent IN ('A', 'B')``). A child value enabled through DIFFERENT parent
+        properties is valid when ANY of them holds (the PDM edges are a union), so
+        the clauses are ORed, as in the MDB's ``B_Top_Material_M``.
+
+        ``bound_values`` are value ids already bound to an imported/authored
+        precondition; those are never rebound here.
         """
-        edges = getattr(snapshot, "option_option_dependencies", None) or {}
-        if not edges:
+        option_edges = getattr(snapshot, "option_option_dependencies", None) or {}
+        attribute_edges = getattr(snapshot, "attribute_option_dependencies", None) or {}
+        if not option_edges and not attribute_edges:
             return []
+        decoded = decoded or {}
+        bound_values = bound_values or set()
         options = self._ordered_options(snapshot)
         option_of_value: dict[str, object] = {}
         child_rank: dict[str, int] = {}
@@ -157,70 +177,154 @@ class EngineeringRelationService(BaseService):
         # primary/secondary fabric options stay distinct in names and bodies.
         ident = XocdExportService._prop_ident
         child_order = {str(o.id): n for n, o in enumerate(options)}
-        result: dict[str, RelationObject] = {}
-        for parent_option in options:
-            parent_name = ident(parent_option.name) if parent_option.name else ""
-            if not parent_name:
-                continue
-            # child value -> the parent tokens (in parent order) enabling it.
-            parents_of: dict[str, list[str]] = {}
-            for parent_value in self._ordered_values(parent_option.values):
-                token = self._config_token(parent_value)
+
+        # Parents in canonical order: attributes first, then options. Each is
+        # (identifier, ordered values, edge map, decoded codes, parent option).
+        parents: list[tuple[str, list, dict, dict, object]] = []
+        if attribute_edges:
+            for prop in self._ordered_properties(snapshot):
+                if prop.name:
+                    parents.append((
+                        ident(prop.name), self._ordered_values(prop.values),
+                        attribute_edges, decoded.get(str(prop.id), {}), None,
+                    ))
+        if option_edges:
+            for option in options:
+                if option.name:
+                    parents.append((
+                        ident(option.name), self._ordered_values(option.values),
+                        option_edges, {}, option,
+                    ))
+
+        # child value id -> {parent index -> tokens (parent order) enabling it}.
+        parents_of: dict[str, dict[int, list[str]]] = {}
+        token_order: dict[int, dict[str, int]] = {}
+        for index, (_name, values, edges, codes, parent_option) in enumerate(parents):
+            token_order[index] = {}
+            for value in values:
+                token = self._config_token(value, codes.get(str(value.id), ""))
                 if not token:
                     continue
+                token_order[index].setdefault(token, len(token_order[index]))
                 for child_id in dict.fromkeys(
-                    str(c) for c in edges.get(str(parent_value.id)) or []
+                    str(c) for c in edges.get(str(value.id)) or []
                 ):
                     child_option = option_of_value.get(child_id)
                     if child_option is None or child_option is parent_option:
                         continue
-                    tokens = parents_of.setdefault(child_id, [])
+                    tokens = parents_of.setdefault(child_id, {}).setdefault(index, [])
                     if token not in tokens:
                         tokens.append(token)
-            # (parent token set, child option) -> its child values.
-            groups: dict[tuple, list[str]] = {}
-            for child_id, tokens in parents_of.items():
-                key = (tuple(tokens), str(option_of_value[child_id].id))
-                groups.setdefault(key, []).append(child_id)
-            token_order = {
-                t: n for n, t in enumerate(dict.fromkeys(
-                    self._config_token(v)
-                    for v in self._ordered_values(parent_option.values)
-                ))
-            }
-            for tokens, child_option_id in sorted(
-                groups,
-                key=lambda k: ([token_order[t] for t in k[0]], child_order[k[1]]),
-            ):
-                value_ids = groups[(tokens, child_option_id)]
-                child_option = options[child_order[child_option_id]]
-                child_name = ident(child_option.name) if child_option.name else ""
-                if not child_name:
-                    continue
+
+        # (parent condition, child option) -> its child values.
+        groups: dict[tuple, list[str]] = {}
+        for child_id, by_parent in parents_of.items():
+            if child_id in bound_values:
+                continue
+            signature = tuple(
+                (index, tuple(tokens)) for index, tokens in sorted(by_parent.items())
+            )
+            key = (signature, str(option_of_value[child_id].id))
+            groups.setdefault(key, []).append(child_id)
+
+        def sort_key(key: tuple):
+            signature, child_option_id = key
+            return (
+                [(index, [token_order[index][t] for t in tokens])
+                 for index, tokens in signature],
+                child_order[child_option_id],
+            )
+
+        def clause(index: int, tokens: tuple) -> str:
+            name = parents[index][0]
+            in_list = ", ".join(f"'{t}'" for t in tokens)
+            return f"(SPECIFIED {name}) AND ({name} IN ({in_list}))"
+
+        result: dict[str, RelationObject] = {}
+        for key in sorted(groups, key=sort_key):
+            signature, child_option_id = key
+            child_option = options[child_order[child_option_id]]
+            child_name = ident(child_option.name) if child_option.name else ""
+            if not child_name:
+                continue
+            if len(signature) == 1:
+                index, tokens = signature[0]
+                body = clause(index, tokens)
                 suffix = f"{child_name.upper()}_{'_'.join(tokens)}"
-                in_list = ", ".join(f"'{t}'" for t in tokens)
-                body = (
-                    f"(SPECIFIED {parent_name}) AND "
-                    f"({parent_name} IN ({in_list}))"
+                qualified = (
+                    f"{child_name.upper()}_{parents[index][0].upper()}_{'_'.join(tokens)}"
                 )
-                existing = result.get(f"B_{suffix}")
-                if existing is not None:
-                    # Same condition from two parent values sharing a token:
-                    # merge the children into the one shared object.
-                    if existing.body == body:
-                        merged = dict.fromkeys(existing.value_ids + value_ids)
-                        existing.value_ids = sorted(merged, key=child_rank.__getitem__)
-                    continue
-                result[f"B_{suffix}"] = RelationObject(
-                    name=f"B_{suffix}",
-                    type_code="1",
-                    domain="C",
-                    order=100,
-                    body=body,
-                    value_ids=sorted(value_ids, key=child_rank.__getitem__),
-                    relation_name=f"BA_{suffix}",
+            else:
+                body = " OR ".join(f"({clause(i, t)})" for i, t in signature)
+                suffix = qualified = f"{child_name.upper()}_" + "_".join(
+                    f"{parents[i][0].upper()}_{'_'.join(t)}" for i, t in signature
                 )
+            # Distinct conditions must not share a name (a different parent with
+            # the same tokens, e.g. an attribute and an option both coded 'A').
+            if f"B_{suffix}" in result and result[f"B_{suffix}"].body != body:
+                suffix = qualified
+            unique, n = suffix, 1
+            while f"B_{unique}" in result and result[f"B_{unique}"].body != body:
+                n += 1
+                unique = f"{suffix}_{n}"
+            suffix = unique
+            value_ids = sorted(groups[key], key=child_rank.__getitem__)
+            existing = result.get(f"B_{suffix}")
+            if existing is not None:
+                # Same condition reached via two groupings: one shared object.
+                merged = dict.fromkeys(existing.value_ids + value_ids)
+                existing.value_ids = sorted(merged, key=child_rank.__getitem__)
+                continue
+            result[f"B_{suffix}"] = RelationObject(
+                name=f"B_{suffix}",
+                type_code="1",
+                domain="C",
+                order=100,
+                body=body,
+                value_ids=value_ids,
+                relation_name=f"BA_{suffix}",
+            )
         return list(result.values())
+
+    @staticmethod
+    def _bound_precondition_values(relations: list[RelationObject]) -> set[str]:
+        """Value ids already bound to a configuration precondition."""
+        bound: set[str] = set()
+        for rel in relations:
+            if str(rel.domain) != "C" or str(rel.type_code) != "1":
+                continue
+            bound.update(str(v) for v in (rel.value_ids or []) if str(v))
+            if rel.value_id:
+                bound.add(str(rel.value_id))
+        return bound
+
+    def relation_names_by_value(self, snapshot: Snapshot | None) -> dict[str, str]:
+        """value id -> name of the configuration precondition actually bound to
+        it (what the exporter writes to ``PropValue.com_RelObjID``)."""
+        if snapshot is None:
+            return {}
+        stored = list(snapshot.relation_objects or [])
+        # Dependency preconditions that build_relation_objects would add for
+        # values no stored relation binds yet (read-only: nothing is stored).
+        generated: list[RelationObject] = []
+        if snapshot.attribute_option_dependencies or snapshot.option_option_dependencies:
+            decoded = (
+                self.context.engineering_class_service.resolve_config_codes(snapshot)
+                if snapshot.attribute_option_dependencies else {}
+            )
+            generated = self._dependency_preconditions(
+                snapshot, decoded, self._bound_precondition_values(stored)
+            )
+        names: dict[str, str] = {}
+        for rel in stored + generated:
+            if str(rel.domain) != "C" or str(rel.type_code) != "1" or not rel.name:
+                continue
+            ids = [str(v) for v in (rel.value_ids or []) if str(v)]
+            if rel.value_id and str(rel.value_id) not in ids:
+                ids.insert(0, str(rel.value_id))
+            for value_id in ids:
+                names.setdefault(value_id, rel.name)
+        return names
 
     def _classify_article_coverage(self, snapshot: Snapshot) -> dict[str, str]:
         """Classify coverage for ArtBase only; never infer a dependency from it."""
@@ -360,7 +464,8 @@ class EngineeringRelationService(BaseService):
         if any(r.name == name for r in snapshot.relation_objects):
             return None
         relation = RelationObject(
-            name=name, type_code=type_code, domain=domain, order=100, body=body
+            name=name, type_code=type_code, domain=domain, order=100, body=body,
+            authored=True,
         )
         snapshot.relation_objects.append(relation)
         return relation

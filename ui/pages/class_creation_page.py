@@ -1839,9 +1839,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         # Value ids that will actually get a relation (subset-confined); generic
         # values get a blank Relation cell so the relation table stays clean.
-        self._related_values = (
-            self._context.engineering_relation_service.related_value_ids(snapshot)
+        self._relation_names = (
+            self._context.engineering_relation_service.relation_names_by_value(snapshot)
         )
+        self._related_values = set(self._relation_names)
         # Properties stay in PDM DisplayOrder (property_service already sorts by
         # it) - the order every PDM window and the native OCD export use.
         # Property-level "dependent on the article" (per-article variance OR PDM
@@ -2842,26 +2843,24 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return f"B_{pascal}"
 
     def _prop_relation_object(self, prop) -> str:
-        """Property/option relation object name, blank when the attribute is
-        generic (none of its values gets a relation)."""
-        related = getattr(self, "_related_values", None) or set()
-        if any(
-            str(getattr(v, "id", "")) in related
+        """Relation object(s) actually bound to the attribute's values; blank
+        when the attribute is generic (none of its values gets a relation).
+        Several distinct objects show the first plus a ``+N`` count."""
+        names = getattr(self, "_relation_names", None) or {}
+        distinct = list(dict.fromkeys(
+            names[str(getattr(v, "id", ""))]
             for v in getattr(prop, "values", [])
-        ):
-            return self._relation_object(getattr(prop, "name", ""))
-        return ""
+            if str(getattr(v, "id", "")) in names
+        ))
+        if not distinct:
+            return ""
+        return distinct[0] if len(distinct) == 1 else f"{distinct[0]} +{len(distinct) - 1}"
 
     def _value_relation_object(self, prop, value) -> str:
-        """Relation object for a value: the property's relation object plus the
-        value's code, e.g. 'B_Colour_R'. Blank for a generic value (no relation)
-        or until the value has a code."""
-        related = getattr(self, "_related_values", None) or set()
-        if str(getattr(value, "id", "")) not in related:
-            return ""
-        code = (getattr(value, "code", "") or "").strip()
-        base = self._relation_object(getattr(prop, "name", ""))
-        return f"{base}_{code}" if (base and code) else ""
+        """Relation object bound to the value (the one exported to
+        ``PropValue.com_RelObjID``); blank for a generic value."""
+        names = getattr(self, "_relation_names", None) or {}
+        return names.get(str(getattr(value, "id", "")), "")
 
     def _on_attr_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
         if self._populating:
@@ -3419,9 +3418,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if scope is not None:
             options = [option for option in options
                        if str(getattr(option, "id", "")) in scope.option_ids]
-        self._related_values = (
-            self._context.engineering_relation_service.related_value_ids(snapshot)
+        self._relation_names = (
+            self._context.engineering_relation_service.relation_names_by_value(snapshot)
         )
+        self._related_values = set(self._relation_names)
         product_range = getattr(snapshot, "product_range", None) or {}
         product_opt_vals = getattr(snapshot, "product_option_value_ids", None) or {}
         ignored = set(getattr(snapshot, "ignored_ranges", None) or [])

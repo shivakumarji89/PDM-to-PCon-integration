@@ -857,6 +857,7 @@ def relation_object_to_dict(relation: RelationObject) -> dict[str, Any]:
         "relation_name": relation.relation_name,
         "article_codes": list(relation.article_codes),
         "article_classes": [list(pair) for pair in relation.article_classes],
+        "authored": bool(relation.authored),
     }
 
 
@@ -880,6 +881,7 @@ def relation_object_from_dict(data: dict[str, Any]) -> RelationObject:
             (str(pair[0]), str(pair[1]))
             for pair in data.get("article_classes", []) if len(pair) == 2
         ],
+        authored=bool(data.get("authored", False)),
     )
 
 

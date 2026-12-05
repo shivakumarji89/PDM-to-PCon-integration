@@ -1310,6 +1310,21 @@ class PDMService(BaseService):
                 raise
             except Exception:
                 option_deps = defaultdict(set)
+            # Attribute-value dependency edges (DependentAttributeValues): a
+            # parent attribute value -> the option values it makes valid.
+            attribute_deps: dict[str, set] = defaultdict(set)
+            try:
+                for r in self.repository.fetch_products_attribute_dependencies(
+                    product_ids, connection=connection
+                ):
+                    src = str(r.AttributeValueId)
+                    dst = str(r.AdditionalOptionValueId)
+                    if src and dst:
+                        attribute_deps[src].add(dst)
+            except OperationCancelled:
+                raise
+            except Exception:
+                attribute_deps = defaultdict(set)
             if reporter is not None:
                 reporter.log("success", f"\u2713 Article Links ({len(link_rows)} rows)")
         except PDMError as error:
@@ -1418,6 +1433,9 @@ class PDMService(BaseService):
         # tables so a fabric/finish change regenerates them.
         snapshot.option_option_dependencies = {
             k: sorted(v) for k, v in option_deps.items()
+        }
+        snapshot.attribute_option_dependencies = {
+            k: sorted(v) for k, v in attribute_deps.items()
         }
         # Product-level option offering (from ProductOptions).
         snapshot.product_option_value_ids = {

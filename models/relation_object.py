@@ -58,3 +58,6 @@ class RelationObject:
     # several articles / article classes.
     article_codes: list[str] = field(default_factory=list)
     article_classes: list[tuple[str, str]] = field(default_factory=list)
+    # True for a relation a user added by hand (not imported, not derived), so a
+    # rebuild of the derived relations never discards it.
+    authored: bool = False
