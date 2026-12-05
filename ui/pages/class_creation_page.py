@@ -1671,17 +1671,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 rows.append((code or base, code[len(base):]))
         return rows
 
-    def _update_inferred_hint(self, count: int, unresolved: int = 0, issues: int = 0) -> None:
-        """Show the config-code status: unresolved (blocks Generate) takes
-        priority over the inferred verify-before-Generate hint."""
-        if unresolved > 0:
-            self._inferred_hint.setText(
-                f"\u26a0 {unresolved} config code(s) unresolved \u2013 click "
-                "Resolve remaining (blocks Generate)"
-            )
-            self._inferred_hint.setStyleSheet("color: #b22222; font-weight: 600;")
-            self._inferred_hint.setVisible(True)
-        elif issues > 0:
+    def _update_inferred_hint(self, count: int, issues: int = 0) -> None:
+        """Show non-blocking config-code diagnostics; unresolved counts do not block Generate."""
+        if issues > 0:
             self._inferred_hint.setText(
                 f"\u26a0 {issues} config propert{'y' if issues == 1 else 'ies'} "
                 "flagged \u2013 hover the highlighted rows for the suggested fix"
@@ -1845,14 +1837,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         config_codes = service.resolve_config_codes(self._context.active_snapshot)
         self._config_layout = service.config_code_layout(self._context.active_snapshot)
         self._slice_hints = service.config_slice_hints(self._context.active_snapshot)
-        unresolved = service.unresolved_config_codes(self._context.active_snapshot)
         findings = service.analyze_config_codes(self._context.active_snapshot)
         self._prop_findings = {}
         for finding in findings:
             self._prop_findings.setdefault(finding.property_id, []).append(finding)
-        self._update_inferred_hint(
-            len(config_codes), len(unresolved), len(self._prop_findings)
-        )
+        self._update_inferred_hint(len(config_codes), len(self._prop_findings))
         widths = {}
         if cls is not None:
             widths = {a.property_id: a.width for a in cls.properties}
