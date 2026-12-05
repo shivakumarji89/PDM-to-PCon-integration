@@ -462,7 +462,7 @@ class ImportCompareDialog(QDialog):
             lines.append(f"- {child} [{child_values}] available when " + " AND ".join(conditions))
         for item in findings[:30]:
             lines.append("- Review: " + str(item.get("message") or item.get("kind") or item))
-        QMessageBox.information(self, "Configuration Set Analysis", "\\n".join(lines))
+        QMessageBox.information(self, "Configuration Set Analysis", "\n".join(lines))
 
     def _remove_configuration_set(self) -> None:
         entry = self._selected_configuration_set()
