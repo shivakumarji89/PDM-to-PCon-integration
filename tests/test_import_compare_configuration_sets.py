@@ -62,10 +62,10 @@ def test_remove_configuration_set_removes_only_requested_id():
 
 
 WIDE = (
-    "Product Prefix\\tVersion\\tProduct Description\\tProduct\\tDesk Type\\tLeg Type\\tNotes\\n"
-    "ABC\\tV1\\tDesk\\tDesk\\tFixed\\tFour leg\\t\\n"
-    "\\t\\t\\t\\tHeight adjustable\\tT-leg\\t\\n"
-    "ABC2\\tV2\\tDesk 2\\tDesk 2\\tFixed\\tT-leg\\t\\n"
+    "Product Prefix\tVersion\tProduct Description\tProduct\tDesk Type\tLeg Type\tNotes\\n"
+    "ABC\tV1\tDesk\tDesk\tFixed\tFour leg\t\\n"
+    "\t\t\t\tHeight adjustable\tT-leg\t\\n"
+    "ABC2\tV2\tDesk 2\tDesk 2\tFixed\tT-leg\t\\n"
 )
 
 
