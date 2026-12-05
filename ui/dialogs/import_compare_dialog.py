@@ -315,7 +315,14 @@ class ImportCompareDialog(QDialog):
             return
         cols = ", ".join(f"{r}: col {i + 1}" for r, i in sheet.columns.items())
         msgs.insert(0, f"Parsed {len(sheet.features)} feature(s), "
-                       f"{sum(len(f.values) for f in sheet.features)} value(s). Columns - {cols}.")
+                       f"{sum(len(f.values) for f in sheet.features)} value(s) ({sheet.layout} layout). "
+                       f"Columns - {cols}.")
+        if sheet.meta:
+            msgs.append("Sheet info (not compared): "
+                        + "; ".join(f"{k}: {v or '-'}" for k, v in sheet.meta.items()))
+        if sheet.notes:
+            msgs.append(f"{len(sheet.notes)} note(s) kept separately; notes are not compared.")
+        msgs.extend(f"Assumption: {a}" for a in sheet.assumptions)
         if self._mode_value() == MODE_GENERIC:
             if sheet.prefixes:
                 msgs.append("Product Prefix is ignored in Generic mode.")

@@ -40,6 +40,7 @@ class ExcelFeature:
     code: str = ""
     notes: str = ""
     row: int = 0
+    col: int = -1         # 0-based grid column of the feature (wide layout), -1 = n/a
     values: list[ExcelValue] = field(default_factory=list)
 
 
@@ -51,6 +52,10 @@ class ParsedSheet:
     prefixes: list[str] = field(default_factory=list)       # distinct product prefixes, order seen
     features: list[ExcelFeature] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
+    layout: str = ""                                        # "long" | "wide" | ""
+    meta: dict[str, str] = field(default_factory=dict)      # wide: Version / Product / Product Description
+    notes: list[tuple[int, str]] = field(default_factory=list)  # wide: (grid row, Notes text)
+    assumptions: list[str] = field(default_factory=list)    # disclosed non-fatal parsing assumptions
 
 
 @dataclass

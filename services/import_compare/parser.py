@@ -56,6 +56,9 @@ def _map_headers(row: list[str]) -> dict[str, int]:
     return cols
 
 
+_MIN_WIDE_FEATURES = 3
+
+
 def parse_sheet(text: str) -> ParsedSheet:
     """Parse pasted Excel cells into features/values. Never raises on bad input; reports issues."""
     sheet = ParsedSheet(grid=read_grid(text))
@@ -64,13 +67,29 @@ def parse_sheet(text: str) -> ParsedSheet:
         return sheet
     for i, row in enumerate(sheet.grid[:10]):
         cols = _map_headers(row)
-        if ("feature" in cols or "value" in cols) and len(cols) >= 2:
-            sheet.header_row, sheet.columns = i, cols
+        mapped = set(cols.values())
+        unknown = [c for j, c in enumerate(row) if c.strip() and j not in mapped]
+        long_ok = ("feature" in cols or "value" in cols) and len(cols) >= 2
+        wide_ok = "prefix" in cols and len(unknown) >= _MIN_WIDE_FEATURES
+        if long_ok and wide_ok:
+            sheet.header_row = i
+            sheet.issues.append(
+                f"Row {i + 1}: ambiguous layout - the header has long-layout columns "
+                f"({', '.join(r for r in cols if r != 'prefix')}) and {len(unknown)} other columns. "
+                "Rename the feature columns or remove the extra columns.")
+            return sheet
+        if wide_ok:
+            from services.import_compare.wide_parser import parse_wide
+            sheet.header_row, sheet.columns, sheet.layout = i, cols, "wide"
+            return parse_wide(sheet, i, cols)
+        if long_ok:
+            sheet.header_row, sheet.columns, sheet.layout = i, cols, "long"
             break
     if sheet.header_row < 0:
         sheet.issues.append(
-            "Header row not recognised. Include a header row with columns such as "
-            "Product Prefix, Feature, Feature Description, Feature Code, Value, Value Code, Notes."
+            "Header row not recognised. Use the long layout (Product Prefix, Feature, Feature "
+            "Description, Feature Code, Value, Value Code, Notes) or the wide layout (Product Prefix "
+            "followed by one column per feature, Notes last)."
         )
         return sheet
     cols = sheet.columns
