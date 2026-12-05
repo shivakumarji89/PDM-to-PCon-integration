@@ -716,6 +716,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 walk(item, group)
 
         last_group = None
+        snapshot = self._context.active_snapshot
+        resolved_config_codes = (
+            self._context.engineering_class_service.resolve_config_codes(snapshot)
+            if snapshot is not None else {}
+        )
         for prop, group_name, backing in self._visible_attr_records:
             if group_name != last_group:
                 if group_name:
@@ -744,23 +749,69 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             self._attr_master.setItem(row, 0, name_item)
             missing_values = self._missing_pdm_values(prop, group_name)
+            property_values = list(getattr(prop, "values", []) or [])
+            class_value_by_id = {
+                str(getattr(value, "value_id", "")): value
+                for value in (getattr(cls_prop, "values", []) if cls_prop else [])
+                if getattr(value, "value_id", "")
+            }
+            decoded_for_property = resolved_config_codes.get(str(prop.id), {})
+            missing_code_values = []
+            inferred_code_values = []
+            for pdm_value in property_values:
+                value_id = str(getattr(pdm_value, "id", "") or "")
+                class_value = class_value_by_id.get(value_id)
+                effective_code = display_value_code(
+                    pdm_value, class_value, decoded_for_property.get(value_id, "")
+                ).strip()
+                if not effective_code:
+                    missing_code_values.append(pdm_value)
+                elif (
+                    not is_genuine_order_code(pdm_value)
+                    and class_value is not None
+                    and not (getattr(class_value, "code", "") or "").strip()
+                    and bool(decoded_for_property.get(value_id, "").strip())
+                ):
+                    inferred_code_values.append(pdm_value)
+
+            # The status belongs on the property name, so users can scan the
+            # left-hand list without inspecting each value row.
             if missing_values:
-                missing_labels = [
-                    getattr(value, "value", "") or "(unnamed)"
-                    for value in missing_values
-                ]
-                warning = (
-                    "Missing from this Class Creation property: "
-                    + ", ".join(missing_labels)
+                status_color = "#c62828"
+                status_text = (
+                    "Missing PDM values in Class Creation: "
+                    + ", ".join(
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in missing_values
+                    )
                 )
-                name_item.setToolTip(name_item.toolTip() + "\\n" + warning)
-                for column in range(self._attr_master.columnCount()):
-                    cell = self._attr_master.item(row, column)
-                    if cell is not None:
-                        cell.setForeground(QBrush(QColor("#c62828")))
-                    widget = self._attr_master.cellWidget(row, column)
-                    if isinstance(widget, QComboBox):
-                        widget.setStyleSheet("QComboBox { color: #c62828; }")
+            elif missing_code_values:
+                status_color = "#e07800"
+                status_text = (
+                    "Missing code for: "
+                    + ", ".join(
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in missing_code_values
+                    )
+                )
+            elif inferred_code_values:
+                status_color = "#1565c0"
+                status_text = (
+                    "Inferred code for: "
+                    + ", ".join(
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in inferred_code_values
+                    )
+                )
+            else:
+                status_color = None
+                status_text = ""
+
+            if status_color:
+                name_item.setForeground(QBrush(QColor(status_color)))
+                name_item.setToolTip(
+                    name_item.toolTip() + "\\n" + status_text
+                )
 
             width = int(getattr(cls_prop, "width", 0) or 0)
             if width <= 0 and backing is not None:
@@ -1004,16 +1055,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 row_color = None
                 row_reason = ""
 
-            if row_color:
-                brush = QBrush(QColor(row_color))
-                for column in range(self._attr_values.columnCount()):
-                    cell = self._attr_values.item(row, column)
-                    if cell is not None:
-                        cell.setForeground(brush)
-                value_item.setToolTip(
-                    "\\n".join(part for part in (value_item.toolTip(), row_reason) if part)
-                )
-
             sliced_item = QTableWidgetItem(sliced)
             sliced_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
             sliced_flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
@@ -1048,15 +1089,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self._attr_values.setItem(row, 3, status_item)
-            if row_color:
-                for column in range(self._attr_values.columnCount()):
-                    cell = self._attr_values.item(row, column)
-                    if cell is not None:
-                        cell.setForeground(QBrush(QColor(row_color)))
-                    widget = self._attr_values.cellWidget(row, column)
-                    if isinstance(widget, QComboBox):
-                        widget.setStyleSheet("QComboBox { color: " + row_color + "; }")
-                status_item.setToolTip(row_reason + ("\\n" + status if status else ""))
         self._attr_values.resizeRowsToContents()
         self._populating = False
 
