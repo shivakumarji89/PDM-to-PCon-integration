@@ -433,7 +433,9 @@ class ImportCompareDialog(QDialog):
             return
         try:
             decoded = self._context.engineering_class_service.resolve_config_codes(self._snapshot)
-            result = analyse_configuration_set(self._snapshot, entry["id"], decoded)
+            base_entries = self._context.xocd_export_service.base_code_entries(self._snapshot)
+            result = analyse_configuration_set(
+                self._snapshot, entry["id"], decoded, base_article_entries=base_entries)
         except ValueError as exc:
             QMessageBox.warning(self, "Configuration Sets", str(exc))
             return
