@@ -2158,6 +2158,16 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if dependent
                 else "Not article-dependent (identity / metatype)",
             )
+            missing_values = self._missing_pdm_values(prop, group_name)
+            if missing_values:
+                labels = [
+                    getattr(value, "value", "") or "(unnamed)"
+                    for value in missing_values
+                ]
+                self._set_attribute_row_status(
+                    node, "#c62828",
+                    "Missing from this Class Creation property: " + ", ".join(labels),
+                )
             node.setData(_COL_NAME, Qt.ItemDataRole.UserRole, (_KIND_PROP, prop))
             if group_name:
                 node.setData(_COL_NAME, Qt.ItemDataRole.UserRole + 2, group_name)
@@ -2278,10 +2288,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     | Qt.ItemFlag.ItemIsSelectable
                 )
                 if inferred:
-                    # Inferred config code: shown green and editable so the user
-                    # can accept it (re-enter) or correct it; editing stores it.
+                    # Inferred code is visually distinct from an authored PDM code.
                     item.setText(_COL_CODE, inferred)
-                    item.setForeground(_COL_CODE, QBrush(QColor(theme.COLOR_OK)))
+                    self._set_attribute_row_status(
+                        item, "#1565c0",
+                        "Code inferred from the product code; it is not stored in PDM.",
+                    )
+                elif not display_value_code(value, class_value, decoded.get(str(value.id), "")).strip():
+                    self._set_attribute_row_status(
+                        item, "#e07800",
+                        "Missing code: no PDM Order Code, class code, or inferred code is available.",
+                    )
+                if not (getattr(value, "value", "") or "").strip():
+                    self._set_attribute_row_status(item, "#c62828", "Missing value description.")
                 development = (
                     getattr(self.window(), "_active_module", None)
                     == WorkbenchModule.DEVELOPMENT
@@ -2404,6 +2423,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._update_sliced(prop_node, prop)
         if value_item is not None:
             value_item.setText(_COL_RELATION, self._value_relation_object(prop, value))
+            self._set_attribute_row_status(
+                value_item, None if new_code else "#e07800",
+                "" if new_code else "Missing code: enter or select a code for this value.",
+            )
 
     def _on_type_selected(
         self, prop_id: str, code: str, prop_node
@@ -2593,9 +2616,25 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._sync_development_article_sets()
             self.refresh()
 
-    def _missing_pdm_values(self, prop) -> list:
+    def _set_attribute_row_status(self, item, color: str | None, tooltip: str = "") -> None:
+        """Apply a status colour to all text cells in an Attribute tree row."""
+        if color:
+            brush = QBrush(QColor(color))
+            for column in range(self._attr_tree.columnCount()):
+                item.setForeground(column, brush)
+                widget = self._attr_tree.itemWidget(item, column)
+                if isinstance(widget, QComboBox):
+                    widget.setStyleSheet("QComboBox { color: " + color + "; }")
+        if tooltip:
+            existing = item.toolTip(_COL_NAME)
+            item.setToolTip(_COL_NAME, "\n".join(part for part in (existing, tooltip) if part))
+
+    def _missing_pdm_values(self, prop, group_name: str | None = None) -> list:
         """PDM values that are not yet represented by this Class Creation property."""
-        cls = self._attribute_class()
+        cls = (
+            self._attribute_class_for_group(group_name)
+            if group_name is not None else self._attribute_class()
+        )
         if cls is None:
             return []
         assignment = next(
