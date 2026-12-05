@@ -61,6 +61,8 @@ class ClassGroup:
     # Exact per-entity membership; avoids matching values owned by other properties.
     property_value_ids: dict[str, frozenset[str]] | None = None
     option_value_ids: dict[str, frozenset[str]] | None = None
+    # PDM Property.code_width, scoped to this group's property assignments.
+    property_widths: dict[str, int] | None = None
 
 
 #: Group basis whose groups are the canonical base articles (see ``base_article_groups``).
@@ -467,7 +469,8 @@ class EngineeringClassService(BaseService):
                             scoped_value_ids = group.value_ids
                         assignment = self.assign_property(
                             snapshot, cls.id, pid, property_name=pname,
-                            width=0, value_ids=scoped_value_ids,
+                            width=(group.property_widths or {}).get(str(pid), 0),
+                            value_ids=scoped_value_ids,
                         )
                         used.add(pid)
                         if exact_tokens and assignment is not None:
@@ -740,6 +743,7 @@ class EngineeringClassService(BaseService):
                     tuple(str(p.id) for p in snapshot.properties if p.id),
                     tuple(str(o.id) for o in snapshot.options if o.id),
                     visual_ids, None, (base,),
+                    property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in snapshot.properties if p.id},
                 ))
                 continue
             scope = build_class_creation_scope(snapshot, set(ids), base_of=base_of)
@@ -755,6 +759,8 @@ class EngineeringClassService(BaseService):
                 (base,),
                 dict(scope.property_value_ids),
                 dict(scope.option_value_ids),
+                {str(p.id): max(0, int(getattr(p, "code_width", 0) or 0))
+                 for p in snapshot.properties if str(p.id) in scope.property_ids},
             ))
         return groups
 
@@ -919,6 +925,8 @@ class EngineeringClassService(BaseService):
             raw.append(ClassGroup(
                 gname, pids, oids, tuple(), vids, (gname,),
                 property_value_ids, option_value_ids,
+                {str(prop.id): max(0, int(getattr(prop, "code_width", 0) or 0))
+                 for prop in props if str(prop.id) in pids},
             ))
 
         # Entities with no kept range (and the range-less Visual defs) collect in
@@ -945,6 +953,9 @@ class EngineeringClassService(BaseService):
                 property_value_ids[property_id] = (
                     property_value_ids.get(property_id, frozenset()) | frozenset(ids)
                 )
+            property_widths = dict(cur.property_widths or {})
+            for property_id, width in (g.property_widths or {}).items():
+                property_widths[property_id] = max(property_widths.get(property_id, 0), int(width or 0))
             option_value_ids = dict(cur.option_value_ids or {})
             for option_id, ids in (g.option_value_ids or {}).items():
                 option_value_ids[option_id] = (
@@ -959,6 +970,13 @@ class EngineeringClassService(BaseService):
                 cur.source_ranges + g.source_ranges,
                 property_value_ids or None,
                 option_value_ids or None,
+                {
+                    property_id: max(
+                        property_widths.get(property_id, 0),
+                        (g.property_widths or {}).get(property_id, 0),
+                    )
+                    for property_id in set(property_widths) | set(g.property_widths or {})
+                } or None,
             )
         return [merged[name] for name in order]
 
@@ -977,6 +995,7 @@ class EngineeringClassService(BaseService):
                 tuple(str(p.id) for p in props),
                 tuple(str(o.id) for o in opts),
                 visual_ids, None,
+                property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
             )]
         groups: list[ClassGroup] = []
         used: set[str] = set()
@@ -1013,6 +1032,8 @@ class EngineeringClassService(BaseService):
                 (unique,),
                 property_value_ids,
                 option_value_ids,
+                {str(a.id): max(0, int(getattr(a, "code_width", 0) or 0))
+                 for a in aset.properties if getattr(a, "id", "")},
             ))
         return groups
 
