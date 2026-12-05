@@ -20,6 +20,10 @@ from models.import_compare import (
 )
 from services.import_compare import applier, comparer, history, matcher, scope as attr_scope
 from services.import_compare.parser import parse_sheet
+from services.import_compare.configuration_sets import (
+    add_configuration_set, analyse_configuration_set, consolidated_configuration_dependencies,
+    list_configuration_sets, remove_configuration_set,
+)
 from services.order_code_resolution_service import (
     METHOD_ORDER_CODE, METHOD_REVIEW, METHOD_SLICED, resolve_properties,
 )
@@ -128,6 +132,7 @@ class ImportCompareDialog(QDialog):
         self._tabs.addTab(self._build_comparison_tab(), "2. Comparison")
         self._tabs.addTab(self._build_resolution_tab(), "3. Code Resolution")
         self._tabs.addTab(self._build_history_tab(), "4. History")
+        self._tabs.addTab(self._build_configuration_sets_tab(), "5. Configuration Sets")
         self._on_mode_changed()
         self._refresh_history()
 
@@ -268,6 +273,158 @@ class ImportCompareDialog(QDialog):
         self._history_table.itemDoubleClicked.connect(lambda *_: self._open_selected_history())
         lay.addWidget(self._history_table, 1)
         return w
+
+    def _build_configuration_sets_tab(self) -> QWidget:
+        w = QWidget(self)
+        lay = QVBoxLayout(w)
+        intro = QLabel(
+            "Store each pasted Base Article configuration set separately. Analyse each set independently; "
+            "unresolved mappings block inference. Nothing here changes PDM data or creates relations.",
+            w)
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+
+        identity = QHBoxLayout()
+        identity.addWidget(QLabel("Base Article:", w))
+        self._config_base = QLineEdit(w)
+        self._config_base.setPlaceholderText("Enter one Base Article code")
+        identity.addWidget(self._config_base, 1)
+        identity.addWidget(QLabel("Set name:", w))
+        self._config_name = QLineEdit(w)
+        self._config_name.setPlaceholderText("e.g. Standard Product")
+        identity.addWidget(self._config_name, 1)
+        identity.addWidget(QLabel("Source sheet:", w))
+        self._config_source = QLineEdit(w)
+        self._config_source.setPlaceholderText("Optional")
+        identity.addWidget(self._config_source, 1)
+        lay.addLayout(identity)
+
+        lay.addWidget(QLabel("Paste one configuration set copied from Excel (include its header row):", w))
+        self._config_input = QPlainTextEdit(w)
+        self._config_input.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self._config_input.setPlaceholderText("Product Prefix\\tVersion\\tProduct Description\\tProduct\\t...")
+        lay.addWidget(self._config_input, 2)
+
+        actions = QHBoxLayout()
+        save = QPushButton("Save Configuration Set", w)
+        save.clicked.connect(self._save_configuration_set)
+        actions.addWidget(save)
+        analyse = QPushButton("Analyse Selected Set", w)
+        analyse.clicked.connect(self._analyse_configuration_set)
+        actions.addWidget(analyse)
+        remove = QPushButton("Remove Selected Set", w)
+        remove.clicked.connect(self._remove_configuration_set)
+        actions.addWidget(remove)
+        consolidate = QPushButton("Preview Consolidated Dependencies", w)
+        consolidate.clicked.connect(self._preview_configuration_dependencies)
+        actions.addWidget(consolidate)
+        actions.addStretch(1)
+        lay.addLayout(actions)
+
+        self._config_table = QTableWidget(0, 5, w)
+        self._config_table.setHorizontalHeaderLabels(
+            ["Base Article", "Set Name", "Source Sheet", "Layout / Rows", "Analysis Status"])
+        self._config_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._config_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._config_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._config_table.verticalHeader().setVisible(False)
+        self._config_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self._config_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._config_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self._config_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self._config_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        lay.addWidget(self._config_table, 2)
+        self._refresh_configuration_sets()
+        return w
+
+    def _refresh_configuration_sets(self) -> None:
+        if not hasattr(self, "_config_table"):
+            return
+        rows = list_configuration_sets(self._snapshot) if self._snapshot is not None else []
+        self._config_rows = rows
+        self._config_table.setRowCount(len(rows))
+        for i, entry in enumerate(rows):
+            values = [
+                entry.get("base_article", ""),
+                entry.get("name", ""),
+                entry.get("source_sheet", ""),
+                f"{entry.get('layout', '')} / {entry.get('analysed_rows', len(entry.get('prefixes', [])))}",
+                entry.get("analysis_status", "Not analysed"),
+            ]
+            for col, value in enumerate(values):
+                self._config_table.setItem(i, col, _item(str(value), data=entry.get("id") if col == 0 else None))
+        self._config_table.resizeRowsToContents()
+
+    def _selected_configuration_set(self):
+        row = self._config_table.currentRow()
+        if row < 0 or row >= len(getattr(self, "_config_rows", [])):
+            return None
+        return self._config_rows[row]
+
+    def _save_configuration_set(self) -> None:
+        snap = self._snapshot
+        if snap is None:
+            QMessageBox.warning(self, "Configuration Sets", "Load a PDM snapshot first.")
+            return
+        try:
+            entry = add_configuration_set(
+                snap, self._config_base.text(), self._config_name.text(),
+                self._config_input.toPlainText(), source_sheet=self._config_source.text())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Configuration Sets", str(exc))
+            return
+        self._touch()
+        self._refresh_configuration_sets()
+        QMessageBox.information(
+            self, "Configuration Sets",
+            f'Saved "{entry["name"]}" for Base Article {entry["base_article"]}. '
+            "It has not been analysed or merged with any other set.")
+
+    def _analyse_configuration_set(self) -> None:
+        entry = self._selected_configuration_set()
+        if entry is None or self._snapshot is None:
+            QMessageBox.information(self, "Configuration Sets", "Select a saved configuration set.")
+            return
+        try:
+            result = analyse_configuration_set(self._snapshot, entry["id"])
+        except ValueError as exc:
+            QMessageBox.warning(self, "Configuration Sets", str(exc))
+            return
+        self._touch()
+        self._refresh_configuration_sets()
+        findings = result.get("review") or []
+        lines = [
+            f'Set: {result.get("name")} ({result.get("base_article")})',
+            f'Status: {result.get("analysis_status")}',
+            f"Proposed dependency groups: {len(result.get('dependencies') or [])}",
+            f"Review findings: {len(findings)}",
+        ]
+        for item in findings[:30]:
+            lines.append("- " + str(item.get("message") or item.get("kind") or item))
+        QMessageBox.information(self, "Configuration Set Analysis", "\\n".join(lines))
+
+    def _remove_configuration_set(self) -> None:
+        entry = self._selected_configuration_set()
+        if entry is None or self._snapshot is None:
+            QMessageBox.information(self, "Configuration Sets", "Select a saved configuration set.")
+            return
+        if remove_configuration_set(self._snapshot, entry["id"]):
+            self._touch()
+            self._refresh_configuration_sets()
+
+    def _preview_configuration_dependencies(self) -> None:
+        if self._snapshot is None:
+            return
+        result = consolidated_configuration_dependencies(self._snapshot)
+        dependencies = result["dependencies"]
+        conflicts = result["conflicts"]
+        lines = [f"Consolidated identical dependency signatures: {len(dependencies)}",
+                 f"Conflicting conditions requiring review: {len(conflicts)}"]
+        for item in conflicts[:20]:
+            lines.append(
+                f"- {item['dependent_id']} / {', '.join(item['value_ids'])}: "
+                f"{len(item['alternatives'])} different conditions")
+        QMessageBox.information(self, "Dependency Consolidation Preview", "\\n".join(lines))
 
     # -- helpers -------------------------------------------------------
     @property
