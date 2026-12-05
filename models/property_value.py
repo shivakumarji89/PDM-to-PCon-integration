@@ -8,6 +8,47 @@ CODE_SOURCE_ORDER_CODE = "order_code"
 CODE_SOURCE_MASK = "product_mask"
 
 
+def genuine_order_code(value) -> str:
+    """The stripped PDM code of a genuine ``OrderCodeValue``; "" for a mask/blank-source/blank value."""
+    if getattr(value, "code_source", "") != CODE_SOURCE_ORDER_CODE:
+        return ""
+    return (getattr(value, "code", "") or "").strip()
+
+
+def is_genuine_order_code(value) -> bool:
+    """True for a PDM value whose code is a genuine ``OrderCodeValue`` (never a mask fallback)."""
+    return bool(genuine_order_code(value))
+
+
+def class_value_code(class_value, pdm_values_by_id) -> str:
+    """The code export / reduction uses for a ``ClassValue``.
+
+    A genuine PDM Order Code, found through the existing ``ClassValue.value_id``, wins over the
+    (possibly stale) class code. Anything else - mask, no code, manual (``manual:...`` or empty id),
+    an id with no PDM value - keeps the existing precedence: the class code, stripped.
+    """
+    pdm = pdm_values_by_id.get(str(getattr(class_value, "value_id", "") or ""))
+    return genuine_order_code(pdm) or (getattr(class_value, "code", "") or "").strip()
+
+
+def display_value_code(value, class_value=None, decoded_code: str = "") -> str:
+    """The code Class Creation shows for an Attribute value.
+
+    A genuine PDM Order Code always wins over the (possibly blank or stale)
+    ``ClassValue.code``. Otherwise the historical precedence is kept:
+    class value, then the PDM value's own code, then the decoded config code.
+    Display only - it never changes any stored code.
+    """
+    if is_genuine_order_code(value):
+        return (value.code or "").strip()
+    class_code = (getattr(class_value, "code", "") or "").strip()
+    return (
+        class_code
+        or (getattr(value, "code", "") or "").strip()
+        or (decoded_code or "")
+    ).strip()
+
+
 @dataclass
 class PropertyValue:
     """A value assigned to a property. Fields only."""

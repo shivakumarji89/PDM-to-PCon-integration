@@ -65,6 +65,7 @@ from core.modules import WorkbenchModule
 from services.engineering.engineering_reduction_service import (
     collapse_duplicate_values,
 )
+from models.property_value import display_value_code, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
@@ -939,7 +940,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         for value in _by_display_order(displayed):
             cv = class_values.get(str(getattr(value, "id", "")))
             pdm_code = (getattr(value, "code", "") or "").strip()
-            sliced = (
+            genuine = is_genuine_order_code(value)
+            # Genuine PDM Order Code wins; otherwise the unchanged class-value /
+            # decoded precedence (this table never fell back to the PDM code).
+            sliced = pdm_code if genuine else (
                 (getattr(cv, "code", "") if cv is not None else "").strip()
                 or decoded.get(str(getattr(value, "id", "")), "")
             )
@@ -957,12 +961,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             sliced_item = QTableWidgetItem(sliced)
             sliced_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
-            sliced_item.setFlags(
-                Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsSelectable
-                | Qt.ItemFlag.ItemIsEditable
-            )
+            sliced_flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            if not genuine:
+                sliced_flags |= Qt.ItemFlag.ItemIsEditable
+            sliced_item.setFlags(sliced_flags)
             sliced_item.setToolTip(
+                "PDM Order Code (read-only)."
+                if genuine else
                 "Development Class Creation reduction code. Edit this value directly to "
                 "change the pre-dot slice vocabulary. No Add Value action is required."
             )
@@ -1045,6 +1050,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if not meta:
             return
         prop, value, cv, group_name = meta
+        if is_genuine_order_code(value):
+            # A genuine PDM Order Code is never overwritten from Class Creation.
+            self._populate_visible_values(prop, group_name, None)
+            return
         self._active_group_name = group_name or self._active_group_name
         new_code = item.text().strip()
         if cv is None:
@@ -2045,16 +2054,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             } if cls_prop is not None else {}
             value_codes: list[str] = []
             for v in prop_values:
-                cv = class_values_by_id.get(str(v.id))
-                c = ((getattr(cv, "code", "") if cv is not None else "") or
-                     (v.code or "").strip() or
-                     decoded.get(str(v.id), "")).strip()
+                c = display_value_code(
+                    v, class_values_by_id.get(str(v.id)), decoded.get(str(v.id), "")
+                )
                 if c and c not in value_codes:
                     value_codes.append(c)
             fully_coded = bool(prop_values) and all(
-                ((getattr(class_values_by_id.get(str(v.id)), "code", "") if class_values_by_id.get(str(v.id)) else "")
-                 or (v.code or "").strip()
-                 or decoded.get(str(v.id), "")).strip()
+                display_value_code(
+                    v, class_values_by_id.get(str(v.id)), decoded.get(str(v.id), "")
+                )
                 for v in prop_values
             )
             # A configuration property stays user-editable even once every value
@@ -2250,10 +2258,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 # Value text-block key matches the Text workflow / PDM:
                 # <Property>_<code> (e.g. Type_1), using the stored or decoded code.
                 class_value = class_values_by_id.get(str(value.id))
-                value_code = (
-                    (getattr(class_value, "code", "") if class_value is not None else "")
-                    or (value.code or "").strip()
-                    or decoded.get(str(value.id), "")
+                value_code = display_value_code(
+                    value, class_value, decoded.get(str(value.id), "")
                 ).replace("#", "")
                 value_tb = (
                     f"{self._text_block(prop.name)}_{value_code}"
@@ -2275,7 +2281,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 item.setData(
                     _COL_NAME, Qt.ItemDataRole.UserRole, (_KIND_PROP_VALUE, value)
                 )
-                inferred = decoded.get(str(value.id), "")
+                genuine = is_genuine_order_code(value)
+                # A genuine PDM Order Code is shown as-is and is read-only.
+                inferred = "" if genuine else decoded.get(str(value.id), "")
                 flags = (
                     Qt.ItemFlag.ItemIsEnabled
                     | Qt.ItemFlag.ItemIsSelectable
@@ -2289,7 +2297,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     getattr(self.window(), "_active_module", None)
                     == WorkbenchModule.DEVELOPMENT
                 )
-                if development or inferred or is_config or (not distinct and not fully_coded):
+                if not genuine and (
+                    development or inferred or is_config
+                    or (not distinct and not fully_coded)
+                ):
                     # Development Class Creation owns the pre-dot reduction
                     # vocabulary, so every value code is correctable there.
                     item.setData(1, Qt.ItemDataRole.UserRole + 1, {1})
@@ -2301,16 +2312,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     combo = QComboBox()
                     combo.addItem("")
                     combo.addItems([str(c) for c in distinct])
-                    effective_code = (
-                        (getattr(class_value, "code", "") if class_value is not None else "")
-                        or (value.code or "").strip()
-                    )
+                    effective_code = display_value_code(value, class_value)
                     if effective_code and combo.findText(effective_code) < 0:
                         combo.addItem(effective_code)
                     # Development Class Creation permits correction of every
                     # value code, not only inferred/configuration codes.
-                    if getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT:
+                    if (
+                        not genuine
+                        and getattr(self.window(), "_active_module", None)
+                        == WorkbenchModule.DEVELOPMENT
+                    ):
                         combo.setEditable(True)
+                    if genuine:
+                        combo.setEnabled(False)  # genuine PDM Order Code: read-only
                     pos = combo.findText(effective_code)
                     combo.setCurrentIndex(pos if pos >= 0 else 0)
                     combo.setMinimumHeight(26)
@@ -2384,7 +2398,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     ) -> None:
         """A value's Code pull-down changed: write the code + refresh the
         property row's discovered/unassigned summary (no full rebuild)."""
-        if self._populating:
+        if self._populating or is_genuine_order_code(value):
             return
         new_code = (text or "").strip()
         group_name = self._group_name_for_attr_item(prop_node)
@@ -2927,6 +2941,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         elif kind == _KIND_PROP_VALUE and column == 1:
             # Accepting/correcting one config value also commits the rest of its
             # property's inferred codes, so it becomes cleanly, fully coded.
+            if is_genuine_order_code(obj):
+                # Never overwrite a genuine PDM Order Code; restore the display.
+                self._populating = True
+                self._populate_attributes()
+                self._populating = False
+                return
             new_code = item.text(1).strip()
             group_name = self._group_name_for_attr_item(item)
             self._set_active_group_from_attr_item(item)
