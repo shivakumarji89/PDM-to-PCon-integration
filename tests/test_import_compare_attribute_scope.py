@@ -161,7 +161,7 @@ def test_finish_and_option_columns_are_excluded_from_comparison():
     sc, rows = _compare(snap, _sheet())
     excluded = dict(sc.excluded)
     for f in FINISHES:
-        assert excluded[f] == "finish-related"
+        assert excluded[f] == "PDM Option"           # finishes are PDM Options
     assert excluded["Power Entry Cord"] == "PDM Option"           # PDM carries it as an Option
     names = {r.property_label for r in rows}
     assert not names & (set(FINISHES) | {"Power Entry Cord"})
@@ -265,3 +265,48 @@ def test_history_keeps_original_pasted_input_and_rows():
     entry = history.record_compared(snap, MODE_ARTICLE, "NV100", "Single desk", text, rows, False)
     assert entry["excel_text"] == text and entry["last_compared"] and entry["mode"] == MODE_ARTICLE
     assert [r.property_label for r in history.rows_of(entry)] == [r.property_label for r in rows]
+
+
+# -- classification is data-driven, never name-driven -------------------------
+def _scope_for(sheet_names, snap):
+    sheet = parse_sheet(chr(10).join(chr(9).join(r) for r in [
+        ["Product Prefix", "Feature", "Feature Description", "Feature Code", "Value", "Value Code", "Notes"],
+        *[["NV", n, "", "", "x", "1", ""] for n in sheet_names]]))
+    return scope.attribute_scope(sheet, snap)
+
+
+def test_option_classification_follows_pdm_not_the_name():
+    snap = _snapshot()
+    snap.options.append(Option(id="OX", name="Zorblat"))                 # arbitrary name, PDM Option
+    snap.properties.append(Property(id="PZ", name="Worktop Finish X"))   # "finish" name, PDM Attribute
+    out = _scope_for(["Zorblat", "Worktop Finish X", "Width"], snap)
+    assert dict(out.excluded) == {"Zorblat": "PDM Option"}
+    assert {f.name for f in out.sheet.features} == {"Worktop Finish X", "Width"}
+    # advisory only - the limitation (PDM has no finish flag) is reported, nothing is guessed
+    assert any("Worktop Finish X" in n and "PDM has no finish flag" in n for n in out.notes)
+
+
+def test_attribute_only_in_option_or_visual_class_is_excluded_by_assignment():
+    snap = _snapshot()
+    snap.properties.append(Property(id="PV", name="Tint"))
+    snap.properties.append(Property(id="PW", name="Plain"))
+    vis = EngineeringClass(id="cv", name="NV100_VISUAL")
+    vis.properties = [ClassPropertyAssignment("PV", "Tint")]
+    snap.engineering.classes.append(vis)
+    out = _scope_for(["Tint", "Plain"], snap)
+    assert "VISUAL" in dict(out.excluded)["Tint"].upper()
+    assert {f.name for f in out.sheet.features} == {"Plain"}   # unassigned stays an Attribute
+
+
+def test_attribute_also_in_an_attribute_class_stays_compared():
+    snap = _snapshot()
+    vis = EngineeringClass(id="cv", name="NV100_VISUAL")
+    vis.properties = [ClassPropertyAssignment("P6", "Width")]        # Width is also in NV100_ATTRIBUTE
+    snap.engineering.classes.append(vis)
+    out = _scope_for(["Width"], snap)
+    assert not out.excluded and [f.name for f in out.sheet.features] == ["Width"]
+
+
+def test_excel_only_finish_named_column_is_not_dropped_by_name():
+    out = _scope_for(["Mystery Finish"], _snapshot())
+    assert [f.name for f in out.sheet.features] == ["Mystery Finish"]   # surfaces as Excel-only
