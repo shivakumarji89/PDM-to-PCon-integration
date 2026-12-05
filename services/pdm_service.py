@@ -24,7 +24,7 @@ from models.option import Option
 from models.option_value import OptionValue
 from models.product import Product
 from models.property import Property
-from models.property_value import PropertyValue
+from models.property_value import CODE_SOURCE_ORDER_CODE, CODE_SOURCE_MASK, PropertyValue
 from models.snapshot import Snapshot, SnapshotMetadata
 from repositories.legacy_pdm_compat_repository import LegacyPDMCompatRepository
 from repositories.pdm_repository import PDMRepository
@@ -1909,6 +1909,17 @@ class PDMService(BaseService):
         return code
 
     @staticmethod
+    def _attribute_value_code_source(row) -> str:
+        """Provenance of ``_attribute_value_code``: a genuine PDM ``OrderCodeValue``, a
+        ``ProductMaskValue`` fallback (never a genuine Order Code), or "" when there is no code."""
+        if row.Code and str(row.Code).strip():
+            return CODE_SOURCE_ORDER_CODE
+        mask = getattr(row, "MaskValue", None)
+        if mask and "|" in mask and mask.split("|", 1)[0].strip():
+            return CODE_SOURCE_MASK
+        return ""
+
+    @staticmethod
     def _code_width(has_dependent_options) -> int:
         """The raw PDM ``HasDependentOptions`` flag stored on the property.
 
@@ -1962,6 +1973,7 @@ class PDMService(BaseService):
                 property_id=prop.id,
                 value=(row.Value or "").strip(),
                 code=self._attribute_value_code(row),
+                code_source=self._attribute_value_code_source(row),
                 model_suffix=(row.ModelSuffix or "").strip() if row.ModelSuffix else "",
                 display_order=int(row.ValueDisplayOrder)
                 if getattr(row, "ValueDisplayOrder", None) is not None else None,

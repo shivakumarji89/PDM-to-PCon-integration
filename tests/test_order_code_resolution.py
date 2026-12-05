@@ -32,7 +32,7 @@ FMT = "{CG}{DEP}{SZ}{MT}{TF}"
 def _prop(pid, name, key, values):
     p = Property(id=pid, name=name, code=key)
     for i, (vid, desc, code) in enumerate(values):
-        p.values.append(PropertyValue(id=vid, property_id=pid, value=desc, code=code, display_order=i))
+        p.values.append(PropertyValue(id=vid, property_id=pid, value=desc, code=code, code_source=("order_code" if code else ""), display_order=i))
     return p
 
 

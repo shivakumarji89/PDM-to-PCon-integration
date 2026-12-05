@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Mapping
 
+from models.property_value import CODE_SOURCE_MASK, CODE_SOURCE_ORDER_CODE
 from services.engineering.article_value_links import (
     carried_value_ids, products_with_article_links,
 )
@@ -145,6 +146,15 @@ def _property_gate(prop) -> str:
     missing = sum(1 for c in codes if not c)
     if missing:
         return f"{missing} of {len(values)} value(s) have no PDM Order Code"
+    # Provenance: only a genuine PDM OrderCodeValue may prove an Order Code resolution.
+    mask = sum(1 for v in values if v.code_source == CODE_SOURCE_MASK)
+    if mask:
+        return (f"{mask} of {len(values)} value code(s) come from ProductMaskValue, "
+                "not a genuine PDM Order Code")
+    unknown = sum(1 for v in values if v.code_source != CODE_SOURCE_ORDER_CODE)
+    if unknown:
+        return (f"Code provenance not recorded for {unknown} of {len(values)} value(s) "
+                "(snapshot saved before provenance capture) - reload from PDM")
     dup = sorted({c for c in codes if codes.count(c) > 1})
     if dup:
         return f"Duplicate value Order Codes within the property: {', '.join(dup[:5])}"
@@ -224,7 +234,9 @@ def resolve_properties(
         tokens = format_tokens(fmt) if fmt else None
         if not fmt:
             for pid in in_scope:
-                fails[pid].add(f"Product {product} has no ProductRange OrderCodeFormatString loaded")
+                fails[pid].add(f"Product {product} has no ProductRange OrderCodeFormatString loaded"
+                               + ("" if formats else " (snapshot has no Order Code format data - "
+                                                     "reload from PDM)"))
             continue
         if tokens is None:
             for pid in in_scope:
