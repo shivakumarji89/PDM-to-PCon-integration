@@ -386,7 +386,8 @@ class ImportCompareDialog(QDialog):
             QMessageBox.information(self, "Configuration Sets", "Select a saved configuration set.")
             return
         try:
-            result = analyse_configuration_set(self._snapshot, entry["id"])
+            decoded = self._context.engineering_class_service.resolve_config_codes(self._snapshot)
+            result = analyse_configuration_set(self._snapshot, entry["id"], decoded)
         except ValueError as exc:
             QMessageBox.warning(self, "Configuration Sets", str(exc))
             return
