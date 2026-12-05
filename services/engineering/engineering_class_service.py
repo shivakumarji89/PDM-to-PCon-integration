@@ -854,6 +854,7 @@ class EngineeringClassService(BaseService):
                 tuple(str(o.id) for o in opts),
                 tuple(str(d.id) for d in visuals),
                 None,
+                property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
             )]
 
         # Canonical base articles: the same groups the export standardises on.
@@ -869,6 +870,7 @@ class EngineeringClassService(BaseService):
                     tuple(str(o.id) for o in opts),
                     tuple(str(d.id) for d in visuals),
                     None,
+                    property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
                 )]
 
         # Split basis chosen by the user: one group per article set (base
@@ -937,6 +939,10 @@ class EngineeringClassService(BaseService):
             raw.append(ClassGroup(
                 "General", orphan_p, orphan_o,
                 tuple(str(d.id) for d in visuals), None, ("General",),
+                property_widths={
+                    str(prop.id): max(0, int(getattr(prop, "code_width", 0) or 0))
+                    for prop in props if str(prop.id) in orphan_p
+                },
             ))
 
         merged: dict[str, ClassGroup] = {}
@@ -970,13 +976,7 @@ class EngineeringClassService(BaseService):
                 cur.source_ranges + g.source_ranges,
                 property_value_ids or None,
                 option_value_ids or None,
-                {
-                    property_id: max(
-                        property_widths.get(property_id, 0),
-                        (g.property_widths or {}).get(property_id, 0),
-                    )
-                    for property_id in set(property_widths) | set(g.property_widths or {})
-                } or None,
+                property_widths or None,
             )
         return [merged[name] for name in order]
 
