@@ -3684,7 +3684,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # structure in the backing tree: one group header per class, with only
         # that class's options underneath it. The visible master table then
         # consumes this same tree, so no second grouping rule is introduced.
-        if split_checked and len(groups) > 1:
+        if split_checked and groups:
+            # Resolve options from the same group membership model as Attributes.
+            # A single remaining group is still scoped, just displayed without
+            # a redundant header.
             collapsed_groups = set()
             for group in groups:
                 group_cls = self._options_class_for_group(group.name)
@@ -3695,12 +3698,30 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     group_option_ids.intersection_update(scope.option_ids)
                 if not group_option_ids:
                     continue
-                gnode = self._make_group_node(
-                    self._opt_tree, group.name, group.name, collapsed_groups
+                parent = (
+                    self._make_group_node(
+                        self._opt_tree, group.name, group.name, collapsed_groups
+                    )
+                    if len(groups) > 1 else self._opt_tree
                 )
                 for option in options:
-                    if str(option.id) in group_option_ids:
-                        self._add_option_node(gnode, option, cls)
+                    option_id = str(option.id)
+                    if option_id not in group_option_ids:
+                        continue
+                    if group.option_value_ids is not None:
+                        vids = set(
+                            str(value_id)
+                            for value_id in group.option_value_ids.get(option_id, frozenset())
+                        )
+                    elif group.value_ids is not None:
+                        group_value_ids = {str(value_id) for value_id in group.value_ids}
+                        vids = {
+                            str(value.id) for value in getattr(option, "values", [])
+                            if str(value.id) in group_value_ids
+                        }
+                    else:
+                        vids = None
+                    self._add_option_node(parent, option, group_cls, value_ids=vids)
         else:
             all_ranges = {
                 r for rs in opt_ranges.values() for r in rs if r not in ignored
@@ -3722,7 +3743,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                                 if gname in optval_ranges.get(str(v.id), set())
                             }
                             self._add_option_node(
-                                gnode, option, cls, value_ids=vids or None
+                                gnode, option, cls, value_ids=vids
                             )
                 orphans = [o for o in options if not opt_ranges.get(str(o.id))]
                 if orphans:
