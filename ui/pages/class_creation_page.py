@@ -743,6 +743,24 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 + (f"\nGroup: {group_name}" if group_name else "")
             )
             self._attr_master.setItem(row, 0, name_item)
+            missing_values = self._missing_pdm_values(prop, group_name)
+            if missing_values:
+                missing_labels = [
+                    getattr(value, "value", "") or "(unnamed)"
+                    for value in missing_values
+                ]
+                warning = (
+                    "Missing from this Class Creation property: "
+                    + ", ".join(missing_labels)
+                )
+                name_item.setToolTip(name_item.toolTip() + "\\n" + warning)
+                for column in range(self._attr_master.columnCount()):
+                    cell = self._attr_master.item(row, column)
+                    if cell is not None:
+                        cell.setForeground(QBrush(QColor("#c62828")))
+                    widget = self._attr_master.cellWidget(row, column)
+                    if isinstance(widget, QComboBox):
+                        widget.setStyleSheet("QComboBox { color: #c62828; }")
 
             width = int(getattr(cls_prop, "width", 0) or 0)
             if width <= 0 and backing is not None:
@@ -959,6 +977,35 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             value_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
             self._attr_values.setItem(row, 0, value_item)
 
+            inferred_code = (
+                not genuine
+                and bool(decoded.get(str(getattr(value, "id", "")), "").strip())
+                and not bool((getattr(cv, "code", "") if cv is not None else "").strip())
+            )
+            missing_description = not (getattr(value, "value", "") or "").strip()
+            if missing_description:
+                row_color = "#c62828"
+                row_reason = "Missing value description."
+            elif not sliced.strip():
+                row_color = "#e07800"
+                row_reason = "Missing sliced code."
+            elif inferred_code:
+                row_color = "#1565c0"
+                row_reason = "Code inferred from product configuration; it is not stored in PDM."
+            else:
+                row_color = None
+                row_reason = ""
+
+            if row_color:
+                brush = QBrush(QColor(row_color))
+                for column in range(self._attr_values.columnCount()):
+                    cell = self._attr_values.item(row, column)
+                    if cell is not None:
+                        cell.setForeground(brush)
+                value_item.setToolTip(
+                    "\\n".join(part for part in (value_item.toolTip(), row_reason) if part)
+                )
+
             sliced_item = QTableWidgetItem(sliced)
             sliced_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
             sliced_flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
@@ -993,6 +1040,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self._attr_values.setItem(row, 3, status_item)
+            if row_color:
+                for column in range(self._attr_values.columnCount()):
+                    cell = self._attr_values.item(row, column)
+                    if cell is not None:
+                        cell.setForeground(QBrush(QColor(row_color)))
+                    widget = self._attr_values.cellWidget(row, column)
+                    if isinstance(widget, QComboBox):
+                        widget.setStyleSheet("QComboBox { color: " + row_color + "; }")
+                status_item.setToolTip(row_reason + ("\\n" + status if status else ""))
         self._attr_values.resizeRowsToContents()
         self._populating = False
 
