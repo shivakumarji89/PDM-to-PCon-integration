@@ -2034,7 +2034,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         if _prop_kept(v.id, props)
                     }
                 self._add_attr_property_node(
-                    parent, prop, *group_ctx, value_ids=vids or None,
+                    parent, prop, *group_ctx, value_ids=vids,
                     group_name=group.name,
                 )
 
@@ -2096,7 +2096,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     vids = None
                     if ignored:
                         vids = {str(v.id) for v in prop.values if _prop_kept(v.id, props)}
-                    self._add_attr_property_node(self._attr_tree, prop, *ctx, value_ids=vids or None)
+                    self._add_attr_property_node(self._attr_tree, prop, *ctx, value_ids=vids)
 
     def _make_group_node(self, tree, label, key, collapsed_groups):
         """Bold header for one functional group (ProductRange). Editable so the
