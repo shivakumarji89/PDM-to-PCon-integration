@@ -90,12 +90,17 @@ def test_identical_bases_do_not_share_classes():
 
 def test_properties_options_values_assigned_to_right_classes():
     snap = _snapshot()
+    snap.properties[0].code_width = 2
+    snap.properties[1].code_width = 1
     _service(ENTRIES).standardise_by_base_article(snap)
     classes = _by_name(snap)
     attr = classes["AAA_ATTRIBUTE"]
     assert {a.property_id for a in attr.properties} == {"p1", "p2"}
     colour = next(a for a in attr.properties if a.property_id == "p1")
     assert {v.value_id for v in colour.values} == {"pv1", "pv2"}
+    assert colour.width == 2
+    size = next(a for a in attr.properties if a.property_id == "p2")
+    assert size.width == 1
     assert [a.property_id for a in classes["AAA_OPTION"].properties] == ["o1"]
     assert [a.property_id for a in classes["AAA_VISUAL"].properties] == ["d1"]
     # base CCC carries only Size and no options
