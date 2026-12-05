@@ -173,6 +173,15 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
     entry = get_configuration_set(snapshot, set_id)
     if entry is None:
         raise ValueError("Configuration set was not found.")
+    if entry.get("issues"):
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "parse_review",
+            "message": str(issue),
+        } for issue in entry.get("issues", [])]
+        entry["analysis_status"] = "Needs parse review"
+        return entry
+
     if entry.get("layout") != "wide":
         entry["dependencies"] = []
         entry["review"] = [{
@@ -203,7 +212,6 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
 
     review = []
     mapped_rows = []
-    prop_value_rows = {}
     value_by_id = {}
     value_rank = {}
     for prop in ordered_props:
