@@ -459,9 +459,15 @@ class EngineeringClassService(BaseService):
                 used = {a.property_id for a in cls.properties}
                 for pid, pname in entries:
                     if pid and pid not in used:
+                        if kind == class_naming.ATTRIBUTE and group.property_value_ids is not None:
+                            scoped_value_ids = group.property_value_ids.get(str(pid), frozenset())
+                        elif kind == class_naming.OPTION and group.option_value_ids is not None:
+                            scoped_value_ids = group.option_value_ids.get(str(pid), frozenset())
+                        else:
+                            scoped_value_ids = group.value_ids
                         assignment = self.assign_property(
                             snapshot, cls.id, pid, property_name=pname,
-                            width=0, value_ids=group.value_ids,
+                            width=0, value_ids=scoped_value_ids,
                         )
                         used.add(pid)
                         if exact_tokens and assignment is not None:
