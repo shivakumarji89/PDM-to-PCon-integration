@@ -2102,12 +2102,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     vids = {
                         str(value.id) for value in prop.values
                         if str(value.id) in group_value_ids
-                        and str(value.id)
                     }
                 elif ignored:
                     vids = {
                         str(value.id) for value in prop.values
-                        if str(value.id)
                     }
                 else:
                     vids = None
@@ -2227,9 +2225,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             ) if cls else None
             decoded = config_codes.get(prop.id) or {}
 
-            # Discovered distinct codes at this property's slice, across ALL
-            # split articles, with an "unassigned" count for the ones not yet
-            # mapped to a value.
+            # Discovered distinct codes at this property's slice, using only
+            # this group's article remainders and displayed value membership.
             # When every value already carries a (standard) code the alignment
             # is done: show those codes directly, independent of article slicing.
             class_values_by_id = {
@@ -2347,7 +2344,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
                 node.setForeground(_COL_SLICED, QBrush(QColor(theme.COLOR_OK)))
             else:
-                self._apply_sliced(node, prop, distinct, width)
+                self._apply_sliced(node, prop, distinct, width, values=prop_values)
             node.setToolTip(
                 _COL_NAME,
                 "Dependent on the article (item-chosen or drives dependent options)"
@@ -3067,8 +3064,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         collapsed. A value is 'unassigned' when it has no code; only an encoded
         property (width > 0) expects codes."""
         text = ", ".join(distinct)
+        scoped_values = list(values) if values is not None else list(prop.values)
         missing = (
-            sum(1 for v in prop.values if not (v.code or "").strip())
+            sum(1 for v in scoped_values if not (v.code or "").strip())
             if width
             else 0
         )
