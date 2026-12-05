@@ -1794,13 +1794,46 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return service.find_standard_class(
             service.get_classes(self._context.active_snapshot), self._active_token(), "visual")
 
-    def _split_members(self) -> list[tuple[str, str]]:
-        """(article code, remaining) for every member with a persisted split."""
+    def _split_members(self, group_name: str | None = None) -> list[tuple[str, str]]:
+        """(article code, remaining) for the active grouping scope.
+
+        A group must derive its sliced-code diagnostics from its own members;
+        using every article in the snapshot mixes unrelated Base Article and
+        Product Range remainders in the same Attribute row.
+        """
         snapshot = self._context.active_snapshot
         if snapshot is None or snapshot.engineering is None:
             return []
         member_service = self._context.engineering_member_service
         article_index = member_service.index_articles(snapshot)
+        selected_ids = None
+        scope = getattr(self, "_active_article_scope", None)
+        if scope is not None and scope.article_ids:
+            selected_ids = {str(value) for value in scope.article_ids}
+
+        group = None
+        if group_name:
+            group = next(
+                (item for item in self._active_groups() if str(item.name) == str(group_name)),
+                None,
+            )
+        group_sources = {
+            str(value) for value in (
+                getattr(group, "source_ranges", None) or
+                ((group.name,) if group is not None else ())
+            )
+        }
+        basis = str(getattr(snapshot, "class_group_basis", "") or "range").lower()
+        base_by_article = {}
+        if group is not None and basis == "base_article":
+            resolver = getattr(self._context, "xocd_export_service", None)
+            if resolver is not None:
+                base_by_article = {
+                    str(article_id): str(base or "").strip()
+                    for article_id, base in resolver.base_code_entries(snapshot)
+                }
+
+        product_ranges = getattr(snapshot, "product_range", None) or {}
         rows: list[tuple[str, str]] = []
         for family in snapshot.engineering.families:
             for member in family.members:
@@ -1808,7 +1841,20 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if not base:
                     continue
                 article = member_service.get_article(snapshot, member, index=article_index)
-                code = article.code if article is not None else ""
+                if article is None:
+                    continue
+                article_id = str(getattr(article, "id", "") or "")
+                if selected_ids is not None and article_id not in selected_ids:
+                    continue
+                if group is not None:
+                    if basis == "base_article":
+                        if base_by_article.get(article_id, "") not in group_sources:
+                            continue
+                    elif basis == "range":
+                        product_id = str(getattr(article, "product_id", "") or "")
+                        if str(product_ranges.get(product_id, "")) not in group_sources:
+                            continue
+                code = article.code or ""
                 rows.append((code or base, code[len(base):]))
         return rows
 
@@ -2032,7 +2078,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 group_cls,
             )
             group_widths = {a.property_id: a.width for a in group_cls.properties} if group_cls else {}
-            group_ctx = (group_cls, service, remainings, config_codes, group_widths, expanded_props)
+            group_remainings = [remaining for _code, remaining in self._split_members(group.name)]
+            group_ctx = (group_cls, service, group_remainings, config_codes, group_widths, expanded_props)
             # The split group itself is the grouping row. Keep all of that
             # group's properties directly inside the same Attribute table rather
             # than introducing another nested result table/group selector.
@@ -2048,19 +2095,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     vids = {
                         str(value_id)
                         for value_id in group.property_value_ids.get(str(prop.id), frozenset())
-                        if _prop_kept(value_id, props)
+                        if str(value_id)
                     }
                 elif group.value_ids is not None:
                     group_value_ids = {str(value_id) for value_id in group.value_ids}
                     vids = {
                         str(value.id) for value in prop.values
                         if str(value.id) in group_value_ids
-                        and _prop_kept(value.id, props)
+                        and str(value.id)
                     }
                 elif ignored:
                     vids = {
                         str(value.id) for value in prop.values
-                        if _prop_kept(value.id, props)
+                        if str(value.id)
                     }
                 else:
                     vids = None
