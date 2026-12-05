@@ -151,3 +151,31 @@ def test_identical_dependencies_consolidate_only_after_independent_set_analysis(
     assert len(result["dependencies"]) == 1
     assert result["dependencies"][0]["source_sets"] == ["set-1", "set-2"]
     assert result["conflicts"] == []
+
+
+
+def test_conflicting_conditions_for_same_dependent_value_are_flagged():
+    from services.import_compare.configuration_sets import consolidated_configuration_dependencies
+
+    snap = SimpleNamespace(import_compare_configuration_sets=[
+        {
+            "id": "set-a", "analysis_status": "Analysed",
+            "dependencies": [{
+                "dependent_id": "child", "value_ids": ["x", "y"],
+                "conditions": [{"parent_id": "parent", "value_ids": ["a"]}],
+                "base_article": "ABC", "set_id": "set-a",
+            }],
+        },
+        {
+            "id": "set-b", "analysis_status": "Analysed",
+            "dependencies": [{
+                "dependent_id": "child", "value_ids": ["x"],
+                "conditions": [{"parent_id": "parent", "value_ids": ["b"]}],
+                "base_article": "ABC", "set_id": "set-b",
+            }],
+        },
+    ])
+    result = consolidated_configuration_dependencies(snap)
+    assert len(result["conflicts"]) == 1
+    assert result["conflicts"][0]["value_ids"] == ["x"]
+    assert len(result["conflicts"][0]["alternatives"]) == 2
