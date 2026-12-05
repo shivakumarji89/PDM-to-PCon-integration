@@ -92,3 +92,57 @@ def test_scope_uses_selected_article_set_coverage_for_derived_properties():
     scope = build_class_creation_scope(snapshot, {"a2"})
     assert "p_model_suffix" in scope.property_ids
     assert scope.property_value_ids["p_model_suffix"] == frozenset({"suffix-a2"})
+
+def test_article_set_value_coverage_overrides_product_wide_menu_for_base_scope():
+    snapshot = _snapshot()
+    # PDM product values are the full menu (two values), while the derived
+    # ArticleSet records that only pv1 is carried by a1.
+    snapshot.product_property_value_ids = {"prod1": ["pv1", "pv2"]}
+    snapshot.article_property_value_ids = {}
+    snapshot.article_sets = [
+        SimpleNamespace(
+            article_ids=["a1", "a2"],
+            properties=[
+                SimpleNamespace(
+                    id="p1",
+                    values=[
+                        SimpleNamespace(id="pv1", article_ids=["a1"]),
+                        SimpleNamespace(id="pv2", article_ids=["a2"]),
+                    ],
+                )
+            ],
+            options=[],
+        )
+    ]
+
+    one_article = build_class_creation_scope(snapshot, {"a1"})
+    both_articles = build_class_creation_scope(snapshot, {"a1", "a2"})
+
+    assert one_article.property_value_ids["p1"] == frozenset({"pv1"})
+    assert both_articles.property_value_ids["p1"] == frozenset({"pv1", "pv2"})
+
+
+def test_article_set_coverage_keeps_an_empty_membership_for_selected_article():
+    snapshot = _snapshot()
+    snapshot.product_property_value_ids = {"prod1": ["pv1", "pv2"]}
+    snapshot.article_property_value_ids = {}
+    snapshot.article_sets = [
+        SimpleNamespace(
+            article_ids=["a1", "a2"],
+            properties=[
+                SimpleNamespace(
+                    id="p1",
+                    values=[
+                        SimpleNamespace(id="pv1", article_ids=["a2"]),
+                        SimpleNamespace(id="pv2", article_ids=["a2"]),
+                    ],
+                )
+            ],
+            options=[],
+        )
+    ]
+
+    scope = build_class_creation_scope(snapshot, {"a1"})
+
+    assert scope.property_ids == frozenset({"p1"})
+    assert scope.property_value_ids["p1"] == frozenset()
