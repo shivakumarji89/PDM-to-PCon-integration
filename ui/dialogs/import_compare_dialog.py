@@ -354,9 +354,10 @@ class ImportCompareDialog(QDialog):
                 # Keep previously saved sets accessible even if base identities
                 # cannot currently be resolved from the loaded snapshot.
                 bases = []
+        existing_sets = list_configuration_sets(snap) if snap is not None else []
         stored_bases = [
             str(entry.get("base_article") or "").strip()
-            for entry in list_configuration_sets(snap) if snap is not None
+            for entry in existing_sets
         ]
         for base in stored_bases:
             if base and base not in bases:
