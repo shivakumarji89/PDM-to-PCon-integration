@@ -85,3 +85,69 @@ def test_long_layout_does_not_invent_row_combinations():
     snap = SimpleNamespace(import_compare_configuration_sets=[])
     entry = add_configuration_set(snap, "ABC", "Long set", LONG)
     assert configuration_combinations(entry) == []
+
+
+
+def test_long_set_analysis_is_explicitly_insufficient():
+    from services.import_compare.configuration_sets import analyse_configuration_set
+
+    snap = SimpleNamespace(import_compare_configuration_sets=[])
+    entry = add_configuration_set(snap, "ABC", "Long", LONG)
+    result = analyse_configuration_set(snap, entry["id"])
+    assert result["analysis_status"] == "Needs row-wise configuration data"
+    assert result["dependencies"] == []
+    assert result["review"][0]["kind"] == "insufficient_evidence"
+
+
+def test_analysis_blocks_unresolved_property_mapping_without_partial_inference():
+    from models.property import Property
+    from models.property_value import PropertyValue
+    from services.import_compare.configuration_sets import analyse_configuration_set
+
+    snap = SimpleNamespace(
+        import_compare_configuration_sets=[],
+        properties=[Property(id="p1", name="Desk Type", values=[
+            PropertyValue(id="v1", property_id="p1", value="Fixed", code="F")
+        ])],
+    )
+    entry = add_configuration_set(snap, "ABC", "Wide", WIDE)
+    result = analyse_configuration_set(snap, entry["id"])
+    assert result["analysis_status"] == "Needs mapping review"
+    assert result["dependencies"] == []
+    assert any(item["kind"] == "property_mapping" for item in result["review"])
+    assert snap.properties[0].values[0].id == "v1"
+
+
+def test_identical_dependencies_consolidate_only_after_independent_set_analysis():
+    from services.import_compare.configuration_sets import consolidated_configuration_dependencies
+
+    snap = SimpleNamespace(import_compare_configuration_sets=[
+        {
+            "id": "set-1", "analysis_status": "Analysed",
+            "dependencies": [{
+                "dependent_id": "child", "value_ids": ["x"],
+                "conditions": [{"parent_id": "parent", "value_ids": ["a"]}],
+                "base_article": "ABC", "set_id": "set-1",
+            }],
+        },
+        {
+            "id": "set-2", "analysis_status": "Analysed",
+            "dependencies": [{
+                "dependent_id": "child", "value_ids": ["x"],
+                "conditions": [{"parent_id": "parent", "value_ids": ["a"]}],
+                "base_article": "ABC", "set_id": "set-2",
+            }],
+        },
+        {
+            "id": "set-3", "analysis_status": "Not analysed",
+            "dependencies": [{
+                "dependent_id": "child", "value_ids": ["x"],
+                "conditions": [{"parent_id": "parent", "value_ids": ["b"]}],
+                "base_article": "ABC", "set_id": "set-3",
+            }],
+        },
+    ])
+    result = consolidated_configuration_dependencies(snap)
+    assert len(result["dependencies"]) == 1
+    assert result["dependencies"][0]["source_sets"] == ["set-1", "set-2"]
+    assert result["conflicts"] == []
