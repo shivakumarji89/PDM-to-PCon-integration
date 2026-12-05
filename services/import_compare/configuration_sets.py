@@ -158,7 +158,7 @@ def configuration_combinations(configuration_set: dict) -> list[dict]:
 
 
 
-def analyse_configuration_set(snapshot, set_id: str) -> dict:
+def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None) -> dict:
     """Derive dependencies from one wide set, without changing PDM or article-set data.
 
     Feature/property and value mappings must be unique. Unresolved rows are retained
@@ -168,6 +168,7 @@ def analyse_configuration_set(snapshot, set_id: str) -> dict:
     from models.article_set import ArticleSet, SetAttribute, SetValue
     from services.import_compare.parser import norm
     from services.engineering.property_dependency_derivation import derive_property_dependencies
+    from services.engineering.exported_value_codes import class_value_codes, distinct_codes
 
     entry = get_configuration_set(snapshot, set_id)
     if entry is None:
@@ -291,11 +292,21 @@ def analyse_configuration_set(snapshot, set_id: str) -> dict:
     )
     synthetic_snapshot = SimpleNamespace(article_sets=[synthetic_set])
 
+    class_codes = class_value_codes(snapshot)
+    decoded = decoded or {}
+
     def token_of(prop_id, value_id):
         found = value_by_id.get(value_id)
         if found is None or str(found[0].id) != prop_id:
             return ""
-        return str(getattr(found[1], "code", "") or "").strip().replace("#", "")
+        codes = distinct_codes(class_codes, prop_id, value_id)
+        if len(codes) > 1:
+            return ""
+        code = next(iter(codes)) if codes else (
+            str(getattr(found[1], "code", "") or "").strip()
+            or decoded.get(prop_id, {}).get(value_id, "")
+        )
+        return str(code or "").replace("#", "").strip()
 
     def value_text(value_id):
         found = value_by_id.get(value_id)
