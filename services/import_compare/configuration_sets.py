@@ -277,7 +277,11 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
             if property_row is None or property_row.status in (AMBIGUOUS, EXCEL_ONLY_PROPERTY) or not property_row.property_id:
                 review.append({
                     "kind": "property_mapping", "row": combination["row"], "feature": feature_name,
-                    "message": "Import & Compare could not resolve this feature to one PDM Attribute.",
+                    "message": (
+                        "Import & Compare could not resolve this feature to one PDM Attribute"
+                        + (f" (comparison status: {property_row.status})." if property_row else
+                           " (no property comparison row was produced).")
+                    ),
                 })
                 continue
             if value_row is None or value_row.status in (AMBIGUOUS, EXCEL_ONLY_VALUE) or not value_row.value_id:
@@ -285,7 +289,11 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
                     "kind": "value_mapping", "row": combination["row"], "feature": feature_name,
                     "description": str(selection.get("description") or ""),
                     "code": str(selection.get("code") or ""),
-                    "message": "Import & Compare could not resolve this selection to one PDM value.",
+                    "message": (
+                        "Import & Compare could not resolve this selection to one PDM value"
+                        + (f" (comparison status: {value_row.status})." if value_row else
+                           " (no value comparison row was produced).")
+                    ),
                 })
                 continue
             value = value_by_id.get(str(value_row.value_id))
@@ -299,6 +307,19 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
         mapped_rows.append((article_id, selected))
 
     if review:
+        # Collapse repeated row-level failures into actionable feature-level findings.
+        grouped_review = {}
+        for item in review:
+            key = (item.get("kind"), item.get("feature"), item.get("message"))
+            grouped_review.setdefault(key, {
+                **item, "rows": [],
+            })["rows"].append(item.get("row"))
+        review = []
+        for item in grouped_review.values():
+            rows_seen = sorted({r for r in item["rows"] if r is not None})
+            item["row_count"] = len(rows_seen)
+            item["rows"] = rows_seen
+            review.append(item)
         # Do not derive from a partial row: a missing feature could create false
         # exclusions, so any unresolved mapping blocks inference for this set.
         entry["dependencies"] = []
