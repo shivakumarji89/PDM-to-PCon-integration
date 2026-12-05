@@ -2031,7 +2031,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 # membership for article-set and Base Article grouping. It is
                 # deliberately allowed to be empty: None means unfiltered,
                 # while an empty set means this group carries no values.
-                if group.value_ids is not None:
+                if group.property_value_ids is not None:
+                    # Exact property-specific membership is authoritative. An
+                    # empty set means this property has no values in this group.
+                    vids = {
+                        str(value_id)
+                        for value_id in group.property_value_ids.get(str(prop.id), frozenset())
+                        if _prop_kept(value_id, props)
+                    }
+                elif group.value_ids is not None:
                     group_value_ids = {str(value_id) for value_id in group.value_ids}
                     vids = {
                         str(value.id) for value in prop.values
@@ -2055,8 +2063,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         groups = service.resolve_class_groups(snapshot, self._category_label()) if split_checked else []
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
-        if split_checked and len(groups) > 1:
-            # One Attribute table, with each split class represented by a group header.
+        if split_checked and groups:
+            # Always use the resolved group membership, even when only one
+            # group remains. A single group is displayed flat (no redundant
+            # header), but its property/value scope is still applied.
             collapsed_groups = set()
             for i in range(self._attr_tree.topLevelItemCount()):
                 n = self._attr_tree.topLevelItem(i)
@@ -2067,10 +2077,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 group_cls = self._attribute_class_for_group(group.name)
                 if group_cls is None:
                     continue
-                if not any(str(p.id) in set(str(x) for x in group.prop_ids) for p in props):
+                group_prop_ids = {str(value) for value in group.prop_ids}
+                group_props = [p for p in props if str(p.id) in group_prop_ids]
+                if not group_props:
                     continue
-                header = self._make_group_node(
-                    self._attr_tree, group.name, group.name, collapsed_groups
+                header = (
+                    self._make_group_node(
+                        self._attr_tree, group.name, group.name, collapsed_groups
+                    )
+                    if len(groups) > 1 else None
                 )
                 _render_group(group, group_cls, header)
         else:
@@ -2094,7 +2109,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     ):
                         vids = {str(v.id) for v in prop.values if gname in value_range.get(str(v.id), [])}
                         self._add_attr_property_node(
-                            gnode, prop, *ctx, value_ids=vids
+                            gnode, prop, *ctx, value_ids=vids, group_name=gname
                         )
                 orphans = [p for p in props if not ranges.get(str(p.id))]
                 if orphans:
@@ -2102,7 +2117,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         self._attr_tree, "General", "__none__", collapsed_groups
                     )
                     for prop in orphans:
-                        self._add_attr_property_node(gnode, prop, *ctx)
+                        self._add_attr_property_node(
+                            gnode, prop, *ctx, group_name="General"
+                        )
             else:
                 for prop in _class_ordered_props(props, cls):
                     vids = None
@@ -2281,7 +2298,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if dependent
                 else "Not article-dependent (identity / metatype)",
             )
-            missing_values = self._missing_pdm_values(prop, group_name)
+            missing_values = self._missing_pdm_values(
+                prop, group_name, prop_values
+            )
             if missing_values:
                 labels = [
                     getattr(value, "value", "") or "(unnamed)"
