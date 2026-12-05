@@ -34,11 +34,12 @@ def _all_values(snapshot, prop, is_option: bool) -> list:
 
 
 def pdm_properties_for_scope(snapshot, scope) -> list[PdmProperty]:
-    """Properties + options (with the values the scope carries) for a resolved article scope."""
+    """Attribute properties (with the values the scope carries) for a resolved article scope.
+
+    Import & Compare is Attribute-only: PDM Options are never returned."""
     result: list[PdmProperty] = []
     for is_option, items, ids, vmap in (
         (False, snapshot.properties, scope.property_ids, scope.property_value_ids),
-        (True, snapshot.options, scope.option_ids, scope.option_value_ids),
     ):
         for prop in items:
             pid = str(prop.id or "")
@@ -53,9 +54,9 @@ def pdm_properties_for_scope(snapshot, scope) -> list[PdmProperty]:
 
 
 def pdm_properties_all(snapshot, names: set[str] | None = None) -> list[PdmProperty]:
-    """Every PDM property/option in the snapshot (generic mode), optionally name-filtered."""
+    """Every PDM Attribute property in the snapshot (generic mode), optionally name-filtered."""
     result: list[PdmProperty] = []
-    for is_option, items in ((False, snapshot.properties), (True, snapshot.options)):
+    for is_option, items in ((False, snapshot.properties),):
         for prop in items:
             if names is not None and norm(prop.name) not in names:
                 continue

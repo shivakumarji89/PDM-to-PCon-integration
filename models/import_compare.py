@@ -56,6 +56,9 @@ class ParsedSheet:
     meta: dict[str, str] = field(default_factory=dict)      # wide: Version / Product / Product Description
     notes: list[tuple[int, str]] = field(default_factory=list)  # wide: (grid row, Notes text)
     assumptions: list[str] = field(default_factory=list)    # disclosed non-fatal parsing assumptions
+    # Wide: identification columns that MAY be a PDM Attribute (the 'Product' column), parsed like
+    # features but kept out of ``features`` until PDM evidence promotes them (see scope.py).
+    meta_features: list[ExcelFeature] = field(default_factory=list)
 
 
 @dataclass

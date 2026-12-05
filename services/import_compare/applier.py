@@ -33,16 +33,30 @@ def _assignment(cls, property_id):
     return next((a for a in cls.properties if str(a.property_id) == str(property_id)), None)
 
 
+_NON_ATTRIBUTE_KINDS = (class_naming.OPTION, class_naming.VISUAL)
+
+
+def _attribute_classes(classes):
+    """Option and Visual classes are never touched by Import & Compare."""
+    return [c for c in classes if class_naming.class_kind(c.name) not in _NON_ATTRIBUTE_KINDS]
+
+
+def _is_attribute_property(snapshot, property_id: str) -> bool:
+    pid = str(property_id)
+    return any(str(p.id) == pid for p in snapshot.properties) and not any(
+        str(o.id) == pid for o in (snapshot.options or []))
+
+
 def _target_classes(classes, base: str, property_id: str, is_option: bool):
-    """-> (classes already carrying the property, class to add it to or None)."""
+    """-> (Attribute classes already carrying the property, Attribute class to add it to or None)."""
+    classes = _attribute_classes(classes)
     scoped = [c for c in classes if base and norm(class_naming.class_token(c.name)) == norm(base)
               and class_naming.class_kind(c.name)]
     pool = scoped or list(classes)
     holding = [c for c in pool if _assignment(c, property_id) is not None]
     add_to = None
     if not holding and scoped:
-        want = class_naming.OPTION if is_option else class_naming.ATTRIBUTE
-        add_to = next((c for c in scoped if class_naming.class_kind(c.name) == want), None)
+        add_to = next((c for c in scoped if class_naming.class_kind(c.name) == class_naming.ATTRIBUTE), None)
     return holding, add_to
 
 
@@ -69,6 +83,8 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
 
     for r in rows:
         label = r.property_label
+        if r.is_option or (r.property_id and not _is_attribute_property(snapshot, r.property_id)):
+            continue   # Attribute-only: Options are never planned
         if r.kind == "property":
             if r.status == EXCEL_ONLY_PROPERTY:
                 add(action="info", description=f"Property '{label}' is not in PDM - it cannot be created from here.",
@@ -165,6 +181,12 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
         cls = next((k for k in snapshot.engineering.classes if k.id == c.class_id), None)
         if cls is None:
             result.skipped.append((c.description, "class no longer exists"))
+            continue
+        if class_naming.class_kind(cls.name) in _NON_ATTRIBUTE_KINDS:
+            result.skipped.append((c.description, "Option/Visual classes are not changed"))
+            continue
+        if not _is_attribute_property(snapshot, c.property_id):
+            result.skipped.append((c.description, "not an Attribute property"))
             continue
         a = _assignment(cls, c.property_id)
         if c.action == "add_property":

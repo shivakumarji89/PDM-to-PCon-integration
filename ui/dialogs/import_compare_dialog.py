@@ -18,7 +18,7 @@ from models.import_compare import (
     AMBIGUOUS, CODE_DIFF, DESC_DIFF, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, H_ACCEPTED, H_CANCELLED,
     MATCH, CODE_BLANK, MODE_ARTICLE, MODE_GENERIC, PDM_ONLY_PROPERTY, PDM_ONLY_VALUE,
 )
-from services.import_compare import applier, comparer, history, matcher
+from services.import_compare import applier, comparer, history, matcher, scope as attr_scope
 from services.import_compare.parser import parse_sheet
 
 _STATUS_COLOURS = {
@@ -302,11 +302,14 @@ class ImportCompareDialog(QDialog):
     def _analyze(self) -> None:
         snap = self._snapshot
         self._reset_result()
-        self._sheet = parse_sheet(self._input.toPlainText())
-        sheet = self._sheet
+        raw = parse_sheet(self._input.toPlainText())
+        scoped = attr_scope.attribute_scope(raw, snap) if snap is not None else None
+        self._sheet = sheet = scoped.sheet if scoped else raw
         msgs = list(sheet.issues)
         if snap is None:
             msgs.append("No PDM snapshot is loaded.")
+        if scoped is not None and raw.features:
+            msgs.extend(scoped.describe())
         if not sheet.features:
             self._ident = None
             self._candidates.clear()
@@ -367,10 +370,10 @@ class ImportCompareDialog(QDialog):
         snap, text = self._snapshot, self._input.toPlainText()
         if snap is None:
             return
-        self._sheet = parse_sheet(text)
-        sheet = self._sheet
+        self._sheet = sheet = attr_scope.attribute_scope(parse_sheet(text), snap).sheet
         if not sheet.features:
-            QMessageBox.warning(self, "Import & Compare", "\n".join(sheet.issues) or "No features found.")
+            QMessageBox.warning(self, "Import & Compare", "\n".join(sheet.issues)
+                                or "No Attribute features found (Options and finishes are excluded).")
             return
         generic = self._mode_value() == MODE_GENERIC
         if generic:
