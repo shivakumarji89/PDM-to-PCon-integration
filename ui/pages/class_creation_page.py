@@ -2027,12 +2027,24 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             # than introducing another nested result table/group selector.
             parent = group_node if group_node is not None else self._attr_tree
             for prop in group_props:
-                vids = None
-                if ignored:
+                # ClassGroup.value_ids is the authoritative per-group
+                # membership for article-set and Base Article grouping. It is
+                # deliberately allowed to be empty: None means unfiltered,
+                # while an empty set means this group carries no values.
+                if group.value_ids is not None:
+                    group_value_ids = {str(value_id) for value_id in group.value_ids}
                     vids = {
-                        str(v.id) for v in prop.values
-                        if _prop_kept(v.id, props)
+                        str(value.id) for value in prop.values
+                        if str(value.id) in group_value_ids
+                        and _prop_kept(value.id, props)
                     }
+                elif ignored:
+                    vids = {
+                        str(value.id) for value in prop.values
+                        if _prop_kept(value.id, props)
+                    }
+                else:
+                    vids = None
                 self._add_attr_property_node(
                     parent, prop, *group_ctx, value_ids=vids,
                     group_name=group.name,
