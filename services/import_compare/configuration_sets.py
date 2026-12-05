@@ -173,12 +173,20 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
     entry = get_configuration_set(snapshot, set_id)
     if entry is None:
         raise ValueError("Configuration set was not found.")
-    if entry.get("issues"):
+    # Oversized wide groups (for example workbook constraint columns) are deliberately
+    # skipped by the parser and reported as non-fatal notes. They must not block analysis
+    # of the valid Attribute columns in the same sheet.
+    parse_notes = list(entry.get("issues") or [])
+    blocking_issues = [
+        issue for issue in parse_notes
+        if not ("spans " in str(issue) and "columns" in str(issue) and "skipped" in str(issue))
+    ]
+    if blocking_issues:
         entry["dependencies"] = []
         entry["review"] = [{
             "kind": "parse_review",
             "message": str(issue),
-        } for issue in entry.get("issues", [])]
+        } for issue in blocking_issues]
         entry["analysis_status"] = "Needs parse review"
         return entry
 
@@ -365,7 +373,10 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
         "pairs": [{"dependent_value_id": d, "parent_value_id": p} for d, p in pairs],
     } for dep_id, parent_id, group, pairs in derived.review]
     entry["dependencies"] = dependencies
-    entry["review"] = mirror_review
+    entry["review"] = mirror_review + [{
+        "kind": "parser_note",
+        "message": str(issue),
+    } for issue in parse_notes if issue not in blocking_issues]
     entry["analysis_status"] = "Analysed" if dependencies else "No dependency found"
     entry["analysed_rows"] = len(mapped_rows)
     return entry
