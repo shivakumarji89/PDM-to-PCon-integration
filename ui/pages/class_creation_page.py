@@ -330,6 +330,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(False)
         layout.addWidget(self._manage_classifications_btn)
 
+        self._import_compare_btn = QPushButton("Import && Compare", box)
+        self._import_compare_btn.setToolTip(
+            "Paste Product Owner Excel data, identify the PDM base article, compare it with PDM "
+            "and choose Overwrite, Merge or Cancel."
+        )
+        self._import_compare_btn.clicked.connect(self._open_import_compare)
+        layout.addWidget(self._import_compare_btn)
+
         box.add_divider()
 
         # One grouping selector: the selected mode determines both whether
@@ -1484,6 +1492,21 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             sum(len(m) for m in overrides.values()),
             tuple(sorted(getattr(snapshot, "ignored_ranges", None) or [])),
         )
+
+    def _open_import_compare(self) -> None:
+        """Open the Product Owner Excel Import & Compare window (changes only on confirm)."""
+        from ui.dialogs.import_compare_dialog import ImportCompareDialog
+
+        if self._context.active_snapshot is None:
+            QMessageBox.information(self, "Import & Compare", "Load a PDM snapshot first.")
+            return
+        if self.is_mdb_view():
+            QMessageBox.information(
+                self, "Import & Compare",
+                "The imported MDB baseline is read-only. Switch to the PDM view to import.",
+            )
+            return
+        ImportCompareDialog(self._context, on_applied=self.refresh, parent=self).exec()
 
     def _manage_mdb_classifications(self) -> None:
         """Edit imported MDB class purposes from inside Class Creation."""

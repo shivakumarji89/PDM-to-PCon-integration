@@ -147,6 +147,11 @@ class Snapshot:
     # Misc, or Unclassified. Kept separate from PDM class generation.
     mdb_class_types: dict[str, str] = field(default_factory=dict)
 
+    # Product Owner Excel "Import & Compare" history (Class Creation): one dict per
+    # compared base article / generic sheet. Persisted with the project; see
+    # services/import_compare/history.py. Never touches PDM source data.
+    import_compare_history: list[dict] = field(default_factory=list)
+
     # Derived article-set table (property/option structure per article group).
     # Materialised from the product links above; feeds relation creation.
     article_sets: list[ArticleSet] = field(default_factory=list)
