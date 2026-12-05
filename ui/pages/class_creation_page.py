@@ -358,13 +358,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # One grouping selector: the selected mode determines both whether
         # classes are split and which grouping basis is used.
         self._group_mode_combo = QComboBox(box)
-        self._group_mode_combo.addItem("No grouping", "none")
         self._group_mode_combo.addItem("Product Range", "range")
-        self._group_mode_combo.addItem("Article Set", "article_set")
         self._group_mode_combo.addItem("Base Article", "base_article")
         self._group_mode_combo.setToolTip(
-            "Choose how Class Creation classes are grouped. No grouping keeps "
-            "one flat class set; the other modes create a class set per group."
+            "Choose how Class Creation classes are grouped: by PDM Product Range "
+            "or by canonical Base Article."
         )
         self._group_mode_combo.currentIndexChanged.connect(self._on_group_mode_changed)
         layout.addWidget(QLabel("Group:", box))
@@ -1433,8 +1431,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def refresh(self) -> None:
         """Rebuild the cards from the active snapshot.
 
-        The cards ARE the classes. The Group selector chooses a flat category-wide
-        class set or separate class sets by Product Range, Article Set or Base Article.
+        The cards ARE the classes. The Group selector chooses one of two bases:
+        Product Range or canonical Base Article.
         """
         if self._begin_refresh():
             return
@@ -1450,6 +1448,20 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._edited_snap_id = id(snap)
         service = self._context.engineering_class_service
         if not self.is_mdb_view():
+            # Class Creation now has exactly two grouping bases. Migrate older
+            # snapshots that stored "No grouping" or "Article Set" to the
+            # Product Range default so the selector and persisted behaviour agree.
+            if snap is not None:
+                basis = str(getattr(snap, "class_group_basis", "") or "").lower()
+                changed = False
+                if basis not in {"range", "base_article"}:
+                    snap.class_group_basis = "range"
+                    changed = True
+                if not getattr(snap, "split_classes_by_group", False):
+                    snap.split_classes_by_group = True
+                    changed = True
+                if changed:
+                    self._context.snapshot_manager.mark_modified()
             # The imported MDB baseline is displayed as-is: no standard-class
             # creation and no Development article-set synchronisation.
             service.ensure_classes_for_basis(snap, category)
@@ -1460,9 +1472,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         scope = self._active_article_scope
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
-        split_checked = bool(getattr(snap, "split_classes_by_group", False))
+        # The selector exposes only Product Range and Base Article.
         basis = str(getattr(snap, "class_group_basis", "") or "range").lower()
-        mode = basis if split_checked and basis in {"range", "article_set", "base_article"} else "none"
+        mode = basis if basis in {"range", "base_article"} else "range"
         self._group_mode_combo.blockSignals(True)
         mode_index = self._group_mode_combo.findData(mode)
         self._group_mode_combo.setCurrentIndex(mode_index if mode_index >= 0 else 0)
@@ -1515,10 +1527,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         snap = self._context.active_snapshot
         if snap is None or self._populating:
             return
-        mode = self._group_mode_combo.currentData() or "none"
-        snap.split_classes_by_group = mode != "none"
-        if mode != "none":
-            snap.class_group_basis = mode
+        mode = self._group_mode_combo.currentData() or "range"
+        snap.split_classes_by_group = True
+        snap.class_group_basis = mode
         self._active_group_name = ""  # let the new grouping select its first group
         self._context.snapshot_manager.mark_modified()
         self.refresh()
