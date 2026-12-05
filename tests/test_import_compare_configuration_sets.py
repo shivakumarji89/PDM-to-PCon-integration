@@ -99,9 +99,10 @@ def test_long_set_analysis_is_explicitly_insufficient():
     assert result["review"][0]["kind"] == "insufficient_evidence"
 
 
-def test_analysis_blocks_unresolved_property_mapping_without_partial_inference():
+def test_analysis_blocks_unresolved_property_mapping_without_partial_inference(monkeypatch):
     from models.property import Property
     from models.property_value import PropertyValue
+    from services.import_compare import matcher
     from services.import_compare.configuration_sets import analyse_configuration_set
 
     snap = SimpleNamespace(
@@ -110,8 +111,16 @@ def test_analysis_blocks_unresolved_property_mapping_without_partial_inference()
             PropertyValue(id="v1", property_id="p1", value="Fixed", code="F")
         ])],
     )
+    # Keep this a focused mapping test: provide a controlled Base Article scope
+    # while avoiding a full class-creation/article snapshot fixture.
+    monkeypatch.setattr(matcher, "base_scope", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(
+        matcher, "pdm_properties_for_scope",
+        lambda snapshot, _scope: matcher.pdm_properties_all(snapshot),
+    )
     entry = add_configuration_set(snap, "ABC", "Wide", WIDE)
-    result = analyse_configuration_set(snap, entry["id"])
+    result = analyse_configuration_set(
+        snap, entry["id"], base_article_entries=[("article-1", "ABC")])
     assert result["analysis_status"] == "Needs mapping review"
     assert result["dependencies"] == []
     assert any(item["kind"] == "property_mapping" for item in result["review"])
