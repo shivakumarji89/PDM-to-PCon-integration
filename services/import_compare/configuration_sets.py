@@ -201,17 +201,18 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
         entry["analysis_status"] = "Insufficient evidence"
         return entry
 
-    props = [p for p in (snapshot.properties or []) if p.id is not None]
-    ordered = sorted(enumerate(props), key=lambda pair: (
-        pair[1].display_order if pair[1].display_order is not None else pair[0], pair[0]))
+    from models.import_compare import ExcelFeature, ExcelValue, ParsedSheet, AMBIGUOUS, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE
+    from services.import_compare import scope as attr_scope, comparer, matcher
+    from services.import_compare.parser import parse_sheet
+
+    parsed = parse_sheet(entry.get("excel_text") or "")
+    scoped = attr_scope.attribute_scope(parsed, snapshot, decoded).sheet
+    ordered = sorted(
+        enumerate([p for p in (snapshot.properties or []) if p.id is not None]),
+        key=lambda pair: (
+            pair[1].display_order if pair[1].display_order is not None else pair[0], pair[0]))
     ordered_props = [p for _, p in ordered]
     rank = {str(p.id): i for i, p in enumerate(ordered_props)}
-    prop_by_name = {}
-    for prop in ordered_props:
-        prop_by_name.setdefault(norm(prop.name), []).append(prop)
-
-    review = []
-    mapped_rows = []
     value_by_id = {}
     value_rank = {}
     for prop in ordered_props:
@@ -221,49 +222,64 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
                 value_by_id[vid] = (prop, value)
                 value_rank[vid] = i
 
+    # Use the same Attribute scope, property matching and value matching as Import & Compare.
+    # Row-wise combinations are retained: each product row is compared independently.
+    features_by_name = {norm(feature.name): feature for feature in scoped.features}
+    pdm = matcher.pdm_properties_all(snapshot)
+    review = []
+    mapped_rows = []
     for combination in combinations:
         article_id = f"{set_id}:{combination['row']}"
         selected = {}
+        row_features = []
         for feature_name, selection in combination["selections"].items():
-            candidates = prop_by_name.get(norm(feature_name), [])
-            if len(candidates) != 1:
+            feature = features_by_name.get(norm(feature_name))
+            if feature is None:
+                # Scope-excluded columns (PDM Options, metadata, Order Code fields, etc.)
+                # are not dependency inputs and must not be guessed as Attributes.
+                continue
+            row_features.append(ExcelFeature(
+                name=feature.name, description=feature.description, code=feature.code,
+                row=feature.row, col=feature.col,
+                values=[ExcelValue(
+                    str(selection.get("description") or ""),
+                    str(selection.get("code") or ""),
+                    row=combination["row"],
+                )],
+            ))
+        compared = comparer.compare_sheet(ParsedSheet(features=row_features), pdm, list_pdm_only=False)
+        by_label = {}
+        for result in compared:
+            by_label.setdefault(norm(result.property_label), []).append(result)
+        for feature_name, selection in combination["selections"].items():
+            feature = features_by_name.get(norm(feature_name))
+            if feature is None:
+                continue
+            rows = by_label.get(norm(feature_name), [])
+            property_row = next((r for r in rows if r.kind == "property"), None)
+            value_row = next((r for r in rows if r.kind == "value"), None)
+            if property_row is None or property_row.status in (AMBIGUOUS, EXCEL_ONLY_PROPERTY) or not property_row.property_id:
                 review.append({
-                    "kind": "property_mapping",
-                    "row": combination["row"],
-                    "feature": feature_name,
-                    "message": "No exact unique PDM Attribute name match." if not candidates
-                               else "Feature name matches multiple PDM Attributes.",
+                    "kind": "property_mapping", "row": combination["row"], "feature": feature_name,
+                    "message": "Import & Compare could not resolve this feature to one PDM Attribute.",
                 })
                 continue
-            prop = candidates[0]
-            code = str(selection.get("code") or "").strip().replace("#", "")
-            description = str(selection.get("description") or "").strip()
-            matches = []
-            if code:
-                matches = [v for v in (prop.values or [])
-                           if str(getattr(v, "code", "") or "").strip().replace("#", "") == code]
-            if len(matches) != 1 and description:
-                desc_matches = [v for v in (prop.values or [])
-                                if norm(getattr(v, "value", "")) == norm(description)]
-                if code and matches and len(matches) == 1:
-                    pass
-                elif len(desc_matches) == 1:
-                    matches = desc_matches
-                else:
-                    matches = desc_matches
-            if len(matches) != 1:
+            if value_row is None or value_row.status in (AMBIGUOUS, EXCEL_ONLY_VALUE) or not value_row.value_id:
                 review.append({
-                    "kind": "value_mapping",
-                    "row": combination["row"],
-                    "feature": feature_name,
-                    "description": description,
-                    "code": code,
-                    "message": "No exact unique PDM value match." if not matches
-                               else "Selection matches multiple PDM values.",
+                    "kind": "value_mapping", "row": combination["row"], "feature": feature_name,
+                    "description": str(selection.get("description") or ""),
+                    "code": str(selection.get("code") or ""),
+                    "message": "Import & Compare could not resolve this selection to one PDM value.",
                 })
                 continue
-            value = matches[0]
-            selected[str(prop.id)] = (str(value.id), value)
+            value = value_by_id.get(str(value_row.value_id))
+            if value is None or str(value[0].id) != str(property_row.property_id):
+                review.append({
+                    "kind": "value_mapping", "row": combination["row"], "feature": feature_name,
+                    "message": "Resolved value does not belong to the resolved PDM Attribute.",
+                })
+                continue
+            selected[str(property_row.property_id)] = (str(value_row.value_id), value[1])
         mapped_rows.append((article_id, selected))
 
     if review:
