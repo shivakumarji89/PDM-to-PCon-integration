@@ -90,17 +90,33 @@ def test_identical_bases_do_not_share_classes():
 
 def test_properties_options_values_assigned_to_right_classes():
     snap = _snapshot()
+    snap.properties[0].code_width = 2
+    snap.properties[1].code_width = 1
     _service(ENTRIES).standardise_by_base_article(snap)
     classes = _by_name(snap)
     attr = classes["AAA_ATTRIBUTE"]
     assert {a.property_id for a in attr.properties} == {"p1", "p2"}
     colour = next(a for a in attr.properties if a.property_id == "p1")
     assert {v.value_id for v in colour.values} == {"pv1", "pv2"}
+    assert colour.width == 2
+    size = next(a for a in attr.properties if a.property_id == "p2")
+    assert size.width == 1
     assert [a.property_id for a in classes["AAA_OPTION"].properties] == ["o1"]
     assert [a.property_id for a in classes["AAA_VISUAL"].properties] == ["d1"]
     # base CCC carries only Size and no options
     assert [a.property_id for a in classes["CCC_ATTRIBUTE"].properties] == ["p2"]
     assert classes["CCC_OPTION"].properties == []
+
+
+def test_pdm_widths_are_scoped_to_each_base_article_group():
+    snap = _snapshot()
+    snap.properties[0].code_width = 2
+    snap.properties[1].code_width = 1
+    groups = _service(ENTRIES).base_article_groups(snap)
+    by_name = {group.name: group for group in groups}
+
+    assert by_name["AAA"].property_widths == {"p1": 2, "p2": 1}
+    assert by_name["CCC"].property_widths == {"p2": 1}
 
 
 def test_selection_limits_generation_to_selected_bases():

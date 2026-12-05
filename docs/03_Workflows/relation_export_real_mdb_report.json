@@ -1,0 +1,134 @@
+{
+  "source": "C:/Users/siaoca/AppData/Local/Temp/x/ocd_copy.mdb",
+  "copy": "C:\\Users\\siaoca\\AppData\\Local\\Temp\\claude\\8bf4dd1a058313ed\\45d56106-4809-487e-b048-14cbb5c36936\\scratchpad\\relexp\\relation_export_copy.mdb",
+  "findings": [
+    {
+      "table": "tCOMd_RelObj",
+      "existing_rows_unchanged": true,
+      "added": 1,
+      "removed": 0
+    },
+    {
+      "table": "tCOMd_Relation",
+      "existing_rows_unchanged": true,
+      "added": 1,
+      "removed": 0
+    },
+    {
+      "table": "tCOMd_RelObjRel",
+      "existing_rows_unchanged": true,
+      "added": 1,
+      "removed": 0
+    }
+  ],
+  "tables_compared": 50,
+  "article": "GEPBP",
+  "generated": [
+    {
+      "name": "B_TRIMFINISH_P",
+      "relation_name": "BA_TRIMFINISH_P",
+      "type": "1",
+      "domain": "C",
+      "order": 100,
+      "body": "(SPECIFIED Application) AND (Application IN ('P'))",
+      "value_ids": [
+        "trim:91",
+        "trim:X1"
+      ]
+    }
+  ],
+  "dry_run": {
+    "ok": true,
+    "error": null,
+    "counts": {
+      "selected_articles": 1,
+      "base_articles": 1,
+      "relation_objects_selected": 1,
+      "relation_objects_inserted": 1,
+      "relations_inserted": 1,
+      "relation_links_inserted": 1,
+      "entity_links_updated": 2,
+      "entity_links_preserved": 0
+    },
+    "warnings": []
+  },
+  "dry_run_changed_tables": [],
+  "export": {
+    "ok": true,
+    "error": null,
+    "counts": {
+      "selected_articles": 1,
+      "base_articles": 1,
+      "relation_objects_selected": 1,
+      "relation_objects_inserted": 1,
+      "relations_inserted": 1,
+      "relation_links_inserted": 1,
+      "entity_links_updated": 2,
+      "entity_links_preserved": 0
+    },
+    "warnings": []
+  },
+  "changed_tables": [
+    "tCOMd_PropValue",
+    "tCOMd_RelObj",
+    "tCOMd_RelObjRel",
+    "tCOMd_Relation"
+  ],
+  "row_counts": {
+    "tCOMd_PropValue": [
+      2017,
+      2017
+    ],
+    "tCOMd_RelObj": [
+      130,
+      131
+    ],
+    "tCOMd_RelObjRel": [
+      6137,
+      6138
+    ],
+    "tCOMd_Relation": [
+      1961,
+      1962
+    ]
+  },
+  "stored": [
+    {
+      "object": "B_TRIMFINISH_P",
+      "relation": "BA_TRIMFINISH_P",
+      "body": "(SPECIFIED Application) AND (Application IN ('P'))",
+      "type": "1",
+      "domain": "C",
+      "order": 100
+    }
+  ],
+  "stored_matches_generated": {
+    "B_TRIMFINISH_P": true
+  },
+  "second_run": {
+    "ok": true,
+    "error": null,
+    "counts": {
+      "selected_articles": 1,
+      "base_articles": 1,
+      "relation_objects_selected": 1,
+      "relation_objects_inserted": 0,
+      "relations_inserted": 0,
+      "relation_links_inserted": 0,
+      "entity_links_updated": 0,
+      "entity_links_preserved": 0
+    }
+  },
+  "second_run_changed_tables": [],
+  "other_tables_row_diff": {
+    "tCOMd_PropValue": {
+      "rows_changed": 2,
+      "columns_changed": [
+        "com_RelObjID"
+      ],
+      "rows_added": 0,
+      "rows_removed": 0
+    }
+  },
+  "only_relation_tables_changed": true
+}

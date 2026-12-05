@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from models.mdb_export_session import MdbExportSession
+from models.property_value import class_value_code
 from models.snapshot import Snapshot
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
@@ -342,8 +343,16 @@ class PropertiesValuesMdbExportService(BaseService):
                     ]
                 seen_codes: set[str] = set()
                 position = 0
+                # Genuine PDM Order Codes (found by the existing value id) win over a stale class code.
+                pdm_by_id: dict[str, Any] = {}
+                if source_prop is not None:
+                    pdm_values = list(getattr(source_prop, "values", []) or []) + [
+                        v for v in (getattr(snapshot, "property_values", []) or [])
+                        if str(getattr(v, "property_id", "") or "") == source_id
+                    ]
+                    pdm_by_id = {str(getattr(v, "id", "")): v for v in reversed(pdm_values)}
                 for value in class_values:
-                    code = str(getattr(value, "code", "") or "").strip()
+                    code = class_value_code(value, pdm_by_id)
                     value_id = str(getattr(value, "value_id", "") or "")
                     if not code and value_id:
                         code = str(code_map.get(value_id, "") or "").strip()

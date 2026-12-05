@@ -313,9 +313,44 @@ def test_page_creates_exact_base_classes_and_titles_the_cards_with_the_base():
     page = _page(ctx)
     names = {c.name for c in snap.engineering.classes}
     assert {"PDM.A_ATTRIBUTE", "PDM.A_OPTION", "PDM.A_VISUAL", "PDM-2_ATTRIBUTE"} <= names
-    assert page._basis_combo.currentData() == BASE_ARTICLE_BASIS
-    assert page._basis_combo.styleSheet() == ""
+    assert page._group_mode_combo.currentData() == BASE_ARTICLE_BASIS
+    assert page._group_mode_combo.styleSheet() == ""
     assert page._active_token() in {"PDM.A", "PDM-2", "PDM-3", "PDM-4"}
+
+
+def test_group_mode_dropdown_exposes_only_product_range_and_base_article():
+    ctx, snap = _page_ctx()
+    page = _page(ctx)
+    combo = page._group_mode_combo
+
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        "Product Range", "Base Article",
+    ]
+    assert [combo.itemData(i) for i in range(combo.count())] == [
+        "range", BASE_ARTICLE_BASIS,
+    ]
+    assert combo.currentData() == BASE_ARTICLE_BASIS
+
+    combo.setCurrentIndex(combo.findData("range"))
+    assert snap.split_classes_by_group is True
+    assert snap.class_group_basis == "range"
+
+    combo.setCurrentIndex(combo.findData(BASE_ARTICLE_BASIS))
+    assert snap.split_classes_by_group is True
+    assert snap.class_group_basis == BASE_ARTICLE_BASIS
+    assert combo.currentData() == BASE_ARTICLE_BASIS
+
+
+def test_sliced_remainders_are_scoped_to_the_selected_base_article():
+    ctx, _snap = _page_ctx()
+    page = _page(ctx)
+
+    base_a = page._split_members("PDM.A")
+    base_b = page._split_members("PDM-2")
+
+    assert len(base_a) == 2
+    assert len(base_b) == 1
+    assert base_a != base_b
 
 
 def test_page_refreshes_after_an_articles_reduction():
@@ -357,21 +392,127 @@ def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
     ctx, snap = _page_ctx()
     snap.article_property_value_ids = {}
     page = _page(ctx)
-    assert "cannot be assigned" in page._basis_combo.toolTip()
-    assert page._basis_combo.styleSheet()
+    assert "cannot be assigned" in page._group_mode_combo.toolTip()
+    assert page._group_mode_combo.styleSheet()
     assert not any("PDM.A_" in c.name for c in snap.engineering.classes)
 
 
-def test_articles_page_buckets_rows_by_canonical_base():
+def test_articles_page_groups_by_product_range_not_class_creation_basis():
+    from PySide6.QtCore import Qt
     from core.modules import WorkbenchModule
     from ui.pages.articles_page import ArticlesPage
 
     ctx, snap = _page_ctx()
+    for index, article in enumerate(snap.articles):
+        article.product_id = f"product-{index}"
+    product_ids = [str(a.product_id) for a in snap.articles]
+    snap.product_range = {
+        product_id: ("Range Alpha" if index < 2 else "Range Beta")
+        for index, product_id in enumerate(product_ids)
+    }
+    snap.class_group_basis = BASE_ARTICLE_BASIS
+    snap.class_group_names = {"Range Alpha": "Class-Creation Rename"}
     page = ArticlesPage(ctx)
     page._active_module = WorkbenchModule.MAINTENANCE
     page.refresh()
-    buckets = dict((name, len(rows)) for name, rows in page._article_class_groups(page._rows))
-    assert buckets == {"PDM.A": 2, "PDM-2": 1, "PDM-3": 1, "PDM-4": 1}
+
+    groups = page._article_product_range_groups(page._rows)
+    assert {name for name, _rows in groups} == {"Range Alpha", "Range Beta"}
+    assert sum(len(rows) for _name, rows in groups) == len(page._rows)
+
+    # Changing Class Creation's grouping basis and names cannot change the
+    # Articles display grouping.
+    before = [(name, [row[2].id for row in rows]) for name, rows in groups]
+    snap.class_group_basis = "article_set"
+    snap.class_group_names = {"Range Alpha": "Another Rename"}
+    after = [
+        (name, [row[2].id for row in rows])
+        for name, rows in page._article_product_range_groups(page._rows)
+    ]
+    assert after == before
+
+    # Individual changes only the rows inside each Product Range; the outer
+    # Product Range headers remain in place.
+    page._view_combo.setCurrentIndex(1)
+    header_rows = [
+        row for row in range(page._table.rowCount())
+        if page._table.item(row, 0) is not None
+        and page._table.item(row, 0).data(
+            Qt.ItemDataRole.UserRole
+        ) == "__product_range_header__"
+    ]
+    data_rows = page._table.rowCount() - len(header_rows)
+    assert len(header_rows) == 2
+    assert data_rows == len(page._rows)
+
+
+def test_articles_odb_name_uses_mdb_value_or_generated_base_fallback():
+    from ui.pages.articles_page import ArticlesPage
+    from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
+
+    ctx, _snap = _page_ctx()
+    page = ArticlesPage(ctx)
+    page._odb_identity = ("hmx", "ratiodesks")
+    page._odb_program_from_mdb = False
+    page._odb_metadata_by_code = {
+        PACKAGE_DEFAULT_KEY: ("ODB", "mdb-mf", "mdb-pk", ""),
+        "ARTICLE-1": ("", "", "", "W_MDB_NAME"),
+        "ARTICLE-2": ("", "", "", ""),
+    }
+
+    # An exact MDB ODB Name wins over the generated fallback.
+    assert page._odb_values_for_code("ARTICLE-1", "BASE-1")[3] == "W_MDB_NAME"
+    # Missing/blank MDB ODB Name is generated from the resolved Base Article.
+    assert page._odb_values_for_code("ARTICLE-2", "BASE-2")[3] == "W_BASE-2"
+    # A populated MDB base row is used even when the exact article row is blank.
+    page._odb_metadata_by_code["BASE-3"] = ("", "", "", "W_BASE_FROM_MDB")
+    assert page._odb_values_for_code("ARTICLE-3", "BASE-3")[3] == "W_BASE_FROM_MDB"
+
+
+def test_grouped_base_rows_keep_individual_export_checkboxes():
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QTableWidgetItem
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, _snap = _page_ctx()
+    page = ArticlesPage(ctx)
+    item = QTableWidgetItem("ONLY-BASE-IN-RANGE")
+    page._set_export_checkbox_item(item, {"article-1"})
+    assert item.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    assert item.checkState() == Qt.CheckState.Unchecked
+
+    # The actual table itemChanged handler must select and deselect its IDs.
+    page._table.setRowCount(1)
+    page._table.setItem(0, 0, item)
+    item.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == {"article-1"}
+    item.setCheckState(Qt.CheckState.Unchecked)
+    assert page.selected_export_article_ids() == set()
+
+
+def test_articles_page_keeps_rows_without_product_range_as_unassigned():
+    from core.modules import WorkbenchModule
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, snap = _page_ctx()
+    for index, article in enumerate(snap.articles):
+        article.product_id = f"product-{index}"
+    product_ids = [str(a.product_id) for a in snap.articles]
+    snap.product_range = {product_id: "Assigned Range" for product_id in product_ids}
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.MAINTENANCE
+    page.refresh()
+
+    missing_id = product_ids[0]
+    snap.product_range.pop(missing_id)
+    groups = page._article_product_range_groups(page._rows)
+    assert groups[-1][0] == "Unassigned"
+    unassigned_ids = {row[2].id for row in groups[-1][1]}
+    assert unassigned_ids == {
+        row[2].id for row in page._rows
+        if str(row[2].product_id) == missing_id
+    }
+    assert sum(len(rows) for _name, rows in groups) == len(page._rows)
 
 
 # -- export selection with a base that resolves ONLY through the price tier ------------------

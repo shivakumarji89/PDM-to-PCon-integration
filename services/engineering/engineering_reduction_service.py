@@ -26,6 +26,7 @@ from uuid import uuid4
 
 from models.article_set import ArticleSet, ClassSplit, SetAttribute, SetValue
 from models.member_article import MemberArticle
+from models.property_value import class_value_code
 from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.engineering.engineering_repository import EngineeringRepository
@@ -628,6 +629,18 @@ class EngineeringReductionService(BaseService):
         # ``effective_codes`` depends only on the pid, so each class computes it once per
         # property instead of once per article per property (cleared for every class).
         effective_codes_cache: dict[str, list[str]] = {}
+        pdm_values_cache: dict[str, dict[str, object]] = {}
+
+        def pdm_values_by_id(pid: str) -> dict[str, object]:
+            """PDM values of a property by id, for the genuine-Order-Code precedence rule."""
+            cached = pdm_values_cache.get(pid)
+            if cached is None:
+                prop = first_property_by_id.get(pid)
+                cached = pdm_values_cache[pid] = {
+                    str(getattr(v, "id", "")): v
+                    for v in reversed(list(getattr(prop, "values", []) or []))
+                }
+            return cached
 
         def effective_codes(pid: str) -> list[str]:
             cached = effective_codes_cache.get(pid)
@@ -649,8 +662,9 @@ class EngineeringReductionService(BaseService):
                         code = (decoded.get(pid, {}) or {}).get(str(pv.id), "") or ""
                     if code:
                         by_name.setdefault((pv.value or "").strip().casefold(), []).append(code)
+            pdm_by_id = pdm_values_by_id(pid)
             for cv in getattr(assignment, "values", []) or []:
-                code = (getattr(cv, "code", "") or "").strip()
+                code = class_value_code(cv, pdm_by_id)
                 if not code:
                     code = next(iter(by_name.get((getattr(cv, "value", "") or "").strip().casefold(), [])), "")
                 if code and code not in result:
@@ -725,11 +739,12 @@ class EngineeringReductionService(BaseService):
                         if (getattr(value, "model_suffix", "") or "").strip()
                     }
                     if suffix_value_ids:
+                        pdm_by_id = pdm_values_by_id(pid)
                         suffix_codes = {
-                            (getattr(class_value, "code", "") or "").strip()
+                            class_value_code(class_value, pdm_by_id)
                             for class_value in (getattr(assignment, "values", []) or [])
                             if str(getattr(class_value, "value_id", "") or "") in suffix_value_ids
-                            and (getattr(class_value, "code", "") or "").strip()
+                            and class_value_code(class_value, pdm_by_id)
                         }
                         # A missing class code may still be resolved from the
                         # existing PDM OrderCodeValue/config-code mapping.
@@ -855,10 +870,11 @@ class EngineeringReductionService(BaseService):
                     attr_by_id[pid] = attr
                 if attr is None:
                     continue
+                pdm_by_id = pdm_values_by_id(pid)
                 class_values = {
-                    (getattr(v, "code", "") or "").strip(): v
+                    class_value_code(v, pdm_by_id): v
                     for v in getattr(assignment, "values", []) or []
-                    if (getattr(v, "code", "") or "").strip()
+                    if class_value_code(v, pdm_by_id)
                 }
                 for code, carriers in code_map.items():
                     class_value = class_values.get(code)

@@ -41,6 +41,29 @@ class EngineeringTextService(BaseService):
             snapshot.text_blocks = self.build_text_blocks(snapshot)
         return snapshot.text_blocks
 
+    def ensure_artshort_block(self, snapshot: Snapshot | None, key: str,
+                              candidates=(), seed: bool = True) -> TextBlock | None:
+        """The artshort block for the canonical Base Article ``key``, created when missing.
+
+        An existing block with blank English is filled from ``candidates`` (the PDM-derived
+        texts of the line items under that base, in priority order; the first non-blank wins).
+        Existing English text is never overwritten and nothing is invented: with no candidate
+        the block stays blank. ``seed=False`` leaves a deliberately cleared block alone."""
+        key = str(key or "").strip()
+        if snapshot is None or not key:
+            return None
+        blocks = self.ensure_text_blocks(snapshot)
+        block = next((b for b in blocks if b.type_code == "artshort"
+                      and b.name.strip().casefold() == key.casefold()), None)
+        if block is None:
+            block = TextBlock(name=key, type_code="artshort", en="")
+            blocks.append(block)
+        if seed and not (block.get_language("en") or "").strip():
+            text = next((str(c).strip() for c in candidates if c and str(c).strip()), "")
+            if text:
+                block.set_language("en", text)
+        return block
+
     def rebuild_text_blocks(self, snapshot: Snapshot | None) -> list[TextBlock]:
         """Force a fresh derivation, discarding any prior blocks (and edits)."""
         if snapshot is None:
@@ -53,15 +76,24 @@ class EngineeringTextService(BaseService):
         property values. Deterministic and de-duplicated by (type_code, name)."""
         blocks: list[TextBlock] = []
         seen: set[tuple[str, str]] = set()
+        by_key: dict[tuple[str, str], TextBlock] = {}
 
         def add(type_code: str, name: str, en: str) -> None:
             if not name:
                 return
             key = (type_code, name)
             if key in seen:
+                # A base shared by several line items: a blank first member must not hide the
+                # real text of a later one (article text only; never overwrites existing text).
+                if en and type_code in ("artshort", "artlong"):
+                    first = by_key[key]
+                    if not first.en:
+                        first.en = en
                 return
             seen.add(key)
-            blocks.append(TextBlock(name=name, type_code=type_code, en=en or ""))
+            block = TextBlock(name=name, type_code=type_code, en=en or "")
+            by_key[key] = block
+            blocks.append(block)
 
         articles: dict[str, Article] = {
             str(a.id): a for a in snapshot.articles if a.id is not None

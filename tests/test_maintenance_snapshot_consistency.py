@@ -76,12 +76,12 @@ def _page(cls, ctx):
 
 
 def _article_row_indexes(page):
-    """Rows holding articles; Articles always inserts Class Creation group header rows (76623ff)."""
+    """Rows holding articles; Articles inserts Product Range header rows."""
     table = page._table
     return [
         r for r in range(table.rowCount())
         if table.item(r, 0) is not None
-        and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__class_group_header__"
+        and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
     ]
 
 
@@ -149,6 +149,101 @@ def test_articles_switch_leaks_no_stale_selection_or_filter():
     assert page._active_set_ids is None
 
 
+def test_product_range_checkbox_selects_and_deselects_only_its_articles():
+    ctx = _context()
+    for index, article in enumerate(ctx.pdm_snapshot.articles):
+        article.product_id = f"product-{index}"
+    ctx.pdm_snapshot.product_range = {
+        f"product-{index}": "Range A" if index < 2 else "Range B"
+        for index in range(len(ctx.pdm_snapshot.articles))
+    }
+    page = _page(ArticlesPage, ctx)
+
+    # Dedicated Export checkboxes are separate from Product Range/article labels.
+    headers = [
+        row for row in range(page._table.rowCount())
+        if page._table.item(row, 0) is not None
+        and page._table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        == "__product_range_header__"
+    ]
+    assert len(headers) == 2
+    range_a = page._table.item(headers[0], 0)
+    range_b = page._table.item(headers[1], 0)
+    assert range_a is not None and range_b is not None
+    assert range_a.data(page._EXPORT_IDS_ROLE)
+    assert page._table.item(headers[0], 0).text().startswith("Range A")
+
+    ids_a = set(range_a.data(page._EXPORT_IDS_ROLE))
+    ids_b = set(range_b.data(page._EXPORT_IDS_ROLE))
+    assert ids_a.isdisjoint(ids_b)
+
+    range_a.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == ids_a
+    for row in _article_row_indexes(page):
+        item = page._table.item(row, 0)
+        article_ids = set(item.data(page._EXPORT_IDS_ROLE))
+        if article_ids & ids_a:
+            assert item.checkState() == Qt.CheckState.Checked
+        else:
+            assert item.checkState() == Qt.CheckState.Unchecked
+    range_b.setCheckState(Qt.CheckState.Checked)
+    assert page.selected_export_article_ids() == ids_a | ids_b
+
+    # Deselecting one range after selecting both must retain the other range.
+    range_a.setCheckState(Qt.CheckState.Unchecked)
+    assert page.selected_export_article_ids() == ids_b
+    assert range_b.checkState() == Qt.CheckState.Checked
+    assert page._export_header_checkbox.checkState() == Qt.CheckState.PartiallyChecked
+
+
+def test_articles_short_and_long_columns_show_text_workflow_article_ids():
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+
+    def assert_text_ids():
+        for row in _article_row_indexes(page):
+            source_item = page._table.item(row, 0)
+            short_item = page._table.item(row, 4)
+            long_item = page._table.item(row, 5)
+            assert source_item is not None
+            assert short_item is not None and long_item is not None
+
+            record = source_item.data(Qt.ItemDataRole.UserRole)
+            if record[0] == "__base__":
+                expected_id = str(record[1] or "").strip()
+            else:
+                _family, member, article = record
+                expected_id, _source = page._canonical_base(
+                    page._identities(), member, article
+                )
+                if not expected_id:
+                    code = article.code if article is not None else ""
+                    expected_id, _remaining = page._split_base(
+                        code,
+                        page._applied_length(member) or page._default_base_len(),
+                    )
+                expected_id = str(expected_id or "").strip()
+
+            assert short_item.text() == expected_id
+            assert long_item.text() == expected_id
+            assert not (short_item.flags() & Qt.ItemFlag.ItemIsEditable)
+            assert not (long_item.flags() & Qt.ItemFlag.ItemIsEditable)
+
+    action_labels = [
+        page._actions_combo.itemText(index)
+        for index in range(page._actions_combo.count())
+    ]
+    assert "Copy Text" not in action_labels
+    assert "Clear Long Text" not in action_labels
+    assert "Clear Short Text" not in action_labels
+
+    # Default grouped view and the Individual view must expose the same
+    # artshort/artlong text-block key, never the English description.
+    assert_text_ids()
+    page._group_check.setChecked(False)
+    assert_text_ids()
+
+
 def test_articles_mdb_stays_read_only():
     ctx = _context()
     page = _page(ArticlesPage, ctx)
@@ -186,7 +281,7 @@ def test_maintenance_article_field_edit_marks_pdm_snapshot_modified(monkeypatch)
 
     calls = []
     monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
-    first_article_row = _article_row_indexes(page)[0]  # row 0 is a Class Creation group header
+    first_article_row = _article_row_indexes(page)[0]  # row 0 is a Product Range header
     item = page._table.item(first_article_row, 6)  # Relation Object
     assert item is not None
     item.setText("PA_MAINTENANCE_TEST")

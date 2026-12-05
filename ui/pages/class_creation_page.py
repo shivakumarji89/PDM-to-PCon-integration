@@ -29,7 +29,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -49,6 +49,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QStyledItemDelegate,
+    QStyle,
+    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QTreeWidget,
@@ -65,6 +67,7 @@ from core.modules import WorkbenchModule
 from services.engineering.engineering_reduction_service import (
     collapse_duplicate_values,
 )
+from models.property_value import display_value_code, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
@@ -166,6 +169,18 @@ class _NameOrCodeDelegate(QStyledItemDelegate):
         return size
 
 
+class _StatusColorDelegate(QStyledItemDelegate):
+    """Keep per-row status text colours visible while a table item is selected."""
+
+    def paint(self, painter, option, index):  # noqa: N802 (Qt override)
+        styled = option
+        foreground = index.data(Qt.ItemDataRole.ForegroundRole)
+        if option.state & QStyle.StateFlag.State_Selected and isinstance(foreground, QBrush):
+            styled = QStyleOptionViewItem(option)
+            styled.palette.setBrush(QPalette.ColorRole.HighlightedText, foreground)
+        super().paint(painter, styled, index)
+
+
 class _DeletableTree(QTreeWidget):
     """Tree that removes the current row on Delete via an injected callback."""
 
@@ -239,8 +254,7 @@ class _CollapsibleCard(QGroupBox):
     "_on_visible_attr_type",
     "_on_visible_attr_usage",
     "_on_attribute_master_changed",
-    "_on_split_toggled",
-    "_on_basis_changed",
+    "_on_group_mode_changed",
     "_rename_group_inline",
     "_on_resolve_remaining",
     "_open_clarification_dialog",
@@ -331,32 +345,28 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(False)
         layout.addWidget(self._manage_classifications_btn)
 
+        self._import_compare_btn = QPushButton("Import && Compare", box)
+        self._import_compare_btn.setToolTip(
+            "Paste Product Owner Excel data, identify the PDM base article, compare it with PDM "
+            "and choose Overwrite, Merge or Cancel."
+        )
+        self._import_compare_btn.clicked.connect(self._open_import_compare)
+        layout.addWidget(self._import_compare_btn)
+
         box.add_divider()
 
-        # Split the classes into one group per product range (desk / screen /
-        # wire management). Off = the historical flat <Category>_* classes.
-        self._split_cb = QCheckBox("Split by group", box)
-        self._split_cb.setToolTip(
-            "Create a separate class set per product range instead of one flat "
-            "set - scopes each group to the properties and values it carries."
+        # One grouping selector: the selected mode determines both whether
+        # classes are split and which grouping basis is used.
+        self._group_mode_combo = QComboBox(box)
+        self._group_mode_combo.addItem("Product Range", "range")
+        self._group_mode_combo.addItem("Base Article", "base_article")
+        self._group_mode_combo.setToolTip(
+            "Choose how Class Creation classes are grouped: by PDM Product Range "
+            "or by canonical Base Article."
         )
-        self._split_cb.toggled.connect(self._on_split_toggled)
-        layout.addWidget(self._split_cb)
-
-        # How the split groups are formed: by PDM product range, or by article
-        # set (base article). Visible only when the split is on.
-        self._basis_combo = QComboBox(box)
-        self._basis_combo.addItem("by Product range", "range")
-        self._basis_combo.addItem("by Article set", "article_set")
-        self._basis_combo.addItem("by Base article", "base_article")
-        self._basis_combo_tip = (
-            "Group basis: one class set per PDM product range, per article set, or per "
-            "canonical base article (the Articles workflow's base, exact code as class name)."
-        )
-        self._basis_combo.setToolTip(self._basis_combo_tip)
-        self._basis_combo.currentIndexChanged.connect(self._on_basis_changed)
-        self._basis_combo.setVisible(False)
-        layout.addWidget(self._basis_combo)
+        self._group_mode_combo.currentIndexChanged.connect(self._on_group_mode_changed)
+        layout.addWidget(QLabel("Group:", box))
+        layout.addWidget(self._group_mode_combo)
 
         # Active group whose classes the cards below show (only when split on).
         self._group_combo = QComboBox(box)
@@ -367,29 +377,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._group_combo)
 
         box.add_divider()
-
-        # Property order remains a first-class Class Creation operation.
-        self._move_up_btn = QPushButton("Move Up", box)
-        self._move_up_btn.clicked.connect(
-            lambda: self._move_selected_attr_property(-1)
-        )
-        self._move_up_btn.setEnabled(False)
-        layout.addWidget(self._move_up_btn)
-
-        self._move_down_btn = QPushButton("Move Down", box)
-        self._move_down_btn.clicked.connect(
-            lambda: self._move_selected_attr_property(1)
-        )
-        self._move_down_btn.setEnabled(False)
-        layout.addWidget(self._move_down_btn)
-
-        # Amber hint shown when configuration codes were inferred (read-only
-        # guesses the user must confirm before generation).
-        self._inferred_hint = QLabel("", box)
-        self._inferred_hint.setObjectName("inferredHint")
-        self._inferred_hint.setStyleSheet("color: #b8860b; font-weight: 600;")
-        self._inferred_hint.setVisible(False)
-        layout.addWidget(self._inferred_hint)
 
         self._maintenance_export_component = "Class Creation"
         return box
@@ -488,7 +475,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._workspace_tabs.setTabText(
                 tab_index, f"{label} — {token}" if token else label
             )
-        self._inferred_hint.setVisible(index == 0 and self._inferred_hint.text() != "")
 
     def _fit_workspace_columns(self, index: int) -> None:
         """Auto-fit the visible workspace tables when its workflow is selected."""
@@ -604,12 +590,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         self._attr_master = QTableWidget(self)
         self._attr_master.setObjectName("classAttributePropertiesTable")
-        self._attr_master.setColumnCount(6)
+        self._attr_master.setColumnCount(5)
         self._attr_master.setHorizontalHeaderLabels(
-            ["Property", "Width", "Export MDB", "Type", "Usage", "Relation Object"]
+            ["Property", "Width", "Type", "Usage", "Relation Object"]
         )
         self._attr_master.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._attr_master.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        # Preserve status colours (red/orange/blue) on the property name
+        # even while its row is selected; selection background remains visible.
+        self._attr_master.setItemDelegateForColumn(
+            0, _StatusColorDelegate(self._attr_master)
+        )
         self._attr_master.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
             | QAbstractItemView.EditTrigger.EditKeyPressed
@@ -641,7 +632,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         mh = self._attr_master.horizontalHeader()
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in range(1, 6):
+        for col in range(1, 5):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 
@@ -733,6 +724,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 walk(item, group)
 
         last_group = None
+        snapshot = self._context.active_snapshot
+        resolved_config_codes = (
+            self._context.engineering_class_service.resolve_config_codes(snapshot)
+            if snapshot is not None else {}
+        )
         for prop, group_name, backing in self._visible_attr_records:
             if group_name != last_group:
                 if group_name:
@@ -748,11 +744,94 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             label = prop.name or "-"
             name_item = QTableWidgetItem(label)
             name_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
+            name_item.setFlags(name_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            name_item.setCheckState(
+                Qt.CheckState.Checked
+                if self._mdb_export_state_for_property(prop.id)
+                else Qt.CheckState.Unchecked
+            )
             name_item.setToolTip(
-                "Select this property to edit its values."
+                "Select this property to edit its values. "
+                "Use the checkbox before the name to include it in MDB export."
                 + (f"\nGroup: {group_name}" if group_name else "")
             )
             self._attr_master.setItem(row, 0, name_item)
+            # The same PDM property can appear in multiple Product Range
+            # groups with different value membership. Calculate status from this
+            # group's backing property node, not the property's global values.
+            property_values = []
+            if backing is not None:
+                for child_index in range(backing.childCount()):
+                    child = backing.child(child_index)
+                    child_data = child.data(_COL_NAME, Qt.ItemDataRole.UserRole)
+                    if child_data and child_data[0] == _KIND_PROP_VALUE:
+                        property_values.append(child_data[1])
+            else:
+                property_values = list(getattr(prop, "values", []) or [])
+            missing_values = self._missing_pdm_values(
+                prop, group_name, property_values
+            )
+            class_value_by_id = {
+                str(getattr(value, "value_id", "")): value
+                for value in (getattr(cls_prop, "values", []) if cls_prop else [])
+                if getattr(value, "value_id", "")
+            }
+            decoded_for_property = resolved_config_codes.get(str(prop.id), {})
+            missing_code_values = []
+            inferred_code_values = []
+            for pdm_value in property_values:
+                value_id = str(getattr(pdm_value, "id", "") or "")
+                class_value = class_value_by_id.get(value_id)
+                effective_code = display_value_code(
+                    pdm_value, class_value, decoded_for_property.get(value_id, "")
+                ).strip()
+                if not effective_code:
+                    missing_code_values.append(pdm_value)
+                elif (
+                    not is_genuine_order_code(pdm_value)
+                    and not (getattr(class_value, "code", "") or "").strip()
+                    and bool(decoded_for_property.get(value_id, "").strip())
+                ):
+                    inferred_code_values.append(pdm_value)
+
+            # The status belongs on the property name, so users can scan the
+            # left-hand list without inspecting each value row.
+            if missing_values:
+                status_color = "#c62828"
+                status_text = (
+                    "Missing PDM values in Class Creation: "
+                    + ", ".join(
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in missing_values
+                    )
+                )
+            elif missing_code_values:
+                status_color = "#e07800"
+                status_text = (
+                    "Missing code for: "
+                    + ", ".join(
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in missing_code_values
+                    )
+                )
+            elif inferred_code_values:
+                status_color = "#1565c0"
+                status_text = (
+                    "Inferred code for: "
+                    + ", ".join(
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in inferred_code_values
+                    )
+                )
+            else:
+                status_color = None
+                status_text = ""
+
+            if status_color:
+                name_item.setForeground(QBrush(QColor(status_color)))
+                name_item.setToolTip(
+                    name_item.toolTip() + "\\n" + status_text
+                )
 
             width = int(getattr(cls_prop, "width", 0) or 0)
             if width <= 0 and backing is not None:
@@ -774,20 +853,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             width_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
             self._attr_master.setItem(row, 1, width_item)
 
-            export_cb = QCheckBox()
-            export_cb.setChecked(self._mdb_export_state_for_property(prop.id))
-            export_cb.setToolTip("Export this property to MDB.")
-            export_cb.toggled.connect(
-                lambda checked, p=prop:
-                self._on_mdb_export_toggled(p.id, checked)
-            )
-            export_host = QWidget(self._attr_master)
-            el = QHBoxLayout(export_host)
-            el.setContentsMargins(0, 0, 0, 0)
-            el.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            el.addWidget(export_cb)
-            self._attr_master.setCellWidget(row, 2, export_host)
-
             type_combo = QComboBox(self._attr_master)
             for code, desc in _TYPE_OPTIONS:
                 type_combo.addItem(f"{code} - {desc}" if code and desc else "", code)
@@ -801,7 +866,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 lambda _idx, p=prop, g=group_name, b=backing, c=type_combo:
                 self._on_visible_attr_type(p, g, b, c.currentData())
             )
-            self._attr_master.setCellWidget(row, 3, type_combo)
+            self._attr_master.setCellWidget(row, 2, type_combo)
 
             usage_combo = QComboBox(self._attr_master)
             for usage in _USAGE_OPTIONS:
@@ -818,10 +883,18 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 lambda text, p=prop, g=group_name, b=backing:
                 self._on_visible_attr_usage(p, g, b, text)
             )
-            self._attr_master.setCellWidget(row, 4, usage_combo)
+            self._attr_master.setCellWidget(row, 3, usage_combo)
 
             relation = self._prop_relation_object(prop)
-            self._attr_master.setItem(row, 5, QTableWidgetItem(relation))
+            self._attr_master.setItem(row, 4, QTableWidgetItem(relation))
+            if missing_values:
+                for column in range(self._attr_master.columnCount()):
+                    cell = self._attr_master.item(row, column)
+                    if cell is not None:
+                        cell.setForeground(QBrush(QColor("#c62828")))
+                    widget = self._attr_master.cellWidget(row, column)
+                    if isinstance(widget, QComboBox):
+                        widget.setStyleSheet("QComboBox { color: #c62828; }")
 
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
@@ -887,10 +960,24 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             == WorkbenchModule.DEVELOPMENT
         )
         has_prop = self._selected_attr_prop is not None
-        self._move_up_btn.setEnabled(development and has_prop)
-        self._move_down_btn.setEnabled(development and has_prop)
 
     def _populate_visible_values(self, prop, group_name, backing) -> None:
+        # Re-edits and manual-value additions call this method after the original
+        # selection callback, when they no longer have the backing tree item.
+        # Recover that exact property row by BOTH PDM property id and group.
+        # The same PDM property may legitimately appear in multiple Product
+        # Range groups, each with a different set of values.
+        if backing is None:
+            backing = next(
+                (
+                    record_backing
+                    for record_prop, record_group, record_backing
+                    in getattr(self, "_visible_attr_records", [])
+                    if str(getattr(record_prop, "id", "")) == str(getattr(prop, "id", ""))
+                    and (str(record_group or "") == str(group_name or ""))
+                ),
+                None,
+            )
         self._populating = True
         self._attr_values.clearContents()
         self._attr_values.setRowCount(0)
@@ -909,25 +996,21 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                        self._context.active_snapshot
                    ).get(str(prop.id), {})) or {}
         allowed_ids = None
-        if backing is not None:
-            ids = set()
-            for i in range(backing.childCount()):
-                child_data = backing.child(i).data(_COL_NAME, Qt.ItemDataRole.UserRole)
-                if child_data and child_data[0] == _KIND_PROP_VALUE:
-                    ids.add(str(getattr(child_data[1], "id", "")))
-            if ids:
-                allowed_ids = ids
-        # Render from the backing property node first. The backing tree is
-        # populated directly from PDM and therefore remains reliable even when
-        # the top-level property object's values collection is incomplete.
+        # Render from the backing property node first. Its children are already
+        # scoped to this group/article range. An empty child list is meaningful:
+        # do not fall back to the property's global values and leak values from
+        # another group with the same property name.
         displayed = []
         if backing is not None:
+            allowed_ids = set()
             for i in range(backing.childCount()):
                 child = backing.child(i)
                 child_data = child.data(_COL_NAME, Qt.ItemDataRole.UserRole)
                 if child_data and child_data[0] == _KIND_PROP_VALUE:
-                    displayed.append(child_data[1])
-        if not displayed:
+                    value = child_data[1]
+                    displayed.append(value)
+                    allowed_ids.add(str(getattr(value, "id", "")))
+        else:
             displayed = list(getattr(prop, "values", []) or [])
         if allowed_ids is not None:
             displayed = [
@@ -966,7 +1049,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         for value in _by_display_order(displayed):
             cv = class_values.get(str(getattr(value, "id", "")))
             pdm_code = (getattr(value, "code", "") or "").strip()
-            sliced = (
+            genuine = is_genuine_order_code(value)
+            # Genuine PDM Order Code wins; otherwise the unchanged class-value /
+            # decoded precedence (this table never fell back to the PDM code).
+            sliced = pdm_code if genuine else (
                 (getattr(cv, "code", "") if cv is not None else "").strip()
                 or decoded.get(str(getattr(value, "id", "")), "")
             )
@@ -982,14 +1068,34 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             value_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
             self._attr_values.setItem(row, 0, value_item)
 
+            inferred_code = (
+                not genuine
+                and bool(decoded.get(str(getattr(value, "id", "")), "").strip())
+                and not bool((getattr(cv, "code", "") if cv is not None else "").strip())
+            )
+            missing_description = not (getattr(value, "value", "") or "").strip()
+            if missing_description:
+                row_color = "#c62828"
+                row_reason = "Missing value description."
+            elif not sliced.strip():
+                row_color = "#e07800"
+                row_reason = "Missing sliced code."
+            elif inferred_code:
+                row_color = "#1565c0"
+                row_reason = "Code inferred from product configuration; it is not stored in PDM."
+            else:
+                row_color = None
+                row_reason = ""
+
             sliced_item = QTableWidgetItem(sliced)
             sliced_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
-            sliced_item.setFlags(
-                Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsSelectable
-                | Qt.ItemFlag.ItemIsEditable
-            )
+            sliced_flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            if not genuine:
+                sliced_flags |= Qt.ItemFlag.ItemIsEditable
+            sliced_item.setFlags(sliced_flags)
             sliced_item.setToolTip(
+                "PDM Order Code (read-only)."
+                if genuine else
                 "Development Class Creation reduction code. Edit this value directly to "
                 "change the pre-dot slice vocabulary. No Add Value action is required."
             )
@@ -1072,6 +1178,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if not meta:
             return
         prop, value, cv, group_name = meta
+        if is_genuine_order_code(value):
+            # A genuine PDM Order Code is never overwritten from Class Creation.
+            self._populate_visible_values(prop, group_name, None)
+            return
         self._active_group_name = group_name or self._active_group_name
         new_code = item.text().strip()
         if cv is None:
@@ -1117,12 +1227,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._on_usage_selected(str(prop.id), usage, backing)
 
     def _on_attribute_master_changed(self, item: QTableWidgetItem) -> None:
-        if self._populating or item.column() != 1:
+        if self._populating:
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
         if not meta:
             return
         prop, group_name, backing = meta
+        if item.column() == 0:
+            self._on_mdb_export_toggled(
+                prop.id, item.checkState() == Qt.CheckState.Checked
+            )
+            return
+        if item.column() != 1:
+            return
         text = item.text().strip()
         width = int(text) if text.isdigit() else 0
         self._active_group_name = group_name or self._active_group_name
@@ -1300,10 +1417,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def _lockable_widgets(self) -> list:
         views = self._page_item_views()
         return [
-            getattr(self, "_move_up_btn", None),
-            getattr(self, "_move_down_btn", None),
-            getattr(self, "_split_cb", None),
-            getattr(self, "_basis_combo", None),
+            getattr(self, "_group_mode_combo", None),
             *views,
         ]
 
@@ -1317,10 +1431,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def refresh(self) -> None:
         """Rebuild the cards from the active snapshot.
 
-        The cards ARE the classes. When "Split by group" is off there is one flat
-        ``<Category>_*`` set (historical). When on, the group combo selects which
-        group's ``<Group>_*`` classes the cards show; the backend classes for
-        every group are kept in sync (auto-created + auto-grouped).
+        The cards ARE the classes. The Group selector chooses one of two bases:
+        Product Range or canonical Base Article.
         """
         if self._begin_refresh():
             return
@@ -1336,6 +1448,20 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._edited_snap_id = id(snap)
         service = self._context.engineering_class_service
         if not self.is_mdb_view():
+            # Class Creation now has exactly two grouping bases. Migrate older
+            # snapshots that stored "No grouping" or "Article Set" to the
+            # Product Range default so the selector and persisted behaviour agree.
+            if snap is not None:
+                basis = str(getattr(snap, "class_group_basis", "") or "").lower()
+                changed = False
+                if basis not in {"range", "base_article"}:
+                    snap.class_group_basis = "range"
+                    changed = True
+                if not getattr(snap, "split_classes_by_group", False):
+                    snap.split_classes_by_group = True
+                    changed = True
+                if changed:
+                    self._context.snapshot_manager.mark_modified()
             # The imported MDB baseline is displayed as-is: no standard-class
             # creation and no Development article-set synchronisation.
             service.ensure_classes_for_basis(snap, category)
@@ -1346,10 +1472,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         scope = self._active_article_scope
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
-        split_on = bool(getattr(snap, "split_classes_by_group", False)) and len(groups) > 1
-        self._split_cb.blockSignals(True)
-        self._split_cb.setChecked(bool(getattr(snap, "split_classes_by_group", False)))
-        self._split_cb.blockSignals(False)
+        # The selector exposes only Product Range and Base Article.
+        basis = str(getattr(snap, "class_group_basis", "") or "range").lower()
+        mode = basis if basis in {"range", "base_article"} else "range"
+        self._group_mode_combo.blockSignals(True)
+        mode_index = self._group_mode_combo.findData(mode)
+        self._group_mode_combo.setCurrentIndex(mode_index if mode_index >= 0 else 0)
+        self._group_mode_combo.blockSignals(False)
 
         names = [g.name for g in groups]
         self._group_combo.blockSignals(True)
@@ -1364,24 +1493,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # is retained for compatibility but is not used as a separate result table.
         self._group_combo.setVisible(False)
 
-        # The basis selector shows whenever the split is on (even for a single
-        # group), so the user can switch between range and article-set grouping.
-        split_checked = bool(getattr(snap, "split_classes_by_group", False))
-        self._basis_combo.blockSignals(True)
-        basis_idx = self._basis_combo.findData(
-            str(getattr(snap, "class_group_basis", "") or "range")
+        # Base Article grouping can degrade to the flat group when canonical
+        # bases cannot be distinguished. Surface that condition on the selector.
+        basis_problem = service.base_basis_error(snap) if mode == "base_article" else ""
+        self._group_mode_combo.setToolTip(
+            f"Base Article grouping unavailable: {basis_problem}" if basis_problem
+            else "Choose how Class Creation classes are grouped."
         )
-        self._basis_combo.setCurrentIndex(basis_idx if basis_idx >= 0 else 0)
-        self._basis_combo.blockSignals(False)
-        self._basis_combo.setVisible(split_checked)
-        # The base-article basis degrades to the flat group when the canonical bases cannot
-        # be told apart; say why instead of silently showing the wrong grouping.
-        basis_problem = service.base_basis_error(snap)
-        self._basis_combo.setToolTip(
-            f"Base article grouping unavailable: {basis_problem}" if basis_problem
-            else self._basis_combo_tip
-        )
-        self._basis_combo.setStyleSheet("color: #b22222;" if basis_problem else "")
+        self._group_mode_combo.setStyleSheet("color: #b22222;" if basis_problem else "")
 
         self._populate_attributes()
         self._populate_attribute_tables()
@@ -1403,20 +1522,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if self.is_mdb_view():
             self._lock_embedded_editors()
 
-    def _on_split_toggled(self, checked: bool) -> None:
-        """Persist the split opt-in and rebuild."""
+    def _on_group_mode_changed(self, _index: int) -> None:
+        """Persist the selected grouping mode and rebuild the class workspace."""
         snap = self._context.active_snapshot
         if snap is None or self._populating:
             return
-        snap.split_classes_by_group = bool(checked)
-        self.refresh()
-
-    def _on_basis_changed(self, _index: int) -> None:
-        """Persist the group basis (range / article set) and rebuild."""
-        snap = self._context.active_snapshot
-        if snap is None or self._populating:
-            return
-        snap.class_group_basis = self._basis_combo.currentData() or "range"
+        mode = self._group_mode_combo.currentData() or "range"
+        snap.split_classes_by_group = True
+        snap.class_group_basis = mode
         self._active_group_name = ""  # let the new grouping select its first group
         self._context.snapshot_manager.mark_modified()
         self.refresh()
@@ -1529,6 +1642,21 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             sum(len(m) for m in overrides.values()),
             tuple(sorted(getattr(snapshot, "ignored_ranges", None) or [])),
         )
+
+    def _open_import_compare(self) -> None:
+        """Open the Product Owner Excel Import & Compare window (changes only on confirm)."""
+        from ui.dialogs.import_compare_dialog import ImportCompareDialog
+
+        if self._context.active_snapshot is None:
+            QMessageBox.information(self, "Import & Compare", "Load a PDM snapshot first.")
+            return
+        if self.is_mdb_view():
+            QMessageBox.information(
+                self, "Import & Compare",
+                "The imported MDB baseline is read-only. Switch to the PDM view to import.",
+            )
+            return
+        ImportCompareDialog(self._context, on_applied=self.refresh, parent=self).exec()
 
     def _manage_mdb_classifications(self) -> None:
         """Edit imported MDB class purposes from inside Class Creation."""
@@ -1666,13 +1794,46 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return service.find_standard_class(
             service.get_classes(self._context.active_snapshot), self._active_token(), "visual")
 
-    def _split_members(self) -> list[tuple[str, str]]:
-        """(article code, remaining) for every member with a persisted split."""
+    def _split_members(self, group_name: str | None = None) -> list[tuple[str, str]]:
+        """(article code, remaining) for the active grouping scope.
+
+        A group must derive its sliced-code diagnostics from its own members;
+        using every article in the snapshot mixes unrelated Base Article and
+        Product Range remainders in the same Attribute row.
+        """
         snapshot = self._context.active_snapshot
         if snapshot is None or snapshot.engineering is None:
             return []
         member_service = self._context.engineering_member_service
         article_index = member_service.index_articles(snapshot)
+        selected_ids = None
+        scope = getattr(self, "_active_article_scope", None)
+        if scope is not None and scope.article_ids:
+            selected_ids = {str(value) for value in scope.article_ids}
+
+        group = None
+        if group_name:
+            group = next(
+                (item for item in self._active_groups() if str(item.name) == str(group_name)),
+                None,
+            )
+        group_sources = {
+            str(value) for value in (
+                getattr(group, "source_ranges", None) or
+                ((group.name,) if group is not None else ())
+            )
+        }
+        basis = str(getattr(snapshot, "class_group_basis", "") or "range").lower()
+        base_by_article = {}
+        if group is not None and basis == "base_article":
+            resolver = getattr(self._context, "xocd_export_service", None)
+            if resolver is not None:
+                base_by_article = {
+                    str(article_id): str(base or "").strip()
+                    for article_id, base in resolver.base_code_entries(snapshot)
+                }
+
+        product_ranges = getattr(snapshot, "product_range", None) or {}
         rows: list[tuple[str, str]] = []
         for family in snapshot.engineering.families:
             for member in family.members:
@@ -1680,35 +1841,22 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if not base:
                     continue
                 article = member_service.get_article(snapshot, member, index=article_index)
-                code = article.code if article is not None else ""
+                if article is None:
+                    continue
+                article_id = str(getattr(article, "id", "") or "")
+                if selected_ids is not None and article_id not in selected_ids:
+                    continue
+                if group is not None:
+                    if basis == "base_article":
+                        if base_by_article.get(article_id, "") not in group_sources:
+                            continue
+                    elif basis == "range":
+                        product_id = str(getattr(article, "product_id", "") or "")
+                        if str(product_ranges.get(product_id, "")) not in group_sources:
+                            continue
+                code = article.code or ""
                 rows.append((code or base, code[len(base):]))
         return rows
-
-    def _update_inferred_hint(self, count: int, unresolved: int = 0, issues: int = 0) -> None:
-        """Show the config-code status: unresolved (blocks Generate) takes
-        priority over the inferred verify-before-Generate hint."""
-        if unresolved > 0:
-            self._inferred_hint.setText(
-                f"\u26a0 {unresolved} config code(s) unresolved \u2013 click "
-                "Resolve remaining (blocks Generate)"
-            )
-            self._inferred_hint.setStyleSheet("color: #b22222; font-weight: 600;")
-            self._inferred_hint.setVisible(True)
-        elif issues > 0:
-            self._inferred_hint.setText(
-                f"\u26a0 {issues} config propert{'y' if issues == 1 else 'ies'} "
-                "flagged \u2013 hover the highlighted rows for the suggested fix"
-            )
-            self._inferred_hint.setStyleSheet("color: #b8860b; font-weight: 600;")
-            self._inferred_hint.setVisible(True)
-        elif count > 0:
-            self._inferred_hint.setText(
-                f"\u26a0 {count} inferred config code(s) \u2013 verify before Generate"
-            )
-            self._inferred_hint.setStyleSheet("color: #b8860b; font-weight: 600;")
-            self._inferred_hint.setVisible(True)
-        else:
-            self._inferred_hint.setVisible(False)
 
     def _on_resolve_remaining(self) -> None:
         """Open one bulk editor for unresolved codes and missing PDM values."""
@@ -1858,14 +2006,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         config_codes = service.resolve_config_codes(self._context.active_snapshot)
         self._config_layout = service.config_code_layout(self._context.active_snapshot)
         self._slice_hints = service.config_slice_hints(self._context.active_snapshot)
-        unresolved = service.unresolved_config_codes(self._context.active_snapshot)
         findings = service.analyze_config_codes(self._context.active_snapshot)
         self._prop_findings = {}
         for finding in findings:
             self._prop_findings.setdefault(finding.property_id, []).append(finding)
-        self._update_inferred_hint(
-            len(config_codes), len(unresolved), len(self._prop_findings)
-        )
         widths = {}
         if cls is not None:
             widths = {a.property_id: a.width for a in cls.properties}
@@ -1884,9 +2028,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         # Value ids that will actually get a relation (subset-confined); generic
         # values get a blank Relation cell so the relation table stays clean.
-        self._related_values = (
-            self._context.engineering_relation_service.related_value_ids(snapshot)
+        self._relation_names = (
+            self._context.engineering_relation_service.relation_names_by_value(snapshot)
         )
+        self._related_values = set(self._relation_names)
         # Properties stay in PDM DisplayOrder (property_service already sorts by
         # it) - the order every PDM window and the native OCD export use.
         # Property-level "dependent on the article" (per-article variance OR PDM
@@ -1933,20 +2078,39 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 group_cls,
             )
             group_widths = {a.property_id: a.width for a in group_cls.properties} if group_cls else {}
-            group_ctx = (group_cls, service, remainings, config_codes, group_widths, expanded_props)
+            group_remainings = [remaining for _code, remaining in self._split_members(group.name)]
+            group_ctx = (group_cls, service, group_remainings, config_codes, group_widths, expanded_props)
             # The split group itself is the grouping row. Keep all of that
             # group's properties directly inside the same Attribute table rather
             # than introducing another nested result table/group selector.
             parent = group_node if group_node is not None else self._attr_tree
             for prop in group_props:
-                vids = None
-                if ignored:
+                # ClassGroup.value_ids is the authoritative per-group
+                # membership for article-set and Base Article grouping. It is
+                # deliberately allowed to be empty: None means unfiltered,
+                # while an empty set means this group carries no values.
+                if group.property_value_ids is not None:
+                    # Exact property-specific membership is authoritative. An
+                    # empty set means this property has no values in this group.
                     vids = {
-                        str(v.id) for v in prop.values
-                        if _prop_kept(v.id, props)
+                        str(value_id)
+                        for value_id in group.property_value_ids.get(str(prop.id), frozenset())
+                        if str(value_id)
                     }
+                elif group.value_ids is not None:
+                    group_value_ids = {str(value_id) for value_id in group.value_ids}
+                    vids = {
+                        str(value.id) for value in prop.values
+                        if str(value.id) in group_value_ids
+                    }
+                elif ignored:
+                    vids = {
+                        str(value.id) for value in prop.values
+                    }
+                else:
+                    vids = None
                 self._add_attr_property_node(
-                    parent, prop, *group_ctx, value_ids=vids or None,
+                    parent, prop, *group_ctx, value_ids=vids,
                     group_name=group.name,
                 )
 
@@ -1955,8 +2119,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         groups = service.resolve_class_groups(snapshot, self._category_label()) if split_checked else []
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
-        if split_checked and len(groups) > 1:
-            # One Attribute table, with each split class represented by a group header.
+        if split_checked and groups:
+            # Always use the resolved group membership, even when only one
+            # group remains. A single group is displayed flat (no redundant
+            # header), but its property/value scope is still applied.
             collapsed_groups = set()
             for i in range(self._attr_tree.topLevelItemCount()):
                 n = self._attr_tree.topLevelItem(i)
@@ -1967,10 +2133,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 group_cls = self._attribute_class_for_group(group.name)
                 if group_cls is None:
                     continue
-                if not any(str(p.id) in set(str(x) for x in group.prop_ids) for p in props):
+                group_prop_ids = {str(value) for value in group.prop_ids}
+                group_props = [p for p in props if str(p.id) in group_prop_ids]
+                if not group_props:
                     continue
-                header = self._make_group_node(
-                    self._attr_tree, group.name, group.name, collapsed_groups
+                header = (
+                    self._make_group_node(
+                        self._attr_tree, group.name, group.name, collapsed_groups
+                    )
+                    if len(groups) > 1 else None
                 )
                 _render_group(group, group_cls, header)
         else:
@@ -1994,7 +2165,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     ):
                         vids = {str(v.id) for v in prop.values if gname in value_range.get(str(v.id), [])}
                         self._add_attr_property_node(
-                            gnode, prop, *ctx, value_ids=vids or None
+                            gnode, prop, *ctx, value_ids=vids
                         )
                 orphans = [p for p in props if not ranges.get(str(p.id))]
                 if orphans:
@@ -2008,7 +2179,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     vids = None
                     if ignored:
                         vids = {str(v.id) for v in prop.values if _prop_kept(v.id, props)}
-                    self._add_attr_property_node(self._attr_tree, prop, *ctx, value_ids=vids or None)
+                    self._add_attr_property_node(self._attr_tree, prop, *ctx, value_ids=vids)
 
     def _make_group_node(self, tree, label, key, collapsed_groups):
         """Bold header for one functional group (ProductRange). Editable so the
@@ -2054,9 +2225,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             ) if cls else None
             decoded = config_codes.get(prop.id) or {}
 
-            # Discovered distinct codes at this property's slice, across ALL
-            # split articles, with an "unassigned" count for the ones not yet
-            # mapped to a value.
+            # Discovered distinct codes at this property's slice, using only
+            # this group's article remainders and displayed value membership.
             # When every value already carries a (standard) code the alignment
             # is done: show those codes directly, independent of article slicing.
             class_values_by_id = {
@@ -2066,16 +2236,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             } if cls_prop is not None else {}
             value_codes: list[str] = []
             for v in prop_values:
-                cv = class_values_by_id.get(str(v.id))
-                c = ((getattr(cv, "code", "") if cv is not None else "") or
-                     (v.code or "").strip() or
-                     decoded.get(str(v.id), "")).strip()
+                c = display_value_code(
+                    v, class_values_by_id.get(str(v.id)), decoded.get(str(v.id), "")
+                )
                 if c and c not in value_codes:
                     value_codes.append(c)
             fully_coded = bool(prop_values) and all(
-                ((getattr(class_values_by_id.get(str(v.id)), "code", "") if class_values_by_id.get(str(v.id)) else "")
-                 or (v.code or "").strip()
-                 or decoded.get(str(v.id), "")).strip()
+                display_value_code(
+                    v, class_values_by_id.get(str(v.id)), decoded.get(str(v.id), "")
+                )
                 for v in prop_values
             )
             # A configuration property stays user-editable even once every value
@@ -2175,13 +2344,25 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
                 node.setForeground(_COL_SLICED, QBrush(QColor(theme.COLOR_OK)))
             else:
-                self._apply_sliced(node, prop, distinct, width)
+                self._apply_sliced(node, prop, distinct, width, values=prop_values)
             node.setToolTip(
                 _COL_NAME,
                 "Dependent on the article (item-chosen or drives dependent options)"
                 if dependent
                 else "Not article-dependent (identity / metatype)",
             )
+            missing_values = self._missing_pdm_values(
+                prop, group_name, prop_values
+            )
+            if missing_values:
+                labels = [
+                    getattr(value, "value", "") or "(unnamed)"
+                    for value in missing_values
+                ]
+                self._set_attribute_row_status(
+                    node, "#c62828",
+                    "Missing from this Class Creation property: " + ", ".join(labels),
+                )
             node.setData(_COL_NAME, Qt.ItemDataRole.UserRole, (_KIND_PROP, prop))
             if group_name:
                 node.setData(_COL_NAME, Qt.ItemDataRole.UserRole + 2, group_name)
@@ -2267,14 +2448,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 self._on_ignore_toggled(p_id, checked, n)
             )
             self._attr_tree.setItemWidget(node, _COL_IGNORE, ignore_cb)
+            if missing_values:
+                for column in (_COL_TYPE, _COL_USAGE):
+                    widget = self._attr_tree.itemWidget(node, column)
+                    if isinstance(widget, QComboBox):
+                        widget.setStyleSheet("QComboBox { color: #c62828; }")
             for value in display_values:
                 # Value text-block key matches the Text workflow / PDM:
                 # <Property>_<code> (e.g. Type_1), using the stored or decoded code.
                 class_value = class_values_by_id.get(str(value.id))
-                value_code = (
-                    (getattr(class_value, "code", "") if class_value is not None else "")
-                    or (value.code or "").strip()
-                    or decoded.get(str(value.id), "")
+                value_code = display_value_code(
+                    value, class_value, decoded.get(str(value.id), "")
                 ).replace("#", "")
                 value_tb = (
                     f"{self._text_block(prop.name)}_{value_code}"
@@ -2296,21 +2480,35 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 item.setData(
                     _COL_NAME, Qt.ItemDataRole.UserRole, (_KIND_PROP_VALUE, value)
                 )
-                inferred = decoded.get(str(value.id), "")
+                genuine = is_genuine_order_code(value)
+                # A genuine PDM Order Code is shown as-is and is read-only.
+                inferred = "" if genuine else decoded.get(str(value.id), "")
                 flags = (
                     Qt.ItemFlag.ItemIsEnabled
                     | Qt.ItemFlag.ItemIsSelectable
                 )
                 if inferred:
-                    # Inferred config code: shown green and editable so the user
-                    # can accept it (re-enter) or correct it; editing stores it.
+                    # Inferred code is visually distinct from an authored PDM code.
                     item.setText(_COL_CODE, inferred)
-                    item.setForeground(_COL_CODE, QBrush(QColor(theme.COLOR_OK)))
+                    self._set_attribute_row_status(
+                        item, "#1565c0",
+                        "Code inferred from the product code; it is not stored in PDM.",
+                    )
+                elif not display_value_code(value, class_value, decoded.get(str(value.id), "")).strip():
+                    self._set_attribute_row_status(
+                        item, "#e07800",
+                        "Missing code: no PDM Order Code, class code, or inferred code is available.",
+                    )
+                if not (getattr(value, "value", "") or "").strip():
+                    self._set_attribute_row_status(item, "#c62828", "Missing value description.")
                 development = (
                     getattr(self.window(), "_active_module", None)
                     == WorkbenchModule.DEVELOPMENT
                 )
-                if development or inferred or is_config or (not distinct and not fully_coded):
+                if not genuine and (
+                    development or inferred or is_config
+                    or (not distinct and not fully_coded)
+                ):
                     # Development Class Creation owns the pre-dot reduction
                     # vocabulary, so every value code is correctable there.
                     item.setData(1, Qt.ItemDataRole.UserRole + 1, {1})
@@ -2322,16 +2520,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     combo = QComboBox()
                     combo.addItem("")
                     combo.addItems([str(c) for c in distinct])
-                    effective_code = (
-                        (getattr(class_value, "code", "") if class_value is not None else "")
-                        or (value.code or "").strip()
-                    )
+                    effective_code = display_value_code(value, class_value)
                     if effective_code and combo.findText(effective_code) < 0:
                         combo.addItem(effective_code)
                     # Development Class Creation permits correction of every
                     # value code, not only inferred/configuration codes.
-                    if getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT:
+                    if (
+                        not genuine
+                        and getattr(self.window(), "_active_module", None)
+                        == WorkbenchModule.DEVELOPMENT
+                    ):
                         combo.setEditable(True)
+                    if genuine:
+                        combo.setEnabled(False)  # genuine PDM Order Code: read-only
                     pos = combo.findText(effective_code)
                     combo.setCurrentIndex(pos if pos >= 0 else 0)
                     combo.setMinimumHeight(26)
@@ -2341,6 +2542,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         )
                     )
                     self._attr_tree.setItemWidget(item, _COL_CODE, combo)
+                    if inferred:
+                        combo.setStyleSheet("QComboBox { color: #1565c0; }")
+                    elif not display_value_code(value, class_value, decoded.get(str(value.id), "")).strip():
+                        combo.setStyleSheet("QComboBox { color: #e07800; }")
                     # Grow the row so the combo (and its selected code) is fully
                     # visible instead of being vertically clipped.
                     item.setSizeHint(_COL_CODE, combo.sizeHint())
@@ -2405,7 +2610,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     ) -> None:
         """A value's Code pull-down changed: write the code + refresh the
         property row's discovered/unassigned summary (no full rebuild)."""
-        if self._populating:
+        if self._populating or is_genuine_order_code(value):
             return
         new_code = (text or "").strip()
         group_name = self._group_name_for_attr_item(prop_node)
@@ -2422,6 +2627,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._update_sliced(prop_node, prop)
         if value_item is not None:
             value_item.setText(_COL_RELATION, self._value_relation_object(prop, value))
+            missing_value = not (getattr(value, "value", "") or "").strip()
+            status_color = "#c62828" if missing_value else ("#e07800" if not new_code else None)
+            status_tip = (
+                "Missing value description." if missing_value else
+                ("Missing code: enter or select a code for this value." if not new_code else "")
+            )
+            self._set_attribute_row_status(value_item, status_color, status_tip)
 
     def _on_type_selected(
         self, prop_id: str, code: str, prop_node
@@ -2538,8 +2750,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             == WorkbenchModule.DEVELOPMENT
         )
         has_prop = self._selected_attr_prop is not None
-        self._move_up_btn.setEnabled(development and has_prop)
-        self._move_down_btn.setEnabled(development and has_prop)
 
     def _on_attr_context_menu(self, pos) -> None:
         if getattr(self.window(), "_active_module", None) != WorkbenchModule.DEVELOPMENT:
@@ -2548,6 +2758,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if item is None:
             return
         self._set_active_group_from_attr_item(item)
+        group_name = self._group_name_for_attr_item(item)
         data = item.data(_COL_NAME, Qt.ItemDataRole.UserRole)
         if not data:
             return
@@ -2557,7 +2768,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             menu.addAction("Move up", lambda p=prop: self._move_attr_property(p, -1))
             menu.addAction("Move down", lambda p=prop: self._move_attr_property(p, 1))
             menu.addSeparator()
-            missing = self._missing_pdm_values(prop)
+            missing = self._missing_pdm_values(prop, group_name)
             add_menu = menu.addMenu("Add missing value")
             coded_missing = [
                 v for v in missing if (getattr(v, "code", "") or "").strip()
@@ -2567,13 +2778,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 label = f"{pdm_value.value or '(unnamed)'}  [{code}]"
                 add_menu.addAction(
                     label,
-                    lambda p=prop, v=pdm_value: self._add_pdm_value(p, v),
+                    lambda p=prop, v=pdm_value, g=group_name: self._add_pdm_value(p, v, g),
                 )
             if len(coded_missing) > 1:
                 add_menu.addSeparator()
                 add_menu.addAction(
                     f"Add all {len(coded_missing)} coded missing values",
-                    lambda p=prop, vals=coded_missing: self._add_pdm_values(p, vals),
+                    lambda p=prop, vals=coded_missing, g=group_name: self._add_pdm_values(p, vals, g),
                 )
             if not coded_missing:
                 add_menu.addAction("No coded missing values", lambda: None).setEnabled(False)
@@ -2613,16 +2824,37 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._sync_development_article_sets()
             self.refresh()
 
-    def _missing_pdm_values(self, prop) -> list:
-        """PDM values that are not yet represented by this Class Creation property."""
-        cls = self._attribute_class()
+    def _set_attribute_row_status(self, item, color: str | None, tooltip: str = "") -> None:
+        """Apply a status colour to all text cells in an Attribute tree row."""
+        brush = QBrush(QColor(color)) if color else QBrush()
+        for column in range(self._attr_tree.columnCount()):
+            item.setForeground(column, brush)
+            widget = self._attr_tree.itemWidget(item, column)
+            if isinstance(widget, QComboBox):
+                widget.setStyleSheet(
+                    "QComboBox { color: " + color + "; }" if color else ""
+                )
+        if tooltip:
+            existing = item.toolTip(_COL_NAME)
+            item.setToolTip(_COL_NAME, "\n".join(part for part in (existing, tooltip) if part))
+        elif color is None:
+            item.setToolTip(_COL_NAME, "")
+
+    def _missing_pdm_values(
+        self, prop, group_name: str | None = None, pdm_values=None
+    ) -> list:
+        """PDM values in this group that are not yet represented in Class Creation."""
+        cls = (
+            self._attribute_class_for_group(group_name)
+            if group_name is not None else self._attribute_class()
+        )
         if cls is None:
             return []
         assignment = next(
             (a for a in cls.properties if str(a.property_id) == str(prop.id)), None
         )
         if assignment is None:
-            return list(getattr(prop, "values", []) or [])
+            return list(pdm_values if pdm_values is not None else (getattr(prop, "values", []) or []))
         existing_ids = {
             str(getattr(v, "value_id", ""))
             for v in assignment.values
@@ -2633,7 +2865,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             for v in assignment.values
         }
         return [
-            value for value in (getattr(prop, "values", []) or [])
+            value for value in (pdm_values if pdm_values is not None else (getattr(prop, "values", []) or []))
             if str(getattr(value, "id", "") or "") not in existing_ids
             and (
                 (getattr(value, "code", "") or "").strip(),
@@ -2641,8 +2873,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             ) not in existing_pairs
         ]
 
-    def _add_pdm_value(self, prop, pdm_value) -> None:
-        cls = self._attribute_class()
+    def _add_pdm_value(self, prop, pdm_value, group_name: str | None = None) -> None:
+        cls = self._attribute_class_for_group(group_name)
         snapshot = self._context.active_snapshot
         if cls is None or snapshot is None:
             return
@@ -2660,8 +2892,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._sync_development_article_sets()
         self.refresh()
 
-    def _add_pdm_values(self, prop, values) -> None:
-        cls = self._attribute_class()
+    def _add_pdm_values(self, prop, values, group_name: str | None = None) -> None:
+        cls = self._attribute_class_for_group(group_name)
         snapshot = self._context.active_snapshot
         if cls is None or snapshot is None:
             return
@@ -2814,26 +3046,45 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return "_".join(w[:1].upper() + w[1:] for w in words if w)
 
     def _update_sliced(self, prop_node, prop) -> None:
-        cls = self._attribute_class_for_group(self._group_name_for_attr_item(prop_node))
+        group_name = self._group_name_for_attr_item(prop_node)
+        cls = self._attribute_class_for_group(group_name)
         if cls is None:
             return
-        remainings = [r for _code, r in self._split_members()]
+        remainings = [r for _code, r in self._split_members(group_name)]
         distinct = self._context.engineering_class_service.distinct_slice_codes(
             cls, prop.id, remainings
         )
         width = next(
             (a.width for a in cls.properties if a.property_id == prop.id), 0
         )
-        self._apply_sliced(prop_node, prop, distinct, width)
+        values = list(getattr(prop, "values", []) or [])
+        if group_name:
+            group = next(
+                (item for item in self._active_groups() if str(item.name) == str(group_name)),
+                None,
+            )
+            if group is not None and group.property_value_ids is not None:
+                allowed = group.property_value_ids.get(str(prop.id), frozenset())
+                values = [value for value in values if str(value.id) in allowed]
+            elif group is not None and group.value_ids is not None:
+                allowed = {str(value_id) for value_id in group.value_ids}
+                values = [value for value in values if str(value.id) in allowed]
+        scope = getattr(self, "_active_article_scope", None)
+        if scope is not None:
+            allowed = scope.property_value_ids.get(str(prop.id), frozenset())
+            values = [value for value in values if str(value.id) in allowed]
+        self._apply_sliced(prop_node, prop, distinct, width, values=values)
 
-    def _apply_sliced(self, node, prop, distinct, width: int) -> None:
-        """Fill the property row's 'Sliced' cell: the discovered order-codes
-        plus a value-assignment status that stays visible when the row is
-        collapsed. A value is 'unassigned' when it has no code; only an encoded
-        property (width > 0) expects codes."""
+    def _apply_sliced(self, node, prop, distinct, width: int, values=None) -> None:
+        """Fill the property row's Sliced cell using the active group scope.
+
+        The optional values list keeps the unassigned count aligned with the
+        values displayed for this group, rather than the product-wide PDM menu.
+        """
         text = ", ".join(distinct)
+        scoped_values = list(values) if values is not None else list(prop.values)
         missing = (
-            sum(1 for v in prop.values if not (v.code or "").strip())
+            sum(1 for v in scoped_values if not (v.code or "").strip())
             if width
             else 0
         )
@@ -2842,7 +3093,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         node.setText(3, text)
         node.setToolTip(
             3,
-            f"{missing} of {len(prop.values)} values unassigned"
+            f"{missing} of {len(scoped_values)} values unassigned"
             if (width and missing)
             else "",
         )
@@ -2889,26 +3140,24 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return f"B_{pascal}"
 
     def _prop_relation_object(self, prop) -> str:
-        """Property/option relation object name, blank when the attribute is
-        generic (none of its values gets a relation)."""
-        related = getattr(self, "_related_values", None) or set()
-        if any(
-            str(getattr(v, "id", "")) in related
+        """Relation object(s) actually bound to the attribute's values; blank
+        when the attribute is generic (none of its values gets a relation).
+        Several distinct objects show the first plus a ``+N`` count."""
+        names = getattr(self, "_relation_names", None) or {}
+        distinct = list(dict.fromkeys(
+            names[str(getattr(v, "id", ""))]
             for v in getattr(prop, "values", [])
-        ):
-            return self._relation_object(getattr(prop, "name", ""))
-        return ""
+            if str(getattr(v, "id", "")) in names
+        ))
+        if not distinct:
+            return ""
+        return distinct[0] if len(distinct) == 1 else f"{distinct[0]} +{len(distinct) - 1}"
 
     def _value_relation_object(self, prop, value) -> str:
-        """Relation object for a value: the property's relation object plus the
-        value's code, e.g. 'B_Colour_R'. Blank for a generic value (no relation)
-        or until the value has a code."""
-        related = getattr(self, "_related_values", None) or set()
-        if str(getattr(value, "id", "")) not in related:
-            return ""
-        code = (getattr(value, "code", "") or "").strip()
-        base = self._relation_object(getattr(prop, "name", ""))
-        return f"{base}_{code}" if (base and code) else ""
+        """Relation object bound to the value (the one exported to
+        ``PropValue.com_RelObjID``); blank for a generic value."""
+        names = getattr(self, "_relation_names", None) or {}
+        return names.get(str(getattr(value, "id", "")), "")
 
     def _on_attr_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
         if self._populating:
@@ -2952,6 +3201,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         elif kind == _KIND_PROP_VALUE and column == 1:
             # Accepting/correcting one config value also commits the rest of its
             # property's inferred codes, so it becomes cleanly, fully coded.
+            if is_genuine_order_code(obj):
+                # Never overwrite a genuine PDM Order Code; restore the display.
+                self._populating = True
+                self._populate_attributes()
+                self._populating = False
+                return
             new_code = item.text(1).strip()
             group_name = self._group_name_for_attr_item(item)
             self._set_active_group_from_attr_item(item)
@@ -3466,9 +3721,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if scope is not None:
             options = [option for option in options
                        if str(getattr(option, "id", "")) in scope.option_ids]
-        self._related_values = (
-            self._context.engineering_relation_service.related_value_ids(snapshot)
+        self._relation_names = (
+            self._context.engineering_relation_service.relation_names_by_value(snapshot)
         )
+        self._related_values = set(self._relation_names)
         product_range = getattr(snapshot, "product_range", None) or {}
         product_opt_vals = getattr(snapshot, "product_option_value_ids", None) or {}
         ignored = set(getattr(snapshot, "ignored_ranges", None) or [])
@@ -3502,7 +3758,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # structure in the backing tree: one group header per class, with only
         # that class's options underneath it. The visible master table then
         # consumes this same tree, so no second grouping rule is introduced.
-        if split_checked and len(groups) > 1:
+        if split_checked and groups:
+            # Resolve options from the same group membership model as Attributes.
+            # A single remaining group is still scoped, just displayed without
+            # a redundant header.
             collapsed_groups = set()
             for group in groups:
                 group_cls = self._options_class_for_group(group.name)
@@ -3513,12 +3772,30 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     group_option_ids.intersection_update(scope.option_ids)
                 if not group_option_ids:
                     continue
-                gnode = self._make_group_node(
-                    self._opt_tree, group.name, group.name, collapsed_groups
+                parent = (
+                    self._make_group_node(
+                        self._opt_tree, group.name, group.name, collapsed_groups
+                    )
+                    if len(groups) > 1 else self._opt_tree
                 )
                 for option in options:
-                    if str(option.id) in group_option_ids:
-                        self._add_option_node(gnode, option, cls)
+                    option_id = str(option.id)
+                    if option_id not in group_option_ids:
+                        continue
+                    if group.option_value_ids is not None:
+                        vids = set(
+                            str(value_id)
+                            for value_id in group.option_value_ids.get(option_id, frozenset())
+                        )
+                    elif group.value_ids is not None:
+                        group_value_ids = {str(value_id) for value_id in group.value_ids}
+                        vids = {
+                            str(value.id) for value in getattr(option, "values", [])
+                            if str(value.id) in group_value_ids
+                        }
+                    else:
+                        vids = None
+                    self._add_option_node(parent, option, group_cls, value_ids=vids)
         else:
             all_ranges = {
                 r for rs in opt_ranges.values() for r in rs if r not in ignored
@@ -3540,7 +3817,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                                 if gname in optval_ranges.get(str(v.id), set())
                             }
                             self._add_option_node(
-                                gnode, option, cls, value_ids=vids or None
+                                gnode, option, cls, value_ids=vids
                             )
                 orphans = [o for o in options if not opt_ranges.get(str(o.id))]
                 if orphans:

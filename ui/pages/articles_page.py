@@ -5,8 +5,8 @@ code into a common **Base Article** (the shared leading characters) and the
 variable **Remaining Characters**, with a **Len** column showing each article's
 base length. The base length is applied per *subset*: narrow the table with the
 search box, set a base length, and click **Apply base length** to stamp it onto
-the shown rows. Short/Long text are editable inline. All data comes from the
-active snapshot (no database queries); edits update the in-memory members only.
+the shown rows. Short/Long Text display the resolved Base Article identifier
+used by the Text workflow. All data comes from the active snapshot.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QAbstractItemView,
+    QAbstractSpinBox,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QLineEdit,
     QStyledItemDelegate,
+    QStyleOptionViewItem,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -77,19 +79,20 @@ from ui.widgets.maintenance_source_tabs import (
 from ui.widgets.busy_popup import BusyPopup
 
 # Column indices for the articles reduction table.
-_COL_SOURCE = 0       # Source Article (full code, read-only)
-_COL_LEN = 1          # Base length (narrow, read-only)
-_COL_BASE = 2         # Base Article (derived prefix, read-only)
-_COL_REMAINING = 3    # Remaining Characters (derived tail, read-only)
-_COL_SHORT = 4        # Short Text (editable)
-_COL_LONG = 5         # Long Text (editable)
-_COL_RELATION = 6     # Relation Object (editable, default P_<base>)
-_COL_SCHEME = 7       # Code Scheme (editable)
-_COL_ODB_TYPE = 8     # ODB / OFML type (read-only)
-_COL_ODB_MF = 9       # ODB manufacturer (read-only)
-_COL_ODB_PK = 10      # ODB product line (read-only)
-_COL_ODB_NAME = 11    # ODB name (read-only)
-_COL_ORDER = 12       # Hidden natural-order sort key.
+_COL_SOURCE = 0      # Article label and export checkbox share this cell
+_COL_LEN = 1         # Base length (narrow, read-only)
+_COL_BASE = 2        # Base Article (derived prefix, read-only)
+_COL_REMAINING = 3   # Remaining Characters (derived tail, read-only)
+_COL_SHORT = 4       # Short Text workflow key (read-only)
+_COL_LONG = 5        # Long Text workflow key (read-only)
+_COL_ENGLISH = 6     # English artshort translation (editable, Text workflow source)
+_COL_RELATION = 7    # Relation Object (editable, default P_<base>)
+_COL_SCHEME = 8      # Code Scheme (editable)
+_COL_ODB_TYPE = 9    # ODB / OFML type (read-only)
+_COL_ODB_MF = 10     # ODB manufacturer (read-only)
+_COL_ODB_PK = 11     # ODB product line (read-only)
+_COL_ODB_NAME = 12   # ODB name (read-only)
+_COL_ORDER = 13      # Hidden natural-order sort key.
 
 
 class _ArticleTextDelegate(QStyledItemDelegate):
@@ -107,6 +110,24 @@ class _ArticleTextDelegate(QStyledItemDelegate):
         _COL_RELATION: 280,
         _COL_SCHEME: 240,
     }
+
+    _PRODUCT_RANGE_HEADER_ROLE = Qt.ItemDataRole.UserRole
+
+    def _shift_product_range_option(self, option, index):
+        if index.data(self._PRODUCT_RANGE_HEADER_ROLE) != "__product_range_header__":
+            return option
+        shifted = QStyleOptionViewItem(option)
+        shifted.rect = shifted.rect.adjusted(30, 0, 0, 0)
+        return shifted
+
+    def paint(self, painter, option, index):  # noqa: N802 (Qt override)
+        shifted = self._shift_product_range_option(option, index)
+        super().paint(painter, shifted, index)
+
+    def editorEvent(self, event, model, option, index):  # noqa: N802 (Qt override)
+        # Keep checkbox hit-testing aligned with the 30 px visual inset.
+        shifted = self._shift_product_range_option(option, index)
+        return super().editorEvent(event, model, shifted, index)
 
     def createEditor(self, parent, option, index):  # noqa: N802 (Qt override)
         editor = QLineEdit(parent)
@@ -155,6 +176,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # snapshot so a PDM <-> MDB tab switch does not re-run it unnecessarily.
         self._validation_cache: dict[int, object] = {}
         self._populating = False
+        self._english_cleared: set[str] = set()
         self._families: list = []
         self._active_family_id: str | None = None  # None = all families
         self._active_set_ids: frozenset[str] | None = None  # None = all sets
@@ -233,52 +255,50 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin = QSpinBox(box)
         self._base_len_spin.setRange(0, 999)
         self._base_len_spin.setValue(0)
+        self._base_len_spin.setMinimumWidth(72)
         self._base_len_spin.setMaximumWidth(72)
+        self._base_len_spin.setAccelerated(True)
+        self._base_len_spin.setKeyboardTracking(False)
+        self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._base_len_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         self._base_len_spin.setToolTip(
-            "Manual base length for selected rows. If no rows are selected, "
-            "applies to all currently filtered rows. Class Creation remains "
-            "the authoritative source for automatically generated bases."
+            "Base length to apply to checked article rows. Type a value or use "
+            "the adjacent up/down controls, then click Apply."
         )
+        self._base_len_stepper = QWidget(box)
+        step_layout = QVBoxLayout(self._base_len_stepper)
+        step_layout.setContentsMargins(0, 0, 0, 0)
+        step_layout.setSpacing(0)
+        self._base_len_up = QToolButton(self._base_len_stepper)
+        self._base_len_up.setText("▴")
+        self._base_len_up.setToolTip("Increase base length")
+        self._base_len_up.setAutoRepeat(True)
+        self._base_len_up.clicked.connect(self._base_len_spin.stepUp)
+        self._base_len_down = QToolButton(self._base_len_stepper)
+        self._base_len_down.setText("▾")
+        self._base_len_down.setToolTip("Decrease base length")
+        self._base_len_down.setAutoRepeat(True)
+        self._base_len_down.clicked.connect(self._base_len_spin.stepDown)
+        for step_button in (self._base_len_up, self._base_len_down):
+            step_button.setFixedSize(20, 15)
+            step_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        step_layout.addWidget(self._base_len_up)
+        step_layout.addWidget(self._base_len_down)
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
+        layout.addWidget(self._base_len_stepper)
 
         self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setToolTip("Apply base length to selected or filtered articles.")
+        self._apply_len_btn.setToolTip("Apply base length to selected article rows only.")
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)
 
-        # Keep the existing action handlers, but expose infrequent actions in
-        # one compact menu instead of occupying permanent toolbar space.
-        self._dot_base_btn = QPushButton("Base to Dot (All)", box)
-        self._dot_base_btn.setToolTip(
-            "Set every article's base to the characters before its first dot."
-        )
-        self._dot_base_btn.clicked.connect(self._on_base_to_dot_all)
-        self._copy_long_btn = QPushButton("Copy Text", box)
-        self._copy_long_btn.setToolTip("Copy each shown article's Long Text into Short Text.")
-        self._copy_long_btn.clicked.connect(self._on_copy_long_to_short)
         self._components_btn = QPushButton("Filter Components", box)
-        self._components_btn.setToolTip("Exclude component, accessory and hardware ranges.")
+        self._components_btn.setToolTip(
+            "Exclude component, accessory and hardware Product Ranges from the active snapshot."
+        )
         self._components_btn.clicked.connect(self._on_filter_components)
-        clear_menu = QMenu(box)
-        clear_menu.addAction("Base Length", self._on_clear_length)
-        clear_menu.addAction("Long Text", self._on_clear_long)
-        clear_menu.addAction("Short Text", self._on_clear_short)
-
-        self._actions_combo = QComboBox(box)
-        self._actions_combo.addItem("Actions", None)
-        self._actions_combo.addItem("Base to Dot (All)", "base_to_dot")
-        self._actions_combo.addItem("Copy Text", "copy_text")
-        self._actions_combo.addItem("Filter Components", "filter_components")
-        self._actions_combo.addItem("Clear Base Length", "clear_length")
-        self._actions_combo.addItem("Clear Long Text", "clear_long")
-        self._actions_combo.addItem("Clear Short Text", "clear_short")
-        self._actions_combo.setToolTip("Choose an article action.")
-        # Keep the compact toolbar control, but widen its popup so action labels
-        # are fully readable instead of being elided to the combo's button width.
-        self._actions_combo.view().setMinimumWidth(210)
-        self._actions_combo.activated.connect(self._on_actions_combo_activated)
-        layout.addWidget(self._actions_combo)
+        layout.addWidget(self._components_btn)
 
         self._group_check = QCheckBox("Group by Base", box)
         self._group_check.setChecked(self._group_by_base)
@@ -288,37 +308,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._group_check.toggled.connect(self._on_group_toggled)
         self._group_check.hide()  # retained as the internal compatibility/state control
 
+        # Product Range is the fixed Articles grouping; no selector is needed.
         self._view_combo = QComboBox(box)
         self._view_combo.addItem("Grouped", True)
         self._view_combo.addItem("Individual", False)
-        self._view_combo.setToolTip("Choose grouped base rows or individual article rows.")
+        self._view_combo.setToolTip("Choose Base Article rows or individual article line items within each Product Range.")
         self._view_combo.setCurrentIndex(0 if self._group_by_base else 1)
         self._view_combo.currentIndexChanged.connect(
             lambda index: self._on_group_toggled(bool(self._view_combo.itemData(index)))
         )
-        # Match the Actions menu button to the view selector's dimensions.
-        self._actions_combo.setFixedSize(self._view_combo.sizeHint())
         layout.addWidget(self._view_combo)
 
         self._maintenance_export_component = "Articles"
         return box
-
-    def _on_actions_combo_activated(self, index: int) -> None:
-        action = self._actions_combo.itemData(index)
-        handlers = {
-            "base_to_dot": self._on_base_to_dot_all,
-            "copy_text": self._on_copy_long_to_short,
-            "filter_components": self._on_filter_components,
-            "clear_length": self._on_clear_length,
-            "clear_long": self._on_clear_long,
-            "clear_short": self._on_clear_short,
-        }
-        handler = handlers.get(action)
-        if handler is not None:
-            handler()
-        self._actions_combo.blockSignals(True)
-        self._actions_combo.setCurrentIndex(0)
-        self._actions_combo.blockSignals(False)
 
     def _build_body(self) -> QWidget:
         container = QWidget(self)
@@ -502,18 +504,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _build_table(self) -> QWidget:
-        self._table = QTableWidget(0, 13, self)
+        self._table = QTableWidget(0, 14, self)
         self._table.setObjectName("articlesTable")
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "Short Text", "Long Text", "English Description", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
-        # Keep the select-all checkbox clear of the header caption.
-        source_header = self._table.horizontalHeaderItem(_COL_SOURCE)
-        if source_header is not None:
-            source_header.setText("        Source Article")
         self._table.setColumnHidden(_COL_ORDER, True)
         # Keep ODB metadata available to the exporter, but remove these
         # package-level read-only fields from the Articles reduction grid.
@@ -531,12 +529,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(True)
         self._table.setMinimumHeight(280)
         header = self._table.horizontalHeader()
-        base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
-        if base_header is not None:
-            # Reserve room for a dedicated checkbox; the header label itself
-            # must not act as a select-all control.
-            base_header.setText("        Source Article")
-            base_header.setToolTip("Select or deselect all visible Articles for MDB export.")
         self._export_header_checkbox = QCheckBox(header.viewport())
         self._export_header_checkbox.setObjectName("exportSelectAllCheckbox")
         self._export_header_checkbox.setTristate(True)
@@ -562,6 +554,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # space too aggressively. Users can still resize columns manually.
         header.setSectionResizeMode(_COL_SHORT, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_LONG, QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(_COL_ENGLISH, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_RELATION, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(_COL_SCHEME, QHeaderView.ResizeMode.Interactive)
         for column in (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME):
@@ -570,6 +563,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setColumnWidth(_COL_LEN, 48)
         self._table.setColumnWidth(_COL_SHORT, 300)
         self._table.setColumnWidth(_COL_LONG, 430)
+        self._table.setColumnWidth(_COL_ENGLISH, 300)
         self._table.setColumnWidth(_COL_RELATION, 180)
         self._table.setColumnWidth(_COL_SCHEME, 160)
         self._table.setColumnWidth(_COL_ODB_TYPE, 150)
@@ -578,6 +572,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setColumnWidth(_COL_ODB_NAME, 220)
         self._table.setItemDelegate(_ArticleTextDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_row_selected)
+        self._table.cellDoubleClicked.connect(self._on_cell_double_clicked)
         self._table.itemChanged.connect(self._on_item_changed)
         self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._table.customContextMenuRequested.connect(self._on_table_context_menu)
@@ -630,10 +625,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._kpi_row.setVisible(on and getattr(self.window(), "_active_module", None) != WorkbenchModule.MAINTENANCE)
         body, top = self._body_layout, self._top_layout
         toolbar = self._toolbar_box
-        buttons = (
-            (self._apply_len_btn, "secondary"), (self._dot_base_btn, "secondary"),
-            (self._copy_long_btn, "secondary"), (self._components_btn, "secondary"),
-        )
+        buttons = ((self._apply_len_btn, "secondary"),)
         if on:
             # In Maintenance the source toolbar should sit directly above the
             # table workspace; the default section gap leaves an unnecessary
@@ -780,8 +772,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         base_label = loose[loose.index(self._base_len_spin) - 1]
         group_defs = (
             [self._search],
-            [base_label, self._base_len_spin, self._apply_len_btn],
-            [self._actions_combo, self._view_combo],
+            [base_label, self._base_len_spin, self._base_len_stepper, self._apply_len_btn],
+            [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
         for index, widgets in enumerate(group_defs):
@@ -857,11 +849,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._details_host.setVisible(shell)
 
     def _visible_table_count(self) -> int:
-        """Count data rows currently rendered, excluding class-group headers."""
+        """Count data rows currently rendered, excluding Product Range headers."""
         count = 0
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, 0)
-            if item is None or item.data(Qt.ItemDataRole.UserRole) != "__class_group_header__":
+            item = self._table.item(row, _COL_SOURCE)
+            if item is None or item.data(Qt.ItemDataRole.UserRole) != "__product_range_header__":
                 count += 1
         return count
 
@@ -884,7 +876,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "neutral" if not total else ("danger" if issues else "success"),
                 "!" if issues else "\u2713",
             )
-            # The filtered article count is shown in each class-group heading,
+            # The filtered article count is shown in each Product Range heading,
             # so do not repeat it as a separate line above the table.
             self._shell_card.set_subtitle("")
 
@@ -915,10 +907,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
         snapshot = self._context.active_snapshot
         module = getattr(self.window(), "_active_module", None)
-        # This bulk boundary action belongs to Maintenance; Development's
-        # Class Creation workflow and toolbar remain unchanged.
-        if hasattr(self, "_dot_base_btn"):
-            self._dot_base_btn.setVisible(module == WorkbenchModule.MAINTENANCE)
+        # Bulk boundary actions remain available through the Actions menu.
         # Article Sets and Workspace Status are Development-only panels.
         # Keep their data/reduction logic intact, but remove them from the
         # Maintenance layout so the article workspace stays focused.
@@ -1169,22 +1158,34 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
 
     def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
-        """Return stored ODB metadata; never infer a geometry name from the Article code."""
+        """Return MDB ODB metadata, proposing W_<base> when the MDB has no name."""
         from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
+        article_key = str(article_code or "").strip()
         base = str(base or "").strip()
         stored = ("", "", "", "")
-        for key in (str(article_code or "").strip(), base):
+        for key in (article_key, base):
             if key and key in self._odb_metadata_by_code:
                 stored = self._odb_metadata_by_code[key]
                 break
+        # Prefer an explicitly stored name on the exact article, then the base
+        # row. A blank exact-article value must not hide a populated base value.
+        stored_name = next(
+            (
+                str(self._odb_metadata_by_code[key][3] or "").strip()
+                for key in (article_key, base)
+                if key and key in self._odb_metadata_by_code
+                and len(self._odb_metadata_by_code[key]) > 3
+                and str(self._odb_metadata_by_code[key][3] or "").strip()
+            ),
+            "",
+        )
+        odb_name = stored_name or (f"W_{base}" if base else "")
         default = self._odb_metadata_by_code.get(PACKAGE_DEFAULT_KEY, ("", "", "", ""))
         manufacturer, label = getattr(self, "_odb_identity", ("", ""))
         if getattr(self, "_odb_program_from_mdb", False):
             from services.mdb_odb_metadata import PACKAGE_PROGRAM_KEY
             label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
-        # ODB Name is an explicit geometry reference from tCOMd_Article.
-        # A blank source value must remain blank in the UI; W_<base> is not a safe inference.
-        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], stored[3])
+        return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], odb_name)
 
     def _mapping_signature(self):
         if self._mdb_mapping is None:
@@ -1215,8 +1216,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_apply_len_btn", "_dot_base_btn", "_copy_long_btn",
-                "_components_btn", "_base_len_spin", "_table",
+                "_apply_len_btn", "_components_btn", "_base_len_spin",
+                "_base_len_up", "_base_len_down", "_table",
             )
         ]
 
@@ -1683,12 +1684,117 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._table.selectRow(index.row())
 
         article_ids = self._selected_removal_article_ids()
+        selected_pairs = self._selected_member_article_pairs()
         menu = QMenu(self._table)
+        base_to_dot_action = menu.addAction("Base to Dot")
+        base_to_dot_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        clear_base_length_action = menu.addAction("Clear Base Length")
+        clear_base_length_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        menu.addSeparator()
         remove_action = menu.addAction("Remove Selected")
         remove_action.setEnabled(bool(article_ids))
         chosen = menu.exec(self._table.viewport().mapToGlobal(position))
-        if chosen is remove_action:
+        if chosen is base_to_dot_action:
+            self._on_base_to_dot_selected(selected_pairs)
+        elif chosen is clear_base_length_action:
+            self._on_clear_base_length_selected(selected_pairs)
+        elif chosen is remove_action:
             self._on_remove_selected_articles(article_ids)
+
+    def _selected_member_article_pairs(self) -> list[tuple]:
+        """Return selected (member, article) pairs, expanding grouped Base rows."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            return []
+        articles_by_id = {
+            str(article.id): article
+            for article in (getattr(snapshot, "articles", []) or [])
+            if getattr(article, "id", None) is not None
+        }
+        pairs = []
+        seen = set()
+        for index in self._table.selectionModel().selectedRows():
+            item = self._table.item(index.row(), _COL_SOURCE)
+            record = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            if not isinstance(record, tuple) or not record:
+                continue
+            if record[0] == "__base__":
+                members = record[2]
+                for member in members:
+                    article = articles_by_id.get(str(getattr(member, "article_id", "")))
+                    if article is not None:
+                        key = str(getattr(member, "id", "") or getattr(article, "id", ""))
+                        if key not in seen:
+                            seen.add(key)
+                            pairs.append((member, article))
+            elif len(record) >= 3:
+                _family, member, article = record
+                if member is not None and article is not None:
+                    key = str(getattr(member, "id", "") or getattr(article, "id", ""))
+                    if key not in seen:
+                        seen.add(key)
+                        pairs.append((member, article))
+        return pairs
+
+    def _on_base_to_dot_selected(self, pairs: list[tuple] | None = None) -> None:
+        """Apply the pre-dot Base Article boundary only to selected rows."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self.is_mdb_view():
+            return
+        pairs = pairs if pairs is not None else self._selected_member_article_pairs()
+        member_service = self._context.engineering_member_service
+        changed = False
+        for member, article in pairs:
+            code = str(getattr(article, "code", "") or "")
+            if not code:
+                continue
+            length = code.find(".") if "." in code else len(code)
+            base = code[:length]
+            member_id = str(getattr(member, "id", "") or "")
+            if member_id:
+                self._base_len_by_member[member_id] = length
+            snapshot.base_length_overrides[code] = length
+            if (getattr(member, "reduced_article", "") or "") != base:
+                member_service.set_reduced_article(member, base)
+                changed = True
+        if pairs:
+            self._context.snapshot_manager.mark_modified()
+            self._invalidate_validation(snapshot)
+            self._auto_reduced_signature = object()
+            self._apply_filter()
+
+    def _on_clear_base_length_selected(self, pairs: list[tuple] | None = None) -> None:
+        """Clear manual base lengths only for selected article rows."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self.is_mdb_view():
+            return
+        pairs = pairs if pairs is not None else self._selected_member_article_pairs()
+        is_development = (
+            getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT
+        )
+        member_service = self._context.engineering_member_service
+        changed = False
+        for member, article in pairs:
+            member_id = str(getattr(member, "id", "") or "")
+            if member_id:
+                self._base_len_by_member.pop(member_id, None)
+            code = str(getattr(article, "code", "") or "")
+            if code:
+                snapshot.base_length_overrides.pop(code, None)
+            if not is_development:
+                if getattr(member, "reduced_article", ""):
+                    member_service.set_reduced_article(member, "")
+                    changed = True
+        if is_development:
+            self._context.engineering_reduction_service.materialize_class_creation_article_sets(
+                snapshot
+            )
+            changed = bool(pairs) or changed
+        if changed or pairs:
+            self._context.snapshot_manager.mark_modified()
+            self._invalidate_validation(snapshot)
+            self._auto_reduced_signature = object()
+            self._apply_filter()
 
     def _on_remove_selected_articles(self, article_ids: set[str] | None = None) -> None:
         """Delete selected line items from the active working snapshot after confirmation."""
@@ -1783,148 +1889,96 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
-        # Article rows are always grouped under their Class Creation groups.
-        class_groups = self._article_class_groups(rows)
-        if class_groups is not None:
-            # Resolve the snapshot's base identities once per rebuild, not per row.
-            identities = self._identities()
-            for group_name, group_rows in class_groups:
-                header_row = self._table.rowCount()
-                self._table.insertRow(header_row)
-                # The table below this heading renders one row per Base
-                # Article in grouped mode. Count those exact rendered rows;
-                # do not count the underlying variant/article records.
-                visible_count = (
-                    len({
-                        self._canonical_base(identities, member, article)[0]
-                        or self._split_base(
-                            article.code if article is not None else "",
-                            self._applied_length(member) or self._default_base_len(),
-                        )[0]
-                        for _family, member, article in group_rows
-                    })
-                    if self._group_by_base
-                    else len(group_rows)
-                )
-
-                # Full count is the unfiltered source article total for this
-                # class group; the visible count responds to the active filter.
-                full_groups = self._article_class_groups(self._rows)
-                full_rows = next(
-                    (items for name, items in (full_groups or [])
-                     if name == group_name),
-                    [],
-                )
-                full_count = len(full_rows)
-                header_item = QTableWidgetItem(
-                    f"{group_name}  {visible_count:,} ({full_count:,})"
-                )
-                font = header_item.font()
-                font.setBold(True)
-                header_item.setFont(font)
-                header_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                header_item.setData(Qt.ItemDataRole.UserRole, "__class_group_header__")
-                self._table.setItem(header_row, 0, header_item)
-                self._table.setSpan(header_row, 0, 1, self._table.columnCount())
-                if self._group_by_base:
-                    self._populate_grouped(group_rows)
-                else:
-                    self._populate_individual(group_rows)
-            self._table.setSortingEnabled(False)
-        elif self._group_by_base:
-            self._populate_grouped(rows)
-            self._table.setSortingEnabled(True)
-            self._table.sortByColumn(_COL_ORDER, Qt.SortOrder.AscendingOrder)
-        else:
-            self._populate_individual(rows)
-            self._table.setSortingEnabled(True)
-            self._table.sortByColumn(_COL_ORDER, Qt.SortOrder.AscendingOrder)
+        # Product Range is the outer grouping in Articles. The view selector
+        # controls only whether each range contains Base Article rows or
+        # individual article line items; Class Creation never supplies headers.
+        range_groups = self._article_product_range_groups(rows)
+        identities = self._identities() if self._group_by_base else None
+        full_groups = self._article_product_range_groups(self._rows)
+        full_counts = {name: len(items) for name, items in full_groups}
+        for group_name, group_rows in range_groups:
+            header_row = self._table.rowCount()
+            self._table.insertRow(header_row)
+            if self._group_by_base:
+                visible_count = len({
+                    self._canonical_base(identities, member, article)[0]
+                    or self._split_base(
+                        article.code if article is not None else "",
+                        self._applied_length(member) or self._default_base_len(),
+                    )[0]
+                    for _family, member, article in group_rows
+                })
+            else:
+                visible_count = len(group_rows)
+            full_count = full_counts.get(group_name, 0)
+            range_article_ids = {
+                str(article.id) for _family, _member, article in group_rows
+                if article is not None and getattr(article, "id", None) is not None
+            }
+            # Product Range selection shares the leading Source Article cell;
+            # no separate checkbox column is reserved.
+            range_checkbox = QTableWidgetItem(
+                f"{group_name}  {visible_count:,} ({full_count:,})"
+            )
+            font = range_checkbox.font()
+            font.setBold(True)
+            range_checkbox.setFont(font)
+            range_checkbox.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
+            self._set_export_checkbox_item(range_checkbox, range_article_ids, group_header=True)
+            self._table.setItem(header_row, _COL_SOURCE, range_checkbox)
+            self._table.setSpan(
+                header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
+            )
+            if self._group_by_base:
+                self._populate_grouped(group_rows)
+            else:
+                self._populate_individual(group_rows)
+        self._table.setSortingEnabled(False)
         self._populating = False
         self._update_export_header_state()
 
-    def _article_class_groups(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
-        """Return exclusive article buckets matching Class Creation's groups.
+    def _article_product_range_groups(
+        self, rows: list[tuple]
+    ) -> list[tuple[str, list[tuple]]]:
+        """Bucket article rows by their Product Range assignment in the snapshot.
 
-        Range basis uses each article's ProductRange assignment, never shared
-        property-name overlap. Article-set basis uses the materialized set
-        membership that Class Creation itself uses.
+        This display grouping deliberately reads only snapshot.product_range
+        and article.product_id. Class Creation grouping basis, group renames,
+        and materialised Article Sets do not affect the Articles table headers.
+        Rows without a usable Product Range assignment remain visible as
+        "Unassigned".
         """
+        if not rows:
+            return []
         snapshot = self._context.active_snapshot
-        if snapshot is None:
-            return [("Unassigned", rows)] if rows else []
-        product = getattr(snapshot, "product", None)
-        category = (
-            (getattr(product, "category", "") or getattr(product, "range_name", "") or "").strip()
-            if product is not None else ""
-        ) or "Class"
-        service = self._context.engineering_class_service
-        groups = service.resolve_class_groups(snapshot, category)
-        if not groups:
-            return [("Unassigned", rows)] if rows else []
-        # A single unsplit Class Creation group has no ProductRange membership
-        # map; keep the complete article list under that one group.
-        if len(groups) == 1 and not getattr(groups[0], "source_ranges", ()):
-            return [(groups[0].name, list(rows))] if rows else []
-
-        article_group: dict[str, str] = {}
-        basis = str(getattr(snapshot, "class_group_basis", "") or "range").lower()
-        if basis == "article_set":
-            sets = list(getattr(snapshot, "article_sets", None) or [])
-            for index, aset in enumerate(sets):
-                if index >= len(groups):
-                    continue
-                name = groups[index].name
-                for article_id in getattr(aset, "article_ids", []) or []:
-                    article_group[str(article_id)] = name
-        elif basis == "base_article":
-            # Groups ARE the canonical bases: bucket each row by the same identity the exports use.
-            identities = self._identities()
-            names = {g.name for g in groups}
-            for _family, member, article in rows:
-                base, _source = self._canonical_base(identities, member, article)
-                if base in names and article is not None:
-                    article_group[str(article.id)] = base
-        else:
-            product_ranges = getattr(snapshot, "product_range", None) or {}
-            rename = getattr(snapshot, "class_group_names", None) or {}
-            range_to_group = {}
-            for group in groups:
-                for raw_range in getattr(group, "source_ranges", ()) or ():
-                    range_to_group[str(raw_range)] = group.name
-            for _family, _member, article in rows:
-                if article is None:
-                    continue
-                raw_range = product_ranges.get(str(getattr(article, "product_id", "") or ""))
-                if raw_range:
-                    display_name = (rename.get(raw_range) or raw_range).strip()
-                    group_name = range_to_group.get(str(raw_range), display_name)
-                    if any(g.name == group_name for g in groups):
-                        article_group[str(article.id)] = group_name
-
-        buckets = {group.name: [] for group in groups}
-        unassigned = []
+        product_ranges = (
+            getattr(snapshot, "product_range", None) or {}
+            if snapshot is not None else {}
+        )
+        buckets: dict[str, list[tuple]] = {}
+        unassigned: list[tuple] = []
         for record in rows:
             article = record[2]
-            group_name = article_group.get(str(article.id)) if article is not None else None
-            if group_name in buckets:
-                buckets[group_name].append(record)
+            product_id = str(getattr(article, "product_id", "") or "") if article is not None else ""
+            range_name = product_ranges.get(product_id)
+            range_name = str(range_name).strip() if range_name is not None else ""
+            if range_name:
+                buckets.setdefault(range_name, []).append(record)
             else:
                 unassigned.append(record)
-        result = [(name, bucket) for name, bucket in buckets.items() if bucket]
+        result = list(buckets.items())
         if unassigned:
-            # Keep every source row visible even when its ProductRange/set is
-            # missing or ignored by Class Creation.
             result.append(("Unassigned", unassigned))
         return result
 
     def _populate_individual(self, rows: list[tuple]) -> None:
         self._table.setHorizontalHeaderLabels(
             ["Source Article", "Len", "Base Article", "Remaining",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "Short Text", "Long Text", "English Description", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
-        # The select-all overlay sits on the leading edge of the first header cell: keep room for it.
+        # The Export checkbox has its own narrow column; the article label stays unobstructed.
         first_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if first_header is not None:
             first_header.setText("        Source Article")
@@ -1958,6 +2012,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             source_item = QTableWidgetItem(code)
             source_item.setData(Qt.ItemDataRole.UserRole, (family, member, article))
             self._set_readonly(source_item)
+            self._set_export_checkbox_item(
+                source_item, {str(article.id)} if article is not None else set()
+            )
             self._table.setItem(row, _COL_SOURCE, source_item)
     
             base_item = QTableWidgetItem(base)
@@ -1978,22 +2035,25 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             len_item.setToolTip("Edit the base length for this article.")
             self._table.setItem(row, _COL_LEN, len_item)
     
-            # Editable: short text defaults to the generic product-TYPE name
-            # (product name up to the first '/', e.g. 'Always Chair') so the
-            # shortened article reads generically, not the full permutation; the
-            # user's override (member.short_description) wins when present.
-            short_default = member.short_description or (
-                self._context.product_type_name(article.product_id)
-                if article is not None else ""
-            ) or (article.description if article is not None else "")
-            self._table.setItem(row, _COL_SHORT, QTableWidgetItem(short_default))
+            # Short/Long Text cells show the text-block key, not translated
+            # content. TextPage uses this same key for artshort and artlong
+            # records, where the four language values are authored.
+            # Use the exact Base Article resolved for this row. This is the
+            # same identifier used by the Articles export and Text workflow.
+            text_block_id = str(base or "").strip()
+            for column in (_COL_SHORT, _COL_LONG):
+                text_id_item = QTableWidgetItem(text_block_id)
+                self._set_readonly(text_id_item)
+                text_id_item.setToolTip(
+                    "Text workflow identifier. Edit the four language values in the Text workflow."
+                )
+                self._table.setItem(row, column, text_id_item)
     
-            # Editable: long text defaults to the article's product name (from
-            # the shared product registry), falling back to the article's own
-            # name; the user's override (member.long_description) wins.
-            long_default = self._effective_long_text(member, article)
-            self._table.setItem(row, _COL_LONG, QTableWidgetItem(long_default))
-    
+            # Editable English artshort translation. The Text workflow
+            # owns this value; this cell edits that same TextBlock directly.
+            english_item = self._make_english_description_item(base)
+            self._table.setItem(row, _COL_ENGLISH, english_item)
+
             # Editable: relation object defaults to P_<base>; the user's
             # override (member.relation_object) wins when present.
             relation_default = member.relation_object or (f"P_{base}" if base else "")
@@ -2016,18 +2076,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(source_item, {str(article.id)} if article is not None else set())
     
     def _populate_grouped(self, rows: list[tuple]) -> None:
         """One row per Base Article (the reduced prefix): line-item count +
         distinct variants, with per-base text/relation applying to all members."""
         self._table.setHorizontalHeaderLabels(
             ["Base Article", "Length", "Variants", "",
-             "Short Text", "Long Text", "Relation Object", "Code Scheme",
+             "Short Text", "Long Text", "English Description", "Relation Object", "Code Scheme",
              "ODB Type / OFML Type", "ODB Manufacturer", "ODB Product Line",
              "ODB Name", ""]
         )
-        # The overlay checkbox occupies the leading edge of this header cell.
+        # Base Article labels remain separate from the Export checkbox column.
         base_header = self._table.horizontalHeaderItem(_COL_SOURCE)
         if base_header is not None:
             base_header.setText("        Base Article")
@@ -2088,6 +2147,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 ("__base__", base, tuple(members), family),
             )
             self._set_readonly(base_item)
+            self._set_export_checkbox_item(base_item, article_ids_by_base[base])
             self._mark_base_status(base_item, self._group_status(sources_by_base.get(base, set())))
             self._table.setItem(row, _COL_SOURCE, base_item)
 
@@ -2109,14 +2169,20 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._set_readonly(blank)
             self._table.setItem(row, _COL_REMAINING, blank)
 
-            short_default = rep_member.short_description or (
-                rep_article.description if rep_article is not None else ""
-            )
-            self._table.setItem(row, _COL_SHORT, QTableWidgetItem(short_default))
-            self._table.setItem(
-                row, _COL_LONG,
-                QTableWidgetItem(self._effective_long_text(rep_member, rep_article)),
-            )
+            # Both columns display the shared Text workflow key. The
+            # artshort/artlong translations are maintained separately in Text.
+            # The group key is the Base Article used by export and Text workflow.
+            text_block_id = str(base or "").strip()
+            for column in (_COL_SHORT, _COL_LONG):
+                text_id_item = QTableWidgetItem(text_block_id)
+                self._set_readonly(text_id_item)
+                text_id_item.setToolTip(
+                    "Text workflow identifier. Edit the four language values in the Text workflow."
+                )
+                self._table.setItem(row, column, text_id_item)
+            # One shared artshort TextBlock per Base Article group.
+            english_item = self._make_english_description_item(base)
+            self._table.setItem(row, _COL_ENGLISH, english_item)
             self._table.setItem(
                 row, _COL_RELATION,
                 QTableWidgetItem(
@@ -2141,11 +2207,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             order_item.setData(Qt.ItemDataRole.DisplayRole, order)
             self._set_readonly(order_item)
             self._table.setItem(row, _COL_ORDER, order_item)
-            self._set_export_checkbox_item(
-                base_item,
-                article_ids_by_base[base],
-                show_checkbox=len(order_keys) > 1,
-            )
 
     _EXPORT_IDS_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -2154,32 +2215,34 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         item: QTableWidgetItem,
         article_ids: set[str],
         *,
-        show_checkbox: bool = True,
+        group_header: bool = False,
     ) -> None:
         item.setData(self._EXPORT_IDS_ROLE, tuple(sorted(article_ids)))
-        checked = bool(article_ids) and article_ids.issubset(self._export_selected_article_ids)
-        if show_checkbox:
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(
-                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-            )
-            item.setToolTip("Include this Article or Base Article group in Export to MDB.")
+        selected_count = len(article_ids & self._export_selected_article_ids)
+        state = (
+            Qt.CheckState.Unchecked if selected_count == 0
+            else Qt.CheckState.Checked if selected_count == len(article_ids)
+            else Qt.CheckState.PartiallyChecked
+        )
+        flags = item.flags() | Qt.ItemFlag.ItemIsUserCheckable
+        if group_header:
+            flags &= ~Qt.ItemFlag.ItemIsEditable
+        item.setFlags(flags)
+        if group_header:
+            # Partial state is display-only; clicking it toggles directly to
+            # checked, rather than cycling through three user states.
+            item.setToolTip("Select or deselect every visible article in this Product Range.")
         else:
-            # A single grouped row has no useful per-group choice: the header
-            # Select All control remains available for the only visible group.
-            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
-            item.setData(
-                Qt.ItemDataRole.CheckStateRole,
-                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked,
-            )
-            item.setToolTip("Use the header checkbox to include this Base Article in Export to MDB.")
+            item.setToolTip("Select or deselect this article or Base Article group for MDB export.")
+        item.setCheckState(state)
 
     def _visible_export_article_ids(self) -> set[str]:
         ids: set[str] = set()
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, _COL_SOURCE)
-            if item is not None:
-                ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
+            for column in (_COL_SOURCE,):
+                item = self._table.item(row, column)
+                if item is not None:
+                    ids.update(item.data(self._EXPORT_IDS_ROLE) or ())
         return ids
 
     def _update_export_header_state(self) -> None:
@@ -2214,12 +2277,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         try:
             for row in range(self._table.rowCount()):
-                item = self._table.item(row, _COL_SOURCE)
-                if item is None:
-                    continue
-                ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
-                checked = bool(ids) and ids.issubset(self._export_selected_article_ids)
-                item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+                for column in (_COL_SOURCE,):
+                    item = self._table.item(row, column)
+                    if item is None or item.data(self._EXPORT_IDS_ROLE) is None:
+                        continue
+                    ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
+                    selected_count = len(ids & self._export_selected_article_ids)
+                    state = (
+                        Qt.CheckState.Unchecked if selected_count == 0
+                        else Qt.CheckState.Checked if selected_count == len(ids)
+                        else Qt.CheckState.PartiallyChecked
+                    )
+                    item.setCheckState(state)
         finally:
             self._populating = False
 
@@ -2395,38 +2464,76 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._apply_filter()
 
     def _on_apply_base_length(self) -> None:
-        """Apply base length to selected rows, or all currently filtered rows.
+        """Apply base length to checked article rows only.
 
-        In grouped mode a selected base row intentionally applies to every
-        member represented by that group. Switch off Group by Base to select
-        individual line items.
+        The Source Article checkboxes are the user's selection for this
+        workflow (and are also used by the MDB export). In grouped view a
+        checked Base Article row contributes all article IDs represented by
+        that group. Ignore checked IDs that are not currently visible.
         """
-        value = int(self._base_len_spin.value())
-        selected_rows = self._table.selectionModel().selectedRows()
-        targets = []
-        if selected_rows:
-            for selected in selected_rows:
-                source = self._table.item(selected.row(), _COL_SOURCE)
-                record = source.data(Qt.ItemDataRole.UserRole) if source else None
-                if not record:
-                    continue
-                if record[0] == "__base__":
-                    targets.extend(record[2])
-                else:
-                    targets.append(record[1])
-        else:
-            targets = [member for _family, member, article in self._filtered
-                       if article is not None]
-
-        ids = {
-            str(member.article_id)
-            for member in targets
-            if getattr(member, "article_id", None) is not None
-        }
+        visible_ids = self._visible_export_article_ids()
+        ids = self._export_selected_article_ids & visible_ids
         if not ids:
+            QMessageBox.information(
+                self,
+                "Apply Base Length",
+                "Check one or more article rows before applying the base length.",
+            )
             return
+
+        value = int(self._base_len_spin.value())
         self._apply_set(ids, value)
         self._context.snapshot_manager.mark_modified()
+
+    def _on_cell_double_clicked(self, row: int, column: int) -> None:
+        """Double-clicking a Product Range header checks every article in it."""
+        item = self._table.item(row, _COL_SOURCE)
+        if item is None or item.data(Qt.ItemDataRole.UserRole) != "__product_range_header__":
+            return
+        ids = set(item.data(self._EXPORT_IDS_ROLE) or ())
+        if not ids:
+            return
+        self._export_selected_article_ids.update(ids)
+        self._sync_export_row_checkboxes()
+        self._update_export_header_state()
+
+    def _make_english_description_item(self, base: str) -> QTableWidgetItem:
+        """Return the editable English artshort value keyed by the resolved Base Article."""
+        snapshot = self._context.active_snapshot
+        service = self._context.engineering_text_service
+        key = str(base or "").strip()
+        block = service.ensure_artshort_block(
+            snapshot, key, self._english_candidates(snapshot, key),
+            seed=key.casefold() not in self._english_cleared)
+        item = QTableWidgetItem(block.get_language("en") if block else "")
+        if block is not None:
+            item.setData(Qt.ItemDataRole.UserRole, block)
+        item.setToolTip(
+            "Edit the English artshort translation. This is the same text used by the Text workflow. "
+            "This column is not part of any export."
+        )
+        return item
+
+    def _english_candidates(self, snapshot, key: str) -> list[str]:
+        """PDM-derived English texts of every line item under the Base Article ``key``, in
+        priority order (authored short text, product type, PDM Item description). Used only to
+        fill a blank block; never taken from another base."""
+        out: list[str] = []
+        if snapshot is None or snapshot.engineering is None or not key:
+            return out
+        identities = self._identities()
+        article_index = {str(a.id): a for a in snapshot.articles if a.id is not None}
+        for family in snapshot.engineering.families:
+            for member in family.members:
+                article = article_index.get(str(member.article_id))
+                if article is None or identities.base_of(str(article.id)) != key:
+                    continue
+                out += [
+                    str(getattr(member, "short_description", "") or "").strip(),
+                    self._context.product_type_name(article.product_id),
+                    str(getattr(article, "description", "") or "").strip(),
+                ]
+        return out
 
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating:
@@ -2438,12 +2545,46 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._export_selected_article_ids.update(ids)
             else:
                 self._export_selected_article_ids.difference_update(ids)
+            self._sync_export_row_checkboxes()
             self._update_export_header_state()
             return
         if column == _COL_LEN:
             self._on_base_length_cell_changed(item)
             return
-        if column not in (_COL_SHORT, _COL_LONG, _COL_RELATION, _COL_SCHEME):
+        if column == _COL_ENGLISH:
+            block = item.data(Qt.ItemDataRole.UserRole)
+            if block is None:
+                return
+            value = item.text()
+            snapshot = self._context.active_snapshot
+            # A deliberately cleared cell must not be re-seeded on the next refresh.
+            if value.strip():
+                self._english_cleared.discard(str(block.name).strip().casefold())
+            else:
+                self._english_cleared.add(str(block.name).strip().casefold())
+            # artshort is keyed by Base Article, so keep every member sharing
+            # that key aligned. TextPage may rebuild derived blocks on entry.
+            if snapshot is not None and snapshot.engineering is not None:
+                article_index = {
+                    str(article.id): article for article in snapshot.articles
+                    if article.id is not None
+                }
+                identities = self._identities()
+                member_service = self._context.engineering_member_service
+                for family in snapshot.engineering.families:
+                    for member in family.members:
+                        article = article_index.get(str(member.article_id))
+                        if article is None:
+                            continue
+                        if identities.base_of(str(article.id)) == block.name:
+                            member_service.set_short_description(member, value)
+            if self._context.engineering_text_service.set_language(
+                block, "en", value
+            ):
+                if getattr(self.window(), "_active_module", None) == WorkbenchModule.MAINTENANCE:
+                    self._context.snapshot_manager.mark_modified()
+            return
+        if column not in (_COL_RELATION, _COL_SCHEME):
             return
         source = self._table.item(item.row(), _COL_SOURCE)
         record = source.data(Qt.ItemDataRole.UserRole) if source else None
@@ -2554,7 +2695,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if rows:
             item = self._table.item(rows[0].row(), _COL_SOURCE)
             record = item.data(Qt.ItemDataRole.UserRole) if item else None
-            if record and not isinstance(record, str):  # str = class-group header marker
+            if record and not isinstance(record, str):  # str = Product Range header marker
                 if record[0] == "__base__":
                     members = list(record[2])
                     lengths = [
@@ -2576,7 +2717,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
         item = self._table.item(rows[0].row(), _COL_SOURCE)
         record = item.data(Qt.ItemDataRole.UserRole) if item else None
-        if not record or isinstance(record, str):  # str = class-group header marker
+        if not record or isinstance(record, str):  # str = Product Range header marker
             return
         self._details_box.setVisible(True)
         if record[0] == "__base__":

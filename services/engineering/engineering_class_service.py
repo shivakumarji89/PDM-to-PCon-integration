@@ -58,6 +58,11 @@ class ClassGroup:
     visual_ids: tuple[str, ...]
     value_ids: frozenset[str] | None
     source_ranges: tuple[str, ...] = ()
+    # Exact per-entity membership; avoids matching values owned by other properties.
+    property_value_ids: dict[str, frozenset[str]] | None = None
+    option_value_ids: dict[str, frozenset[str]] | None = None
+    # PDM Property.code_width, scoped to this group's property assignments.
+    property_widths: dict[str, int] | None = None
 
 
 #: Group basis whose groups are the canonical base articles (see ``base_article_groups``).
@@ -456,9 +461,16 @@ class EngineeringClassService(BaseService):
                 used = {a.property_id for a in cls.properties}
                 for pid, pname in entries:
                     if pid and pid not in used:
+                        if kind == class_naming.ATTRIBUTE and group.property_value_ids is not None:
+                            scoped_value_ids = group.property_value_ids.get(str(pid), frozenset())
+                        elif kind == class_naming.OPTION and group.option_value_ids is not None:
+                            scoped_value_ids = group.option_value_ids.get(str(pid), frozenset())
+                        else:
+                            scoped_value_ids = group.value_ids
                         assignment = self.assign_property(
                             snapshot, cls.id, pid, property_name=pname,
-                            width=0, value_ids=group.value_ids,
+                            width=(group.property_widths or {}).get(str(pid), 0),
+                            value_ids=scoped_value_ids,
                         )
                         used.add(pid)
                         if exact_tokens and assignment is not None:
@@ -731,6 +743,7 @@ class EngineeringClassService(BaseService):
                     tuple(str(p.id) for p in snapshot.properties if p.id),
                     tuple(str(o.id) for o in snapshot.options if o.id),
                     visual_ids, None, (base,),
+                    property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in snapshot.properties if p.id},
                 ))
                 continue
             scope = build_class_creation_scope(snapshot, set(ids), base_of=base_of)
@@ -744,6 +757,10 @@ class EngineeringClassService(BaseService):
                 visual_ids,
                 value_ids,   # empty = the base carries no value: never widen to all PDM values
                 (base,),
+                dict(scope.property_value_ids),
+                dict(scope.option_value_ids),
+                {str(p.id): max(0, int(getattr(p, "code_width", 0) or 0))
+                 for p in snapshot.properties if str(p.id) in scope.property_ids},
             ))
         return groups
 
@@ -837,6 +854,7 @@ class EngineeringClassService(BaseService):
                 tuple(str(o.id) for o in opts),
                 tuple(str(d.id) for d in visuals),
                 None,
+                property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
             )]
 
         # Canonical base articles: the same groups the export standardises on.
@@ -852,6 +870,7 @@ class EngineeringClassService(BaseService):
                     tuple(str(o.id) for o in opts),
                     tuple(str(d.id) for d in visuals),
                     None,
+                    property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
                 )]
 
         # Split basis chosen by the user: one group per article set (base
@@ -866,6 +885,7 @@ class EngineeringClassService(BaseService):
                 tuple(str(o.id) for o in opts),
                 tuple(str(d.id) for d in visuals),
                 None,
+                property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
             )]
 
         def rank(gname: str) -> int:
@@ -891,7 +911,26 @@ class EngineeringClassService(BaseService):
             vids = frozenset(
                 str(vid) for vid, rs in val_ranges.items() if gname in rs
             )
-            raw.append(ClassGroup(gname, pids, oids, tuple(), vids or None, (gname,)))
+            property_value_ids = {
+                str(prop.id): frozenset(
+                    str(value.id) for value in (getattr(prop, "values", []) or [])
+                    if gname in value_range.get(str(value.id), [])
+                )
+                for prop in props if str(prop.id) in pids
+            }
+            option_value_ids = {
+                str(option.id): frozenset(
+                    value_id for value_id in opt_values.get(str(option.id), [])
+                    if gname in optval_ranges.get(value_id, set())
+                )
+                for option in opts if str(option.id) in oids
+            }
+            raw.append(ClassGroup(
+                gname, pids, oids, tuple(), vids, (gname,),
+                property_value_ids, option_value_ids,
+                {str(prop.id): max(0, int(getattr(prop, "code_width", 0) or 0))
+                 for prop in props if str(prop.id) in pids},
+            ))
 
         # Entities with no kept range (and the range-less Visual defs) collect in
         # a "General" group so nothing is dropped.
@@ -901,6 +940,10 @@ class EngineeringClassService(BaseService):
             raw.append(ClassGroup(
                 "General", orphan_p, orphan_o,
                 tuple(str(d.id) for d in visuals), None, ("General",),
+                property_widths={
+                    str(prop.id): max(0, int(getattr(prop, "code_width", 0) or 0))
+                    for prop in props if str(prop.id) in orphan_p
+                },
             ))
 
         merged: dict[str, ClassGroup] = {}
@@ -912,13 +955,29 @@ class EngineeringClassService(BaseService):
                 order.append(display)
             cur = merged[display]
             vids = (cur.value_ids or frozenset()) | (g.value_ids or frozenset())
+            property_value_ids = dict(cur.property_value_ids or {})
+            for property_id, ids in (g.property_value_ids or {}).items():
+                property_value_ids[property_id] = (
+                    property_value_ids.get(property_id, frozenset()) | frozenset(ids)
+                )
+            property_widths = dict(cur.property_widths or {})
+            for property_id, width in (g.property_widths or {}).items():
+                property_widths[property_id] = max(property_widths.get(property_id, 0), int(width or 0))
+            option_value_ids = dict(cur.option_value_ids or {})
+            for option_id, ids in (g.option_value_ids or {}).items():
+                option_value_ids[option_id] = (
+                    option_value_ids.get(option_id, frozenset()) | frozenset(ids)
+                )
             merged[display] = ClassGroup(
                 display,
                 cur.prop_ids + g.prop_ids,
                 cur.option_ids + g.option_ids,
                 cur.visual_ids + g.visual_ids,
-                vids or None,
+                vids,
                 cur.source_ranges + g.source_ranges,
+                property_value_ids or None,
+                option_value_ids or None,
+                property_widths or None,
             )
         return [merged[name] for name in order]
 
@@ -937,6 +996,7 @@ class EngineeringClassService(BaseService):
                 tuple(str(p.id) for p in props),
                 tuple(str(o.id) for o in opts),
                 visual_ids, None,
+                property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
             )]
         groups: list[ClassGroup] = []
         used: set[str] = set()
@@ -950,13 +1010,31 @@ class EngineeringClassService(BaseService):
             vids = frozenset(
                 str(v.id) for a in attrs for v in getattr(a, "values", []) if getattr(v, "id", "")
             )
+            property_value_ids = {
+                str(attribute.id): frozenset(
+                    str(value.id) for value in (getattr(attribute, "values", []) or [])
+                    if getattr(value, "id", "")
+                )
+                for attribute in aset.properties
+            }
+            option_value_ids = {
+                str(option.id): frozenset(
+                    str(value.id) for value in (getattr(option, "values", []) or [])
+                    if getattr(value, "id", "")
+                )
+                for option in aset.options
+            }
             groups.append(ClassGroup(
                 unique,
                 tuple(str(a.id) for a in aset.properties),
                 tuple(str(a.id) for a in aset.options),
                 visual_ids,
-                vids or None,
+                vids,
                 (unique,),
+                property_value_ids,
+                option_value_ids,
+                {str(a.id): max(0, int(getattr(a, "code_width", 0) or 0))
+                 for a in aset.properties if getattr(a, "id", "")},
             ))
         return groups
 

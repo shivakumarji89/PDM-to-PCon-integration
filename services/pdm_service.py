@@ -24,7 +24,7 @@ from models.option import Option
 from models.option_value import OptionValue
 from models.product import Product
 from models.property import Property
-from models.property_value import PropertyValue
+from models.property_value import CODE_SOURCE_ORDER_CODE, CODE_SOURCE_MASK, PropertyValue
 from models.snapshot import Snapshot, SnapshotMetadata
 from repositories.legacy_pdm_compat_repository import LegacyPDMCompatRepository
 from repositories.pdm_repository import PDMRepository
@@ -295,6 +295,7 @@ class PDMService(BaseService):
                 "attribute_range": dict(snapshot.attribute_range),
                 "value_range": dict(snapshot.value_range),
                 "product_range": dict(snapshot.product_range),
+                "product_order_code_format": dict(snapshot.product_order_code_format),
             }
             # No ``indent``: it forces the pure-Python encoder and roughly doubles the file. The
             # cache is machine-written and only ever parsed with json.loads.
@@ -1294,6 +1295,23 @@ class PDMService(BaseService):
                 raise
             except Exception:
                 product_range = {}
+            # ProductRange.OrderCodeFormatString per product: the token template
+            # the Order Code resolver reads. Best-effort; absent => Order Code
+            # resolution falls back to slicing (never guesses).
+            order_formats: dict[str, str] = {}
+            fetch_formats = getattr(
+                self.repository, "fetch_products_order_code_formats", None)
+            if fetch_formats is not None:
+                try:
+                    for r in fetch_formats(product_ids, connection=connection):
+                        fmt = (getattr(r, "OrderCodeFormatString", "") or "").strip()
+                        if fmt:
+                            order_formats[str(r.ProductId)] = fmt
+                except OperationCancelled:
+                    raise
+                except Exception:
+                    order_formats = {}
+            snapshot.product_order_code_format = order_formats
             # Option-value dependency edges (DependentOptionValues): a parent
             # option value -> the option values it makes valid. Drives the
             # fabric/finish value combination tables. Best-effort.
@@ -1310,6 +1328,21 @@ class PDMService(BaseService):
                 raise
             except Exception:
                 option_deps = defaultdict(set)
+            # Attribute-value dependency edges (DependentAttributeValues): a
+            # parent attribute value -> the option values it makes valid.
+            attribute_deps: dict[str, set] = defaultdict(set)
+            try:
+                for r in self.repository.fetch_products_attribute_dependencies(
+                    product_ids, connection=connection
+                ):
+                    src = str(r.AttributeValueId)
+                    dst = str(r.AdditionalOptionValueId)
+                    if src and dst:
+                        attribute_deps[src].add(dst)
+            except OperationCancelled:
+                raise
+            except Exception:
+                attribute_deps = defaultdict(set)
             if reporter is not None:
                 reporter.log("success", f"\u2713 Article Links ({len(link_rows)} rows)")
         except PDMError as error:
@@ -1418,6 +1451,9 @@ class PDMService(BaseService):
         # tables so a fabric/finish change regenerates them.
         snapshot.option_option_dependencies = {
             k: sorted(v) for k, v in option_deps.items()
+        }
+        snapshot.attribute_option_dependencies = {
+            k: sorted(v) for k, v in attribute_deps.items()
         }
         # Product-level option offering (from ProductOptions).
         snapshot.product_option_value_ids = {
@@ -1873,6 +1909,17 @@ class PDMService(BaseService):
         return code
 
     @staticmethod
+    def _attribute_value_code_source(row) -> str:
+        """Provenance of ``_attribute_value_code``: a genuine PDM ``OrderCodeValue``, a
+        ``ProductMaskValue`` fallback (never a genuine Order Code), or "" when there is no code."""
+        if row.Code and str(row.Code).strip():
+            return CODE_SOURCE_ORDER_CODE
+        mask = getattr(row, "MaskValue", None)
+        if mask and "|" in mask and mask.split("|", 1)[0].strip():
+            return CODE_SOURCE_MASK
+        return ""
+
+    @staticmethod
     def _code_width(has_dependent_options) -> int:
         """The raw PDM ``HasDependentOptions`` flag stored on the property.
 
@@ -1926,6 +1973,7 @@ class PDMService(BaseService):
                 property_id=prop.id,
                 value=(row.Value or "").strip(),
                 code=self._attribute_value_code(row),
+                code_source=self._attribute_value_code_source(row),
                 model_suffix=(row.ModelSuffix or "").strip() if row.ModelSuffix else "",
                 display_order=int(row.ValueDisplayOrder)
                 if getattr(row, "ValueDisplayOrder", None) is not None else None,

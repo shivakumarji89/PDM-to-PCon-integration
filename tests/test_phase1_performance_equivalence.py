@@ -229,7 +229,7 @@ def test_grouped_export_checkbox_ids_match_the_original_quadratic_expression(qap
         group_members = meta[2]
         seen_members += len(group_members)
         expected = _reference_export_ids(rows, group_members)
-        assert table.item(row, 9).data(0x0100) == expected
+        assert set(table.item(row, _COL_SOURCE).data(0x0101) or ()) == expected
     assert seen_members == len(rows)
 
 

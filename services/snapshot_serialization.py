@@ -77,6 +77,7 @@ def property_value_to_dict(value: PropertyValue) -> dict[str, Any]:
         "property_id": value.property_id,
         "value": value.value,
         "code": value.code,
+        "code_source": value.code_source,
         "model_suffix": value.model_suffix,
         "display_order": value.display_order,
         "selected": value.selected,
@@ -89,6 +90,7 @@ def property_value_from_dict(data: dict[str, Any]) -> PropertyValue:
         property_id=data.get("property_id"),
         value=data.get("value", ""),
         code=data.get("code", ""),
+        code_source=data.get("code_source", "") or "",
         model_suffix=data.get("model_suffix", ""),
         display_order=data.get("display_order"),
         selected=bool(data.get("selected", False)),
@@ -857,6 +859,8 @@ def relation_object_to_dict(relation: RelationObject) -> dict[str, Any]:
         "relation_name": relation.relation_name,
         "article_codes": list(relation.article_codes),
         "article_classes": [list(pair) for pair in relation.article_classes],
+        "base_value_ids": [list(pair) for pair in relation.base_value_ids],
+        "authored": bool(relation.authored),
     }
 
 
@@ -880,6 +884,11 @@ def relation_object_from_dict(data: dict[str, Any]) -> RelationObject:
             (str(pair[0]), str(pair[1]))
             for pair in data.get("article_classes", []) if len(pair) == 2
         ],
+        base_value_ids=[
+            (str(pair[0]), str(pair[1]))
+            for pair in data.get("base_value_ids", []) if len(pair) == 2
+        ],
+        authored=bool(data.get("authored", False)),
     )
 
 
@@ -1000,7 +1009,9 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "attribute_range": snapshot.attribute_range,
         "value_range": snapshot.value_range,
         "product_range": snapshot.product_range,
+        "product_order_code_format": snapshot.product_order_code_format,
         "ignored_ranges": snapshot.ignored_ranges,
+        "import_compare_history": snapshot.import_compare_history,
         "exclusion_delta": (
             _exclusion_delta_to_dict(snapshot, snapshot.exclusion_baseline)
             if snapshot.exclusion_baseline else None
@@ -1190,7 +1201,13 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
             str(k): str(v)
             for k, v in (data.get("product_range") or {}).items()
         },
+        product_order_code_format={
+            str(k): str(v)
+            for k, v in (data.get("product_order_code_format") or {}).items()
+        },
         ignored_ranges=[str(v) for v in (data.get("ignored_ranges") or [])],
+        import_compare_history=[dict(e) for e in (data.get("import_compare_history") or [])
+                                if isinstance(e, dict)],
         engineering=(
             engineering_from_dict(engineering_data)
             if engineering_data is not None

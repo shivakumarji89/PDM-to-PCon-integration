@@ -147,6 +147,11 @@ class Snapshot:
     # Misc, or Unclassified. Kept separate from PDM class generation.
     mdb_class_types: dict[str, str] = field(default_factory=dict)
 
+    # Product Owner Excel "Import & Compare" history (Class Creation): one dict per
+    # compared base article / generic sheet. Persisted with the project; see
+    # services/import_compare/history.py. Never touches PDM source data.
+    import_compare_history: list[dict] = field(default_factory=list)
+
     # Derived article-set table (property/option structure per article group).
     # Materialised from the product links above; feeds relation creation.
     article_sets: list[ArticleSet] = field(default_factory=list)
@@ -252,6 +257,12 @@ class Snapshot:
     # picker (range list + per-range article counts) and lets the user scope the
     # load to the main product's range(s).
     product_range: dict[str, str] = field(default_factory=dict)
+
+    # PDM ``ProductRange.OrderCodeFormatString`` per product: product id -> the token
+    # template (e.g. ``{CG}{DEP}{SZ}{MT}``) that fixes where each Property/Option
+    # ``OrderCodeFormatKey`` sits in the article number. Source data from PDM; empty
+    # for snapshots loaded before this was captured (everything then falls back).
+    product_order_code_format: dict[str, str] = field(default_factory=dict)
 
     # ProductRange names the user chose to ignore (components / accessories /
     # hardware). Class Creation drops properties/values belonging only to these,

@@ -1,0 +1,250 @@
+"""Import & Compare: parsing, base-article identification, comparison, apply, history."""
+from __future__ import annotations
+
+import pytest
+
+from models.article import Article
+from models.engineering import Engineering
+from models.engineering_class import ClassPropertyAssignment, ClassValue, EngineeringClass
+from models.import_compare import (
+    AMBIGUOUS, CODE_BLANK, CODE_DIFF, DESC_DIFF, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, H_ACCEPTED,
+    H_CANCELLED, H_COMPARED, H_PENDING, H_REVIEW, MATCH, MODE_ARTICLE, PDM_ONLY_PROPERTY, PDM_ONLY_VALUE,
+)
+from models.property import Property
+from models.property_value import PropertyValue
+from models.snapshot import Snapshot
+from services.engineering.engineering_class_service import EngineeringClassService
+from services.import_compare import applier, comparer, history, matcher
+from services.import_compare.parser import parse_sheet
+from services.snapshot_serialization import snapshot_from_dict, snapshot_to_dict
+
+HEADER = "Product Prefix\tFeature\tFeature Description\tFeature Code\tValue\tValue Code\tNotes"
+
+
+def _sheet(*lines: str) -> str:
+    return "\n".join((HEADER, *lines))
+
+
+def _snapshot() -> Snapshot:
+    colour = Property(id="P1", code="COL", name="Colour")
+    colour.values = [PropertyValue(id="V1", property_id="P1", value="White", code="W"),
+                     PropertyValue(id="V2", property_id="P1", value="Black", code="B"),
+                     PropertyValue(id="V3", property_id="P1", value="Grey", code="G")]
+    width = Property(id="P2", code="WID", name="Width")
+    width.values = [PropertyValue(id="V4", property_id="P2", value="1200", code="12")]
+    snap = Snapshot(
+        articles=[Article(id="1", product_id="p", code="NV100", name="Nevi desk"),
+                  Article(id="2", product_id="p", code="NV200", name="Nevi tall")],
+        properties=[colour, width],
+        property_values=[v for p in (colour, width) for v in p.values],
+        article_property_value_ids={"1": ["V1", "V2", "V3", "V4"], "2": ["V4"]},
+        engineering=Engineering(),
+    )
+    cls = EngineeringClass(id="c1", name="NV100_ATTRIBUTE")
+    cls.properties = [
+        ClassPropertyAssignment("P1", "Colour", values=[
+            ClassValue("V1", "W", "White", "pdm"), ClassValue("V2", "B", "Black", "pdm"),
+            ClassValue("V3", "G", "Grey", "pdm")]),
+    ]
+    snap.engineering.classes = [cls]
+    return snap
+
+
+ENTRIES = [("1", "NV100"), ("2", "NV200")]
+
+
+# -- parser ---------------------------------------------------------------
+def test_parser_preserves_empty_cells_and_columns():
+    sheet = parse_sheet(_sheet("NV100\tColour\t\tCOL\tWhite\t\tnote a", "\t\t\t\tBlack\tB\t"))
+    assert sheet.columns["value_code"] == 5 and sheet.header_row == 0
+    assert all(len(r) == 7 for r in sheet.grid)
+    assert sheet.grid[2][0] == "" and sheet.grid[1][2] == ""
+    (feature,) = sheet.features
+    assert feature.code == "COL" and [v.description for v in feature.values] == ["White", "Black"]
+    assert feature.values[0].code == "" and feature.values[0].notes == "note a"
+    assert sheet.prefixes == ["NV100"]
+
+
+def test_parser_multiline_cells_and_quotes():
+    text = _sheet('NV100\tColour\t\t\t"White\nBlack"\t"W\nB"\t')
+    (feature,) = parse_sheet(text).features
+    assert [(v.description, v.code) for v in feature.values] == [("White", "W"), ("Black", "B")]
+
+
+def test_parser_unrecognised_header_reports_issue():
+    sheet = parse_sheet("a\tb\nc\td")
+    assert not sheet.features and sheet.issues
+
+
+# -- identification ---------------------------------------------------------
+def test_exact_prefix_is_selected():
+    snap = _snapshot()
+    ident = matcher.identify_base_article(snap, ENTRIES, parse_sheet(_sheet("NV100\tColour\t\t\tWhite\tW\t")))
+    assert ident.selected is not None and ident.selected.base == "NV100"
+    assert ident.selected.name == "Nevi desk"
+
+
+def test_partial_prefix_is_not_auto_selected():
+    snap = _snapshot()
+    ident = matcher.identify_base_article(snap, ENTRIES, parse_sheet(_sheet("NV\tColour\t\t\tWhite\tW\t")))
+    assert ident.selected is None
+    assert {c.base for c in ident.candidates} == {"NV100", "NV200"}
+
+
+def test_no_match_reported():
+    snap = _snapshot()
+    ident = matcher.identify_base_article(snap, ENTRIES, parse_sheet(_sheet("ZZ9\tNothing\t\t\tx\ty\t")))
+    assert ident.selected is None and not ident.candidates and "No base article" in ident.message
+
+
+def test_feature_only_match_never_auto_selects():
+    snap = _snapshot()
+    ident = matcher.identify_base_article(snap, ENTRIES, parse_sheet(_sheet("\tColour\t\t\tWhite\tW\t")))
+    assert ident.selected is None
+    assert [c.base for c in ident.candidates] == ["NV100"]
+
+
+# -- comparison -------------------------------------------------------------
+def _compare(snap, *lines, base="NV100"):
+    ids = {a for a, b in ENTRIES if b == base}
+    pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, base))
+    return comparer.compare_sheet(parse_sheet(_sheet(*lines)), pdm)
+
+
+def _status(rows, kind, desc):
+    return next(r.status for r in rows if r.kind == kind and (r.xl_desc == desc or r.pdm_desc == desc))
+
+
+def test_compare_statuses_description_and_code_independent():
+    rows = _compare(
+        _snapshot(),
+        "NV100\tColour\t\tCOL\tWhite\tW\t",         # exact
+        "\t\t\t\tBlack\tBK\t",                       # description matches, code differs
+        "\t\t\t\tGrae\tG\t",                         # code matches, description differs
+        "\t\t\t\tRed\tR\t",                          # excel-only value
+        "\tFinish\t\t\tMatt\tM\t",                   # excel-only property
+    )
+    assert _status(rows, "value", "White") == MATCH
+    assert _status(rows, "value", "Black") == CODE_DIFF
+    assert _status(rows, "value", "Grae") == DESC_DIFF
+    assert _status(rows, "value", "Red") == EXCEL_ONLY_VALUE
+    assert _status(rows, "property", "Finish") == EXCEL_ONLY_PROPERTY
+    assert _status(rows, "property", "Width") == PDM_ONLY_PROPERTY
+    assert [r for r in rows if r.status == PDM_ONLY_VALUE] == []   # Grey was paired by code
+
+
+def test_blank_excel_code_is_not_a_difference_or_deletion():
+    rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\t\t")
+    assert _status(rows, "value", "White") == CODE_BLANK
+
+
+def test_ambiguous_when_description_and_code_point_to_different_values():
+    rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\tB\t")
+    assert _status(rows, "value", "White") == AMBIGUOUS
+    assert comparer.needs_review(rows, parse_sheet(_sheet("NV100\tColour\t\t\tWhite\tB\t")))
+
+
+# -- plan / apply -----------------------------------------------------------
+def _plan(snap, mode, *lines):
+    return applier.build_plan(snap, _compare(snap, *lines), mode, "NV100")
+
+
+def _assign(snap):
+    return snap.engineering.classes[0].properties[0]
+
+
+def test_planning_never_mutates_snapshot():
+    snap = _snapshot()
+    before = [(v.code, v.value) for v in _assign(snap).values]
+    _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tWhite\tW\t", "\t\t\t\tRed\tR\t", "\t\t\t\tBlack\tBK\t")
+    assert [(v.code, v.value) for v in _assign(snap).values] == before
+
+
+def test_merge_ticks_additions_only_overwrite_ticks_differences():
+    lines = ("NV100\tColour\t\t\tRed\tR\t", "\t\t\t\tBlack\tBK\t")
+    merge = {c.action: c for c in _plan(_snapshot(), applier.MERGE, *lines) if c.action != "info"}
+    over = {c.action: c for c in _plan(_snapshot(), applier.OVERWRITE, *lines) if c.action != "info"}
+    assert merge["add_value"].default_checked and not merge["set_value_code"].default_checked
+    assert over["add_value"].default_checked and over["set_value_code"].default_checked
+
+
+def test_apply_only_approved_changes_and_no_removal():
+    snap = _snapshot()
+    plan = _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tRed\tR\t", "\t\t\t\tBlack\tBK\t")
+    add = next(c for c in plan if c.action == "add_value")
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, {add.id})
+    codes = {v.code: v.value for v in _assign(snap).values}
+    assert len(result.applied) == 1
+    assert codes == {"W": "White", "B": "Black", "G": "Grey", "R": "Red"}   # code change not approved
+    # PDM source untouched
+    assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
+
+
+def test_apply_code_and_name_changes_when_approved():
+    snap = _snapshot()
+    plan = _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tBlack\tBK\t", "\t\t\t\tGrae\tG\t")
+    ids = {c.id for c in plan if c.default_checked}
+    applier.apply_changes(snap, EngineeringClassService(None), plan, ids)
+    assert {v.code: v.value for v in _assign(snap).values} == {"W": "White", "BK": "Black", "G": "Grae"}
+
+
+def test_code_collision_is_blocked_and_duplicates_not_added():
+    snap = _snapshot()
+    plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tGrey\tG\t", "\t\t\t\tPurple\tG\t")
+    adds = [c for c in plan if c.action == "add_value"]
+    assert adds and all(c.blocked for c in adds)   # code G already used by Grey
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, {c.id for c in plan})
+    assert result.applied == [] and len(_assign(snap).values) == 3
+
+
+def test_missing_property_added_to_base_class_with_seeded_values():
+    snap = _snapshot()
+    plan = _plan(snap, applier.MERGE, "NV100\tWidth\t\t\t1200\t12\t", "\t\t\t\t1500\t15\t")
+    assert plan[0].action == "add_property"
+    applier.apply_changes(snap, EngineeringClassService(None), plan, {c.id for c in plan if c.default_checked})
+    width = next(a for a in snap.engineering.classes[0].properties if a.property_id == "P2")
+    assert {v.code: v.value for v in width.values} == {"12": "1200", "15": "1500"}
+
+
+def test_excel_only_property_cannot_be_created():
+    plan = _plan(_snapshot(), applier.MERGE, "NV100\tFinish\t\t\tMatt\tM\t")
+    assert all(c.blocked or c.action == "info" for c in plan)
+
+
+# -- history ----------------------------------------------------------------
+def test_history_lifecycle_and_persistence_round_trip():
+    snap = _snapshot()
+    text = _sheet("NV100\tColour\t\t\tRed\tR\t")
+    entry = history.record_pending(snap, MODE_ARTICLE, "NV100", "Nevi desk", text)
+    assert entry["status"] == H_PENDING
+    rows = _compare(snap, "NV100\tColour\t\t\tRed\tR\t")
+    entry = history.record_compared(snap, MODE_ARTICLE, "NV100", "Nevi desk", text, rows, False)
+    assert entry["status"] == H_COMPARED and entry["accepted_action"] == ""   # compared != accepted
+    history.record_cancelled(snap, entry["key"])
+    assert entry["status"] == H_CANCELLED and entry["accepted_action"] == ""
+    history.record_compared(snap, MODE_ARTICLE, "NV100", "Nevi desk", text, rows, True)
+    assert entry["status"] == H_REVIEW
+    history.record_accepted(snap, entry["key"], "Merge")
+    assert (entry["status"], entry["accepted_action"]) == (H_ACCEPTED, "Merge")
+    # cancel after acceptance does not downgrade it
+    history.record_cancelled(snap, entry["key"])
+    assert entry["status"] == H_ACCEPTED
+    # unchanged re-compare stays accepted; changed Excel makes it eligible again
+    history.record_compared(snap, MODE_ARTICLE, "NV100", "Nevi desk", text, rows, False)
+    assert entry["status"] == H_ACCEPTED
+    changed = _sheet("NV100\tColour\t\t\tRed\tRX\t")
+    history.record_pending(snap, MODE_ARTICLE, "NV100", "Nevi desk", changed)
+    assert entry["status"] == H_PENDING and entry["accepted_action"] == ""
+
+    restored = snapshot_from_dict(snapshot_to_dict(snap))
+    again = history.find(restored, entry["key"])
+    assert again is not None and again["status"] == H_PENDING and again["excel_text"] == changed
+    assert [r.xl_desc for r in history.rows_of(again)] == [r.xl_desc for r in rows]
+
+
+def test_history_table_lists_outstanding_bases():
+    snap = _snapshot()
+    history.record_pending(snap, MODE_ARTICLE, "NV100", "", _sheet("x"))
+    table = history.table_rows(snap, ["NV100", "NV200"])
+    assert [(r["subject"], r["status"], bool(r.get("virtual"))) for r in table] == [
+        ("NV100", H_PENDING, False), ("NV200", H_PENDING, True)]

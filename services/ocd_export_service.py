@@ -24,10 +24,11 @@ from typing import Any
 
 from models.snapshot import Snapshot
 from services.base_service import BaseService
+from services.engineering.exported_value_codes import collect_value_bindings, scoped_value_resolver
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
 from services.engineering.engineering_text_service import text_block_name
 from services.price_update_service import _mdb_date_literal
-from core.export_readiness import resolve_entity_bindings
+from core.export_readiness import relation_object_key, resolve_entity_bindings
 from services.mdb_manufacturer import (
     ManufacturerLookupError, read_package_manufacturer, resolve_package_manufacturer, manufacturer_id_for_code)
 from services.xocd_export_service import XocdExportService
@@ -729,10 +730,17 @@ class OcdExportService(BaseService):
             snapshot, classes, class_index, text_index, digits,
             property_relobj, protos["tCOMd_Property"]
         )
+        scoped_conflicts: list = list(entity_bindings.get("value_conflicts") or [])
+        base_of = {str(a): str(b) for a, b in xocd.base_code_entries(snapshot) if str(b or "").strip()}
+        scoped_value_relobj = scoped_value_resolver(
+            snapshot, token_by_base, base_of, entity_bindings.get("unscoped_value") or {},
+            entity_bindings.get("scoped_value") or {}, scoped_conflicts)
         propvalue_rows = self._property_values(
             snapshot, classes, prop_index, text_index, value_relobj, codes,
-            protos["tCOMd_PropValue"]
+            protos["tCOMd_PropValue"], scoped_value_relobj
         )
+        if scoped_conflicts and not result.error:
+            result.error = "Relation binding conflict: " + "; ".join(m for _, m in scoped_conflicts)
         article_rows, article_index = self._articles(
             base_codes, comgroup_id, package_id, text_index, scheme_index,
             scheme_by_code, protos["tCOMd_Article"], entity_bindings.get("article"),
@@ -970,6 +978,16 @@ class OcdExportService(BaseService):
                 value_relobj.setdefault(value_id, obj_id)
 
         if entity_bindings is not None:
+            # Class-scoped value bindings + conflicting value bindings (never last-writer-wins).
+            scoped_map: dict = {}
+            value_conflicts: list = []
+            unscoped_map: dict = {}
+            collect_value_bindings(
+                relation_objects, lambda r: obj_ids.get(relation_object_key(r)),
+                unscoped_map, scoped_map, value_conflicts)
+            entity_bindings["scoped_value"] = scoped_map
+            entity_bindings["value_conflicts"] = value_conflicts
+            entity_bindings["unscoped_value"] = unscoped_map
             # Same object identity as the grouping above (relation_object_key).
             articles, article_classes, conflicts = resolve_entity_bindings(relation_objects)
             entity_bindings["article"] = {
@@ -1182,9 +1200,12 @@ class OcdExportService(BaseService):
     def _property_values(
         self, snapshot: Snapshot, classes: list, prop_index: dict[tuple[str, str], int],
         text_index: dict[tuple[str, str], int], value_relobj: dict[str, int],
-        codes: dict[str, str], proto: dict[str, Any],
+        codes: dict[str, str], proto: dict[str, Any], resolve_relobj=None,
     ) -> list[dict[str, Any]]:
-        """tCOMd_PropValue rows (one per unique value code per property)."""
+        """tCOMd_PropValue rows (one per unique value code per property).
+
+        ``resolve_relobj(class, value id)`` (class-scoped aware) replaces the flat
+        ``value_relobj`` lookup when given."""
         # Values live flat on the snapshot, grouped by their parent id.
         values_by: dict[str, list] = {}
         for pv in snapshot.property_values:
@@ -1218,7 +1239,9 @@ class OcdExportService(BaseService):
                         "com_ValueID": vid, "com_PropertyID": prop_pk,
                         "com_PropValPosition": 100 + position * 10,
                         "com_PropValOpCodeFrom": "EQ", "com_PropValueFrom": code,
-                        "com_TextID": text_id, "com_RelObjID": value_relobj.get(str(value.id)),
+                        "com_TextID": text_id,
+                        "com_RelObjID": (resolve_relobj(cls, str(value.id)) if resolve_relobj
+                                         else value_relobj.get(str(value.id))),
                         "com_PropValIsDefault": False,
                     }))
                     position += 1

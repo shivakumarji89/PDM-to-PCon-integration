@@ -301,26 +301,29 @@ class ArticleMdbExportService(BaseService):
         if not text_proto:
             text_proto = self._prototype(data.get("text_proto", []))
 
-        # A row prototype is not guaranteed: a valid tCOMd_Text table can be
-        # empty. Inspect its real schema instead of requiring a donor record.
-        text_columns = set(text_proto)
-        if not text_columns:
+        # Session prototypes intentionally omit AutoNumber primary keys.
+        # They are INSERT templates, not authoritative table schemas. Always
+        # validate required columns against the live destination MDB when the
+        # provider exposes schema inspection; otherwise fall back to a row
+        # prototype for older providers.
+        schema_reader = getattr(db, "read_schema", None)
+        if callable(schema_reader):
             try:
-                schema_reader = getattr(db, "read_schema", None)
-                if callable(schema_reader):
-                    schema = schema_reader(mdb)
-                    text_columns = {
-                        str(column.get("COLUMN_NAME") or "").strip()
-                        for column in schema.get("columns", [])
-                        if str(column.get("TABLE_NAME") or "").strip().lower()
-                        == self.TEXT_TABLE.lower()
-                        and str(column.get("COLUMN_NAME") or "").strip()
-                    }
+                schema = schema_reader(mdb)
+                text_columns = {
+                    str(column.get("COLUMN_NAME") or "").strip()
+                    for column in schema.get("columns", [])
+                    if str(column.get("TABLE_NAME") or "").strip().lower()
+                    == self.TEXT_TABLE.lower()
+                    and str(column.get("COLUMN_NAME") or "").strip()
+                }
             except Exception as exc:
                 return {"ok": False, "error": (
                     f"Could not inspect the tCOMd_Text schema: {exc}. "
                     "No MDB changes were made."
                 )}
+        else:
+            text_columns = set(text_proto)
         required_text_columns = {
             self.TEXT_PK, "com_TextName", "com_TextTypeCode", "com_PackageID"
         }
