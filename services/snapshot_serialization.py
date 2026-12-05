@@ -1012,6 +1012,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "product_order_code_format": snapshot.product_order_code_format,
         "ignored_ranges": snapshot.ignored_ranges,
         "import_compare_history": snapshot.import_compare_history,
+        "import_compare_configuration_sets": snapshot.import_compare_configuration_sets,
         "exclusion_delta": (
             _exclusion_delta_to_dict(snapshot, snapshot.exclusion_baseline)
             if snapshot.exclusion_baseline else None
@@ -1208,6 +1209,10 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         ignored_ranges=[str(v) for v in (data.get("ignored_ranges") or [])],
         import_compare_history=[dict(e) for e in (data.get("import_compare_history") or [])
                                 if isinstance(e, dict)],
+        import_compare_configuration_sets=[
+            dict(e) for e in (data.get("import_compare_configuration_sets") or [])
+            if isinstance(e, dict)
+        ],
         engineering=(
             engineering_from_dict(engineering_data)
             if engineering_data is not None
