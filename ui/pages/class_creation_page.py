@@ -3046,17 +3046,34 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return "_".join(w[:1].upper() + w[1:] for w in words if w)
 
     def _update_sliced(self, prop_node, prop) -> None:
-        cls = self._attribute_class_for_group(self._group_name_for_attr_item(prop_node))
+        group_name = self._group_name_for_attr_item(prop_node)
+        cls = self._attribute_class_for_group(group_name)
         if cls is None:
             return
-        remainings = [r for _code, r in self._split_members()]
+        remainings = [r for _code, r in self._split_members(group_name)]
         distinct = self._context.engineering_class_service.distinct_slice_codes(
             cls, prop.id, remainings
         )
         width = next(
             (a.width for a in cls.properties if a.property_id == prop.id), 0
         )
-        self._apply_sliced(prop_node, prop, distinct, width)
+        values = list(getattr(prop, "values", []) or [])
+        if group_name:
+            group = next(
+                (item for item in self._active_groups() if str(item.name) == str(group_name)),
+                None,
+            )
+            if group is not None and group.property_value_ids is not None:
+                allowed = group.property_value_ids.get(str(prop.id), frozenset())
+                values = [value for value in values if str(value.id) in allowed]
+            elif group is not None and group.value_ids is not None:
+                allowed = {str(value_id) for value_id in group.value_ids}
+                values = [value for value in values if str(value.id) in allowed]
+        scope = getattr(self, "_active_article_scope", None)
+        if scope is not None:
+            allowed = scope.property_value_ids.get(str(prop.id), frozenset())
+            values = [value for value in values if str(value.id) in allowed]
+        self._apply_sliced(prop_node, prop, distinct, width, values=values)
 
     def _apply_sliced(self, node, prop, distinct, width: int, values=None) -> None:
         """Fill the property row's Sliced cell using the active group scope.
