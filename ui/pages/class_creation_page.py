@@ -768,7 +768,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     missing_code_values.append(pdm_value)
                 elif (
                     not is_genuine_order_code(pdm_value)
-                    and class_value is not None
                     and not (getattr(class_value, "code", "") or "").strip()
                     and bool(decoded_for_property.get(value_id, "").strip())
                 ):
