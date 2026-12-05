@@ -951,6 +951,22 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         has_prop = self._selected_attr_prop is not None
 
     def _populate_visible_values(self, prop, group_name, backing) -> None:
+        # Re-edits and manual-value additions call this method after the original
+        # selection callback, when they no longer have the backing tree item.
+        # Recover that exact property row by BOTH PDM property id and group.
+        # The same PDM property may legitimately appear in multiple Product
+        # Range groups, each with a different set of values.
+        if backing is None:
+            backing = next(
+                (
+                    record_backing
+                    for record_prop, record_group, record_backing
+                    in getattr(self, "_visible_attr_records", [])
+                    if str(getattr(record_prop, "id", "")) == str(getattr(prop, "id", ""))
+                    and (str(record_group or "") == str(group_name or ""))
+                ),
+                None,
+            )
         self._populating = True
         self._attr_values.clearContents()
         self._attr_values.setRowCount(0)
@@ -969,25 +985,21 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                        self._context.active_snapshot
                    ).get(str(prop.id), {})) or {}
         allowed_ids = None
-        if backing is not None:
-            ids = set()
-            for i in range(backing.childCount()):
-                child_data = backing.child(i).data(_COL_NAME, Qt.ItemDataRole.UserRole)
-                if child_data and child_data[0] == _KIND_PROP_VALUE:
-                    ids.add(str(getattr(child_data[1], "id", "")))
-            if ids:
-                allowed_ids = ids
-        # Render from the backing property node first. The backing tree is
-        # populated directly from PDM and therefore remains reliable even when
-        # the top-level property object's values collection is incomplete.
+        # Render from the backing property node first. Its children are already
+        # scoped to this group/article range. An empty child list is meaningful:
+        # do not fall back to the property's global values and leak values from
+        # another group with the same property name.
         displayed = []
         if backing is not None:
+            allowed_ids = set()
             for i in range(backing.childCount()):
                 child = backing.child(i)
                 child_data = child.data(_COL_NAME, Qt.ItemDataRole.UserRole)
                 if child_data and child_data[0] == _KIND_PROP_VALUE:
-                    displayed.append(child_data[1])
-        if not displayed:
+                    value = child_data[1]
+                    displayed.append(value)
+                    allowed_ids.add(str(getattr(value, "id", "")))
+        else:
             displayed = list(getattr(prop, "values", []) or [])
         if allowed_ids is not None:
             displayed = [
