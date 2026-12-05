@@ -108,6 +108,17 @@ def test_properties_options_values_assigned_to_right_classes():
     assert classes["CCC_OPTION"].properties == []
 
 
+def test_pdm_widths_are_scoped_to_each_base_article_group():
+    snap = _snapshot()
+    snap.properties[0].code_width = 2
+    snap.properties[1].code_width = 1
+    groups = _service(ENTRIES).base_article_groups(snap)
+    by_name = {group.name: group for group in groups}
+
+    assert by_name["AAA"].property_widths == {"p1": 2, "p2": 1}
+    assert by_name["CCC"].property_widths == {"p2": 1}
+
+
 def test_selection_limits_generation_to_selected_bases():
     snap = _snapshot()
     _service(ENTRIES).standardise_by_base_article(snap, {"a3"})
