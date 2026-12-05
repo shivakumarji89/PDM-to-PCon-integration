@@ -204,9 +204,11 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
     from models.import_compare import ExcelFeature, ExcelValue, ParsedSheet, AMBIGUOUS, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE
     from services.import_compare import scope as attr_scope, comparer, matcher
     from services.import_compare.parser import parse_sheet
+    from services.order_code_resolution_service import resolve_properties
 
     parsed = parse_sheet(entry.get("excel_text") or "")
-    scoped = attr_scope.attribute_scope(parsed, snapshot, decoded).sheet
+    resolutions = resolve_properties(snapshot, decoded or {})
+    scoped = attr_scope.attribute_scope(parsed, snapshot, resolutions).sheet
     ordered = sorted(
         enumerate([p for p in (snapshot.properties or []) if p.id is not None]),
         key=lambda pair: (
