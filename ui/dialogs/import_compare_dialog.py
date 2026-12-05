@@ -20,6 +20,11 @@ from models.import_compare import (
 )
 from services.import_compare import applier, comparer, history, matcher, scope as attr_scope
 from services.import_compare.parser import parse_sheet
+from services.order_code_resolution_service import (
+    METHOD_ORDER_CODE, METHOD_REVIEW, METHOD_SLICED, resolve_properties,
+)
+
+_METHOD_COLOURS = {METHOD_ORDER_CODE: "#dff0d8", METHOD_SLICED: "#fff3cd", METHOD_REVIEW: "#f8d7da"}
 
 _STATUS_COLOURS = {
     MATCH: None, CODE_BLANK: None,
@@ -179,6 +184,15 @@ class ImportCompareDialog(QDialog):
         self._ident_label = QLabel("", upper)
         self._ident_label.setWordWrap(True)
         ul.addWidget(self._ident_label)
+        ul.addWidget(QLabel("How each PDM Attribute property is resolved (Order Code first, "
+                            "sliced fallback second):", upper))
+        self._res_table = QTableWidget(0, 4, upper)
+        self._res_table.setHorizontalHeaderLabels(["Property", "Method", "Token", "Reason"])
+        self._res_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._res_table.verticalHeader().setVisible(False)
+        self._res_table.horizontalHeader().setStretchLastSection(True)
+        self._res_table.setMaximumHeight(150)
+        ul.addWidget(self._res_table)
         split.addWidget(upper)
 
         lower = QWidget(split)
@@ -298,12 +312,35 @@ class ImportCompareDialog(QDialog):
         self._merge_btn.setEnabled(fresh)
         self._cancel_btn.setEnabled(bool(self._rows))
 
+    # -- Order Code first, sliced fallback second ---------------------------
+    def _resolutions(self, snap) -> dict:
+        """Resolution of every Attribute property: Order Code, else the existing slicing decode,
+        else Needs Review. Read-only; recomputed on each Parse/Compare so it tracks the snapshot."""
+        if snap is None:
+            return {}
+        try:
+            sliced = self._context.engineering_class_service.resolve_config_codes(snap)
+        except Exception:
+            sliced = None   # slicing unavailable -> unresolved properties become Needs Review
+        return resolve_properties(snap, sliced)
+
+    def _render_resolutions(self, snap, resolutions) -> None:
+        order = {METHOD_ORDER_CODE: 0, METHOD_SLICED: 1, METHOD_REVIEW: 2}
+        rows = sorted(resolutions.values(), key=lambda r: (order.get(r.method, 9), r.name.lower()))
+        self._res_table.setRowCount(len(rows))
+        for i, r in enumerate(rows):
+            for c, text in enumerate((r.name, r.method, r.token, r.reason)):
+                self._res_table.setItem(i, c, _item(text, _METHOD_COLOURS.get(r.method)))
+        self._res_table.resizeColumnsToContents()
+
     # -- analyse / identify --------------------------------------------
     def _analyze(self) -> None:
         snap = self._snapshot
         self._reset_result()
         raw = parse_sheet(self._input.toPlainText())
-        scoped = attr_scope.attribute_scope(raw, snap) if snap is not None else None
+        resolutions = self._resolutions(snap)
+        self._render_resolutions(snap, resolutions)
+        scoped = attr_scope.attribute_scope(raw, snap, resolutions) if snap is not None else None
         self._sheet = sheet = scoped.sheet if scoped else raw
         msgs = list(sheet.issues)
         if snap is None:
@@ -370,7 +407,7 @@ class ImportCompareDialog(QDialog):
         snap, text = self._snapshot, self._input.toPlainText()
         if snap is None:
             return
-        self._sheet = sheet = attr_scope.attribute_scope(parse_sheet(text), snap).sheet
+        self._sheet = sheet = attr_scope.attribute_scope(parse_sheet(text), snap, self._resolutions(snap)).sheet
         if not sheet.features:
             QMessageBox.warning(self, "Import & Compare", "\n".join(sheet.issues)
                                 or "No Attribute features found (Options and finishes are excluded).")

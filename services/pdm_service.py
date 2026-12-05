@@ -295,6 +295,7 @@ class PDMService(BaseService):
                 "attribute_range": dict(snapshot.attribute_range),
                 "value_range": dict(snapshot.value_range),
                 "product_range": dict(snapshot.product_range),
+                "product_order_code_format": dict(snapshot.product_order_code_format),
             }
             # No ``indent``: it forces the pure-Python encoder and roughly doubles the file. The
             # cache is machine-written and only ever parsed with json.loads.
@@ -1294,6 +1295,23 @@ class PDMService(BaseService):
                 raise
             except Exception:
                 product_range = {}
+            # ProductRange.OrderCodeFormatString per product: the token template
+            # the Order Code resolver reads. Best-effort; absent => Order Code
+            # resolution falls back to slicing (never guesses).
+            order_formats: dict[str, str] = {}
+            fetch_formats = getattr(
+                self.repository, "fetch_products_order_code_formats", None)
+            if fetch_formats is not None:
+                try:
+                    for r in fetch_formats(product_ids, connection=connection):
+                        fmt = (getattr(r, "OrderCodeFormatString", "") or "").strip()
+                        if fmt:
+                            order_formats[str(r.ProductId)] = fmt
+                except OperationCancelled:
+                    raise
+                except Exception:
+                    order_formats = {}
+            snapshot.product_order_code_format = order_formats
             # Option-value dependency edges (DependentOptionValues): a parent
             # option value -> the option values it makes valid. Drives the
             # fabric/finish value combination tables. Best-effort.

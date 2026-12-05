@@ -1002,6 +1002,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "attribute_range": snapshot.attribute_range,
         "value_range": snapshot.value_range,
         "product_range": snapshot.product_range,
+        "product_order_code_format": snapshot.product_order_code_format,
         "ignored_ranges": snapshot.ignored_ranges,
         "import_compare_history": snapshot.import_compare_history,
         "exclusion_delta": (
@@ -1192,6 +1193,10 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         product_range={
             str(k): str(v)
             for k, v in (data.get("product_range") or {}).items()
+        },
+        product_order_code_format={
+            str(k): str(v)
+            for k, v in (data.get("product_order_code_format") or {}).items()
         },
         ignored_ranges=[str(v) for v in (data.get("ignored_ranges") or [])],
         import_compare_history=[dict(e) for e in (data.get("import_compare_history") or [])

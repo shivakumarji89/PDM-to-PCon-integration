@@ -635,6 +635,23 @@ class PDMRepository(BaseRepository):
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
         return rows
 
+    def fetch_products_order_code_formats(
+        self, product_ids: Sequence[Any], connection: Any = None
+    ) -> list[Any]:
+        """(ProductId, OrderCodeFormatString) per product, from its ProductRange."""
+        ids = [pid for pid in product_ids if pid is not None]
+        rows: list[Any] = []
+        for chunk in self._chunked(ids, self._IN_CHUNK):
+            ph = self._placeholders(len(chunk))
+            query = (
+                "SELECT p.ProductId, pr.OrderCodeFormatString "
+                "FROM Product p WITH (NOLOCK) "
+                "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
+                f"WHERE p.ProductId IN ({ph})"
+            )
+            rows.extend(self._execute(query, tuple(chunk), connection=connection))
+        return rows
+
     # --- PIP reconstruction (feature vocabulary straight from PDM) --------
     def fetch_pip_header(self, product_id: Any, connection: Any = None) -> list[Any]:
         """Product code + range + the tail code-assembly template

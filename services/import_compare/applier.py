@@ -18,6 +18,7 @@ from models.import_compare import (
 )
 from services.engineering import class_naming
 from services.import_compare.parser import norm
+from services.order_code_resolution_service import order_code_property_ids, resolve_properties
 
 MERGE = "Merge"
 OVERWRITE = "Overwrite"
@@ -172,8 +173,12 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
 
 
 def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_ids: set[int]) -> ApplyResult:
-    """Apply only the approved, unblocked changes. Re-checks each against the live class state."""
+    """Apply only the approved, unblocked changes. Re-checks each against the live class state.
+
+    Order Code resolution is re-validated here against the live snapshot: a property PDM resolves
+    by Order Code is populated from PDM and is never changed from an Excel sheet."""
     result = ApplyResult()
+    order_code_ids = order_code_property_ids(resolve_properties(snapshot))
     ordered = sorted((c for c in plan if c.id in approved_ids and not c.blocked and c.action != "info"),
                      key=lambda c: 0 if c.action == "add_property" else 1)
     for c in ordered:
@@ -187,6 +192,9 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
             continue
         if not _is_attribute_property(snapshot, c.property_id):
             result.skipped.append((c.description, "not an Attribute property"))
+            continue
+        if str(c.property_id) in order_code_ids:
+            result.skipped.append((c.description, "resolved by Order Code - populated from PDM"))
             continue
         a = _assignment(cls, c.property_id)
         if c.action == "add_property":

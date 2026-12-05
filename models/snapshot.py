@@ -258,6 +258,12 @@ class Snapshot:
     # load to the main product's range(s).
     product_range: dict[str, str] = field(default_factory=dict)
 
+    # PDM ``ProductRange.OrderCodeFormatString`` per product: product id -> the token
+    # template (e.g. ``{CG}{DEP}{SZ}{MT}``) that fixes where each Property/Option
+    # ``OrderCodeFormatKey`` sits in the article number. Source data from PDM; empty
+    # for snapshots loaded before this was captured (everything then falls back).
+    product_order_code_format: dict[str, str] = field(default_factory=dict)
+
     # ProductRange names the user chose to ignore (components / accessories /
     # hardware). Class Creation drops properties/values belonging only to these,
     # so it builds classes for the main product alone. Persisted with the project.
