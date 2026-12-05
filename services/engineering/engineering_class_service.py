@@ -58,6 +58,9 @@ class ClassGroup:
     visual_ids: tuple[str, ...]
     value_ids: frozenset[str] | None
     source_ranges: tuple[str, ...] = ()
+    # Exact per-entity membership; avoids matching values owned by other properties.
+    property_value_ids: dict[str, frozenset[str]] | None = None
+    option_value_ids: dict[str, frozenset[str]] | None = None
 
 
 #: Group basis whose groups are the canonical base articles (see ``base_article_groups``).
@@ -744,6 +747,8 @@ class EngineeringClassService(BaseService):
                 visual_ids,
                 value_ids,   # empty = the base carries no value: never widen to all PDM values
                 (base,),
+                dict(scope.property_value_ids),
+                dict(scope.option_value_ids),
             ))
         return groups
 
@@ -891,7 +896,24 @@ class EngineeringClassService(BaseService):
             vids = frozenset(
                 str(vid) for vid, rs in val_ranges.items() if gname in rs
             )
-            raw.append(ClassGroup(gname, pids, oids, tuple(), vids or None, (gname,)))
+            property_value_ids = {
+                str(prop.id): frozenset(
+                    str(value.id) for value in (getattr(prop, "values", []) or [])
+                    if gname in value_range.get(str(value.id), [])
+                )
+                for prop in props if str(prop.id) in pids
+            }
+            option_value_ids = {
+                str(option.id): frozenset(
+                    value_id for value_id in opt_values.get(str(option.id), [])
+                    if gname in optval_ranges.get(value_id, set())
+                )
+                for option in opts if str(option.id) in oids
+            }
+            raw.append(ClassGroup(
+                gname, pids, oids, tuple(), vids, (gname,),
+                property_value_ids, option_value_ids,
+            ))
 
         # Entities with no kept range (and the range-less Visual defs) collect in
         # a "General" group so nothing is dropped.
@@ -912,13 +934,25 @@ class EngineeringClassService(BaseService):
                 order.append(display)
             cur = merged[display]
             vids = (cur.value_ids or frozenset()) | (g.value_ids or frozenset())
+            property_value_ids = dict(cur.property_value_ids or {})
+            for property_id, ids in (g.property_value_ids or {}).items():
+                property_value_ids[property_id] = (
+                    property_value_ids.get(property_id, frozenset()) | frozenset(ids)
+                )
+            option_value_ids = dict(cur.option_value_ids or {})
+            for option_id, ids in (g.option_value_ids or {}).items():
+                option_value_ids[option_id] = (
+                    option_value_ids.get(option_id, frozenset()) | frozenset(ids)
+                )
             merged[display] = ClassGroup(
                 display,
                 cur.prop_ids + g.prop_ids,
                 cur.option_ids + g.option_ids,
                 cur.visual_ids + g.visual_ids,
-                vids or None,
+                vids,
                 cur.source_ranges + g.source_ranges,
+                property_value_ids or None,
+                option_value_ids or None,
             )
         return [merged[name] for name in order]
 
@@ -950,13 +984,29 @@ class EngineeringClassService(BaseService):
             vids = frozenset(
                 str(v.id) for a in attrs for v in getattr(a, "values", []) if getattr(v, "id", "")
             )
+            property_value_ids = {
+                str(attribute.id): frozenset(
+                    str(value.id) for value in (getattr(attribute, "values", []) or [])
+                    if getattr(value, "id", "")
+                )
+                for attribute in aset.properties
+            }
+            option_value_ids = {
+                str(option.id): frozenset(
+                    str(value.id) for value in (getattr(option, "values", []) or [])
+                    if getattr(value, "id", "")
+                )
+                for option in aset.options
+            }
             groups.append(ClassGroup(
                 unique,
                 tuple(str(a.id) for a in aset.properties),
                 tuple(str(a.id) for a in aset.options),
                 visual_ids,
-                vids or None,
+                vids,
                 (unique,),
+                property_value_ids,
+                option_value_ids,
             ))
         return groups
 
