@@ -366,14 +366,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         box.add_divider()
 
-        # Amber hint shown when configuration codes were inferred (read-only
-        # guesses the user must confirm before generation).
-        self._inferred_hint = QLabel("", box)
-        self._inferred_hint.setObjectName("inferredHint")
-        self._inferred_hint.setStyleSheet("color: #b8860b; font-weight: 600;")
-        self._inferred_hint.setVisible(False)
-        layout.addWidget(self._inferred_hint)
-
         self._maintenance_export_component = "Class Creation"
         return box
 
@@ -471,7 +463,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._workspace_tabs.setTabText(
                 tab_index, f"{label} — {token}" if token else label
             )
-        self._inferred_hint.setVisible(index == 0 and self._inferred_hint.text() != "")
 
     def _fit_workspace_columns(self, index: int) -> None:
         """Auto-fit the visible workspace tables when its workflow is selected."""
@@ -1766,24 +1757,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 rows.append((code or base, code[len(base):]))
         return rows
 
-    def _update_inferred_hint(self, count: int, issues: int = 0) -> None:
-        """Show non-blocking config-code diagnostics; unresolved counts do not block Generate."""
-        if issues > 0:
-            self._inferred_hint.setText(
-                f"\u26a0 {issues} config propert{'y' if issues == 1 else 'ies'} "
-                "flagged \u2013 hover the highlighted rows for the suggested fix"
-            )
-            self._inferred_hint.setStyleSheet("color: #b8860b; font-weight: 600;")
-            self._inferred_hint.setVisible(True)
-        elif count > 0:
-            self._inferred_hint.setText(
-                f"\u26a0 {count} inferred config code(s) \u2013 verify before Generate"
-            )
-            self._inferred_hint.setStyleSheet("color: #b8860b; font-weight: 600;")
-            self._inferred_hint.setVisible(True)
-        else:
-            self._inferred_hint.setVisible(False)
-
     def _on_resolve_remaining(self) -> None:
         """Open one bulk editor for unresolved codes and missing PDM values."""
         snap = self._context.active_snapshot
@@ -1929,14 +1902,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # (configuration) attributes, merging correlation with the per-article
         # slice (+ user overrides). Never written back to value.code (that would
         # flip them to variant props).
-        config_codes = service.resolve_config_codes(self._context.active_snapshot)
         self._config_layout = service.config_code_layout(self._context.active_snapshot)
         self._slice_hints = service.config_slice_hints(self._context.active_snapshot)
         findings = service.analyze_config_codes(self._context.active_snapshot)
         self._prop_findings = {}
         for finding in findings:
             self._prop_findings.setdefault(finding.property_id, []).append(finding)
-        self._update_inferred_hint(len(config_codes), len(self._prop_findings))
         widths = {}
         if cls is not None:
             widths = {a.property_id: a.width for a in cls.properties}
