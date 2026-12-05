@@ -215,7 +215,13 @@ def analyse_configuration_set(snapshot, set_id: str, decoded: dict | None = None
     from services.order_code_resolution_service import resolve_properties
 
     parsed = parse_sheet(entry.get("excel_text") or "")
-    resolutions = resolve_properties(snapshot, decoded or {})
+    resolution_inputs = (
+        "options", "articles", "article_property_value_ids",
+        "product_property_value_ids", "product_option_value_ids",
+    )
+    resolutions = resolve_properties(snapshot, decoded or {}) if all(
+        hasattr(snapshot, name) for name in resolution_inputs
+    ) else {}
     scoped = attr_scope.attribute_scope(parsed, snapshot, resolutions).sheet
     ordered = sorted(
         enumerate([p for p in (snapshot.properties or []) if p.id is not None]),
