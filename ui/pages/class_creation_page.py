@@ -29,7 +29,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -165,6 +165,18 @@ class _NameOrCodeDelegate(QStyledItemDelegate):
         size = super().sizeHint(option, index)
         size.setHeight(max(size.height(), 28))
         return size
+
+
+class _StatusColorDelegate(QStyledItemDelegate):
+    """Keep per-row status text colours visible while a table item is selected."""
+
+    def paint(self, painter, option, index):  # noqa: N802 (Qt override)
+        styled = option
+        foreground = index.data(Qt.ItemDataRole.ForegroundRole)
+        if option.state & QStyle.StateFlag.State_Selected and isinstance(foreground, QBrush):
+            styled = QStyleOptionViewItem(option)
+            styled.palette.setBrush(QPalette.ColorRole.HighlightedText, foreground)
+        super().paint(painter, styled, index)
 
 
 class _DeletableTree(QTreeWidget):
@@ -584,6 +596,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         )
         self._attr_master.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._attr_master.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        # Preserve status colours (red/orange/blue) on the property name
+        # even while its row is selected; selection background remains visible.
+        self._attr_master.setItemDelegateForColumn(
+            0, _StatusColorDelegate(self._attr_master)
+        )
         self._attr_master.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
             | QAbstractItemView.EditTrigger.EditKeyPressed
