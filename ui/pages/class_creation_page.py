@@ -1902,6 +1902,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # (configuration) attributes, merging correlation with the per-article
         # slice (+ user overrides). Never written back to value.code (that would
         # flip them to variant props).
+        config_codes = service.resolve_config_codes(self._context.active_snapshot)
         self._config_layout = service.config_code_layout(self._context.active_snapshot)
         self._slice_hints = service.config_slice_hints(self._context.active_snapshot)
         findings = service.analyze_config_codes(self._context.active_snapshot)
