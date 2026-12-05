@@ -758,8 +758,21 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 + (f"\nGroup: {group_name}" if group_name else "")
             )
             self._attr_master.setItem(row, 0, name_item)
-            missing_values = self._missing_pdm_values(prop, group_name)
-            property_values = list(getattr(prop, "values", []) or [])
+            # The same PDM property can appear in multiple Product Range
+            # groups with different value membership. Calculate status from this
+            # group's backing property node, not the property's global values.
+            property_values = []
+            if backing is not None:
+                for child_index in range(backing.childCount()):
+                    child = backing.child(child_index)
+                    child_data = child.data(_COL_NAME, Qt.ItemDataRole.UserRole)
+                    if child_data and child_data[0] == _KIND_PROP_VALUE:
+                        property_values.append(child_data[1])
+            else:
+                property_values = list(getattr(prop, "values", []) or [])
+            missing_values = self._missing_pdm_values(
+                prop, group_name, property_values
+            )
             class_value_by_id = {
                 str(getattr(value, "value_id", "")): value
                 for value in (getattr(cls_prop, "values", []) if cls_prop else [])
@@ -2069,7 +2082,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     ):
                         vids = {str(v.id) for v in prop.values if gname in value_range.get(str(v.id), [])}
                         self._add_attr_property_node(
-                            gnode, prop, *ctx, value_ids=vids or None
+                            gnode, prop, *ctx, value_ids=vids
                         )
                 orphans = [p for p in props if not ranges.get(str(p.id))]
                 if orphans:
@@ -2743,8 +2756,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         elif color is None:
             item.setToolTip(_COL_NAME, "")
 
-    def _missing_pdm_values(self, prop, group_name: str | None = None) -> list:
-        """PDM values that are not yet represented by this Class Creation property."""
+    def _missing_pdm_values(
+        self, prop, group_name: str | None = None, pdm_values=None
+    ) -> list:
+        """PDM values in this group that are not yet represented in Class Creation."""
         cls = (
             self._attribute_class_for_group(group_name)
             if group_name is not None else self._attribute_class()
@@ -2755,7 +2770,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             (a for a in cls.properties if str(a.property_id) == str(prop.id)), None
         )
         if assignment is None:
-            return list(getattr(prop, "values", []) or [])
+            return list(pdm_values if pdm_values is not None else (getattr(prop, "values", []) or []))
         existing_ids = {
             str(getattr(v, "value_id", ""))
             for v in assignment.values
@@ -2766,7 +2781,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             for v in assignment.values
         }
         return [
-            value for value in (getattr(prop, "values", []) or [])
+            value for value in (pdm_values if pdm_values is not None else (getattr(prop, "values", []) or []))
             if str(getattr(value, "id", "") or "") not in existing_ids
             and (
                 (getattr(value, "code", "") or "").strip(),
