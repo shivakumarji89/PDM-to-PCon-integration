@@ -3058,11 +3058,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         )
         self._apply_sliced(prop_node, prop, distinct, width)
 
-    def _apply_sliced(self, node, prop, distinct, width: int) -> None:
-        """Fill the property row's 'Sliced' cell: the discovered order-codes
-        plus a value-assignment status that stays visible when the row is
-        collapsed. A value is 'unassigned' when it has no code; only an encoded
-        property (width > 0) expects codes."""
+    def _apply_sliced(self, node, prop, distinct, width: int, values=None) -> None:
+        """Fill the property row's Sliced cell using the active group scope.
+
+        The optional values list keeps the unassigned count aligned with the
+        values displayed for this group, rather than the product-wide PDM menu.
+        """
         text = ", ".join(distinct)
         scoped_values = list(values) if values is not None else list(prop.values)
         missing = (
@@ -3075,7 +3076,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         node.setText(3, text)
         node.setToolTip(
             3,
-            f"{missing} of {len(prop.values)} values unassigned"
+            f"{missing} of {len(scoped_values)} values unassigned"
             if (width and missing)
             else "",
         )
