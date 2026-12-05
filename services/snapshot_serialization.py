@@ -859,6 +859,7 @@ def relation_object_to_dict(relation: RelationObject) -> dict[str, Any]:
         "relation_name": relation.relation_name,
         "article_codes": list(relation.article_codes),
         "article_classes": [list(pair) for pair in relation.article_classes],
+        "base_value_ids": [list(pair) for pair in relation.base_value_ids],
         "authored": bool(relation.authored),
     }
 
@@ -882,6 +883,10 @@ def relation_object_from_dict(data: dict[str, Any]) -> RelationObject:
         article_classes=[
             (str(pair[0]), str(pair[1]))
             for pair in data.get("article_classes", []) if len(pair) == 2
+        ],
+        base_value_ids=[
+            (str(pair[0]), str(pair[1]))
+            for pair in data.get("base_value_ids", []) if len(pair) == 2
         ],
         authored=bool(data.get("authored", False)),
     )

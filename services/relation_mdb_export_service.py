@@ -6,6 +6,7 @@ from typing import Any
 
 from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
+from services.engineering.exported_value_codes import class_property_names, class_value_codes
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
 from services.class_creation_selection_service import build_class_creation_scope, classes_for_article
@@ -127,8 +128,15 @@ class RelationMdbExportService(BaseService):
             value_id = str(getattr(rel, "value_id", "") or "")
             if value_id:
                 value_ids.add(value_id)
-            explicitly_bound = bool(article_bindings or class_bindings or prop_ids or value_ids)
+            scoped_values = {
+                (str(b), str(v)) for b, v in (getattr(rel, "base_value_ids", []) or []) if str(v)
+            }
+            scoped_selected = {(b, v) for b, v in scoped_values
+                               if b in base_codes and v in selected_value_ids}
+            explicitly_bound = bool(
+                article_bindings or class_bindings or prop_ids or value_ids or scoped_values)
             relevant = (
+                bool(scoped_selected) or
                 bool(article_bindings & base_codes)
                 or any(code in base_codes and name in selected_class_names.get(code, set())
                        for code, name in class_bindings)
@@ -385,7 +393,33 @@ class RelationMdbExportService(BaseService):
         for source_option in getattr(snapshot, "options", []) or []:
             for value in getattr(source_option, "values", []) or []:
                 value_parent.setdefault(str(getattr(value, "id", "") or ""), str(getattr(source_option, "id", "") or ""))
+        bound_by: dict[tuple[str, str], tuple[int, str]] = {}
+
+        def bind(kind: str, identity: str, obj_id: int, rel_name: str) -> str | None:
+            """Record a binding; a DIFFERENT relation object on the same entity is an error."""
+            slot = (kind, identity)
+            prev = bound_by.get(slot)
+            if prev is not None and prev[0] != obj_id:
+                return (f"Relation Objects '{prev[1]}' and '{rel_name}' both bind {kind.replace('_', ' ')} "
+                        f"id {identity}. Resolve the conflicting relations "
+                        "(a class shared by several bases cannot hold different relations for one value).")
+            bound_by[slot] = (obj_id, rel_name)
+            ref_updates[slot] = {"com_RelObjID": obj_id}
+            return None
+
+        carrier_bases: dict[str, set[str]] = {}
+        for article_set in getattr(snapshot, "article_sets", []) or []:
+            for attribute in list(getattr(article_set, "properties", []) or []):
+                for value in attribute.values:
+                    for article_id in value.article_ids:
+                        base = base_of.get(str(article_id))
+                        if base:
+                            carrier_bases.setdefault(str(value.id), set()).add(base)
+        scoped_bound: dict[tuple[str, str], set[str]] = {}  # (class key, value id) -> bases bound
+        unscoped_bound: set[tuple[str, str]] = set()
         value_codes = xocd._value_code_map(snapshot)
+        exported_codes = class_value_codes(snapshot)
+        exported_names = class_property_names(snapshot)
         for rel in chosen:
             key = self._key(getattr(rel, "name", ""))
             obj_id = object_id_by_name.get(key)
@@ -394,7 +428,9 @@ class RelationMdbExportService(BaseService):
             for code in (getattr(rel, "article_codes", []) or []):
                 code = str(code)
                 if code in base_codes and code in article_map:
-                    ref_updates[("article", str(article_map[code]))] = {"com_RelObjID": obj_id}
+                    error = bind("article", str(article_map[code]), obj_id, rel.name)
+                    if error:
+                        return {"ok": False, "error": error}
             for code, class_name in (getattr(rel, "article_classes", []) or []):
                 code, class_name = str(code), str(class_name)
                 if code not in base_codes:
@@ -414,7 +450,9 @@ class RelationMdbExportService(BaseService):
                     return {"ok": False, "error": (
                         f"Relation Object '{rel.name}' requires the ArticleClass link for '{code}' / '{class_name}'."
                     )}
-                ref_updates[("article_class", str(candidates[0]["com_ArticleClassID"]))] = {"com_RelObjID": obj_id}
+                error = bind("article_class", str(candidates[0]["com_ArticleClassID"]), obj_id, rel.name)
+                if error:
+                    return {"ok": False, "error": error}
             source_property_ids = (
                 set(getattr(rel, "property_ids", []) or [])
                 | ({str(getattr(rel, "property_id", ""))} if getattr(rel, "property_id", "") else set())
@@ -434,16 +472,21 @@ class RelationMdbExportService(BaseService):
                         return {"ok": False, "error": (
                             f"Relation Object '{rel.name}' requires Class Creation for '{class_name}'."
                         )}
+                    # The property is exported under its Class Creation name when it has one.
+                    class_prop = self._key(xocd._prop_ident(
+                        exported_names.get((self._key(class_name), str(source_id))) or source_name))
                     matches = properties_by_class_name.get(
-                        (str(class_row.get("com_ClassID")), prop_name), []
+                        (str(class_row.get("com_ClassID")), class_prop), []
                     )
                     if len(matches) != 1:
                         return {"ok": False, "error": (
-                            f"Relation Object '{rel.name}' requires the MDB property '{class_name}:{prop_name}'. "
+                            f"Relation Object '{rel.name}' requires the MDB property '{class_name}:{class_prop}'. "
                             "Export Properties & Values first."
                         )}
                     mdb_property_id = str(matches[0].get("com_PropertyID"))
-                    ref_updates[("property", mdb_property_id)] = {"com_RelObjID": obj_id}
+                    error = bind("property", mdb_property_id, obj_id, rel.name)
+                    if error:
+                        return {"ok": False, "error": error}
 
             # Source value IDs are not MDB surrogate IDs. Resolve them by
             # (selected class, normalized property, exported value code).
@@ -451,14 +494,25 @@ class RelationMdbExportService(BaseService):
                 set(getattr(rel, "value_ids", []) or [])
                 | ({str(getattr(rel, "value_id", ""))} if getattr(rel, "value_id", "") else set())
             )
-            for source_value_id in source_value_ids:
+            value_items = [(v, None) for v in sorted(source_value_ids)] + [
+                (v, b) for b, v in sorted(
+                    (str(b), str(v)) for b, v in (getattr(rel, "base_value_ids", []) or []))
+                if b in base_codes and v in selected_value_ids
+            ]
+            for source_value_id, scope_base in value_items:
                 parent_id = value_parent.get(str(source_value_id), "")
                 source = source_props.get(parent_id) or source_options.get(parent_id)
                 source_name = str(getattr(source, "name", "") or "")
                 prop_name = self._key(xocd._prop_ident(source_name)) if source_name else ""
                 code = self._key(value_codes.get(str(source_value_id), ""))
-                class_names = property_class_names.get(parent_id, set())
-                if source is None or not prop_name or not code or not class_names:
+                class_names = set(property_class_names.get(parent_id, set()))
+                if scope_base is not None:
+                    # Class-scoped: only the classes of that base-article group.
+                    class_names &= {str(n) for n in selected_class_names.get(scope_base, set())}
+                has_code = bool(code) or any(
+                    exported_codes.get((self._key(cn), parent_id, str(source_value_id)))
+                    for cn in class_names)
+                if source is None or not prop_name or not has_code or not class_names:
                     return {"ok": False, "error": (
                         f"Relation Object '{rel.name}' has an unresolved source value '{source_value_id}'."
                     )}
@@ -468,23 +522,54 @@ class RelationMdbExportService(BaseService):
                         return {"ok": False, "error": (
                             f"Relation Object '{rel.name}' requires Class Creation for '{class_name}'."
                         )}
+                    class_key = self._key(class_name)
+                    class_prop = self._key(xocd._prop_ident(
+                        exported_names.get((class_key, parent_id)) or source_name))
+                    # The value is exported under the code Class Creation holds for it in THIS
+                    # class (genuine PDM Order Code first); the PDM/decoded code is the fallback.
+                    class_code = self._key(
+                        exported_codes.get((class_key, parent_id, str(source_value_id)), "")) or code
                     mdb_props = properties_by_class_name.get(
-                        (str(class_row.get("com_ClassID")), prop_name), []
+                        (str(class_row.get("com_ClassID")), class_prop), []
                     )
                     if len(mdb_props) != 1:
                         return {"ok": False, "error": (
-                            f"Relation Object '{rel.name}' requires Properties & Values for '{class_name}:{prop_name}'."
+                            f"Relation Object '{rel.name}' requires Properties & Values for '{class_name}:{class_prop}'."
                         )}
                     mdb_values = values_by_property_code.get(
-                        (str(mdb_props[0].get("com_PropertyID")), code), []
+                        (str(mdb_props[0].get("com_PropertyID")), class_code), []
                     )
                     if len(mdb_values) != 1:
                         return {"ok": False, "error": (
-                            f"Relation Object '{rel.name}' requires the MDB value '{prop_name}={code}'. "
+                            f"Relation Object '{rel.name}' requires the MDB value '{class_prop}={class_code}'. "
                             "Export Properties & Values first."
                         )}
                     mdb_value_id = str(mdb_values[0].get("com_ValueID"))
-                    ref_updates[("value", mdb_value_id)] = {"com_RelObjID": obj_id}
+                    error = bind("value", mdb_value_id, obj_id, rel.name)
+                    if error:
+                        return {"ok": False, "error": error}
+                    if scope_base is None:
+                        unscoped_bound.add((class_key, str(source_value_id)))
+                    else:
+                        scoped_bound.setdefault((class_key, str(source_value_id)), set()).add(scope_base)
+
+        # A class shared by several bases holds ONE row per value: a relation scoped to some
+        # bases must not silently apply to (or skip) another base carrying the same value.
+        selected_bases_by_class: dict[str, set[str]] = {}
+        for base_code, names in selected_class_names.items():
+            if base_code in base_codes:
+                for name in names:
+                    selected_bases_by_class.setdefault(self._key(name), set()).add(base_code)
+        for (class_key, value_key), bound_bases in scoped_bound.items():
+            if (class_key, value_key) in unscoped_bound:
+                continue
+            carrying = selected_bases_by_class.get(class_key, set()) & carrier_bases.get(value_key, set())
+            if carrying - bound_bases:
+                return {"ok": False, "error": (
+                    f"Value '{value_key}' is restricted for base(s) {', '.join(sorted(bound_bases))} but class "
+                    f"'{class_key}' is shared with unrestricted base(s) {', '.join(sorted(carrying - bound_bases))}. "
+                    "Use Base Article grouping for this product."
+                )}
 
         table_for_kind = {"article": "tCOMd_Article", "article_class": "tCOMd_ArticleClass",
                           "property": "tCOMd_Property", "value": "tCOMd_PropValue"}

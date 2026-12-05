@@ -12,11 +12,18 @@ Read/derive + edit only - no database writes.
 """
 from __future__ import annotations
 
+import re
+
 from models.property import Property
 from models.relation_object import RelationObject
 from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.engineering.engineering_text_service import text_block_name
+from services.engineering.exported_value_codes import (
+    class_property_names, class_value_codes, distinct_codes,
+)
+from services.engineering.property_dependency_derivation import derive_property_dependencies
+from services.ocd_export_service import OcdExportService
 from services.xocd_export_service import XocdExportService
 
 
@@ -33,6 +40,20 @@ def validate_relation_body(body: str) -> tuple[bool, str]:
 
 class EngineeringRelationService(BaseService):
     """Build and edit the active snapshot's relation objects."""
+
+    #: One-to-one mirror dependencies the last derivation skipped (for review).
+    dependency_review: list[str] = []
+    #: Structured form: {"dependent", "parent", "base", "pairs": [(parent value, dependent value)]}.
+    dependency_review_items: list[dict] = []
+
+    def review_dependencies(self, snapshot: Snapshot | None) -> list[dict]:
+        """Mirror dependencies flagged for review (never turned into relations).
+        Re-runs the read-only derivation; nothing is stored on the snapshot."""
+        if snapshot is None or not getattr(snapshot, "article_sets", None):
+            return []
+        decoded = self.context.engineering_class_service.resolve_config_codes(snapshot)
+        self._property_dependency_preconditions(snapshot, decoded, set(), [])
+        return list(self.dependency_review_items)
 
     def ensure_relation_objects(
         self, snapshot: Snapshot | None
@@ -130,6 +151,17 @@ class EngineeringRelationService(BaseService):
             snapshot, decoded, self._bound_precondition_values(relations)
         ):
             add(rel)
+
+        # Property -> property availability conditions from article co-occurrence.
+        fresh, reused = self._property_dependency_preconditions(
+            snapshot, decoded, self._bound_precondition_values(relations), relations
+        )
+        for rel in fresh:
+            add(rel)
+        for existing, value_ids, scoped in reused:
+            existing.value_ids = list(dict.fromkeys(list(existing.value_ids or []) + value_ids))
+            existing.base_value_ids = list(dict.fromkeys(
+                [tuple(p) for p in (existing.base_value_ids or [])] + scoped))
 
         return relations
 
@@ -286,6 +318,192 @@ class EngineeringRelationService(BaseService):
             )
         return list(result.values())
 
+    def _property_dependency_preconditions(
+        self,
+        snapshot: Snapshot,
+        decoded: dict[str, dict[str, str]] | None,
+        bound_values: set[str],
+        existing: list[RelationObject],
+    ) -> tuple[list[RelationObject], list[tuple]]:
+        """Value-bound 1/C preconditions between PROPERTIES (see
+        ``property_dependency_derivation`` for the evidence rules).
+
+        Returns ``(new relation objects, [(existing object, value ids to add)])``.
+        One object per distinct (dependent property, condition), shared by every
+        value it enables and named ``B_<PROPERTY>_<VALUE>[_<VALUE>...]`` with the
+        exported property identifier; relation name ``BA_...``. The body only makes
+        the value available - it never assigns it. Values already bound to a
+        precondition are untouched; an existing object with the same name and body
+        is reused rather than duplicated.
+        """
+        if not getattr(snapshot, "article_sets", None):
+            return [], []
+        decoded = decoded or {}
+        props = {str(p.id): p for p in snapshot.properties if p.id is not None}
+        ordered = self._ordered_properties(snapshot)
+        rank = {str(p.id): n for n, p in enumerate(ordered)}
+        value_of: dict[str, tuple[str, object]] = {}
+        value_rank: dict[str, int] = {}
+        for prop in ordered:
+            for n, value in enumerate(self._ordered_values(prop.values)):
+                value_of[str(value.id)] = (str(prop.id), value)
+                value_rank[str(value.id)] = n
+
+        # What Properties & Values exports: Class Creation codes / property names win
+        # (see exported_value_codes); PDM + decoded codes are the fallback.
+        class_codes = class_value_codes(snapshot)
+        class_names = class_property_names(snapshot)
+
+        def pdm_code(prop_id: str, value_id: str) -> str:
+            found = value_of.get(value_id)
+            if found is None or found[0] != prop_id:
+                return ""
+            code = ((found[1].code or "").strip()
+                    or decoded.get(prop_id, {}).get(value_id, "") or "")
+            return code.replace("#", "").strip()
+
+        def token(prop_id: str, value_id: str) -> str:
+            """Exported code of a value; "" when unknown or ambiguous across classes."""
+            found = value_of.get(value_id)
+            if found is None or found[0] != prop_id:
+                return ""
+            codes = distinct_codes(class_codes, prop_id, value_id)
+            if len(codes) > 1:
+                return ""
+            return next(iter(codes)) if codes else pdm_code(prop_id, value_id)
+
+        def exported_ident(prop_id: str) -> str:
+            """Exported property identifier; "" when classes disagree on the name."""
+            prop = props.get(prop_id)
+            names = {n for (_c, pid), n in class_names.items() if pid == prop_id}
+            if len(names) > 1 or prop is None:
+                return ""
+            return XocdExportService._prop_ident(next(iter(names)) if names else prop.name)
+
+        def value_text(value_id: str) -> str:
+            found = value_of.get(value_id)
+            return str(getattr(found[1], "value", "") or "") if found else ""
+
+        derived = derive_property_dependencies(
+            snapshot, rank, token, value_rank,
+            groups=self._base_groups(snapshot), value_text=value_text)
+        items = []
+        for dep_id, parent_id, group, pairs in derived.review:
+            if dep_id not in props or parent_id not in props:
+                continue
+            items.append({
+                "dependent": props[dep_id].name, "parent": props[parent_id].name, "base": group,
+                "pairs": [(value_text(p), value_text(d)) for d, p in pairs],
+            })
+        self.dependency_review_items = items
+        self.dependency_review = [
+            f"{i['dependent']} <- {i['parent']}: one-to-one mirror"
+            + (f" in base '{i['base']}'" if i["base"] else "") + " not generated; review."
+            for i in items
+        ]
+
+        # (dependent property, body) -> bindings. A value restricted by ONE body in
+        # every group that carries it is bound unscoped (value_ids); otherwise it is
+        # bound only for the groups that restrict it (base_value_ids).
+        bodies_of: dict[str, dict[tuple[str, str], set[str]]] = {}
+        for dep in derived.dependencies:
+            dep_ident = exported_ident(dep.dependent_id)
+            clauses = []
+            for parent_id, parent_values in dep.conditions:
+                name = exported_ident(parent_id)
+                if not name:
+                    clauses = []
+                    break
+                tokens = sorted(
+                    dict.fromkeys(token(parent_id, v) for v in parent_values),
+                    key=lambda t, pv=parent_values: min(
+                        (value_rank[v] for v in pv if token(parent_id, v) == t), default=0),
+                )
+                in_list = ", ".join(f"'{t}'" for t in tokens)
+                clauses.append(f"(SPECIFIED {name}) AND ({name} IN ({in_list}))")
+            if not clauses or not dep_ident:
+                continue
+            body = " AND ".join(clauses)
+            for value_id in dep.value_ids:
+                if value_id not in bound_values:
+                    bodies_of.setdefault(value_id, {}).setdefault(
+                        (dep.dependent_id, body), set()).add(dep.group)
+
+        grouped: dict[tuple[str, str], dict] = {}
+        for value_id, bodies in bodies_of.items():
+            restricted = set().union(*bodies.values())
+            carriers = derived.carriers.get(value_id, set())
+            unscoped = len(bodies) == 1 and restricted == carriers
+            for key, bases in bodies.items():
+                entry = grouped.setdefault(key, {"values": [], "scoped": [], "bases": set()})
+                if unscoped:
+                    entry["values"].append(value_id)
+                else:
+                    entry["scoped"].extend((b, value_id) for b in sorted(bases))
+                    entry["bases"].update(bases)
+
+        objects = []  # (raw name, body, entry)
+        for (dep_id, body), entry in grouped.items():
+            ids = sorted(
+                dict.fromkeys(entry["values"] + [v for _b, v in entry["scoped"]]),
+                key=lambda v: (value_rank.get(v, 0), v))
+            tokens = [token(dep_id, v) for v in ids]
+            raw = f"B_{exported_ident(dep_id).upper()}_{'_'.join(tokens)}"
+            objects.append((raw, body, entry))
+        objects.sort(key=lambda o: (o[0], o[1]))
+
+        # Different bodies for the same target: qualify each scoped one by its base(s).
+        by_raw: dict[str, int] = {}
+        for raw, _body, _entry in objects:
+            by_raw[raw.casefold()] = by_raw.get(raw.casefold(), 0) + 1
+
+        result: dict[str, RelationObject] = {}
+        taken = {r.name: r for r in existing if r.name}
+        reused: dict[int, tuple] = {}
+        norm = lambda text: " ".join((text or "").split()).casefold()  # noqa: E731
+        for raw, body, entry in objects:
+            base = raw
+            if by_raw[raw.casefold()] > 1 and entry["bases"]:
+                qualifier = "_".join(
+                    re.sub(r"[^0-9A-Za-z]", "", b).upper() for b in sorted(entry["bases"]))
+                base = f"{raw}_{qualifier}" if qualifier else raw
+            value_ids = list(dict.fromkeys(entry["values"]))
+            scoped = list(dict.fromkeys(entry["scoped"]))
+            match = next((r for n, r in {**taken, **result}.items()
+                          if n.casefold() == base.casefold()), None)
+            if match is not None and norm(match.body) == norm(body) \
+                    and str(match.type_code) == "1" and str(match.domain) == "C":
+                if match.name in result:
+                    continue
+                slot = reused.setdefault(id(match), (match, [], []))
+                slot[1].extend(value_ids)
+                slot[2].extend(scoped)
+                continue
+            name, n = base, 1
+            while any(k.casefold() == name.casefold() for k in {**taken, **result}):
+                n += 1
+                name = f"{base}_{n}"
+            result[name] = RelationObject(
+                name=name, type_code="1", domain="C", order=100, body=body,
+                value_ids=value_ids, base_value_ids=scoped,
+                relation_name=OcdExportService._relation_name(name),
+            )
+        return list(result.values()), list(reused.values())
+
+    def _base_groups(self, snapshot: Snapshot) -> dict[str, set[str]] | None:
+        """Canonical base article -> its article ids (the groups dependencies are
+        derived in, whatever the Class Creation grouping). None = not resolvable."""
+        try:
+            entries = self.context.xocd_export_service.base_code_entries(snapshot)
+        except Exception:
+            return None
+        groups: dict[str, set[str]] = {}
+        for article_id, base in entries or []:
+            base = str(base or "").strip()
+            if base:
+                groups.setdefault(base, set()).add(str(article_id))
+        return groups or None
+
     @staticmethod
     def _bound_precondition_values(relations: list[RelationObject]) -> set[str]:
         """Value ids already bound to a configuration precondition."""
@@ -315,16 +533,34 @@ class EngineeringRelationService(BaseService):
             generated = self._dependency_preconditions(
                 snapshot, decoded, self._bound_precondition_values(stored)
             )
-        names: dict[str, str] = {}
+        reused: list = []
+        if snapshot.article_sets:
+            decoded_codes = self.context.engineering_class_service.resolve_config_codes(snapshot)
+            fresh, reused = self._property_dependency_preconditions(
+                snapshot, decoded_codes,
+                self._bound_precondition_values(stored + generated), stored + generated,
+            )
+            generated = generated + fresh
+        found: dict[str, list[str]] = {}
+
+        def note(value_id: str, name: str) -> None:
+            if name not in found.setdefault(value_id, []):
+                found[value_id].append(name)
+
+        for rel, value_ids, scoped in reused:
+            for value_id in list(value_ids) + [v for _b, v in scoped]:
+                note(value_id, rel.name)
         for rel in stored + generated:
             if str(rel.domain) != "C" or str(rel.type_code) != "1" or not rel.name:
                 continue
             ids = [str(v) for v in (rel.value_ids or []) if str(v)]
             if rel.value_id and str(rel.value_id) not in ids:
                 ids.insert(0, str(rel.value_id))
+            ids += [str(v) for _b, v in (rel.base_value_ids or []) if str(v)]
             for value_id in ids:
-                names.setdefault(value_id, rel.name)
-        return names
+                note(value_id, rel.name)
+        # A value scoped to different relations in different bases lists all of them.
+        return {value_id: ", ".join(names) for value_id, names in found.items()}
 
     def _classify_article_coverage(self, snapshot: Snapshot) -> dict[str, str]:
         """Classify coverage for ArtBase only; never infer a dependency from it."""
@@ -436,6 +672,8 @@ class EngineeringRelationService(BaseService):
                 for value_id in (getattr(relation, "value_ids", []) or [])
                 if str(value_id)
             )
+            values.update(
+                str(v) for _b, v in (getattr(relation, "base_value_ids", []) or []) if str(v))
             value_id = str(getattr(relation, "value_id", "") or "")
             if value_id:
                 values.add(value_id)

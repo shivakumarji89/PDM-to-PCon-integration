@@ -180,10 +180,48 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         ):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self._table.itemSelectionChanged.connect(self._on_row_selected)
-        layout.addWidget(self._table, 2)
+        left = QWidget(row)
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addWidget(self._table, 1)
+        left_layout.addWidget(self._build_review_box(left))
+        layout.addWidget(left, 2)
 
         layout.addWidget(self._build_editor(), 3)
         return row
+
+    def _build_review_box(self, parent: QWidget) -> QWidget:
+        """Mirror dependencies the derivation flagged. Review items only: no relation is created."""
+        self._review_box = QGroupBox("Dependency review - mirrors NOT generated as relations", parent)
+        layout = QVBoxLayout(self._review_box)
+        self._review_table = QTableWidget(0, 4, self._review_box)
+        self._review_table.setObjectName("dependencyReviewTable")
+        self._review_table.setHorizontalHeaderLabels(
+            ["Parent property / value", "Dependent property / value", "Base", "Status"])
+        self._review_table.verticalHeader().setVisible(False)
+        self._review_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._review_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._review_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self._review_table.setMaximumHeight(150)
+        layout.addWidget(self._review_table)
+        self._review_box.setVisible(False)
+        return self._review_box
+
+    def _refresh_review(self, snapshot) -> None:
+        if snapshot is None or self.is_mdb_view():
+            items = []
+        else:
+            items = self._context.engineering_relation_service.review_dependencies(snapshot)
+        rows = [
+            (f"{item['parent']} = {parent_value}", f"{item['dependent']} = {dependent_value}",
+             item["base"], "Review - not generated")
+            for item in items for parent_value, dependent_value in (item["pairs"] or [("", "")])
+        ]
+        self._review_table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, text in enumerate(row):
+                self._review_table.setItem(r, c, QTableWidgetItem(text))
+        self._review_box.setVisible(bool(rows))
 
     def _build_editor(self) -> QWidget:
         box = QGroupBox("Relation", self)
@@ -262,6 +300,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
                 list(snapshot.relation_objects) if snapshot is not None else []
             )
             self._apply_filter()
+            self._refresh_review(None)
             return
         self._all_relations = (
             self._context.engineering_relation_service.ensure_relation_objects(
@@ -272,6 +311,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         # they exist so the constraints show in the relation list.
         self._context.engineering_value_table_service.ensure_value_tables(snapshot)
         self._apply_filter()
+        self._refresh_review(snapshot)
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
         super().showEvent(event)
@@ -311,6 +351,9 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         value = str(getattr(rel, singular, "") or "")
         if value and value not in ids:
             ids.insert(0, value)
+        if plural == "value_ids":  # class-scoped (base, value) bindings
+            ids += [v for v in dict.fromkeys(
+                str(v) for _b, v in (getattr(rel, "base_value_ids", []) or []) if v) if v not in ids]
         return ids
 
     def _bound_tooltip(self, rel: RelationObject) -> str:

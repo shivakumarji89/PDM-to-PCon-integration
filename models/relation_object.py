@@ -58,6 +58,11 @@ class RelationObject:
     # several articles / article classes.
     article_codes: list[str] = field(default_factory=list)
     article_classes: list[tuple[str, str]] = field(default_factory=list)
+    # Class-scoped value bindings: (base article code, PDM value id). The value is
+    # bound ONLY in the classes of that base-article group, so one PDM value can
+    # carry different relations in different bases. ``value_ids`` stays the
+    # unscoped (every class) binding.
+    base_value_ids: list[tuple[str, str]] = field(default_factory=list)
     # True for a relation a user added by hand (not imported, not derived), so a
     # rebuild of the derived relations never discards it.
     authored: bool = False

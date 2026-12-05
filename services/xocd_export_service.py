@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from core.export_readiness import relation_object_key, resolve_entity_bindings
+from services.engineering.exported_value_codes import collect_value_bindings, scoped_value_resolver
 from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
@@ -161,6 +162,10 @@ class XocdExportService(BaseService):
             "price_list": price_list, "text_category": text_category,
         }
         plan = self._plan(snapshot, out, ctx)
+        if ctx.get("binding_conflicts"):
+            result.error = "Relation binding conflict: " + "; ".join(
+                m for _, m in ctx["binding_conflicts"])
+            return result
 
         # Existing series without force -> diff only, write nothing.
         if not force and self._program_exists(out, program):
@@ -203,6 +208,12 @@ class XocdExportService(BaseService):
         relobj_rows, relation_rows, value_relobj, property_relobj = self._relations(
             snapshot, ctx, entity_bindings
         )
+        ctx["binding_conflicts"] = list(entity_bindings.get("value_conflicts") or [])
+        ctx["scoped_value_relobj"] = scoped_value_resolver(
+            snapshot, self._group_token_by_base(snapshot, classes),
+            {str(a): str(b) for a, b in self.base_code_entries(snapshot) if str(b or "").strip()},
+            entity_bindings.get("unscoped_value") or {}, entity_bindings.get("scoped_value") or {},
+            ctx["binding_conflicts"])
         scheme_rows, scheme_by_code = self._code_schemes(snapshot, ctx, classes)
         plan: list[tuple[Path, int, str, list[list[Any]]]] = [
             (out / "xocd_programs.csv", 0, program,
@@ -542,7 +553,9 @@ class XocdExportService(BaseService):
                     seen_codes.add(code)
                     rows.append([
                         ctx["program"], "", cls.name, prop_key, 100 + pos * 10,
-                        f"{prop_key}_{code}", value_relobj.get(str(value.id), 0),
+                        f"{prop_key}_{code}",
+                        (ctx["scoped_value_relobj"](cls, str(value.id)) if ctx.get("scoped_value_relobj")
+                         else value_relobj.get(str(value.id))) or 0,
                         False, False, "EQ", code, "", "", "", "", "",
                     ])
                     pos += 1
@@ -620,6 +633,15 @@ class XocdExportService(BaseService):
                 pair: ids_by_key[key] for pair, key in article_classes.items() if key in ids_by_key
             }
             entity_bindings["conflicts"] = conflicts
+            scoped_map: dict = {}
+            unscoped_map: dict = {}
+            value_conflicts: list = []
+            collect_value_bindings(
+                relation_objects, lambda r: ids_by_key.get(relation_object_key(r)),
+                unscoped_map, scoped_map, value_conflicts)
+            entity_bindings["scoped_value"] = scoped_map
+            entity_bindings["unscoped_value"] = unscoped_map
+            entity_bindings["value_conflicts"] = value_conflicts
         return obj_rows, rel_rows, value_relobj, property_relobj
 
     def _code_schemes(
