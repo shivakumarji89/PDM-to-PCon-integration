@@ -127,6 +127,24 @@ def test_analysis_blocks_unresolved_property_mapping_without_partial_inference(m
     assert snap.properties[0].values[0].id == "v1"
 
 
+def test_analysis_requires_explicit_base_article_scope():
+    from models.property import Property
+    from models.property_value import PropertyValue
+    from services.import_compare.configuration_sets import analyse_configuration_set
+
+    snap = SimpleNamespace(
+        import_compare_configuration_sets=[],
+        properties=[Property(id="p1", name="Desk Type", values=[
+            PropertyValue(id="v1", property_id="p1", value="Fixed", code="F")
+        ])],
+    )
+    entry = add_configuration_set(snap, "ABC", "Wide", WIDE)
+    result = analyse_configuration_set(snap, entry["id"])
+    assert result["analysis_status"] == "Needs Base Article scope"
+    assert result["dependencies"] == []
+    assert result["review"][0]["kind"] == "base_article_scope"
+
+
 def test_identical_dependencies_consolidate_only_after_independent_set_analysis():
     from services.import_compare.configuration_sets import consolidated_configuration_dependencies
 
