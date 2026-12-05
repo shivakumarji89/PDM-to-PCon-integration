@@ -816,6 +816,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             relation = self._prop_relation_object(prop)
             self._attr_master.setItem(row, 4, QTableWidgetItem(relation))
+            if missing_values:
+                for column in range(self._attr_master.columnCount()):
+                    cell = self._attr_master.item(row, column)
+                    if cell is not None:
+                        cell.setForeground(QBrush(QColor("#c62828")))
+                    widget = self._attr_master.cellWidget(row, column)
+                    if isinstance(widget, QComboBox):
+                        widget.setStyleSheet("QComboBox { color: #c62828; }")
 
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
