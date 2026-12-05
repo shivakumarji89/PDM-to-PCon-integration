@@ -10,7 +10,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from services.import_compare.parser import _norm_header, parse_sheet
-from services.import_compare.wide_parser import META_HEADERS, SUBLABELS, feature_groups
+from services.import_compare.wide_parser import SUBLABELS, feature_groups
 
 
 def _sets(snapshot) -> list[dict]:
@@ -155,3 +155,222 @@ def configuration_combinations(configuration_set: dict) -> list[dict]:
                 "selections": selections,
             })
     return combinations
+
+
+
+def analyse_configuration_set(snapshot, set_id: str) -> dict:
+    """Derive dependencies from one wide set, without changing PDM or article-set data.
+
+    Feature/property and value mappings must be unique. Unresolved rows are retained
+    as review findings; they are never guessed or silently discarded.
+    """
+    from types import SimpleNamespace
+    from models.article_set import ArticleSet, SetAttribute, SetValue
+    from services.import_compare.parser import norm
+    from services.engineering.property_dependency_derivation import derive_property_dependencies
+
+    entry = get_configuration_set(snapshot, set_id)
+    if entry is None:
+        raise ValueError("Configuration set was not found.")
+    if entry.get("layout") != "wide":
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "insufficient_evidence",
+            "message": "Long-layout data lists vocabularies but does not preserve row-wise co-occurrence.",
+        }]
+        entry["analysis_status"] = "Needs row-wise configuration data"
+        return entry
+
+    combinations = configuration_combinations(entry)
+    if not combinations:
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "insufficient_evidence",
+            "message": "No usable row-wise combinations were found in this wide-layout set.",
+        }]
+        entry["analysis_status"] = "Insufficient evidence"
+        return entry
+
+    props = [p for p in (snapshot.properties or []) if p.id is not None]
+    ordered = sorted(enumerate(props), key=lambda pair: (
+        pair[1].display_order if pair[1].display_order is not None else pair[0], pair[0]))
+    ordered_props = [p for _, p in ordered]
+    rank = {str(p.id): i for i, p in enumerate(ordered_props)}
+    prop_by_name = {}
+    for prop in ordered_props:
+        prop_by_name.setdefault(norm(prop.name), []).append(prop)
+
+    review = []
+    mapped_rows = []
+    prop_value_rows = {}
+    value_by_id = {}
+    value_rank = {}
+    for prop in ordered_props:
+        for i, value in enumerate(prop.values or []):
+            vid = str(value.id or "")
+            if vid:
+                value_by_id[vid] = (prop, value)
+                value_rank[vid] = i
+
+    for combination in combinations:
+        article_id = f"{set_id}:{combination['row']}"
+        selected = {}
+        for feature_name, selection in combination["selections"].items():
+            candidates = prop_by_name.get(norm(feature_name), [])
+            if len(candidates) != 1:
+                review.append({
+                    "kind": "property_mapping",
+                    "row": combination["row"],
+                    "feature": feature_name,
+                    "message": "No exact unique PDM Attribute name match." if not candidates
+                               else "Feature name matches multiple PDM Attributes.",
+                })
+                continue
+            prop = candidates[0]
+            code = str(selection.get("code") or "").strip().replace("#", "")
+            description = str(selection.get("description") or "").strip()
+            matches = []
+            if code:
+                matches = [v for v in (prop.values or [])
+                           if str(getattr(v, "code", "") or "").strip().replace("#", "") == code]
+            if len(matches) != 1 and description:
+                desc_matches = [v for v in (prop.values or [])
+                                if norm(getattr(v, "value", "")) == norm(description)]
+                if code and matches and len(matches) == 1:
+                    pass
+                elif len(desc_matches) == 1:
+                    matches = desc_matches
+                else:
+                    matches = desc_matches
+            if len(matches) != 1:
+                review.append({
+                    "kind": "value_mapping",
+                    "row": combination["row"],
+                    "feature": feature_name,
+                    "description": description,
+                    "code": code,
+                    "message": "No exact unique PDM value match." if not matches
+                               else "Selection matches multiple PDM values.",
+                })
+                continue
+            value = matches[0]
+            selected[str(prop.id)] = (str(value.id), value)
+        mapped_rows.append((article_id, selected))
+
+    if review:
+        # Do not derive from a partial row: a missing feature could create false
+        # exclusions, so any unresolved mapping blocks inference for this set.
+        entry["dependencies"] = []
+        entry["review"] = review
+        entry["analysis_status"] = "Needs mapping review"
+        return entry
+
+    article_ids = [aid for aid, _ in mapped_rows]
+    attributes = []
+    for prop in ordered_props:
+        by_value = {}
+        for aid, selected in mapped_rows:
+            if str(prop.id) in selected:
+                vid, value = selected[str(prop.id)]
+                by_value.setdefault(vid, {"value": value, "articles": []})["articles"].append(aid)
+        if by_value:
+            attributes.append(SetAttribute(
+                id=str(prop.id), name=prop.name or "",
+                values=[SetValue(
+                    id=vid,
+                    value=str(getattr(item["value"], "value", "") or ""),
+                    code=str(getattr(item["value"], "code", "") or ""),
+                    article_ids=item["articles"],
+                ) for vid, item in by_value.items()],
+            ))
+    synthetic_set = ArticleSet(
+        id=f"import-compare:{set_id}",
+        base_code=str(entry.get("base_article") or ""),
+        article_ids=article_ids,
+        properties=attributes,
+    )
+    synthetic_snapshot = SimpleNamespace(article_sets=[synthetic_set])
+
+    def token_of(prop_id, value_id):
+        found = value_by_id.get(value_id)
+        if found is None or str(found[0].id) != prop_id:
+            return ""
+        return str(getattr(found[1], "code", "") or "").strip().replace("#", "")
+
+    def value_text(value_id):
+        found = value_by_id.get(value_id)
+        return str(getattr(found[1], "value", "") or "") if found else ""
+
+    derived = derive_property_dependencies(
+        synthetic_snapshot,
+        rank,
+        token_of,
+        value_rank,
+        groups={str(entry.get("base_article") or ""): set(article_ids)},
+        value_text=value_text,
+    )
+    dependencies = [{
+        "dependent_id": dep.dependent_id,
+        "value_ids": list(dep.value_ids),
+        "conditions": [
+            {"parent_id": parent_id, "value_ids": list(parent_values)}
+            for parent_id, parent_values in dep.conditions
+        ],
+        "base_article": str(entry.get("base_article") or ""),
+        "set_id": set_id,
+        "set_name": str(entry.get("name") or ""),
+    } for dep in derived.dependencies]
+    mirror_review = [{
+        "kind": "one_to_one_mirror",
+        "dependent_id": dep_id,
+        "parent_id": parent_id,
+        "base_article": group,
+        "pairs": [{"dependent_value_id": d, "parent_value_id": p} for d, p in pairs],
+    } for dep_id, parent_id, group, pairs in derived.review]
+    entry["dependencies"] = dependencies
+    entry["review"] = mirror_review
+    entry["analysis_status"] = "Analysed" if dependencies else "No dependency found"
+    entry["analysed_rows"] = len(mapped_rows)
+    return entry
+
+
+def consolidated_configuration_dependencies(snapshot, base_article: str | None = None) -> dict:
+    """Consolidate identical signatures after per-set analysis; expose conflicts."""
+    rows = list_configuration_sets(snapshot, base_article)
+    buckets = {}
+    for entry in rows:
+        if entry.get("analysis_status") != "Analysed":
+            continue
+        for dep in entry.get("dependencies") or []:
+            signature = (
+                dep["dependent_id"],
+                tuple(sorted(dep["value_ids"])),
+                tuple((c["parent_id"], tuple(sorted(c["value_ids"])))
+                      for c in dep["conditions"]),
+            )
+            buckets.setdefault(signature, []).append(dep)
+    consolidated = []
+    conflicts = []
+    by_target = {}
+    for signature, evidence in buckets.items():
+        dependent_id, value_ids, conditions = signature
+        item = {
+            "dependent_id": dependent_id,
+            "value_ids": list(value_ids),
+            "conditions": [
+                {"parent_id": pid, "value_ids": list(vids)} for pid, vids in conditions
+            ],
+            "source_sets": sorted({d["set_id"] for d in evidence}),
+            "base_articles": sorted({d["base_article"] for d in evidence}),
+        }
+        consolidated.append(item)
+        by_target.setdefault((dependent_id, value_ids), []).append(item)
+    for (dependent_id, value_ids), variants in by_target.items():
+        if len(variants) > 1:
+            conflicts.append({
+                "dependent_id": dependent_id,
+                "value_ids": list(value_ids),
+                "alternatives": variants,
+                "message": "Different conditions were derived for the same dependent value(s); manual review required.",
+            })
+    return {"dependencies": consolidated, "conflicts": conflicts}
