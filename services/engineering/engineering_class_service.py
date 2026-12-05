@@ -885,6 +885,7 @@ class EngineeringClassService(BaseService):
                 tuple(str(o.id) for o in opts),
                 tuple(str(d.id) for d in visuals),
                 None,
+                property_widths={str(p.id): max(0, int(getattr(p, "code_width", 0) or 0)) for p in props},
             )]
 
         def rank(gname: str) -> int:
