@@ -226,6 +226,7 @@ def analyse_configuration_set(
         hasattr(snapshot, name) for name in resolution_inputs
     ) else {}
     scoped = attr_scope.attribute_scope(parsed, snapshot, resolutions).sheet
+    features_by_name = {norm(feature.name): feature for feature in scoped.features}
 
     # Use the exact selected Base Article scope used by the Comparison tab.
     entries = list(base_article_entries or [])
