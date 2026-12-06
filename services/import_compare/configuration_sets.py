@@ -241,74 +241,36 @@ def analyse_configuration_set(
                 value_by_id[vid] = (prop, value)
                 value_rank[vid] = i
 
-    # Use the same Attribute scope, property matching and value matching as Import & Compare.
-    # Row-wise combinations are retained: each product row is compared independently.
-    features_by_name = {norm(feature.name): feature for feature in scoped.features}
-    # Match the normal Import & Compare article workflow exactly: resolve the selected
-    # Base Article's article IDs, build its class-creation scope, and compare only the
-    # Attribute properties/values carried by that scope.
-    entries = list(base_article_entries or [])
-    article_ids = {
-        str(article_id) for article_id, base in entries
-        if str(base or "").strip().casefold() == str(entry.get("base_article") or "").strip().casefold()
+    # Run the exact same whole-sheet comparison used by the working Comparison tab.
+    # Do not rebuild one-feature synthetic sheets per product row: that can change matching
+    # behaviour (notably the comparer's used-property handling and feature/value row identity).
+    comparison_rows = comparer.compare_sheet(scoped, pdm, list_pdm_only=False)
+    property_rows = {
+        norm(row.property_label): row
+        for row in comparison_rows if row.kind == "property"
     }
-    if not article_ids:
-        entry["dependencies"] = []
-        entry["review"] = [{
-            "kind": "base_article_scope",
-            "message": (
-                f"No PDM article scope could be resolved for Base Article "
-                f"{entry.get('base_article')}. Use the same Base Article source as Import & Compare."
-            ),
-        }]
-        entry["analysis_status"] = "Needs Base Article scope"
-        return entry
-    pdm_scope = matcher.base_scope(snapshot, article_ids, str(entry.get("base_article") or ""))
-    pdm = matcher.pdm_properties_for_scope(snapshot, pdm_scope)
-    if not pdm:
-        entry["dependencies"] = []
-        entry["review"] = [{
-            "kind": "base_article_scope",
-            "message": (
-                f"The PDM snapshot carries no Attribute properties for Base Article "
-                f"{entry.get('base_article')}."
-            ),
-        }]
-        entry["analysis_status"] = "Needs Base Article scope"
-        return entry
+    value_rows = {}
+    for row in comparison_rows:
+        if row.kind == "value":
+            value_rows.setdefault((norm(row.property_label), row.xl_row), []).append(row)
+
     review = []
     mapped_rows = []
     for combination in combinations:
         article_id = f"{set_id}:{combination['row']}"
         selected = {}
-        row_features = []
         for feature_name, selection in combination["selections"].items():
             feature = features_by_name.get(norm(feature_name))
             if feature is None:
                 # Scope-excluded columns (PDM Options, metadata, Order Code fields, etc.)
                 # are not dependency inputs and must not be guessed as Attributes.
                 continue
-            row_features.append(ExcelFeature(
-                name=feature.name, description=feature.description, code=feature.code,
-                row=feature.row, col=feature.col,
-                values=[ExcelValue(
-                    str(selection.get("description") or ""),
-                    str(selection.get("code") or ""),
-                    row=combination["row"],
-                )],
-            ))
-        compared = comparer.compare_sheet(ParsedSheet(features=row_features), pdm, list_pdm_only=False)
-        by_label = {}
-        for result in compared:
-            by_label.setdefault(norm(result.property_label), []).append(result)
-        for feature_name, selection in combination["selections"].items():
-            feature = features_by_name.get(norm(feature_name))
-            if feature is None:
-                continue
-            rows = by_label.get(norm(feature_name), [])
-            property_row = next((r for r in rows if r.kind == "property"), None)
-            value_row = next((r for r in rows if r.kind == "value"), None)
-            if property_row is None or property_row.status in (AMBIGUOUS, EXCEL_ONLY_PROPERTY) or not property_row.property_id:
+            property_row = property_rows.get(norm(feature_name))
+            if (
+                property_row is None
+                or property_row.status in (AMBIGUOUS, EXCEL_ONLY_PROPERTY)
+                or not property_row.property_id
+            ):
                 review.append({
                     "kind": "property_mapping", "row": combination["row"], "feature": feature_name,
                     "message": (
@@ -318,7 +280,18 @@ def analyse_configuration_set(
                     ),
                 })
                 continue
-            if value_row is None or value_row.status in (AMBIGUOUS, EXCEL_ONLY_VALUE) or not value_row.value_id:
+
+            candidates = value_rows.get((norm(feature_name), combination["row"]), [])
+            value_row = next(
+                (row for row in candidates if row.xl_desc == str(selection.get("description") or "")
+                 and row.xl_code == str(selection.get("code") or "")),
+                None,
+            )
+            if (
+                value_row is None
+                or value_row.status in (AMBIGUOUS, EXCEL_ONLY_VALUE)
+                or not value_row.value_id
+            ):
                 review.append({
                     "kind": "value_mapping", "row": combination["row"], "feature": feature_name,
                     "description": str(selection.get("description") or ""),
@@ -326,7 +299,7 @@ def analyse_configuration_set(
                     "message": (
                         "Import & Compare could not resolve this selection to one PDM value"
                         + (f" (comparison status: {value_row.status})." if value_row else
-                           " (no value comparison row was produced).")
+                           " (no matching comparison value row was produced).")
                     ),
                 })
                 continue
