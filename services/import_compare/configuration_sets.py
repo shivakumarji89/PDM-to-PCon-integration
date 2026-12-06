@@ -226,6 +226,38 @@ def analyse_configuration_set(
         hasattr(snapshot, name) for name in resolution_inputs
     ) else {}
     scoped = attr_scope.attribute_scope(parsed, snapshot, resolutions).sheet
+
+    # Use the exact selected Base Article scope used by the Comparison tab.
+    entries = list(base_article_entries or [])
+    selected_base = str(entry.get("base_article") or "").strip()
+    article_ids = {
+        str(article_id) for article_id, base in entries
+        if str(base or "").strip().casefold() == selected_base.casefold()
+    }
+    if not article_ids:
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "base_article_scope",
+            "message": (
+                f"No PDM article scope could be resolved for Base Article {selected_base}."
+            ),
+        }]
+        entry["analysis_status"] = "Needs Base Article scope"
+        return entry
+
+    pdm_scope = matcher.base_scope(snapshot, article_ids, selected_base)
+    pdm = matcher.pdm_properties_for_scope(snapshot, pdm_scope)
+    if not pdm:
+        entry["dependencies"] = []
+        entry["review"] = [{
+            "kind": "base_article_scope",
+            "message": (
+                f"The PDM snapshot carries no Attribute properties for Base Article {selected_base}."
+            ),
+        }]
+        entry["analysis_status"] = "Needs Base Article scope"
+        return entry
+
     ordered = sorted(
         enumerate([p for p in (snapshot.properties or []) if p.id is not None]),
         key=lambda pair: (
