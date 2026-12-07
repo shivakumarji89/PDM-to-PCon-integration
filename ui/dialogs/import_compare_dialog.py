@@ -897,7 +897,7 @@ class ImportCompareDialog(QDialog):
                 1 for c in actionable
                 if c.id not in approved and not c.blocked
             )
-            msg = f"Added {len(result.applied)} missing item(s)."
+            msg = f"Applied {len(result.applied)} change(s)."
             if skipped:
                 msg += f"\nSkipped {len(skipped)} item(s):\n" + "\n".join(
                     f"- {description}: {reason}" for description, reason in skipped[:15])
