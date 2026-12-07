@@ -123,6 +123,7 @@ def compare_sheet(
 def _compare_values(
     feature: ExcelFeature, prop: PdmProperty, label: str,
     value_mappings: dict[str, str] | None = None,
+    class_value_codes: dict[tuple[str, str], str] | None = None,
 ) -> list[CompareRow]:
     out: list[CompareRow] = []
     pdm_vals = list(prop.values)
