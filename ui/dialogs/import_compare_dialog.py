@@ -401,6 +401,7 @@ class ImportCompareDialog(QDialog):
             return
         self._touch()
         self._refresh_configuration_sets()
+        self._input.clear()
         QMessageBox.information(
             self, "Configuration Sets",
             f'Saved "{entry["name"]}" for Base Article {entry["base_article"]}.')
