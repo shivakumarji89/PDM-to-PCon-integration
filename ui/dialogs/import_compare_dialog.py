@@ -144,18 +144,6 @@ class ImportCompareDialog(QDialog):
     def _build_import_tab(self) -> QWidget:
         w = QWidget(self)
         lay = QVBoxLayout(w)
-        top = QHBoxLayout()
-        # Import Identify is always operated in Generic mode. Base Article
-        # selection is handled separately by the configuration-set controls.
-        self._mode = QComboBox(w)
-        self._mode.addItem("Generic", MODE_GENERIC)
-        self._label = QLineEdit(w)
-        self._label.setText("Generic")
-        self._mode.setCurrentIndex(0)
-        self._label.hide()
-        top.addStretch(1)
-        lay.addLayout(top)
-
         config_row = QHBoxLayout()
         config_row.addWidget(QLabel("Base Article:", w))
         self._config_base = QComboBox(w)
@@ -538,9 +526,6 @@ class ImportCompareDialog(QDialog):
     @property
     def _snapshot(self):
         return self._context.active_snapshot
-
-    def _mode_value(self) -> str:
-        return self._mode.currentData()
 
     def _subject(self) -> str:
         return str(self._comparison_base or self._config_base.currentData() or "")
