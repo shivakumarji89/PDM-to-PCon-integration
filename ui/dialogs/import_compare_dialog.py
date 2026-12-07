@@ -709,6 +709,10 @@ class ImportCompareDialog(QDialog):
                         if row.kind == "property" and row.property_id and row.xl_row
                         and row.xl_row != feature.row
                     }
+                    already.update(
+                        str(mapped_id) for row_key, mapped_id in self._property_mappings.items()
+                        if row_key != str(feature.row) and mapped_id not in (None, "__skip__")
+                    )
                     for prop in self._comparison_pdm:
                         if prop.id not in already:
                             combo.addItem(f"{prop.name} [{prop.code or 'no code'}]", prop.id)
@@ -777,6 +781,12 @@ class ImportCompareDialog(QDialog):
         if value is None:
             self._property_mappings.pop(row_key, None)
         else:
+            # Keep property mapping one-to-one: remove any stale duplicate assignment
+            # left by an earlier version of the mapping workflow.
+            self._property_mappings = {
+                key: mapped for key, mapped in self._property_mappings.items()
+                if key == row_key or str(mapped) != str(value)
+            }
             self._property_mappings[row_key] = str(value)
         # Value assignments belong to the selected PDM property. Clear them if
         # the user changes that property so stale value IDs cannot be reused.
