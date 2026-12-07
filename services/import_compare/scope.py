@@ -82,6 +82,34 @@ def _non_attribute_only_names(snapshot) -> dict[str, str]:
     return out
 
 
+def _option_name_keys(snapshot) -> tuple[set[str], set[str]]:
+    """Return exact and punctuation-insensitive PDM Option names.
+
+    Excel headers sometimes differ from the PDM Option display name only by punctuation
+    (for example slash/hyphen separators). The relaxed key is used only when it identifies
+    one unambiguous Option name; it never overrides a real PDM Attribute with the same name.
+    """
+    options = getattr(snapshot, "options", None) or []
+    exact = {norm(o.name) for o in options if norm(o.name)}
+    canonical_to_names: dict[str, set[str]] = {}
+    for option in options:
+        name = norm(option.name)
+        canonical = re.sub(r"[^a-z0-9]+", "", name)
+        if canonical:
+            canonical_to_names.setdefault(canonical, set()).add(name)
+    unique = {key for key, names in canonical_to_names.items() if len(names) == 1}
+    return exact, unique
+
+
+def _is_pdm_option_name(name: str, option_keys: tuple[set[str], set[str]]) -> bool:
+    exact, unique_canonical = option_keys
+    key = norm(name)
+    if key in exact:
+        return True
+    canonical = re.sub(r"[^a-z0-9]+", "", key)
+    return bool(canonical and canonical in unique_canonical)
+
+
 def _methods_by_name(snapshot, resolutions) -> dict[str, list[PropertyResolution]]:
     """Excel columns only carry names, so the sheet is mapped to PDM properties by name. Whether a
     property *can* be Order Code resolved never depends on its name - that was decided from ids,
@@ -110,11 +138,11 @@ def attribute_scope(sheet: ParsedSheet, snapshot, resolutions=None) -> ScopeResu
         worst = next((r for r in rs if r.method == METHOD_REVIEW), None) or             next((r for r in rs if r.method == METHOD_SLICED), rs[0])
         return worst.method, worst
     non_attr = _non_attribute_only_names(snapshot)
-    option_names = {norm(o.name) for o in (getattr(snapshot, "options", None) or [])}
+    option_name_keys = _option_name_keys(snapshot)
     result = ScopeResult(sheet=replace(sheet, features=[], meta_features=[]))
     for f in sheet.features:
         n = norm(f.name)
-        if n in option_names and n not in attr_names:
+        if _is_pdm_option_name(f.name, option_name_keys) and n not in attr_names:
             result.excluded.append((f.name, "PDM Option"))
         elif n in non_attr and n in attr_names:
             result.excluded.append((f.name, f"assigned only to {non_attr[n]} class(es), not an Attribute"))
