@@ -296,6 +296,11 @@ class ImportCompareDialog(QDialog):
         lay.addWidget(self._history_table, 1)
         return w
 
+    def _on_configuration_base_changed(self, *_a) -> None:
+        base_article = self._config_base.currentData()
+        if base_article:
+            self._config_name.setText(str(base_article))
+
     def _refresh_configuration_sets(self, *_a) -> None:
         snap = self._snapshot
         selected_base = self._config_base.currentData() if hasattr(self, "_config_base") else None
