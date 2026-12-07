@@ -421,10 +421,24 @@ class ImportCompareDialog(QDialog):
             return
         self._touch()
         self._refresh_configuration_sets()
+
+        # Load the saved configuration into Import & Identify so the user can
+        # continue with the existing import workflow.
+        self._mode.setCurrentIndex(self._mode.findData(MODE_ARTICLE))
+        self._input.setPlainText(entry["excel_text"])
+        self._tabs.setCurrentIndex(0)
+        self._analyze()
+
+        # Prefer the Base Article explicitly selected in Configuration Sets.
+        for index, candidate in enumerate(getattr(self._ident, "candidates", []), start=1):
+            if str(candidate.base).strip().casefold() == str(entry["base_article"]).strip().casefold():
+                self._candidates.setCurrentIndex(index)
+                break
+
         QMessageBox.information(
             self, "Configuration Sets",
-            f'Saved "{entry["name"]}" for Base Article {entry["base_article"]}. '
-            "It has not been analysed or merged with any other set.")
+            f'Saved "{entry["name"]}" for Base Article {entry["base_article"]} '
+            "and loaded its Excel data into Import & Identify.")
 
     def _analyse_configuration_set(self) -> None:
         entry = self._selected_configuration_set()
@@ -758,44 +772,3 @@ class ImportCompareDialog(QDialog):
             rows = [r for r in rows if r["status"] == want]
         rows.sort(key=lambda r: (r["status"] == H_ACCEPTED, r["subject"].casefold()))
         self._history_rows = rows
-        t = self._history_table
-        t.setRowCount(len(rows))
-        for i, r in enumerate(rows):
-            kind = "Article-based" if r["mode"] == MODE_ARTICLE else "Generic"
-            vals = [r["subject"], kind, r["status"], (r.get("last_compared") or "").replace("T", " "),
-                    r.get("accepted_action") or ""]
-            bg = "#d4edda" if r["status"] == H_ACCEPTED else ("#ececec" if r["status"] == H_CANCELLED else None)
-            for c, text in enumerate(vals):
-                t.setItem(i, c, _item(text, bg))
-        t.resizeColumnsToContents()
-
-    def _open_selected_history(self) -> None:
-        row = self._history_table.currentRow()
-        if row < 0 or row >= len(getattr(self, "_history_rows", [])):
-            return
-        r = self._history_rows[row]
-        if r.get("virtual") or not r.get("key"):
-            QMessageBox.information(self, "History", "This base article has not been imported yet.")
-            return
-        entry = history.find(self._snapshot, r["key"])
-        if entry is None:
-            return
-        self._mode.blockSignals(True)
-        self._mode.setCurrentIndex(self._mode.findData(entry["mode"]))
-        self._mode.blockSignals(False)
-        self._label.setVisible(entry["mode"] == MODE_GENERIC)
-        self._candidates.setVisible(entry["mode"] != MODE_GENERIC)
-        self._rules.setText(_GENERIC_RULES if entry["mode"] == MODE_GENERIC else _ARTICLE_RULES)
-        self._input.blockSignals(True)
-        self._input.setPlainText(entry.get("excel_text", ""))
-        self._input.blockSignals(False)
-        if entry["mode"] == MODE_GENERIC:
-            self._label.setText(entry["subject"])
-        self._rows = history.rows_of(entry)
-        self._compared_text, self._stored_view, self._current_key = entry.get("excel_text", ""), True, entry["key"]
-        self._render_rows(self._rows)
-        self._summary.setText(
-            f"Stored comparison of {entry['subject']} from {entry.get('last_compared') or 'never compared'} "
-            f"(status {entry['status']}). Press Parse && Identify, then Compare, to re-run against the current snapshot.")
-        self._tabs.setCurrentIndex(1)
-        self._update_buttons()
