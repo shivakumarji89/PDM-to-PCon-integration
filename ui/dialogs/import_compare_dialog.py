@@ -365,8 +365,24 @@ class ImportCompareDialog(QDialog):
                 self._config_base.blockSignals(True)
                 self._config_base.clear()
                 self._config_base.addItem("- select Base Article -", None)
+                saved_base_codes = {
+                    str(entry.get("base_article") or "").strip()
+                    for entry in existing_sets
+                    if str(entry.get("base_article") or "").strip()
+                }
                 for base in bases:
                     self._config_base.addItem(base, base)
+                    index = self._config_base.count() - 1
+                    if base in saved_base_codes:
+                        self._config_base.setItemData(index, QColor("#dff0d8"), Qt.ItemDataRole.BackgroundRole)
+                        self._config_base.setItemData(index, QColor("#245b2a"), Qt.ItemDataRole.ForegroundRole)
+                        self._config_base.setItemData(
+                            index, "Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
+                    else:
+                        self._config_base.setItemData(index, QColor("#fff3cd"), Qt.ItemDataRole.BackgroundRole)
+                        self._config_base.setItemData(index, QColor("#795500"), Qt.ItemDataRole.ForegroundRole)
+                        self._config_base.setItemData(
+                            index, "No Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
                 restore = self._config_base.findData(wanted) if wanted else 0
                 self._config_base.setCurrentIndex(restore if restore >= 0 else 0)
                 self._config_base.blockSignals(False)
