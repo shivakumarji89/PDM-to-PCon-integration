@@ -300,6 +300,7 @@ class ImportCompareDialog(QDialog):
         intro.setWordWrap(True)
         lay.addWidget(intro)
 
+        self._config_base.currentIndexChanged.connect(self._on_configuration_base_changed)
         self._config_base.currentIndexChanged.connect(self._refresh_configuration_sets)
 
         actions = QHBoxLayout()
@@ -330,6 +331,11 @@ class ImportCompareDialog(QDialog):
         lay.addWidget(self._config_table, 2)
         self._refresh_configuration_sets()
         return w
+
+    def _on_configuration_base_changed(self, *_a) -> None:
+        base_article = self._config_base.currentData()
+        if base_article:
+            self._config_name.setText(str(base_article))
 
     def _refresh_configuration_sets(self, *_a) -> None:
         if not hasattr(self, "_config_table"):
