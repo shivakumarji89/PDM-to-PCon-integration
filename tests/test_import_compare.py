@@ -175,11 +175,11 @@ def test_value_name_match_ignores_spacing_and_punctuation_before_code_comparison
     snap = _snapshot()
     rows = _compare(
         snap,
-        "NV100\\tColour\\t\\t\\tLight-Ash\\tLX\\t",
+        "NV100\\tColour\\t\\t\\tB-lack\\tBLK\\t",
     )
-    row = next(r for r in rows if r.kind == "value" and r.xl_desc == "Light-Ash")
-    assert row.pdm_desc == "Light Ash"
-    assert row.pdm_code == "LA"
+    row = next(r for r in rows if r.kind == "value" and r.xl_desc == "B-lack")
+    assert row.pdm_desc == "Black"
+    assert row.pdm_code == "B"
     assert row.status == CODE_DIFF
 
 
