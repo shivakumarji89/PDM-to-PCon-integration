@@ -155,6 +155,22 @@ class ImportCompareDialog(QDialog):
         top.addStretch(1)
         lay.addLayout(top)
 
+        config_row = QHBoxLayout()
+        config_row.addWidget(QLabel("Base Article:", w))
+        self._config_base = QComboBox(w)
+        self._config_base.setMinimumWidth(220)
+        self._config_base.setToolTip(
+            "Choose the Base Article that this pasted configuration set belongs to.")
+        config_row.addWidget(self._config_base, 1)
+        config_row.addWidget(QLabel("Set name:", w))
+        self._config_name = QLineEdit(w)
+        self._config_name.setPlaceholderText("e.g. Standard Product")
+        config_row.addWidget(self._config_name, 1)
+        save_config = QPushButton("Save Configuration Set", w)
+        save_config.clicked.connect(self._save_configuration_set)
+        config_row.addWidget(save_config)
+        lay.addLayout(config_row)
+
         self._rules = QLabel("", w)
         self._rules.setWordWrap(True)
         self._rules.setStyleSheet("color:#555;")
@@ -284,29 +300,7 @@ class ImportCompareDialog(QDialog):
         intro.setWordWrap(True)
         lay.addWidget(intro)
 
-        identity = QHBoxLayout()
-        identity.addWidget(QLabel("Base Article:", w))
-        self._config_base = QComboBox(w)
-        self._config_base.setMinimumWidth(220)
-        self._config_base.setToolTip(
-            "Choose a Base Article from the loaded PDM snapshot. Saved sets are filtered to this article.")
-        identity.addWidget(self._config_base, 1)
         self._config_base.currentIndexChanged.connect(self._refresh_configuration_sets)
-        identity.addWidget(QLabel("Set name:", w))
-        self._config_name = QLineEdit(w)
-        self._config_name.setPlaceholderText("e.g. Standard Product")
-        identity.addWidget(self._config_name, 1)
-        identity.addWidget(QLabel("Source sheet:", w))
-        self._config_source = QLineEdit(w)
-        self._config_source.setPlaceholderText("Optional")
-        identity.addWidget(self._config_source, 1)
-        lay.addLayout(identity)
-
-        lay.addWidget(QLabel("Paste one configuration set copied from Excel (include its header row):", w))
-        self._config_input = QPlainTextEdit(w)
-        self._config_input.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self._config_input.setPlaceholderText("Product Prefix\\tVersion\\tProduct Description\\tProduct\\t...")
-        lay.addWidget(self._config_input, 2)
 
         actions = QHBoxLayout()
         save = QPushButton("Save Configuration Set", w)
@@ -415,30 +409,15 @@ class ImportCompareDialog(QDialog):
                 return
             entry = add_configuration_set(
                 snap, str(base_article), self._config_name.text(),
-                self._config_input.toPlainText(), source_sheet=self._config_source.text())
+                self._input.toPlainText())
         except ValueError as exc:
             QMessageBox.warning(self, "Configuration Sets", str(exc))
             return
         self._touch()
         self._refresh_configuration_sets()
-
-        # Load the saved configuration into Import & Identify so the user can
-        # continue with the existing import workflow.
-        self._mode.setCurrentIndex(self._mode.findData(MODE_ARTICLE))
-        self._input.setPlainText(entry["excel_text"])
-        self._tabs.setCurrentIndex(0)
-        self._analyze()
-
-        # Prefer the Base Article explicitly selected in Configuration Sets.
-        for index, candidate in enumerate(getattr(self._ident, "candidates", []), start=1):
-            if str(candidate.base).strip().casefold() == str(entry["base_article"]).strip().casefold():
-                self._candidates.setCurrentIndex(index)
-                break
-
         QMessageBox.information(
             self, "Configuration Sets",
-            f'Saved "{entry["name"]}" for Base Article {entry["base_article"]} '
-            "and loaded its Excel data into Import & Identify.")
+            f'Saved "{entry["name"]}" for Base Article {entry["base_article"]}.')
 
     def _analyse_configuration_set(self) -> None:
         entry = self._selected_configuration_set()
