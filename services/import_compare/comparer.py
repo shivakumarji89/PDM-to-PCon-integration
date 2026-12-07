@@ -121,8 +121,10 @@ def compare_sheet(
     if list_pdm_only:
         for prop in pdm:
             if prop.id not in used:
+                class_name = (class_property_names or {}).get(str(prop.id), "")
                 rows.append(CompareRow("property", prop.name, prop.name, prop.code, "", "",
-                                       PDM_ONLY_PROPERTY, prop.id, "", prop.is_option))
+                                       PDM_ONLY_PROPERTY, prop.id, "", prop.is_option,
+                                       0, class_name, ""))
     return rows
 
 
@@ -203,7 +205,14 @@ def _compare_values(
         elif len(by_code) > 1:
             row(AMBIGUOUS, v)
         else:
-            row(EXCEL_ONLY_VALUE, v)
+            text_detail = (class_values or {}).get((str(prop.id), "__text__" + _value_name_key(v.description)))
+            if text_detail is not None:
+                class_desc, class_code = text_detail
+                status = MATCH if d == norm(class_desc) and (not c or c == class_code.strip()) else (
+                    DESC_DIFF if d != norm(class_desc) else CODE_DIFF)
+                row(status, v, None, text_detail)
+            else:
+                row(EXCEL_ONLY_VALUE, v)
     for pv in pdm_vals:
         if str(pv.id) not in taken:
             class_detail = (class_values or {}).get((str(prop.id), str(pv.id)))
