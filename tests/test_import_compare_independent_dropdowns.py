@@ -110,3 +110,32 @@ def test_many_changes_in_succession(app):
     assert _sel(d) == {"Alpha": "__skip__", "Beta": "P1", "Qqq": "P2", "Www": "P4"}
     assigned = [v for v in d._property_assignments.values() if v != "__skip__"]
     assert len(assigned) == len(set(assigned))
+
+
+def test_wide_layout_same_header_row_keeps_independent_property_keys(app):
+    # The real wide parser puts every feature on the same header row.
+    # This was the root cause of coupled dropdowns in RY3XS.
+    pdm = [PdmProperty(id=f"P{i}", name=n, code="", is_option=False)
+           for i, n in enumerate(["Leg Type", "Control Box", "Control Switch"], 1)]
+    sheet = ParsedSheet(layout="wide", features=[
+        ExcelFeature(name="Leg Type", description="Leg Type", row=1, col=5),
+        ExcelFeature(name="Control Box", description="Control Box", row=1, col=7),
+        ExcelFeature(name="Control Switch", description="Control Switch", row=1, col=9),
+    ])
+    assert len({f.row for f in sheet.features}) == 1
+    normalized = ImportCompareDialog._unique_feature_rows(sheet)
+    assert len({f.row for f in normalized.features}) == 3
+    assert len({f.row for f in sheet.features}) == 1  # source remains unchanged
+
+    d = _Stub()
+    d._sheet, d._comparison_pdm = normalized, pdm
+    d._mapping_features = {str(f.row): f for f in normalized.features}
+    d._rows = comparer.compare_sheet(normalized, pdm, property_mappings={})
+    d._property_assignments = d._assignments_from_rows(d._rows)
+    d._render_rows(d._rows)
+    assert _sel(d) == {"Leg Type": "P1", "Control Box": "P2", "Control Switch": "P3"}
+
+    _pick(d, "Leg Type", "__skip__")
+    assert _sel(d) == {"Leg Type": "__skip__", "Control Box": "P2", "Control Switch": "P3"}
+    _pick(d, "Control Box", "P1")
+    assert _sel(d) == {"Leg Type": "__skip__", "Control Box": "P1", "Control Switch": "P3"}
