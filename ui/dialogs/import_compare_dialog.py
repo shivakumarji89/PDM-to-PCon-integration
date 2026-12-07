@@ -350,7 +350,8 @@ class ImportCompareDialog(QDialog):
         self._comparison_set.clear()
         self._comparison_set.addItem("- select saved configuration set -", None)
         for entry in rows:
-            label = f'{entry.get("base_article", "")} | {entry.get("name", "")}'
+            status = str(entry.get("analysis_status") or "Not analysed")
+            label = f'{entry.get("base_article", "")} | {entry.get("name", "")} [{status}]'
             self._comparison_set.addItem(label, entry.get("id"))
         restore = self._comparison_set.findData(selected_id) if selected_id else 0
         self._comparison_set.setCurrentIndex(restore if restore >= 0 else 0)
@@ -380,10 +381,8 @@ class ImportCompareDialog(QDialog):
         self._run_comparison(text, base, str(entry.get("name") or base), str(set_id))
 
     def _selected_configuration_set(self):
-        row = self._config_table.currentRow()
-        if row < 0 or row >= len(getattr(self, "_config_rows", [])):
-            return None
-        return self._config_rows[row]
+        set_id = self._comparison_set.currentData() if hasattr(self, "_comparison_set") else None
+        return get_configuration_set(self._snapshot, str(set_id)) if self._snapshot is not None and set_id else None
 
     def _save_configuration_set(self) -> None:
         snap = self._snapshot
