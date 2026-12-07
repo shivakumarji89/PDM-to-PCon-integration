@@ -693,6 +693,6 @@ class ImportCompareDialog(QDialog):
         self._render_rows(self._rows)
         self._summary.setText(
             f"Stored comparison of {entry['subject']} from {entry.get('last_compared') or 'never compared'} "
-            f"(status {entry['status']}). Press Parse && Identify, then Compare, to re-run against the current snapshot.")
+            f"(status {entry['status']}). Select the Base Article and press Compare to re-run against the current snapshot.")
         self._tabs.setCurrentIndex(1)
         self._update_buttons()
