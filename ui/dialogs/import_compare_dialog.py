@@ -594,18 +594,24 @@ class ImportCompareDialog(QDialog):
         snap = self._snapshot
         if snap is None:
             return
-        self._sheet = sheet = attr_scope.attribute_scope(parse_sheet(text), snap, self._resolutions(snap)).sheet
-        if not sheet.features:
-            QMessageBox.warning(self, "Import & Compare", "\\n".join(sheet.issues)
-                                or "No Attribute features found (Options and finishes are excluded).")
-            return
+        parsed_sheet = parse_sheet(text)
         try:
             self._entries = self._context.xocd_export_service.base_code_entries(snap)
         except Exception as exc:
             QMessageBox.warning(self, "Import & Compare", f"Base Articles could not be resolved: {exc}")
             return
         ids = {a for a, b in self._entries if (b or "").strip() == base}
-        pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, base))
+        article_scope = matcher.base_scope(snap, ids, base)
+        scope_result = attr_scope.attribute_scope(
+            parsed_sheet, snap, self._resolutions(snap),
+            attribute_property_ids=set(article_scope.property_ids))
+        self._sheet, sheet = scope_result.sheet, scope_result.sheet
+        if not sheet.features:
+            details = "\\n".join(scope_result.describe() + sheet.issues)
+            QMessageBox.warning(self, "Import & Compare", details
+                                or "No Attribute features found (PDM Options and finishes are excluded).")
+            return
+        pdm = matcher.pdm_properties_for_scope(snap, article_scope)
         if not pdm:
             QMessageBox.warning(self, "Import & Compare",
                                 f"The PDM snapshot carries no properties for Base Article {base}.")
