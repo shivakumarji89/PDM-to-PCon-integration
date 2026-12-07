@@ -103,6 +103,7 @@ class PlannedChange:
     property_id: str = ""
     property_name: str = ""
     old_code: str = ""
+    value_id: str = ""
     code: str = ""
     value: str = ""
     is_difference: bool = False    # changes existing data (vs. adding missing data)
