@@ -303,9 +303,6 @@ class ImportCompareDialog(QDialog):
         self._config_base.currentIndexChanged.connect(self._refresh_configuration_sets)
 
         actions = QHBoxLayout()
-        save = QPushButton("Save Configuration Set", w)
-        save.clicked.connect(self._save_configuration_set)
-        actions.addWidget(save)
         analyse = QPushButton("Analyse Selected Set", w)
         analyse.clicked.connect(self._analyse_configuration_set)
         actions.addWidget(analyse)
