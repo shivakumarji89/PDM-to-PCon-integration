@@ -13,7 +13,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu,
 )
 
 from models.import_compare import (
@@ -226,6 +226,8 @@ class ImportCompareDialog(QDialog):
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setAlternatingRowColors(True)
+        self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._table.customContextMenuRequested.connect(self._comparison_context_menu)
         self._table.verticalHeader().setVisible(False)
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self._table.horizontalHeader().setStretchLastSection(True)
@@ -657,6 +659,8 @@ class ImportCompareDialog(QDialog):
                     font = item.font()
                     font.setBold(True)
                     item.setFont(font)
+                    if r.xl_row:
+                        item.setData(Qt.ItemDataRole.UserRole, str(r.xl_row))
                 self._table.setItem(i, col, item)
 
             if r.kind == "property" and r.xl_row:
@@ -712,6 +716,47 @@ class ImportCompareDialog(QDialog):
         if hasattr(self, "_mapping_counts"):
             self._mapping_counts.setText(
                 f"Matched: {matched} | Needs mapping: {unmatched} | New values: {new_values}")
+
+    def _comparison_context_menu(self, position) -> None:
+        index = self._table.indexAt(position)
+        if not index.isValid():
+            return
+        row = index.row()
+        item = self._table.item(row, 0)
+        if item is None:
+            return
+        # Only Excel property rows carry a source-row key in column 0.
+        source_row = item.data(Qt.ItemDataRole.UserRole)
+        if source_row is None:
+            return
+        menu = QMenu(self)
+        remove_action = menu.addAction("Remove property from comparison")
+        chosen = menu.exec(self._table.viewport().mapToGlobal(position))
+        if chosen == remove_action:
+            self._remove_comparison_property(str(source_row))
+
+    def _remove_comparison_property(self, row_key: str) -> None:
+        if self._sheet is None or self._stored_view:
+            return
+        feature = self._mapping_features.get(str(row_key))
+        if feature is None:
+            return
+        self._sheet.features = [
+            f for f in self._sheet.features if str(f.row) != str(row_key)
+        ]
+        self._mapping_features.pop(str(row_key), None)
+        prefix = f"{row_key}:"
+        self._mapping_values = {
+            key: value for key, value in self._mapping_values.items()
+            if not key.startswith(prefix)
+        }
+        self._property_assignments.pop(str(row_key), None)
+        self._property_mappings.pop(str(row_key), None)
+        self._value_mappings = {
+            key: value for key, value in self._value_mappings.items()
+            if not key.startswith(prefix)
+        }
+        self._rebuild_after_mapping()
 
     def _mapping_for_value_row(self, row):
         for feature in self._sheet.features if self._sheet else []:
