@@ -575,8 +575,9 @@ class ImportCompareDialog(QDialog):
             return
         ids = {a for a, b in self._entries if (b or "").strip() == base}
         article_scope = matcher.base_scope(snap, ids, base)
+        resolutions = self._resolutions(snap)
         scope_result = attr_scope.attribute_scope(
-            parsed_sheet, snap, self._resolutions(snap),
+            parsed_sheet, snap, resolutions,
             attribute_property_ids=set(article_scope.property_ids))
         # Wide-layout features share the header's row number. A row number alone
         # cannot identify a property dropdown: use the source column as a stable,
@@ -589,6 +590,13 @@ class ImportCompareDialog(QDialog):
                                 or "No Attribute features found (PDM Options and finishes are excluded).")
             return
         pdm = matcher.pdm_properties_for_scope(snap, article_scope)
+        # Properties resolved by genuine PDM Order Code are populated from the
+        # article number, not from Excel. Keep them out of the PDM mapping dropdowns.
+        pdm = [
+            prop for prop in pdm
+            if (resolutions.get(str(prop.id)) is None
+                or resolutions[str(prop.id)].method != METHOD_ORDER_CODE)
+        ]
         if not pdm:
             QMessageBox.warning(self, "Import & Compare",
                                 f"The PDM snapshot carries no properties for Base Article {base}.")
