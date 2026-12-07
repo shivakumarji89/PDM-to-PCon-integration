@@ -321,8 +321,9 @@ def test_ambiguous_punctuation_insensitive_option_name_is_not_auto_excluded():
     next(o for o in snap.options if o.name == "Worktop Finish").name = "Worktop-Finish"
     snap.options.append(Option(id="OX2", name="Worktop_Finish"))
     out = _scope_for(["Worktop Finish"], snap)
-    # Exact PDM Option name is still authoritative when present.
-    assert dict(out.excluded)["Worktop Finish"] == "PDM Option"
+    # Multiple PDM Options share the relaxed key, so no guess is made.
+    assert "Worktop Finish" not in dict(out.excluded)
+    assert [f.name for f in out.sheet.features] == ["Worktop Finish"]
 
 
 def test_excel_only_finish_named_column_is_not_dropped_by_name():
