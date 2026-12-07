@@ -132,7 +132,7 @@ def _compare_values(
     for v in feature.values:
         d, c = norm(v.description), v.code.strip()
         forced_id = (value_mappings or {}).get(f"{feature.row}:{v.row}")
-        if forced_id == "__new__":
+        if forced_id in ("__new__", "__skip__"):
             row(EXCEL_ONLY_VALUE, v)
             continue
         if forced_id:
