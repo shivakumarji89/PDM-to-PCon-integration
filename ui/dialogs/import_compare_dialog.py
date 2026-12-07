@@ -762,6 +762,15 @@ class ImportCompareDialog(QDialog):
             self._property_mappings.pop(row_key, None)
         else:
             self._property_mappings[row_key] = str(value)
+        # Value assignments belong to the selected PDM property. Clear them if
+        # the user changes that property so stale value IDs cannot be reused.
+        feature = self._mapping_features.get(row_key)
+        if feature is not None:
+            prefix = f"{feature.row}:"
+            self._value_mappings = {
+                key: mapped for key, mapped in self._value_mappings.items()
+                if not key.startswith(prefix)
+            }
         self._rebuild_after_mapping()
 
     def _on_value_mapping_changed(self, mapping_key: str, value) -> None:
