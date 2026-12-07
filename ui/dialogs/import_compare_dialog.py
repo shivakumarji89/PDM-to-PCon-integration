@@ -728,10 +728,15 @@ class ImportCompareDialog(QDialog):
         # after one row changes and can make the other dropdowns jump to different
         # PDM properties.
         for row in self._rows:
-            if row.kind == "property" and row.xl_row and row.property_id:
+            if row.kind == "property" and row.xl_row:
                 key = str(row.xl_row)
                 if key != row_key and key not in self._property_mappings:
-                    self._property_mappings[key] = str(row.property_id)
+                    # Lock every other row to its current state. Use __skip__ for
+                    # unmatched rows so the comparer cannot auto-assign them a
+                    # different PDM property during this row's refresh.
+                    self._property_mappings[key] = (
+                        str(row.property_id) if row.property_id else "__skip__"
+                    )
 
         if value is None:
             self._property_mappings.pop(row_key, None)
