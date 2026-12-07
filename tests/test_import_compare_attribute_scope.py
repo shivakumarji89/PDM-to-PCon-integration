@@ -307,6 +307,24 @@ def test_attribute_also_in_an_attribute_class_stays_compared():
     assert not out.excluded and [f.name for f in out.sheet.features] == ["Width"]
 
 
+def test_pdm_option_finish_matches_excel_header_when_punctuation_differs():
+    snap = _snapshot()
+    option = next(o for o in snap.options if o.name == "Worktop Finish")
+    option.name = "Worktop-Finish"
+    out = _scope_for(["Worktop Finish"], snap)
+    assert dict(out.excluded)["Worktop Finish"] == "PDM Option"
+    assert not out.sheet.features
+
+
+def test_ambiguous_punctuation_insensitive_option_name_is_not_auto_excluded():
+    snap = _snapshot()
+    next(o for o in snap.options if o.name == "Worktop Finish").name = "Worktop-Finish"
+    snap.options.append(Option(id="OX2", name="Worktop_Finish"))
+    out = _scope_for(["Worktop Finish"], snap)
+    # Exact PDM Option name is still authoritative when present.
+    assert dict(out.excluded)["Worktop Finish"] == "PDM Option"
+
+
 def test_excel_only_finish_named_column_is_not_dropped_by_name():
     out = _scope_for(["Mystery Finish"], _snapshot())
     assert [f.name for f in out.sheet.features] == ["Mystery Finish"]   # surfaces as Excel-only
