@@ -6,6 +6,9 @@ matching code. Descriptions compare case- and whitespace-insensitively; codes co
 """
 from __future__ import annotations
 
+import re
+from difflib import SequenceMatcher
+
 from models.import_compare import (
     AMBIGUOUS, CODE_BLANK, CODE_DIFF, DESC_DIFF, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, MATCH,
     PDM_ONLY_PROPERTY, PDM_ONLY_VALUE, CompareRow, ExcelFeature, ParsedSheet,
@@ -33,6 +36,32 @@ def _pair_property(feature: ExcelFeature, pdm: list[PdmProperty], used: set[str]
         if len(hits) > 1:
             return None, True
     return None, False
+
+
+def _value_name_key(value: str) -> str:
+    """Normalise value labels while ignoring harmless spacing and punctuation differences."""
+    return re.sub(r"[^a-z0-9]+", "", norm(value))
+
+
+def _unique_near_name_match(description: str, candidates: list) -> object | None:
+    """Return one very close, unambiguous value-name match (e.g. a one-letter transposition).
+
+    This is deliberately conservative. Similarity is used only when there is one clear best
+    candidate; otherwise the row remains unmatched for manual review.
+    """
+    source = _value_name_key(description)
+    if not source:
+        return None
+    scored = sorted(
+        ((SequenceMatcher(None, source, _value_name_key(v.value)).ratio(), v)
+         for v in candidates if _value_name_key(v.value)),
+        key=lambda item: item[0], reverse=True,
+    )
+    if not scored or scored[0][0] < 0.92:
+        return None
+    if len(scored) > 1 and scored[0][0] - scored[1][0] < 0.05:
+        return None
+    return scored[0][1]
 
 
 def _prop_status(feature: ExcelFeature, prop: PdmProperty) -> str:
@@ -114,11 +143,17 @@ def _compare_values(
                     DESC_DIFF if d != norm(forced.value) else CODE_DIFF)
                 row(status, v, forced)
                 continue
-        by_desc = [p for p in pdm_vals if d and norm(p.value) == d and str(p.id) not in taken]
-        by_code = [p for p in pdm_vals if c and (p.code or "").strip() == c and str(p.id) not in taken]
-        if len(by_desc) > 1 or (by_desc and by_code and by_desc[0] is not by_code[0]):
+        available = [p for p in pdm_vals if str(p.id) not in taken]
+        value_key = _value_name_key(v.description)
+        by_desc = [p for p in available if value_key and _value_name_key(p.value) == value_key]
+        by_code = [p for p in available if c and (p.code or "").strip() == c]
+        if len(by_desc) > 1:
             row(AMBIGUOUS, v)
             continue
+        if not by_desc:
+            near = _unique_near_name_match(v.description, available)
+            if near is not None:
+                by_desc = [near]
         if by_desc:
             pv = by_desc[0]
             taken.add(str(pv.id))
