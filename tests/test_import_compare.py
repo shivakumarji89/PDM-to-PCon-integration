@@ -217,6 +217,27 @@ def test_manual_leave_unmatched_value_does_not_auto_match_by_code():
     assert not value_row.value_id
 
 
+def test_duplicate_manual_property_assignment_is_not_reused_for_multiple_excel_properties():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet(
+        "NV100\\tColour\\tColour\\tCOL\\tWhite\\tW\\t",
+        "NV100\\tWidth\\tWidth\\tWID\\t1200\\t12\\t",
+    ))
+    first, second = sheet.features
+    pdm = [
+        matcher.PdmProperty("P1", "Colour", "COL", False, snap.properties[0].values),
+        matcher.PdmProperty("P2", "Width", "WID", False, snap.properties[1].values),
+    ]
+    rows = comparer.compare_sheet(
+        sheet, pdm,
+        property_mappings={str(first.row): "P1", str(second.row): "P1"},
+    )
+    property_rows = [row for row in rows if row.kind == "property"]
+    assert property_rows[0].property_id == "P1"
+    assert property_rows[1].status == AMBIGUOUS
+    assert property_rows[1].property_id == ""
+
+
 def test_blank_excel_code_is_not_a_difference_or_deletion():
     rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\t\t")
     assert _status(rows, "value", "White") == CODE_BLANK
