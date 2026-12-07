@@ -139,3 +139,24 @@ def test_wide_layout_same_header_row_keeps_independent_property_keys(app):
     assert _sel(d) == {"Leg Type": "__skip__", "Control Box": "P2", "Control Switch": "P3"}
     _pick(d, "Control Box", "P1")
     assert _sel(d) == {"Leg Type": "__skip__", "Control Box": "P1", "Control Switch": "P3"}
+
+
+def test_wide_value_mappings_of_other_properties_survive_a_property_change(app):
+    from models.import_compare import ExcelValue
+    pdm = [PdmProperty(id=f"P{i}", name=n, code="", is_option=False)
+           for i, n in enumerate(["Leg Type", "Control Box", "Spare"], 1)]
+    sheet = ParsedSheet(layout="wide", features=[
+        ExcelFeature(name="Leg Type", row=1, col=5, values=[ExcelValue("x", "", "", 3)]),
+        ExcelFeature(name="Control Box", row=1, col=7, values=[ExcelValue("y", "", "", 3)]),
+    ])
+    sheet = ImportCompareDialog._unique_feature_rows(sheet)
+    d = _Stub()
+    d._sheet, d._comparison_pdm = sheet, pdm
+    d._mapping_features = {str(f.row): f for f in sheet.features}
+    leg, box = sheet.features
+    d._value_mappings = {f"{leg.row}:3": "__new__", f"{box.row}:3": "__new__"}
+    d._rows = comparer.compare_sheet(sheet, pdm, property_mappings={}, value_mappings=d._value_mappings)
+    d._property_assignments = d._assignments_from_rows(d._rows)
+    d._render_rows(d._rows)
+    _pick(d, "Leg Type", "P3")
+    assert d._value_mappings == {f"{box.row}:3": "__new__"}   # only Leg Type's own value mapping cleared
