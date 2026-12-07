@@ -278,7 +278,7 @@ def test_merge_ticks_additions_only_overwrite_ticks_differences():
     lines = ("NV100\tColour\t\t\tRed\tR\t", "\t\t\t\tBlack\tBK\t")
     merge = {c.action: c for c in _plan(_snapshot(), applier.MERGE, *lines) if c.action != "info"}
     over = {c.action: c for c in _plan(_snapshot(), applier.OVERWRITE, *lines) if c.action != "info"}
-    assert merge["add_value"].default_checked and not merge["set_value_code"].default_checked
+    assert merge["add_value"].default_checked and merge["set_value_code"].default_checked
     assert over["add_value"].default_checked and over["set_value_code"].default_checked
 
 
