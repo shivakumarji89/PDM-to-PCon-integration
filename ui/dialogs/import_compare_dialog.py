@@ -458,19 +458,28 @@ class ImportCompareDialog(QDialog):
         if entry is None or self._snapshot is None:
             QMessageBox.information(self, "Configuration Sets", "Select a saved configuration set.")
             return
+        answer = QMessageBox.question(
+            self, "Remove Configuration Set",
+            f'Remove "{entry.get("name")}" for Base Article {entry.get("base_article")}?',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         if remove_configuration_set(self._snapshot, entry["id"]):
+            self._reset_result()
+            self._active_set_id = ""
             self._touch()
             self._refresh_configuration_sets()
 
     def _preview_configuration_dependencies(self) -> None:
         if self._snapshot is None:
             return
-        selected_base = self._config_base.currentData()
-        if not selected_base:
-            QMessageBox.information(
-                self, "Configuration Sets", "Select a Base Article to preview its consolidated dependencies.")
+        entry = self._selected_configuration_set()
+        if entry is None:
+            QMessageBox.information(self, "Dependency Consolidation", "Select a saved Configuration Set first.")
             return
-        result = consolidated_configuration_dependencies(self._snapshot, str(selected_base))
+        selected_base = str(entry.get("base_article") or "").strip()
+        result = consolidated_configuration_dependencies(self._snapshot, selected_base)
         dependencies = result["dependencies"]
         conflicts = result["conflicts"]
         lines = [f"Consolidated identical dependency signatures: {len(dependencies)}",
