@@ -171,6 +171,39 @@ def test_manual_add_as_new_value_keeps_value_as_excel_only():
     assert value_row.property_id == "P1"
 
 
+def test_value_name_match_ignores_spacing_and_punctuation_before_code_comparison():
+    snap = _snapshot()
+    rows = _compare(
+        snap,
+        "NV100\\tColour\\t\\t\\tLight-Ash\\tLX\\t",
+    )
+    row = next(r for r in rows if r.kind == "value" and r.xl_desc == "Light-Ash")
+    assert row.pdm_desc == "Light Ash"
+    assert row.pdm_code == "LA"
+    assert row.status == CODE_DIFF
+
+
+def test_value_name_match_handles_one_clear_typo_and_keeps_code_difference_visible():
+    snap = _snapshot()
+    # PDM value "Anti-crush control box" vs Excel "Anit-Crush Control Box".
+    prop = snap.properties[0]
+    prop.name = "Control Box"
+    prop.values = [
+        type(prop.values[0])(id="CB1", property_id=prop.id,
+                             value="Anti-crush control box", code="AC"),
+    ]
+    snap.property_values = list(prop.values)
+    feature = type(parse_sheet(_sheet("NV100\\tControl Box\\t\\t\\tAnit-Crush Control Box\\tAX\\t")).features[0])
+    sheet = parse_sheet("NV100\\tControl Box\\t\\t\\tAnit-Crush Control Box\\tAX\\t")
+    rows = comparer.compare_sheet(sheet, [
+        matcher.PdmProperty(prop.id, prop.name, prop.code, False, prop.values)
+    ])
+    row = next(r for r in rows if r.kind == "value")
+    assert row.pdm_desc == "Anti-crush control box"
+    assert row.pdm_code == "AC"
+    assert row.status == CODE_DIFF
+
+
 def test_blank_excel_code_is_not_a_difference_or_deletion():
     rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\t\t")
     assert _status(rows, "value", "White") == CODE_BLANK
