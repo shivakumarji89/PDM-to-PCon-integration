@@ -870,7 +870,7 @@ class ImportCompareDialog(QDialog):
             # changes remain skipped. Overwrite retains its explicit review dialog.
             approved = {
                 c.id for c in actionable
-                if c.action in ("add_property", "add_value") and c.default_checked
+                if c.action in ("add_property", "add_value", "set_value_code") and c.default_checked
             }
             result = applier.apply_changes(
                 snap, self._context.engineering_class_service, plan, approved)
