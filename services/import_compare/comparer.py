@@ -86,6 +86,11 @@ def compare_sheet(
         forced_property = (property_mappings or {}).get(str(feature.row))
         prop = next((p for p in pdm if p.id == str(forced_property)), None) if forced_property else None
         ambiguous = False
+        # A PDM property can be assigned to only one Excel property in this comparison.
+        # Reject stale/duplicate saved assignments instead of silently reusing the same PDM property.
+        if prop is not None and prop.id in used:
+            prop = None
+            ambiguous = True
         if prop is None and not forced_property:
             prop, ambiguous = _pair_property(feature, pdm, used)
         if ambiguous:
