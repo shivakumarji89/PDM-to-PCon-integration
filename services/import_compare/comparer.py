@@ -77,7 +77,8 @@ def compare_sheet(
     sheet: ParsedSheet, pdm: list[PdmProperty], list_pdm_only: bool = True,
     property_mappings: dict[str, str] | None = None,
     value_mappings: dict[str, str] | None = None,
-    class_value_codes: dict[tuple[str, str], str] | None = None,
+    class_property_names: dict[str, str] | None = None,
+    class_values: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> list[CompareRow]:
     rows: list[CompareRow] = []
     used: set[str] = set()
@@ -109,9 +110,14 @@ def compare_sheet(
                                        EXCEL_ONLY_VALUE, xl_row=v.row))
             continue
         used.add(prop.id)
+        class_name = (class_property_names or {}).get(str(prop.id), "")
+        property_status = DESC_DIFF if class_name and norm(xl_desc) != norm(class_name) else MATCH
         rows.append(CompareRow("property", label, prop.name, prop.code, xl_desc, feature.code,
-                               _prop_status(feature, prop), prop.id, "", prop.is_option, feature.row))
-        rows.extend(_compare_values(feature, prop, label, value_mappings or {}, class_value_codes or {}))
+                               property_status, prop.id, "", prop.is_option, feature.row,
+                               class_name, ""))
+        rows.extend(_compare_values(
+            feature, prop, label, value_mappings or {}, class_values or {}
+        ))
     if list_pdm_only:
         for prop in pdm:
             if prop.id not in used:
@@ -123,19 +129,20 @@ def compare_sheet(
 def _compare_values(
     feature: ExcelFeature, prop: PdmProperty, label: str,
     value_mappings: dict[str, str] | None = None,
-    class_value_codes: dict[tuple[str, str], str] | None = None,
+    class_values: dict[tuple[str, str], tuple[str, str]] | None = None,
 ) -> list[CompareRow]:
     out: list[CompareRow] = []
     pdm_vals = list(prop.values)
     taken: set[str] = set()
 
-    def row(status, v=None, pv=None):
+    def row(status, v=None, pv=None, class_detail=None):
+        class_desc, class_code = class_detail or ("", "")
         out.append(CompareRow(
             "value", label,
             (pv.value or "") if pv else "", (pv.code or "") if pv else "",
             v.description if v else "", v.code if v else "", status,
             prop.id, str(pv.id) if pv is not None else "", prop.is_option, v.row if v else 0,
-            (class_value_codes or {}).get((str(prop.id), str(pv.id)), "") if pv is not None else ""))
+            class_desc, class_code))
 
     for v in feature.values:
         d, c = norm(v.description), v.code.strip()
@@ -147,9 +154,14 @@ def _compare_values(
             forced = next((p for p in pdm_vals if str(p.id) == str(forced_id)), None)
             if forced is not None and str(forced.id) not in taken:
                 taken.add(str(forced.id))
-                status = MATCH if d == norm(forced.value) and (not c or c == (forced.code or "").strip()) else (
-                    DESC_DIFF if d != norm(forced.value) else CODE_DIFF)
-                row(status, v, forced)
+                class_detail = (class_values or {}).get((str(prop.id), str(forced.id)))
+                if class_detail is None:
+                    row(EXCEL_ONLY_VALUE, v, forced)
+                else:
+                    class_desc, class_code = class_detail
+                    status = MATCH if d == norm(class_desc) and (not c or c == class_code.strip()) else (
+                        DESC_DIFF if d != norm(class_desc) else CODE_DIFF)
+                    row(status, v, forced, class_detail)
                 continue
         available = [p for p in pdm_vals if str(p.id) not in taken]
         value_key = _value_name_key(v.description)
@@ -165,23 +177,38 @@ def _compare_values(
         if by_desc:
             pv = by_desc[0]
             taken.add(str(pv.id))
-            if not c:
-                row(CODE_BLANK, v, pv)
-            elif c == (pv.code or "").strip():
-                row(MATCH, v, pv)
+            class_detail = (class_values or {}).get((str(prop.id), str(pv.id)))
+            if class_detail is None:
+                row(EXCEL_ONLY_VALUE, v, pv)
             else:
-                row(CODE_DIFF, v, pv)
+                class_desc, class_code = class_detail
+                if not c:
+                    row(CODE_BLANK if d == norm(class_desc) else DESC_DIFF, v, pv, class_detail)
+                elif d == norm(class_desc) and c == class_code.strip():
+                    row(MATCH, v, pv, class_detail)
+                elif d != norm(class_desc):
+                    row(DESC_DIFF, v, pv, class_detail)
+                else:
+                    row(CODE_DIFF, v, pv, class_detail)
         elif len(by_code) == 1:
             pv = by_code[0]
             taken.add(str(pv.id))
-            row(DESC_DIFF if d else CODE_BLANK, v, pv)
+            class_detail = (class_values or {}).get((str(prop.id), str(pv.id)))
+            if class_detail is None:
+                row(EXCEL_ONLY_VALUE, v, pv)
+            else:
+                class_desc, class_code = class_detail
+                row(DESC_DIFF if d != norm(class_desc) else (MATCH if not c or c == class_code.strip() else CODE_DIFF),
+                    v, pv, class_detail)
         elif len(by_code) > 1:
             row(AMBIGUOUS, v)
         else:
             row(EXCEL_ONLY_VALUE, v)
     for pv in pdm_vals:
         if str(pv.id) not in taken:
-            row(PDM_ONLY_VALUE, None, pv)
+            class_detail = (class_values or {}).get((str(prop.id), str(pv.id)))
+            if class_detail is not None:
+                row(PDM_ONLY_VALUE, None, pv, class_detail)
     return out
 
 
