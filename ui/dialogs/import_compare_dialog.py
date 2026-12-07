@@ -812,6 +812,8 @@ class ImportCompareDialog(QDialog):
                         matches = text_matches
                 for pv in matches:
                     class_values[(pid, str(pv.id))] = (desc, code)
+                if key(desc):
+                    class_values[(pid, "__text__" + key(desc))] = (desc, code)
         return property_names, class_values
 
     def _rebuild_after_mapping(self) -> None:
