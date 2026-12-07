@@ -359,8 +359,9 @@ class ImportCompareDialog(QDialog):
                 self._config_base.setCurrentIndex(restore if restore >= 0 else 0)
                 self._config_base.blockSignals(False)
 
-        selected_base = self._config_base.currentData() if hasattr(self, "_config_base") else None
-        rows = list_configuration_sets(snap, selected_base) if snap is not None and selected_base else []
+        # Keep every saved Base Article visible here. Changing the import-tab
+        # selection must not hide configuration sets saved for other articles.
+        rows = list_configuration_sets(snap) if snap is not None else []
         self._config_rows = rows
         self._config_table.setRowCount(len(rows))
         for i, entry in enumerate(rows):
