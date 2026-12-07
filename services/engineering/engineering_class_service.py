@@ -1815,6 +1815,7 @@ class EngineeringClassService(BaseService):
         code: str,
         value: str = "",
         source: str = "manual",
+        value_id: str = "",
     ) -> ClassValue | None:
         """Add or update a value on a class property (upsert by ``code``)."""
         assignment = self._assignment(snapshot, class_id, property_id)
@@ -1827,9 +1828,36 @@ class EngineeringClassService(BaseService):
         if existing is not None:
             existing.value = value
             return existing
-        cv = ClassValue(code=code, value=value, source=source)
+        cv = ClassValue(value_id=str(value_id or ""), code=code, value=value, source=source)
         assignment.values.append(cv)
         return cv
+
+    def set_value_code_by_value_id(
+        self,
+        snapshot: Snapshot | None,
+        class_id: str | None,
+        property_id: str,
+        value_id: str,
+        new_code: str,
+    ) -> bool:
+        """Set the code on the class value linked to a PDM value ID.
+
+        Unlike the legacy code-based setter, this also handles an existing class
+        value whose current code is blank and avoids ambiguity between blank codes.
+        """
+        assignment = self._assignment(snapshot, class_id, property_id)
+        if assignment is None or not value_id:
+            return False
+        target = next(
+            (v for v in assignment.values if str(v.value_id) == str(value_id)), None
+        )
+        new_code = (new_code or "").strip()
+        if target is None or not new_code:
+            return False
+        if any(v is not target and v.code == new_code for v in assignment.values):
+            return False
+        target.code = new_code
+        return True
 
     def set_value_name(
         self,
