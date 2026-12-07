@@ -133,6 +133,44 @@ def test_compare_statuses_description_and_code_independent():
     assert [r for r in rows if r.status == PDM_ONLY_VALUE] == []   # Grey was paired by code
 
 
+def test_manual_property_and_value_mappings_override_automatic_matching():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet("NV100\\tPaint\\t\\t\\tIvory\\tI\\t"))
+    feature = sheet.features[0]
+    value = feature.values[0]
+    ids = {a for a, b in ENTRIES if b == "NV100"}
+    pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, "NV100"))
+
+    rows = comparer.compare_sheet(
+        sheet, pdm,
+        property_mappings={str(feature.row): "P1"},
+        value_mappings={f"{feature.row}:{value.row}": "V1"},
+    )
+
+    prop_row = next(r for r in rows if r.kind == "property")
+    value_row = next(r for r in rows if r.kind == "value" and r.xl_desc == "Ivory")
+    assert prop_row.property_id == "P1"
+    assert prop_row.pdm_desc == "Colour"
+    assert value_row.value_id == "V1"
+    assert value_row.pdm_desc == "White"
+    assert value_row.status == DESC_DIFF
+
+
+def test_manual_add_as_new_value_keeps_value_as_excel_only():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet("NV100\\tColour\\t\\tCOL\\tRed\\tR\\t"))
+    feature = sheet.features[0]
+    value = feature.values[0]
+    ids = {a for a, b in ENTRIES if b == "NV100"}
+    pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, "NV100"))
+
+    rows = comparer.compare_sheet(
+        sheet, pdm, value_mappings={f"{feature.row}:{value.row}": "__new__"})
+    value_row = next(r for r in rows if r.kind == "value" and r.xl_desc == "Red")
+    assert value_row.status == EXCEL_ONLY_VALUE
+    assert value_row.property_id == "P1"
+
+
 def test_blank_excel_code_is_not_a_difference_or_deletion():
     rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\t\t")
     assert _status(rows, "value", "White") == CODE_BLANK
