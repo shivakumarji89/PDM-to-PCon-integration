@@ -176,14 +176,6 @@ class ImportCompareDialog(QDialog):
         self._input.textChanged.connect(self._on_input_changed)
         lay.addWidget(self._input, 1)
 
-        row = QHBoxLayout()
-        self._compare_btn = QPushButton("Compare", w)
-        self._compare_btn.clicked.connect(self._compare)
-        row.addWidget(self._compare_btn)
-        clear = QPushButton("Clear", w)
-        clear.clicked.connect(self._input.clear)
-        row.addWidget(clear)
-        lay.addLayout(row)
         return w
 
     def _build_comparison_tab(self) -> QWidget:
@@ -576,9 +568,6 @@ class ImportCompareDialog(QDialog):
             self._mapping_counts.setText("Matched: 0 | Needs mapping: 0 | New values: 0")
 
     def _update_buttons(self) -> None:
-        text = self._input.toPlainText() if hasattr(self, "_input") else ""
-        can_compare = bool(text.strip()) and bool(self._config_base.currentData())
-        self._compare_btn.setEnabled(can_compare)
         fresh = bool(self._rows) and self._compared_text == self._active_compare_text and not self._stored_view
         self._overwrite_btn.setEnabled(fresh)
         self._merge_btn.setEnabled(fresh)
@@ -604,15 +593,6 @@ class ImportCompareDialog(QDialog):
             for c, text in enumerate((r.name, r.method, r.token, r.reason)):
                 self._res_table.setItem(i, c, _item(text, _METHOD_COLOURS.get(r.method)))
         self._res_table.resizeColumnsToContents()
-
-    # -- compare ---------------------------------------------------------
-    def _compare(self) -> None:
-        base = str(self._config_base.currentData() or "").strip()
-        if not base:
-            QMessageBox.information(self, "Import & Compare", "Select a Base Article before comparing.")
-            return
-        self._run_comparison(self._input.toPlainText(), base,
-                             self._config_name.text().strip() or base, "")
 
     def _run_comparison(self, text: str, base: str, base_name: str, set_id: str = "") -> None:
         snap = self._snapshot
