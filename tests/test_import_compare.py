@@ -302,6 +302,35 @@ def test_apply_code_and_name_changes_when_approved():
     assert {v.code: v.value for v in _assign(snap).values} == {"W": "White", "BK": "Black", "G": "Grae"}
 
 
+def test_merge_updates_blank_class_value_code_by_pdm_value_id():
+    snap = _snapshot()
+    _assign(snap).values[1].code = ""
+    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tBlack\\tBK\\t")
+    change = next(c for c in plan if c.action == "set_value_code")
+    assert change.value_id == "V2" and change.default_checked and not change.blocked
+
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, {change.id})
+
+    assert result.applied == [change.description]
+    assert {v.value_id: v.code for v in _assign(snap).values}["V2"] == "BK"
+    assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
+
+
+def test_merge_adds_pdm_value_missing_from_class_with_excel_code():
+    snap = _snapshot()
+    _assign(snap).values = [v for v in _assign(snap).values if v.value_id != "V2"]
+    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tBlack\\tBK\\t")
+    change = next(c for c in plan if c.action == "add_value")
+    assert change.value_id == "V2" and change.code == "BK" and change.default_checked
+
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, {change.id})
+
+    added = next(v for v in _assign(snap).values if v.value_id == "V2")
+    assert added.code == "BK" and added.value == "Black" and added.source == "pdm"
+    assert result.applied == [change.description]
+    assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
+
+
 def test_code_collision_is_blocked_and_duplicates_not_added():
     snap = _snapshot()
     plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tGrey\tG\t", "\t\t\t\tPurple\tG\t")
