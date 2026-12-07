@@ -297,8 +297,6 @@ class ImportCompareDialog(QDialog):
         return w
 
     def _refresh_configuration_sets(self, *_a) -> None:
-        if not hasattr(self, "_config_table"):
-            return
         snap = self._snapshot
         selected_base = self._config_base.currentData() if hasattr(self, "_config_base") else None
         bases: list[str] = []
@@ -307,86 +305,42 @@ class ImportCompareDialog(QDialog):
                 xocd = self._context.xocd_export_service
                 bases = xocd.base_codes_from_entries(xocd.base_code_entries(snap))
             except Exception:
-                # Keep previously saved sets accessible even if base identities
-                # cannot currently be resolved from the loaded snapshot.
                 bases = []
         existing_sets = list_configuration_sets(snap) if snap is not None else []
-        stored_bases = [
-            str(entry.get("base_article") or "").strip()
-            for entry in existing_sets
-        ]
-        for base in stored_bases:
+        saved_bases = {str(entry.get("base_article") or "").strip() for entry in existing_sets if str(entry.get("base_article") or "").strip()}
+        for entry in existing_sets:
+            base = str(entry.get("base_article") or "").strip()
             if base and base not in bases:
                 bases.append(base)
-
-        if hasattr(self, "_config_base"):
-            wanted = str(selected_base or "")
-            current_values = [
-                self._config_base.itemData(i) for i in range(self._config_base.count())
-            ]
-            desired_values = [None] + bases
-            if current_values != desired_values:
-                self._config_base.blockSignals(True)
-                self._config_base.clear()
-                self._config_base.addItem("- select Base Article -", None)
-                saved_base_codes = {
-                    str(entry.get("base_article") or "").strip()
-                    for entry in existing_sets
-                    if str(entry.get("base_article") or "").strip()
-                }
-                for base in bases:
-                    self._config_base.addItem(base, base)
-                    index = self._config_base.count() - 1
-                    if base in saved_base_codes:
-                        self._config_base.setItemData(index, QColor("#dff0d8"), Qt.ItemDataRole.BackgroundRole)
-                        self._config_base.setItemData(index, QColor("#245b2a"), Qt.ItemDataRole.ForegroundRole)
-                        self._config_base.setItemData(
-                            index, "Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
-                    else:
-                        self._config_base.setItemData(index, QColor("#fff3cd"), Qt.ItemDataRole.BackgroundRole)
-                        self._config_base.setItemData(index, QColor("#795500"), Qt.ItemDataRole.ForegroundRole)
-                        self._config_base.setItemData(
-                            index, "No Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
-                restore = self._config_base.findData(wanted) if wanted else 0
-                self._config_base.setCurrentIndex(restore if restore >= 0 else 0)
-                self._config_base.blockSignals(False)
-
-            # Refresh the saved/unsaved colors even when the list of Base Article
-            # entries itself has not changed (for example immediately after saving).
-            saved_base_codes = {
-                str(entry.get("base_article") or "").strip()
-                for entry in existing_sets
-                if str(entry.get("base_article") or "").strip()
-            }
-            for index in range(1, self._config_base.count()):
-                base = str(self._config_base.itemData(index) or "").strip()
-                if base in saved_base_codes:
-                    self._config_base.setItemData(index, QColor("#dff0d8"), Qt.ItemDataRole.BackgroundRole)
-                    self._config_base.setItemData(index, QColor("#245b2a"), Qt.ItemDataRole.ForegroundRole)
-                    self._config_base.setItemData(index, "Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
-                else:
-                    self._config_base.setItemData(index, QColor("#fff3cd"), Qt.ItemDataRole.BackgroundRole)
-                    self._config_base.setItemData(index, QColor("#795500"), Qt.ItemDataRole.ForegroundRole)
-                    self._config_base.setItemData(index, "No Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
-
-        # Keep every saved Base Article visible here. Changing the import-tab
-        # selection must not hide configuration sets saved for other articles.
-        rows = list_configuration_sets(snap) if snap is not None else []
-        self._config_rows = rows
+        wanted = str(selected_base or "")
+        current_values = [self._config_base.itemData(i) for i in range(self._config_base.count())]
+        if current_values != [None] + bases:
+            self._config_base.blockSignals(True)
+            self._config_base.clear()
+            self._config_base.addItem("- select Base Article -", None)
+            for base in bases:
+                self._config_base.addItem(base, base)
+                index = self._config_base.count() - 1
+                saved = base in saved_bases
+                self._config_base.setItemData(index, QColor("#dff0d8" if saved else "#fff3cd"), Qt.ItemDataRole.BackgroundRole)
+                self._config_base.setItemData(index, QColor("#245b2a" if saved else "#795500"), Qt.ItemDataRole.ForegroundRole)
+                self._config_base.setItemData(index, "Configuration Set saved" if saved else "No Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
+            restore = self._config_base.findData(wanted) if wanted else 0
+            self._config_base.setCurrentIndex(restore if restore >= 0 else 0)
+            self._config_base.blockSignals(False)
+        for index in range(1, self._config_base.count()):
+            base = str(self._config_base.itemData(index) or "").strip()
+            saved = base in saved_bases
+            self._config_base.setItemData(index, QColor("#dff0d8" if saved else "#fff3cd"), Qt.ItemDataRole.BackgroundRole)
+            self._config_base.setItemData(index, QColor("#245b2a" if saved else "#795500"), Qt.ItemDataRole.ForegroundRole)
+            self._config_base.setItemData(index, "Configuration Set saved" if saved else "No Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
         self._refresh_comparison_set_choices()
-        self._config_table.setRowCount(len(rows))
-        for i, entry in enumerate(rows):
-            values = [
-                entry.get("base_article", ""),
-                entry.get("name", ""),
-                entry.get("source_sheet", ""),
-                f"{entry.get('layout', '')} / {entry.get('analysed_rows', len(entry.get('prefixes', [])))}",
-                entry.get("analysis_status", "Not analysed"),
-            ]
-            for col, value in enumerate(values):
-                self._config_table.setItem(i, col, _item(str(value), data=entry.get("id") if col == 0 else None))
-        self._config_table.resizeRowsToContents()
-
+        selected_id = self._comparison_set.currentData() if hasattr(self, "_comparison_set") else None
+        has_set = bool(selected_id and get_configuration_set(snap, str(selected_id)))
+        for name in ("_analyse_set_btn", "_remove_set_btn", "_preview_dependencies_btn"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.setEnabled(has_set)
     def _refresh_comparison_set_choices(self) -> None:
         if not hasattr(self, "_comparison_set"):
             return
