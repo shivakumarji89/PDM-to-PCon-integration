@@ -703,7 +703,8 @@ class ImportCompareDialog(QDialog):
                     combo.addItem("- leave unmatched -", "__skip__")
                     already = {
                         str(row.property_id) for row in self._rows
-                        if row.kind == "property" and row.property_id and row.xl_row != feature.row
+                        if row.kind == "property" and row.property_id and row.xl_row
+                        and row.xl_row != feature.row
                     }
                     for prop in self._comparison_pdm:
                         if prop.id not in already:
