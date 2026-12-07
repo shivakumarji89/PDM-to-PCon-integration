@@ -141,17 +141,14 @@ class ImportCompareDialog(QDialog):
         w = QWidget(self)
         lay = QVBoxLayout(w)
         top = QHBoxLayout()
-        top.addWidget(QLabel("Import type:", w))
+        # Import Identify is always operated in Generic mode. Base Article
+        # selection is handled separately by the configuration-set controls.
         self._mode = QComboBox(w)
-        self._mode.addItem("Article-based", MODE_ARTICLE)
         self._mode.addItem("Generic", MODE_GENERIC)
-        self._mode.currentIndexChanged.connect(self._on_mode_changed)
-        top.addWidget(self._mode)
         self._label = QLineEdit(w)
-        self._label.setPlaceholderText("Generic import label (e.g. product family)")
         self._label.setText("Generic")
-        self._label.setMaximumWidth(300)
-        top.addWidget(self._label)
+        self._mode.setCurrentIndex(0)
+        self._label.hide()
         top.addStretch(1)
         lay.addLayout(top)
 
