@@ -91,7 +91,8 @@ class CompareRow:
     value_id: str = ""
     is_option: bool = False
     xl_row: int = 0
-    class_code: str = ""  # Current code stored in the target Class Creation class(es).
+    class_desc: str = ""  # Description stored in the selected Class Creation Attribute class.
+    class_code: str = ""  # Code stored in the selected Class Creation Attribute class.
 
 
 @dataclass
