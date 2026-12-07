@@ -150,6 +150,23 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
                         description=f"{label}: add '{r.xl_desc}' as {code} in {cls.name}", **common)
                 continue
             cur = by_id.get(r.value_id)
+            if cur is None and r.status == CODE_DIFF and r.value_id:
+                # The PDM value is valid, but this class does not carry it yet.
+                # Add the PDM-backed value using the Excel code; retain the PDM name.
+                new_code = (r.xl_code or "").strip()
+                if not new_code:
+                    add(action="info", description=f"{label}: '{r.pdm_desc}' has no Excel code",
+                        blocked="An empty Excel code cannot be applied.", **common)
+                elif new_code in by_code:
+                    add(action="info", description=f"{label}: add '{r.pdm_desc}' as {new_code}",
+                        blocked=f"Code {new_code} is already used by '{by_code[new_code][1]}' in {cls.name}.",
+                        **common)
+                else:
+                    add(action="add_value", value_id=r.value_id, code=new_code, value=r.pdm_desc or r.xl_desc,
+                        default_checked=True,
+                        description=f"{label}: add missing PDM value '{r.pdm_desc or r.xl_desc}' as {new_code} in {cls.name}",
+                        **common)
+                continue
             cur_code = cur[0] if cur else (r.pdm_code if r.pdm_code in by_code else "")
             if not cur_code or cur_code not in by_code:
                 add(action="info", description=f"{label}: '{r.pdm_desc}' ({r.pdm_code}) differs from Excel",
@@ -163,8 +180,9 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
             else:
                 new = r.xl_code.strip()
                 clash = new in by_code and new != cur_code
-                add(action="set_value_code", old_code=cur_code, code=new, value=r.xl_desc,
-                    is_difference=True, default_checked=overwrite and not clash,
+                add(action="set_value_code", old_code=cur_code, value_id=r.value_id,
+                    code=new, value=r.xl_desc, is_difference=True,
+                    default_checked=(overwrite or mode == MERGE) and not clash,
                     description=f"{label} '{by_code[cur_code][1]}': change order code {cur_code} -> {new} in {cls.name}"
                     " (changes how article codes decode)",
                     blocked=f"Code {new} is already used by another value in {cls.name}." if clash else "",
@@ -212,7 +230,10 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
             if c.code in codes or any(norm(v.value) == norm(c.value) for v in a.values):
                 result.skipped.append((c.description, "value or code already present"))
             else:
-                class_service.add_value(snapshot, c.class_id, c.property_id, c.code, c.value, source="manual")
+                class_service.add_value(
+                    snapshot, c.class_id, c.property_id, c.code, c.value,
+                    source="pdm" if c.value_id else "manual", value_id=c.value_id,
+                )
                 result.applied.append(c.description)
         elif c.action == "set_value_name":
             if c.old_code in codes and class_service.set_value_name(
@@ -221,8 +242,13 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
             else:
                 result.skipped.append((c.description, "value no longer in class"))
         elif c.action == "set_value_code":
-            if c.old_code in codes and class_service.set_value_code(
-                    snapshot, c.class_id, c.property_id, c.old_code, c.code):
+            if c.value_id:
+                updated = class_service.set_value_code_by_value_id(
+                    snapshot, c.class_id, c.property_id, c.value_id, c.code)
+            else:
+                updated = c.old_code in codes and class_service.set_value_code(
+                    snapshot, c.class_id, c.property_id, c.old_code, c.code)
+            if updated:
                 result.applied.append(c.description)
             else:
                 result.skipped.append((c.description, "value missing or new code already in use"))
