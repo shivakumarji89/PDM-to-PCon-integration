@@ -669,22 +669,123 @@ class ImportCompareDialog(QDialog):
         self._tabs.setCurrentIndex(1)
 
     def _render_rows(self, rows) -> None:
+        if hasattr(self, "_row_filter") and self._row_filter.currentText() == "Needs mapping only":
+            rows = [r for r in rows if r.status in (EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, AMBIGUOUS)]
+        self._table.setRowCount(0)
         self._table.setRowCount(len(rows))
+        unmatched = sum(1 for r in self._rows if r.status in (EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, AMBIGUOUS))
+        matched = sum(1 for r in self._rows if r.status in (MATCH, CODE_BLANK, CODE_DIFF))
+        new_values = sum(1 for value in self._value_mappings.values() if value == "__new__")
         for i, r in enumerate(rows):
             bg = _STATUS_COLOURS.get(r.status)
-            prefix = "" if r.kind == "property" else "    "
-            cells = [prefix + (r.property_label if r.kind == "property" else ""), r.pdm_desc, r.pdm_code,
+            cells = [r.property_label if r.kind == "property" else "", r.pdm_desc, r.pdm_code,
                      r.xl_desc, r.xl_code, r.status]
-            if r.kind == "value":
-                cells[0] = ""
-            for c, text in enumerate(cells):
-                it = _item(text, bg)
+            for col, value in enumerate(cells):
+                item = _item(value, bg)
                 if r.kind == "property":
-                    f = it.font()
-                    f.setBold(True)
-                    it.setFont(f)
-                self._table.setItem(i, c, it)
+                    font = item.font()
+                    font.setBold(True)
+                    item.setFont(font)
+                self._table.setItem(i, col, item)
+
+            if r.kind == "property" and r.status in (EXCEL_ONLY_PROPERTY, AMBIGUOUS):
+                feature = self._mapping_features.get(str(r.xl_row))
+                if feature is not None:
+                    combo = QComboBox(self._table)
+                    combo.addItem("- select PDM property -", None)
+                    combo.addItem("- leave unmatched -", "__skip__")
+                    already = {
+                        str(row.property_id) for row in self._rows
+                        if row.kind == "property" and row.property_id and row.xl_row != feature.row
+                    }
+                    for prop in self._comparison_pdm:
+                        if prop.id not in already:
+                            combo.addItem(f"{prop.name} [{prop.code or 'no code'}]", prop.id)
+                    current = self._property_mappings.get(str(feature.row))
+                    combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
+                    combo.currentIndexChanged.connect(
+                        lambda _index, key=str(feature.row), widget=combo:
+                            self._on_property_mapping_changed(key, widget.currentData()))
+                    self._table.setCellWidget(i, 1, combo)
+
+            elif r.kind == "value" and r.status in (EXCEL_ONLY_VALUE, AMBIGUOUS) and r.property_id:
+                mapping = self._mapping_for_value_row(r)
+                if mapping is not None:
+                    feature, excel_value = mapping
+                    prop = next((p for p in self._comparison_pdm if p.id == r.property_id), None)
+                    if prop is not None:
+                        combo = QComboBox(self._table)
+                        combo.addItem("- select PDM value -", None)
+                        combo.addItem("- add as new Class Creation value -", "__new__")
+                        combo.addItem("- leave unmatched -", "__skip__")
+                        for pdm_value in prop.values:
+                            combo.addItem(f"{pdm_value.value} [{pdm_value.code or 'no code'}]", str(pdm_value.id))
+                        key = f"{feature.row}:{excel_value.row}"
+                        current = self._value_mappings.get(key)
+                        combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
+                        combo.currentIndexChanged.connect(
+                            lambda _index, mapping_key=key, widget=combo:
+                                self._on_value_mapping_changed(mapping_key, widget.currentData()))
+                        self._table.setCellWidget(i, 1, combo)
+
         self._table.resizeColumnsToContents()
+        self._table.horizontalHeader().setStretchLastSection(True)
+        if hasattr(self, "_mapping_counts"):
+            self._mapping_counts.setText(
+                f"Matched: {matched} | Needs mapping: {unmatched} | New values: {new_values}")
+
+    def _mapping_for_value_row(self, row):
+        for feature in self._sheet.features if self._sheet else []:
+            if (feature.name or feature.description) != row.property_label:
+                continue
+            for value in feature.values:
+                if value.row == row.xl_row:
+                    return feature, value
+        return None
+
+    def _rebuild_after_mapping(self) -> None:
+        if self._sheet is None or not self._comparison_pdm:
+            return
+        self._rows = comparer.compare_sheet(
+            self._sheet, self._comparison_pdm, list_pdm_only=True,
+            property_mappings=self._property_mappings,
+            value_mappings=self._value_mappings)
+        self._render_rows(self._rows)
+        counts = comparer.summarize(self._rows)
+        self._summary.setText(
+            f"{self._comparison_base} | {self._comparison_base_name}: "
+            + "; ".join(f"{count} {status}" for status, count in counts.items()))
+        self._update_buttons()
+
+    def _on_property_mapping_changed(self, row_key: str, value) -> None:
+        if value is None:
+            self._property_mappings.pop(row_key, None)
+        else:
+            self._property_mappings[row_key] = str(value)
+        self._rebuild_after_mapping()
+
+    def _on_value_mapping_changed(self, mapping_key: str, value) -> None:
+        if value is None:
+            self._value_mappings.pop(mapping_key, None)
+        else:
+            self._value_mappings[mapping_key] = str(value)
+        self._rebuild_after_mapping()
+
+    def _save_manual_mappings(self) -> None:
+        snap = self._snapshot
+        if snap is None or not self._active_set_id:
+            QMessageBox.information(self, "Save mappings", "Select and compare a saved Configuration Set first.")
+            return
+        entry = get_configuration_set(snap, self._active_set_id)
+        if entry is None:
+            QMessageBox.warning(self, "Save mappings", "The selected Configuration Set could not be found.")
+            return
+        entry["manual_mappings"] = {
+            "properties": dict(self._property_mappings),
+            "values": dict(self._value_mappings),
+        }
+        self._touch()
+        QMessageBox.information(self, "Save mappings", "Manual mappings saved with this Configuration Set.")
 
     # -- decisions ---------------------------------------------------------
     def _decide(self, action: str) -> None:
