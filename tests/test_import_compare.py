@@ -205,7 +205,7 @@ def test_value_name_match_handles_one_clear_typo_and_keeps_code_difference_visib
 
 def test_manual_leave_unmatched_value_does_not_auto_match_by_code():
     snap = _snapshot()
-    sheet = parse_sheet(_sheet("NV100\\tColour\\t\\tCOL\\tWhite\\tW\\t"))
+    sheet = parse_sheet(_sheet("NV100\tColour\t\tCOL\tWhite\tW\t"))
     feature = sheet.features[0]
     value = feature.values[0]
     ids = {a for a, b in ENTRIES if b == "NV100"}
@@ -220,8 +220,8 @@ def test_manual_leave_unmatched_value_does_not_auto_match_by_code():
 def test_duplicate_manual_property_assignment_is_not_reused_for_multiple_excel_properties():
     snap = _snapshot()
     sheet = parse_sheet(_sheet(
-        "NV100\\tColour\\tColour\\tCOL\\tWhite\\tW\\t",
-        "NV100\\tWidth\\tWidth\\tWID\\t1200\\t12\\t",
+        "NV100\tColour\tColour\tCOL\tWhite\tW\t",
+        "NV100\tWidth\tWidth\tWID\t1200\t12\t",
     ))
     first, second = sheet.features
     pdm = [
@@ -305,7 +305,7 @@ def test_apply_code_and_name_changes_when_approved():
 def test_merge_updates_blank_class_value_code_by_pdm_value_id():
     snap = _snapshot()
     _assign(snap).values[1].code = ""
-    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tBlack\\tBK\\t")
+    plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tBlack\tBK\t")
     change = next(c for c in plan if c.action == "set_value_code")
     assert change.value_id == "V2" and change.default_checked and not change.blocked
 
@@ -319,7 +319,7 @@ def test_merge_updates_blank_class_value_code_by_pdm_value_id():
 def test_merge_adds_pdm_value_missing_from_class_with_excel_code():
     snap = _snapshot()
     _assign(snap).values = [v for v in _assign(snap).values if v.value_id != "V2"]
-    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tBlack\\tBK\\t")
+    plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tBlack\tBK\t")
     change = next(c for c in plan if c.action == "add_value")
     assert change.value_id == "V2" and change.code == "BK" and change.default_checked
 
