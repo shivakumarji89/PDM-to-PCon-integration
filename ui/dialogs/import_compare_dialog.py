@@ -771,7 +771,11 @@ class ImportCompareDialog(QDialog):
         return None
 
     def _class_creation_value_codes(self, snapshot, base: str) -> dict[tuple[str, str], str]:
-        """Read current Class Creation codes for the selected base's Attribute classes."""
+        """Resolve Class Creation codes by linked PDM value ID, then by value text.
+
+        Older/manual ClassValue rows may not retain a PDM value_id, so the text
+        fallback is required to show their existing code in Import & Compare.
+        """
         engineering = getattr(snapshot, "engineering", None)
         classes = list(getattr(engineering, "classes", None) or [])
         attribute_classes = [
@@ -784,14 +788,36 @@ class ImportCompareDialog(QDialog):
             and class_naming.class_kind(cls.name)
         ]
         pool = scoped or attribute_classes
+
+        def text_key(value: str) -> str:
+            return "".join(ch for ch in norm(value) if ch.isalnum())
+
+        pdm_by_property: dict[str, list] = {}
+        for prop in getattr(snapshot, "properties", None) or []:
+            pdm_by_property[str(prop.id)] = list(getattr(prop, "values", None) or [])
+        for value in getattr(snapshot, "property_values", None) or []:
+            pdm_by_property.setdefault(str(getattr(value, "property_id", "") or ""), []).append(value)
+
         codes: dict[tuple[str, str], set[str]] = {}
         for cls in pool:
             for assignment in cls.properties:
+                pid = str(assignment.property_id)
+                pdm_values = pdm_by_property.get(pid, [])
                 for value in assignment.values:
-                    value_id = str(getattr(value, "value_id", "") or "")
                     code = str(getattr(value, "code", "") or "").strip()
-                    if value_id and code:
-                        codes.setdefault((str(assignment.property_id), value_id), set()).add(code)
+                    if not code:
+                        continue
+                    value_id = str(getattr(value, "value_id", "") or "")
+                    linked = [pv for pv in pdm_values if value_id and str(pv.id) == value_id]
+                    if not linked:
+                        key = text_key(getattr(value, "value", ""))
+                        if key:
+                            linked = [
+                                pv for pv in pdm_values
+                                if text_key(getattr(pv, "value", "")) == key
+                            ]
+                    for pv in linked:
+                        codes.setdefault((pid, str(pv.id)), set()).add(code)
         return {key: " / ".join(sorted(values)) for key, values in codes.items()}
 
     def _rebuild_after_mapping(self) -> None:
