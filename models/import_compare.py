@@ -91,6 +91,7 @@ class CompareRow:
     value_id: str = ""
     is_option: bool = False
     xl_row: int = 0
+    class_code: str = ""  # Current code stored in the target Class Creation class(es).
 
 
 @dataclass
