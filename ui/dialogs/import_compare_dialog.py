@@ -201,6 +201,7 @@ class ImportCompareDialog(QDialog):
         self._comparison_set = QComboBox(w)
         self._comparison_set.setMinimumWidth(320)
         self._comparison_set.setToolTip("Select one saved Base Article configuration set to compare with current Class Creation data.")
+        self._comparison_set.currentIndexChanged.connect(self._on_comparison_set_selection_changed)
         source_row.addWidget(self._comparison_set, 1)
         compare_set = QPushButton("Compare Selected Set", w)
         compare_set.clicked.connect(self._compare_selected_configuration_set)
@@ -406,6 +407,11 @@ class ImportCompareDialog(QDialog):
         self._comparison_set.setCurrentIndex(restore if restore >= 0 else 0)
         self._comparison_set.blockSignals(False)
 
+    def _on_comparison_set_selection_changed(self, *_a) -> None:
+        if self._comparison_set.currentData() != self._active_set_id:
+            self._active_compare_text = ""
+            self._update_buttons()
+
     def _compare_selected_configuration_set(self) -> None:
         snap = self._snapshot
         set_id = self._comparison_set.currentData()
@@ -549,7 +555,10 @@ class ImportCompareDialog(QDialog):
         self._update_buttons()
 
     def _on_input_changed(self) -> None:
-        # Any edit invalidates the previous comparison: the user must compare again.
+        # Editing pasted data invalidates a paste-based comparison. A comparison
+        # loaded from a saved set remains tied to that saved set, not this text area.
+        if not self._active_set_id:
+            self._active_compare_text = self._input.toPlainText()
         self._update_buttons()
 
     def _reset_result(self) -> None:
