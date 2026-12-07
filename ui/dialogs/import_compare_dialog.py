@@ -811,23 +811,50 @@ class ImportCompareDialog(QDialog):
             QMessageBox.information(self, action, "There is nothing to apply: no change can be made to the "
                                     "Class Creation data from this comparison.")
             return
-        dlg = _ReviewDialog(action, plan, self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        approved = dlg.approved_ids()
-        if not approved:
-            QMessageBox.information(self, action, "No change was selected; nothing was applied.")
-            return
-        result = applier.apply_changes(snap, self._context.engineering_class_service, plan, approved)
+        if action == applier.MERGE:
+            # Merge is deliberately automatic: add only missing PDM-backed Attribute
+            # properties/values. Existing differences are left unchanged; blocked
+            # changes remain skipped. Overwrite retains its explicit review dialog.
+            approved = {
+                c.id for c in actionable
+                if c.action in ("add_property", "add_value") and c.default_checked
+            }
+            result = applier.apply_changes(
+                snap, self._context.engineering_class_service, plan, approved)
+        else:
+            dlg = _ReviewDialog(action, plan, self)
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            approved = dlg.approved_ids()
+            if not approved:
+                QMessageBox.information(self, action, "No change was selected; nothing was applied.")
+                return
+            result = applier.apply_changes(
+                snap, self._context.engineering_class_service, plan, approved)
         if result.applied:
             history.record_accepted(snap, self._current_key, action)
             self._touch()
             if self._on_applied:
                 self._on_applied()
         self._refresh_history()
-        msg = f"Applied {len(result.applied)} change(s)."
-        if result.skipped:
-            msg += f"\nSkipped {len(result.skipped)}:\n" + "\n".join(f"- {d}: {why}" for d, why in result.skipped[:15])
+        if action == applier.MERGE:
+            blocked = [(c.description, c.blocked) for c in plan if c.blocked]
+            skipped = result.skipped + blocked
+            unchanged = sum(
+                1 for c in actionable
+                if c.id not in approved and not c.blocked
+            )
+            msg = f"Added {len(result.applied)} missing item(s)."
+            if skipped:
+                msg += f"\nSkipped {len(skipped)} item(s):\n" + "\n".join(
+                    f"- {description}: {reason}" for description, reason in skipped[:15])
+            if unchanged:
+                msg += f"\nLeft {unchanged} existing difference(s) unchanged."
+        else:
+            msg = f"Applied {len(result.applied)} change(s)."
+            if result.skipped:
+                msg += f"\nSkipped {len(result.skipped)}:\n" + "\n".join(
+                    f"- {description}: {reason}" for description, reason in result.skipped[:15])
         if not result.applied:
             msg += "\nNo acceptance was recorded."
         QMessageBox.information(self, action, msg)
