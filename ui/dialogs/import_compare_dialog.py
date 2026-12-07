@@ -130,6 +130,7 @@ class ImportCompareDialog(QDialog):
         self._active_set_id = ""
         self._comparison_pdm = []
         self._property_mappings = {}
+        self._property_assignments = {}
         self._value_mappings = {}
         self._mapping_features = {}
         self._mapping_values = {}
@@ -524,6 +525,7 @@ class ImportCompareDialog(QDialog):
         self._rows, self._compared_text, self._current_key, self._stored_view = [], None, "", False
         self._comparison_pdm = []
         self._property_mappings = {}
+        self._property_assignments = {}
         self._value_mappings = {}
         self._mapping_features = {}
         self._mapping_values = {}
@@ -605,6 +607,9 @@ class ImportCompareDialog(QDialog):
             sheet, pdm, list_pdm_only=True,
             property_mappings=self._property_mappings,
             value_mappings=self._value_mappings)
+        # Automatic matching runs exactly once, here. From now on every Excel
+        # property row owns an explicit assignment that only the user changes.
+        self._property_assignments = self._assignments_from_rows(self._rows)
         self._compared_text, self._active_compare_text = text, text
         self._comparison_base, self._comparison_base_name = base, base_name
         self._active_set_id, self._stored_view = set_id, False
@@ -650,18 +655,13 @@ class ImportCompareDialog(QDialog):
                     combo.addItem("- select PDM property -", None)
                     combo.addItem("- leave unmatched -", "__skip__")
                     already = {
-                        str(row.property_id) for row in self._rows
-                        if row.kind == "property" and row.property_id and row.xl_row
-                        and row.xl_row != feature.row
+                        str(pid) for row_key, pid in self._property_assignments.items()
+                        if row_key != str(feature.row) and pid not in (None, "__skip__")
                     }
-                    already.update(
-                        str(mapped_id) for row_key, mapped_id in self._property_mappings.items()
-                        if row_key != str(feature.row) and mapped_id not in (None, "__skip__")
-                    )
                     for prop in self._comparison_pdm:
                         if prop.id not in already:
                             combo.addItem(f"{prop.name} [{prop.code or 'no code'}]", prop.id)
-                    current = self._property_mappings.get(str(feature.row)) or r.property_id
+                    current = self._property_assignments.get(str(feature.row)) or r.property_id
                     combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
                     combo.currentIndexChanged.connect(
                         lambda _index, key=str(feature.row), widget=combo:
@@ -713,7 +713,7 @@ class ImportCompareDialog(QDialog):
             return
         self._rows = comparer.compare_sheet(
             self._sheet, self._comparison_pdm, list_pdm_only=True,
-            property_mappings=self._property_mappings,
+            property_mappings=self._property_assignments,
             value_mappings=self._value_mappings)
         self._render_rows(self._rows)
         counts = comparer.summarize(self._rows)
@@ -722,41 +722,36 @@ class ImportCompareDialog(QDialog):
             + "; ".join(f"{count} {status}" for status, count in counts.items()))
         self._update_buttons()
 
-    def _on_property_mapping_changed(self, row_key: str, value) -> None:
-        # Freeze the current result for every other Excel property row before
-        # rebuilding the comparison. Otherwise automatic matching is recalculated
-        # after one row changes and can make the other dropdowns jump to different
-        # PDM properties.
-        for row in self._rows:
-            if row.kind == "property" and row.xl_row:
-                key = str(row.xl_row)
-                if key != row_key and key not in self._property_mappings:
-                    # Lock every other row to its current state. Use __skip__ for
-                    # unmatched rows so the comparer cannot auto-assign them a
-                    # different PDM property during this row's refresh.
-                    self._property_mappings[key] = (
-                        str(row.property_id) if row.property_id else "__skip__"
-                    )
+    @staticmethod
+    def _assignments_from_rows(rows) -> dict:
+        """One explicit assignment per Excel property row: PDM id, or "__skip__" if unmatched."""
+        return {
+            str(r.xl_row): (str(r.property_id) if r.property_id else "__skip__")
+            for r in rows if r.kind == "property" and r.xl_row
+        }
 
-        if value is None:
-            self._property_mappings.pop(row_key, None)
-        else:
-            # Keep property mapping one-to-one: remove any stale duplicate assignment
-            # left by an earlier version of the mapping workflow.
-            self._property_mappings = {
-                key: mapped for key, mapped in self._property_mappings.items()
-                if key == row_key or str(mapped) != str(value)
-            }
-            self._property_mappings[row_key] = str(value)
-        # Value assignments belong to the selected PDM property. Clear them if
-        # the user changes that property so stale value IDs cannot be reused.
-        feature = self._mapping_features.get(row_key)
-        if feature is not None:
-            prefix = f"{feature.row}:"
-            self._value_mappings = {
-                key: mapped for key, mapped in self._value_mappings.items()
-                if not key.startswith(prefix)
-            }
+    def _on_property_mapping_changed(self, row_key: str, value) -> None:
+        # Only this row's assignment changes. Every other row keeps its explicit
+        # assignment, so the rebuild below cannot re-run automatic matching.
+        row_key = str(row_key)
+        if row_key not in self._property_assignments:
+            return
+        new = "__skip__" if value in (None, "__skip__") else str(value)
+        if new == self._property_assignments[row_key]:
+            return
+        if new != "__skip__" and any(
+                k != row_key and v == new for k, v in self._property_assignments.items()):
+            # Already assigned to another row (the dropdowns do not offer it).
+            self._render_rows(self._rows)
+            return
+        self._property_assignments[row_key] = new
+        self._property_mappings[row_key] = new
+        # Value assignments belong to this row's PDM property; clear only this row's.
+        prefix = f"{row_key}:"
+        self._value_mappings = {
+            key: mapped for key, mapped in self._value_mappings.items()
+            if not key.startswith(prefix)
+        }
         self._rebuild_after_mapping()
 
     def _on_value_mapping_changed(self, mapping_key: str, value) -> None:
@@ -877,6 +872,7 @@ class ImportCompareDialog(QDialog):
         self._input.blockSignals(False)
         self._comparison_pdm = []
         self._property_mappings = {}
+        self._property_assignments = {}
         self._value_mappings = {}
         self._mapping_features = {}
         self._mapping_values = {}
