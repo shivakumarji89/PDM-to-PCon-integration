@@ -223,7 +223,7 @@ class ImportCompareDialog(QDialog):
         review_row.addWidget(self._preview_dependencies_btn)
         lay.addLayout(review_row)
         self._table = QTableWidget(0, 6, w)
-        self._table.setHorizontalHeaderLabels(["Property", "PDM Description", "Class Creation Code", "Excel Description", "Excel Code", "Status"])
+        self._table.setHorizontalHeaderLabels(["Property", "Class Creation Description", "Class Creation Code", "Excel Description", "Excel Code", "Status"])
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setAlternatingRowColors(True)
@@ -620,12 +620,13 @@ class ImportCompareDialog(QDialog):
         self._mapping_values = {
             f"{f.row}:{v.row}": (f, v) for f in sheet.features for v in f.values
         }
-        class_value_codes = self._class_creation_value_codes(snap, base)
+        class_property_names, class_values = self._class_creation_details(snap, base)
         self._rows = comparer.compare_sheet(
             sheet, pdm, list_pdm_only=True,
             property_mappings=self._property_mappings,
             value_mappings=self._value_mappings,
-            class_value_codes=class_value_codes)
+            class_property_names=class_property_names,
+            class_values=class_values)
         # Automatic matching runs exactly once, here. From now on every Excel
         # property row owns an explicit assignment that only the user changes.
         self._property_assignments = self._assignments_from_rows(self._rows)
@@ -654,7 +655,7 @@ class ImportCompareDialog(QDialog):
         new_values = sum(1 for value in self._value_mappings.values() if value == "__new__")
         for i, r in enumerate(rows):
             bg = _STATUS_COLOURS.get(r.status)
-            cells = [r.property_label if r.kind == "property" else "", r.pdm_desc, r.class_code,
+            cells = [r.property_label if r.kind == "property" else "", r.class_desc, r.class_code,
                      r.xl_desc, r.xl_code, r.status]
             for col, value in enumerate(cells):
                 item = _item(value, bg)
@@ -770,65 +771,59 @@ class ImportCompareDialog(QDialog):
                     return feature, value
         return None
 
-    def _class_creation_value_codes(self, snapshot, base: str) -> dict[tuple[str, str], str]:
-        """Resolve Class Creation codes by linked PDM value ID, then by value text.
-
-        Older/manual ClassValue rows may not retain a PDM value_id, so the text
-        fallback is required to show their existing code in Import & Compare.
-        """
-        engineering = getattr(snapshot, "engineering", None)
-        classes = list(getattr(engineering, "classes", None) or [])
-        attribute_classes = [
+    def _class_creation_details(self, snapshot, base: str):
+        """Return property names and value descriptions/codes from this base's Attribute class only."""
+        classes = list(getattr(getattr(snapshot, "engineering", None), "classes", None) or [])
+        target = next((
             cls for cls in classes
-            if class_naming.class_kind(cls.name) not in (class_naming.OPTION, class_naming.VISUAL)
-        ]
-        scoped = [
-            cls for cls in attribute_classes
-            if base and norm(class_naming.class_token(cls.name)) == norm(base)
-            and class_naming.class_kind(cls.name)
-        ]
-        pool = scoped or attribute_classes
+            if class_naming.class_kind(cls.name) == class_naming.ATTRIBUTE
+            and norm(class_naming.class_token(cls.name)) == norm(base)
+        ), None)
+        if target is None:
+            return {}, {}
 
-        def text_key(value: str) -> str:
+        def key(value: str) -> str:
             return "".join(ch for ch in norm(value) if ch.isalnum())
 
-        pdm_by_property: dict[str, list] = {}
+        pdm_by_property = {}
         for prop in getattr(snapshot, "properties", None) or []:
             pdm_by_property[str(prop.id)] = list(getattr(prop, "values", None) or [])
         for value in getattr(snapshot, "property_values", None) or []:
             pdm_by_property.setdefault(str(getattr(value, "property_id", "") or ""), []).append(value)
 
-        codes: dict[tuple[str, str], set[str]] = {}
-        for cls in pool:
-            for assignment in cls.properties:
-                pid = str(assignment.property_id)
-                pdm_values = pdm_by_property.get(pid, [])
-                for value in assignment.values:
-                    code = str(getattr(value, "code", "") or "").strip()
-                    if not code:
-                        continue
-                    value_id = str(getattr(value, "value_id", "") or "")
-                    linked = [pv for pv in pdm_values if value_id and str(pv.id) == value_id]
-                    if not linked:
-                        key = text_key(getattr(value, "value", ""))
-                        if key:
-                            linked = [
-                                pv for pv in pdm_values
-                                if text_key(getattr(pv, "value", "")) == key
-                            ]
-                    for pv in linked:
-                        codes.setdefault((pid, str(pv.id)), set()).add(code)
-        return {key: " / ".join(sorted(values)) for key, values in codes.items()}
+        property_names = {}
+        class_values = {}
+        for assignment in getattr(target, "properties", None) or []:
+            pid = str(getattr(assignment, "property_id", "") or "")
+            if not pid:
+                continue
+            name = str(getattr(assignment, "property_name", "") or "").strip()
+            if name:
+                property_names[pid] = name
+            pdm_values = pdm_by_property.get(pid, [])
+            for value in getattr(assignment, "values", None) or []:
+                desc = str(getattr(value, "value", "") or "").strip()
+                code = str(getattr(value, "code", "") or "").strip()
+                value_id = str(getattr(value, "value_id", "") or "")
+                matches = [pv for pv in pdm_values if value_id and str(getattr(pv, "id", "")) == value_id]
+                if not matches and key(desc):
+                    text_matches = [pv for pv in pdm_values if key(getattr(pv, "value", "")) == key(desc)]
+                    if len(text_matches) == 1:
+                        matches = text_matches
+                for pv in matches:
+                    class_values[(pid, str(pv.id))] = (desc, code)
+        return property_names, class_values
 
     def _rebuild_after_mapping(self) -> None:
         if self._sheet is None or not self._comparison_pdm:
             return
-        class_value_codes = self._class_creation_value_codes(self._snapshot, self._comparison_base)
+        class_property_names, class_values = self._class_creation_details(self._snapshot, self._comparison_base)
         self._rows = comparer.compare_sheet(
             self._sheet, self._comparison_pdm, list_pdm_only=True,
             property_mappings=self._property_assignments,
             value_mappings=self._value_mappings,
-            class_value_codes=class_value_codes)
+            class_property_names=class_property_names,
+            class_values=class_values)
         self._render_rows(self._rows)
         counts = comparer.summarize(self._rows)
         self._summary.setText(
