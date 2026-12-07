@@ -875,6 +875,15 @@ class ImportCompareDialog(QDialog):
             result = applier.apply_changes(
                 snap, self._context.engineering_class_service, plan, approved)
         if result.applied:
+            # Keep the user's property/value mapping decisions with the saved
+            # Configuration Set so the same Excel input can be compared again.
+            if self._active_set_id:
+                saved_set = get_configuration_set(snap, self._active_set_id)
+                if saved_set is not None:
+                    saved_set["manual_mappings"] = {
+                        "properties": dict(self._property_assignments),
+                        "values": dict(self._value_mappings),
+                    }
             history.record_accepted(snap, self._current_key, action)
             self._touch()
             if self._on_applied:
