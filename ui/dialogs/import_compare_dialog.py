@@ -387,6 +387,24 @@ class ImportCompareDialog(QDialog):
                 self._config_base.setCurrentIndex(restore if restore >= 0 else 0)
                 self._config_base.blockSignals(False)
 
+            # Refresh the saved/unsaved colors even when the list of Base Article
+            # entries itself has not changed (for example immediately after saving).
+            saved_base_codes = {
+                str(entry.get("base_article") or "").strip()
+                for entry in existing_sets
+                if str(entry.get("base_article") or "").strip()
+            }
+            for index in range(1, self._config_base.count()):
+                base = str(self._config_base.itemData(index) or "").strip()
+                if base in saved_base_codes:
+                    self._config_base.setItemData(index, QColor("#dff0d8"), Qt.ItemDataRole.BackgroundRole)
+                    self._config_base.setItemData(index, QColor("#245b2a"), Qt.ItemDataRole.ForegroundRole)
+                    self._config_base.setItemData(index, "Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
+                else:
+                    self._config_base.setItemData(index, QColor("#fff3cd"), Qt.ItemDataRole.BackgroundRole)
+                    self._config_base.setItemData(index, QColor("#795500"), Qt.ItemDataRole.ForegroundRole)
+                    self._config_base.setItemData(index, "No Configuration Set saved", Qt.ItemDataRole.ToolTipRole)
+
         # Keep every saved Base Article visible here. Changing the import-tab
         # selection must not hide configuration sets saved for other articles.
         rows = list_configuration_sets(snap) if snap is not None else []
