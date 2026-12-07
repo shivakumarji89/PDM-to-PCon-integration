@@ -135,7 +135,7 @@ def test_compare_statuses_description_and_code_independent():
 
 def test_manual_property_and_value_mappings_override_automatic_matching():
     snap = _snapshot()
-    sheet = parse_sheet(_sheet("NV100\\tPaint\\t\\t\\tIvory\\tI\\t"))
+    sheet = parse_sheet(_sheet("NV100\tPaint\t\t\tIvory\tI\t"))
     feature = sheet.features[0]
     value = feature.values[0]
     ids = {a for a, b in ENTRIES if b == "NV100"}
@@ -158,7 +158,7 @@ def test_manual_property_and_value_mappings_override_automatic_matching():
 
 def test_manual_add_as_new_value_keeps_value_as_excel_only():
     snap = _snapshot()
-    sheet = parse_sheet(_sheet("NV100\\tColour\\t\\tCOL\\tRed\\tR\\t"))
+    sheet = parse_sheet(_sheet("NV100\tColour\t\tCOL\tRed\tR\t"))
     feature = sheet.features[0]
     value = feature.values[0]
     ids = {a for a, b in ENTRIES if b == "NV100"}
@@ -175,7 +175,7 @@ def test_value_name_match_ignores_spacing_and_punctuation_before_code_comparison
     snap = _snapshot()
     rows = _compare(
         snap,
-        "NV100\\tColour\\t\\t\\tB-lack\\tBLK\\t",
+        "NV100\tColour\t\t\tB-lack\tBLK\t",
     )
     row = next(r for r in rows if r.kind == "value" and r.xl_desc == "B-lack")
     assert row.pdm_desc == "Black"
@@ -193,7 +193,7 @@ def test_value_name_match_handles_one_clear_typo_and_keeps_code_difference_visib
                              value="Anti-crush control box", code="AC"),
     ]
     snap.property_values = list(prop.values)
-    sheet = parse_sheet("NV100\\tControl Box\\t\\t\\tAnit-Crush Control Box\\tAX\\t")
+    sheet = parse_sheet("NV100\tControl Box\t\t\tAnit-Crush Control Box\tAX\t")
     rows = comparer.compare_sheet(sheet, [
         matcher.PdmProperty(prop.id, prop.name, prop.code, False, prop.values)
     ])
@@ -208,10 +208,19 @@ def test_blank_excel_code_is_not_a_difference_or_deletion():
     assert _status(rows, "value", "White") == CODE_BLANK
 
 
-def test_ambiguous_when_description_and_code_point_to_different_values():
+def test_matching_value_name_takes_precedence_and_reports_code_difference():
     rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\tB\t")
+    assert _status(rows, "value", "White") == CODE_DIFF
+
+
+def test_duplicate_matching_value_names_remain_ambiguous():
+    snap = _snapshot()
+    snap.properties[0].values.append(
+        PropertyValue(id="V1_DUP", property_id="P1", value="White", code="W2"))
+    sheet = parse_sheet(_sheet("NV100\tColour\t\t\tWhite\tW\t"))
+    pdm = [matcher.PdmProperty("P1", "Colour", "COL", False, snap.properties[0].values)]
+    rows = comparer.compare_sheet(sheet, pdm)
     assert _status(rows, "value", "White") == AMBIGUOUS
-    assert comparer.needs_review(rows, parse_sheet(_sheet("NV100\tColour\t\t\tWhite\tB\t")))
 
 
 # -- plan / apply -----------------------------------------------------------
