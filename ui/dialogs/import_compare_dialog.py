@@ -11,7 +11,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog,
 )
 
 from models.import_compare import (
@@ -610,7 +610,91 @@ class ImportCompareDialog(QDialog):
             QMessageBox.warning(self, "Import & Compare",
                                 f"The PDM snapshot carries no properties for Base Article {base}.")
             return
-        self._rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True)
+        saved_set = get_configuration_set(snap, set_id) if set_id else None
+        saved_mappings = (saved_set or {}).get("manual_mappings") or {}
+        property_mappings = dict(saved_mappings.get("properties") or {})
+        value_mappings = dict(saved_mappings.get("values") or {})
+
+        # First pass uses automatic matching plus mappings previously saved for this set.
+        rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
+                                      property_mappings=property_mappings,
+                                      value_mappings=value_mappings)
+        properties_by_id = {p.id: p for p in pdm}
+
+        # Resolve unmatched/ambiguous properties explicitly. Only existing PDM Attribute
+        # properties are offered; PDM source properties are never created or modified.
+        for feature in sheet.features:
+            property_row = next((r for r in rows if r.kind == "property" and r.xl_row == feature.row), None)
+            if property_row is None or property_row.property_id:
+                continue
+            key = str(feature.row)
+            if key not in property_mappings:
+                choices = ["- leave unmatched -"] + [
+                    f"{p.name} [{p.code or 'no code'}] (ID: {p.id})" for p in pdm
+                ]
+                choice, ok = QInputDialog.getItem(
+                    self, "Map Excel Property",
+                    f"Excel property '{feature.name or feature.description}' has no unique PDM match.\\n"
+                    "Select the corresponding PDM Attribute property:",
+                    choices, 0, False)
+                if not ok:
+                    return
+                if choice != choices[0]:
+                    selected = next((p for p in pdm if f"{p.name} [{p.code or 'no code'}] (ID: {p.id})" == choice), None)
+                    if selected:
+                        property_mappings[key] = selected.id
+
+        rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
+                                      property_mappings=property_mappings,
+                                      value_mappings=value_mappings)
+
+        # Then resolve unmatched/ambiguous values under each now-mapped property.
+        for feature in sheet.features:
+            prop_row = next((r for r in rows if r.kind == "property" and r.xl_row == feature.row), None)
+            prop_id = (property_mappings.get(str(feature.row)) or
+                       (prop_row.property_id if prop_row else ""))
+            prop = properties_by_id.get(str(prop_id))
+            if prop is None:
+                continue
+            for value in feature.values:
+                value_key = f"{feature.row}:{value.row}"
+                if value_key in value_mappings:
+                    continue
+                value_row = next((r for r in rows if r.kind == "value" and
+                                  r.property_label == (feature.name or feature.description) and
+                                  r.xl_row == value.row), None)
+                if value_row is None or value_row.status not in (EXCEL_ONLY_VALUE, AMBIGUOUS):
+                    continue
+                value_choices = ["- add as a new Class Creation value -", "- leave unmatched -"] + [
+                    f"{v.value} [{v.code or 'no code'}] (ID: {v.id})" for v in prop.values
+                ]
+                choice, ok = QInputDialog.getItem(
+                    self, "Map Excel Value",
+                    f"Excel value '{value.description}' under '{feature.name or feature.description}' "
+                    f"has no unique match in PDM property '{prop.name}'.\\n"
+                    "Select an existing PDM value or add it as new in Class Creation:",
+                    value_choices, 0, False)
+                if not ok:
+                    return
+                if choice == value_choices[0]:
+                    value_mappings[value_key] = "__new__"
+                elif choice != value_choices[1]:
+                    selected_value = next((v for v in prop.values
+                        if f"{v.value} [{v.code or 'no code'}] (ID: {v.id})" == choice), None)
+                    if selected_value:
+                        value_mappings[value_key] = str(selected_value.id)
+
+        # Persist manual decisions with the saved configuration set for reuse.
+        if saved_set is not None:
+            saved_set["manual_mappings"] = {
+                "properties": property_mappings,
+                "values": value_mappings,
+            }
+            self._touch()
+
+        self._rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
+                                             property_mappings=property_mappings,
+                                             value_mappings=value_mappings)
         self._compared_text, self._active_compare_text = text, text
         self._comparison_base, self._comparison_base_name = base, base_name
         self._active_set_id, self._stored_view = set_id, False
