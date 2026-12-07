@@ -11,7 +11,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from models.import_compare import (
@@ -128,6 +128,11 @@ class ImportCompareDialog(QDialog):
         self._comparison_base_name = ""
         self._active_compare_text = ""
         self._active_set_id = ""
+        self._comparison_pdm = []
+        self._property_mappings = {}
+        self._value_mappings = {}
+        self._mapping_features = {}
+        self._mapping_values = {}
 
         root = QVBoxLayout(self)
         self._tabs = QTabWidget(self)
@@ -198,6 +203,18 @@ class ImportCompareDialog(QDialog):
         self._summary = QLabel("Select a saved configuration set and compare it with the current Class Creation data.", w)
         self._summary.setWordWrap(True)
         lay.addWidget(self._summary)
+        review_row = QHBoxLayout()
+        self._mapping_counts = QLabel("Matched: 0 | Needs mapping: 0 | New values: 0", w)
+        review_row.addWidget(self._mapping_counts)
+        review_row.addStretch(1)
+        self._row_filter = QComboBox(w)
+        self._row_filter.addItems(["All rows", "Needs mapping only"])
+        self._row_filter.currentIndexChanged.connect(lambda *_: self._render_rows(self._rows))
+        review_row.addWidget(self._row_filter)
+        self._save_mappings_btn = QPushButton("Save mappings", w)
+        self._save_mappings_btn.clicked.connect(self._save_manual_mappings)
+        review_row.addWidget(self._save_mappings_btn)
+        lay.addLayout(review_row)
         self._table = QTableWidget(0, 6, w)
         self._table.setHorizontalHeaderLabels(["Property", "PDM Description", "PDM Code", "Excel Description", "Excel Code", "Status"])
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -625,96 +642,17 @@ class ImportCompareDialog(QDialog):
         }
         value_mappings = dict(saved_mappings.get("values") or {})
 
-        # First pass uses automatic matching plus mappings previously saved for this set.
-        rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
-                                      property_mappings=property_mappings,
-                                      value_mappings=value_mappings)
-
-        # Resolve unmatched/ambiguous properties explicitly. Only existing PDM Attribute
-        # properties are offered; PDM source properties are never created or modified.
-        for feature in sheet.features:
-            property_row = next((r for r in rows if r.kind == "property" and r.xl_row == feature.row), None)
-            if property_row is None or property_row.property_id:
-                continue
-            key = str(feature.row)
-            if key not in property_mappings:
-                already_assigned = {
-                    str(r.property_id) for r in rows
-                    if r.kind == "property" and r.xl_row and r.xl_row != feature.row and r.property_id
-                }
-                already_assigned.update(
-                    pid for row_key, pid in property_mappings.items()
-                    if row_key != key and pid != "__skip__"
-                )
-                choices = ["- leave unmatched -"] + [
-                    f"{p.name} [{p.code or 'no code'}] (ID: {p.id})"
-                    for p in pdm if p.id not in already_assigned
-                ]
-                choice, ok = QInputDialog.getItem(
-                    self, "Map Excel Property",
-                    f"Excel property '{feature.name or feature.description}' has no unique PDM match.\\n"
-                    "Select the corresponding PDM Attribute property:",
-                    choices, 0, False)
-                if not ok:
-                    return
-                if choice == choices[0]:
-                    property_mappings[key] = "__skip__"
-                else:
-                    selected = next((p for p in pdm if f"{p.name} [{p.code or 'no code'}] (ID: {p.id})" == choice), None)
-                    if selected:
-                        property_mappings[key] = selected.id
-
-        rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
-                                      property_mappings=property_mappings,
-                                      value_mappings=value_mappings)
-
-        # Then resolve unmatched/ambiguous values under each now-mapped property.
-        for feature in sheet.features:
-            prop_row = next((r for r in rows if r.kind == "property" and r.xl_row == feature.row), None)
-            prop_id = (property_mappings.get(str(feature.row)) or
-                       (prop_row.property_id if prop_row else ""))
-            prop = properties_by_id.get(str(prop_id))
-            if prop is None:
-                continue
-            for value in feature.values:
-                value_key = f"{feature.row}:{value.row}"
-                if value_key in value_mappings:
-                    continue
-                value_row = next((r for r in rows if r.kind == "value" and
-                                  r.property_label == (feature.name or feature.description) and
-                                  r.xl_row == value.row), None)
-                if value_row is None or value_row.status not in (EXCEL_ONLY_VALUE, AMBIGUOUS):
-                    continue
-                value_choices = ["- add as a new Class Creation value -", "- leave unmatched -"] + [
-                    f"{v.value} [{v.code or 'no code'}] (ID: {v.id})" for v in prop.values
-                ]
-                choice, ok = QInputDialog.getItem(
-                    self, "Map Excel Value",
-                    f"Excel value '{value.description}' under '{feature.name or feature.description}' "
-                    f"has no unique match in PDM property '{prop.name}'.\\n"
-                    "Select an existing PDM value or add it as new in Class Creation:",
-                    value_choices, 0, False)
-                if not ok:
-                    return
-                if choice == value_choices[0]:
-                    value_mappings[value_key] = "__new__"
-                elif choice != value_choices[1]:
-                    selected_value = next((v for v in prop.values
-                        if f"{v.value} [{v.code or 'no code'}] (ID: {v.id})" == choice), None)
-                    if selected_value:
-                        value_mappings[value_key] = str(selected_value.id)
-
-        # Persist manual decisions with the saved configuration set for reuse.
-        if saved_set is not None:
-            saved_set["manual_mappings"] = {
-                "properties": property_mappings,
-                "values": value_mappings,
-            }
-            self._touch()
-
-        self._rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
-                                             property_mappings=property_mappings,
-                                             value_mappings=value_mappings)
+        self._comparison_pdm = pdm
+        self._property_mappings = property_mappings
+        self._value_mappings = value_mappings
+        self._mapping_features = {str(f.row): f for f in sheet.features}
+        self._mapping_values = {
+            f"{f.row}:{v.row}": (f, v) for f in sheet.features for v in f.values
+        }
+        self._rows = comparer.compare_sheet(
+            sheet, pdm, list_pdm_only=True,
+            property_mappings=self._property_mappings,
+            value_mappings=self._value_mappings)
         self._compared_text, self._active_compare_text = text, text
         self._comparison_base, self._comparison_base_name = base, base_name
         self._active_set_id, self._stored_view = set_id, False
