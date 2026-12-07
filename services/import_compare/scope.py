@@ -63,7 +63,7 @@ def is_finish_name(name: str) -> bool:
     return bool(_FINISH.search(norm(name)))
 
 
-def _non_attribute_only_names(snapshot) -> dict[str, str]:
+def _non_attribute_only_names(snapshot, property_ids: set[str] | None = None) -> dict[str, str]:
     """Normalised names of Attribute properties that are assigned to classes and ONLY to
     non-Attribute (Option/Visual) classes. Property with no assignment stay Attributes."""
     eng = getattr(snapshot, "engineering", None)
@@ -76,6 +76,8 @@ def _non_attribute_only_names(snapshot) -> dict[str, str]:
             kinds.setdefault(str(a.property_id), set()).add(kind)
     out: dict[str, str] = {}
     for p in getattr(snapshot, "properties", None) or []:
+        if property_ids is not None and str(p.id) not in property_ids:
+            continue
         ks = kinds.get(str(p.id))
         if ks and class_naming.ATTRIBUTE not in ks:
             out[norm(p.name)] = "/".join(sorted(ks))
@@ -122,10 +124,20 @@ def _methods_by_name(snapshot, resolutions) -> dict[str, list[PropertyResolution
     return by_name
 
 
-def attribute_scope(sheet: ParsedSheet, snapshot, resolutions=None) -> ScopeResult:
-    """``resolutions`` = ``order_code_resolution_service.resolve_properties(snapshot, ...)``; when
-    omitted, no property is excluded for Order Code (the previous behaviour)."""
-    attr_names = {norm(p.name) for p in (getattr(snapshot, "properties", None) or [])}
+def attribute_scope(
+    sheet: ParsedSheet, snapshot, resolutions=None,
+    attribute_property_ids: set[str] | None = None,
+) -> ScopeResult:
+    """Scope features against PDM classification for the selected article.
+
+    attribute_property_ids is the selected Base Article's carried Attribute property IDs.
+    When omitted, all snapshot Attributes are considered for legacy/general callers.
+    """
+    scoped_properties = [
+        p for p in (getattr(snapshot, "properties", None) or [])
+        if attribute_property_ids is None or str(p.id) in attribute_property_ids
+    ]
+    attr_names = {norm(p.name) for p in scoped_properties}
     resolved = _methods_by_name(snapshot, resolutions)
 
     def method_of(name: str):
@@ -137,7 +149,7 @@ def attribute_scope(sheet: ParsedSheet, snapshot, resolutions=None) -> ScopeResu
         # A name shared by several properties is only excluded when ALL of them resolve.
         worst = next((r for r in rs if r.method == METHOD_REVIEW), None) or             next((r for r in rs if r.method == METHOD_SLICED), rs[0])
         return worst.method, worst
-    non_attr = _non_attribute_only_names(snapshot)
+    non_attr = _non_attribute_only_names(snapshot, attribute_property_ids)
     option_name_keys = _option_name_keys(snapshot)
     result = ScopeResult(sheet=replace(sheet, features=[], meta_features=[]))
     for f in sheet.features:
