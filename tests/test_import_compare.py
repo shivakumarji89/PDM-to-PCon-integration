@@ -193,7 +193,6 @@ def test_value_name_match_handles_one_clear_typo_and_keeps_code_difference_visib
                              value="Anti-crush control box", code="AC"),
     ]
     snap.property_values = list(prop.values)
-    feature = type(parse_sheet(_sheet("NV100\\tControl Box\\t\\t\\tAnit-Crush Control Box\\tAX\\t")).features[0])
     sheet = parse_sheet("NV100\\tControl Box\\t\\t\\tAnit-Crush Control Box\\tAX\\t")
     rows = comparer.compare_sheet(sheet, [
         matcher.PdmProperty(prop.id, prop.name, prop.code, False, prop.values)
