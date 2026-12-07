@@ -695,7 +695,10 @@ class ImportCompareDialog(QDialog):
                     item.setFont(font)
                 self._table.setItem(i, col, item)
 
-            if r.kind == "property" and r.status in (EXCEL_ONLY_PROPERTY, AMBIGUOUS):
+            if r.kind == "property" and r.xl_row:
+                # Every Excel property row is user-correctable, including properties
+                # that were matched automatically. The current automatic/manual match
+                # is preselected so the user can confirm it or assign another PDM property.
                 feature = self._mapping_features.get(str(r.xl_row))
                 if feature is not None:
                     combo = QComboBox(self._table)
@@ -709,7 +712,7 @@ class ImportCompareDialog(QDialog):
                     for prop in self._comparison_pdm:
                         if prop.id not in already:
                             combo.addItem(f"{prop.name} [{prop.code or 'no code'}]", prop.id)
-                    current = self._property_mappings.get(str(feature.row))
+                    current = self._property_mappings.get(str(feature.row)) or r.property_id
                     combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
                     combo.currentIndexChanged.connect(
                         lambda _index, key=str(feature.row), widget=combo:
