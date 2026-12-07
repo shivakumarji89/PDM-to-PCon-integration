@@ -77,6 +77,7 @@ def compare_sheet(
     sheet: ParsedSheet, pdm: list[PdmProperty], list_pdm_only: bool = True,
     property_mappings: dict[str, str] | None = None,
     value_mappings: dict[str, str] | None = None,
+    class_value_codes: dict[tuple[str, str], str] | None = None,
 ) -> list[CompareRow]:
     rows: list[CompareRow] = []
     used: set[str] = set()
@@ -110,7 +111,7 @@ def compare_sheet(
         used.add(prop.id)
         rows.append(CompareRow("property", label, prop.name, prop.code, xl_desc, feature.code,
                                _prop_status(feature, prop), prop.id, "", prop.is_option, feature.row))
-        rows.extend(_compare_values(feature, prop, label, value_mappings or {}))
+        rows.extend(_compare_values(feature, prop, label, value_mappings or {}, class_value_codes or {}))
     if list_pdm_only:
         for prop in pdm:
             if prop.id not in used:
@@ -132,7 +133,8 @@ def _compare_values(
             "value", label,
             (pv.value or "") if pv else "", (pv.code or "") if pv else "",
             v.description if v else "", v.code if v else "", status,
-            prop.id, str(pv.id) if pv is not None else "", prop.is_option, v.row if v else 0))
+            prop.id, str(pv.id) if pv is not None else "", prop.is_option, v.row if v else 0,
+            (class_value_codes or {}).get((str(prop.id), str(pv.id)), "") if pv is not None else ""))
 
     for v in feature.values:
         d, c = norm(v.description), v.code.strip()
