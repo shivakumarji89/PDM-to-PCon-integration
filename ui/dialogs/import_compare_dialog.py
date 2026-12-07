@@ -21,7 +21,8 @@ from models.import_compare import (
     MATCH, CODE_BLANK, MODE_ARTICLE, MODE_GENERIC, PDM_ONLY_PROPERTY, PDM_ONLY_VALUE,
 )
 from services.import_compare import applier, comparer, history, matcher, scope as attr_scope
-from services.import_compare.parser import parse_sheet
+from services.import_compare.parser import parse_sheet, norm
+from services.engineering import class_naming
 from services.import_compare.configuration_sets import (
     add_configuration_set, analyse_configuration_set, consolidated_configuration_dependencies,
     get_configuration_set, list_configuration_sets, remove_configuration_set,
@@ -222,7 +223,7 @@ class ImportCompareDialog(QDialog):
         review_row.addWidget(self._preview_dependencies_btn)
         lay.addLayout(review_row)
         self._table = QTableWidget(0, 6, w)
-        self._table.setHorizontalHeaderLabels(["Property", "PDM Description", "PDM Code", "Excel Description", "Excel Code", "Status"])
+        self._table.setHorizontalHeaderLabels(["Property", "PDM Description", "Class Creation Code", "Excel Description", "Excel Code", "Status"])
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setAlternatingRowColors(True)
@@ -619,10 +620,12 @@ class ImportCompareDialog(QDialog):
         self._mapping_values = {
             f"{f.row}:{v.row}": (f, v) for f in sheet.features for v in f.values
         }
+        class_value_codes = self._class_creation_value_codes(snap, base)
         self._rows = comparer.compare_sheet(
             sheet, pdm, list_pdm_only=True,
             property_mappings=self._property_mappings,
-            value_mappings=self._value_mappings)
+            value_mappings=self._value_mappings,
+            class_value_codes=class_value_codes)
         # Automatic matching runs exactly once, here. From now on every Excel
         # property row owns an explicit assignment that only the user changes.
         self._property_assignments = self._assignments_from_rows(self._rows)
@@ -651,7 +654,7 @@ class ImportCompareDialog(QDialog):
         new_values = sum(1 for value in self._value_mappings.values() if value == "__new__")
         for i, r in enumerate(rows):
             bg = _STATUS_COLOURS.get(r.status)
-            cells = [r.property_label if r.kind == "property" else "", r.pdm_desc, r.pdm_code,
+            cells = [r.property_label if r.kind == "property" else "", r.pdm_desc, r.class_code,
                      r.xl_desc, r.xl_code, r.status]
             for col, value in enumerate(cells):
                 item = _item(value, bg)
@@ -767,13 +770,39 @@ class ImportCompareDialog(QDialog):
                     return feature, value
         return None
 
+    def _class_creation_value_codes(self, snapshot, base: str) -> dict[tuple[str, str], str]:
+        """Read current Class Creation codes for the selected base's Attribute classes."""
+        engineering = getattr(snapshot, "engineering", None)
+        classes = list(getattr(engineering, "classes", None) or [])
+        attribute_classes = [
+            cls for cls in classes
+            if class_naming.class_kind(cls.name) not in (class_naming.OPTION, class_naming.VISUAL)
+        ]
+        scoped = [
+            cls for cls in attribute_classes
+            if base and norm(class_naming.class_token(cls.name)) == norm(base)
+            and class_naming.class_kind(cls.name)
+        ]
+        pool = scoped or attribute_classes
+        codes: dict[tuple[str, str], set[str]] = {}
+        for cls in pool:
+            for assignment in cls.properties:
+                for value in assignment.values:
+                    value_id = str(getattr(value, "value_id", "") or "")
+                    code = str(getattr(value, "code", "") or "").strip()
+                    if value_id and code:
+                        codes.setdefault((str(assignment.property_id), value_id), set()).add(code)
+        return {key: " / ".join(sorted(values)) for key, values in codes.items()}
+
     def _rebuild_after_mapping(self) -> None:
         if self._sheet is None or not self._comparison_pdm:
             return
+        class_value_codes = self._class_creation_value_codes(self._snapshot, self._comparison_base)
         self._rows = comparer.compare_sheet(
             self._sheet, self._comparison_pdm, list_pdm_only=True,
             property_mappings=self._property_assignments,
-            value_mappings=self._value_mappings)
+            value_mappings=self._value_mappings,
+            class_value_codes=class_value_codes)
         self._render_rows(self._rows)
         counts = comparer.summarize(self._rows)
         self._summary.setText(
