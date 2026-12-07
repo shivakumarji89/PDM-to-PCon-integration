@@ -132,6 +132,7 @@ class ImportCompareDialog(QDialog):
         self._active_compare_text = ""
         self._active_set_id = ""
         self._comparison_pdm = []
+        self._class_property_names = {}
         self._property_mappings = {}
         self._property_assignments = {}
         self._value_mappings = {}
@@ -621,6 +622,7 @@ class ImportCompareDialog(QDialog):
             f"{f.row}:{v.row}": (f, v) for f in sheet.features for v in f.values
         }
         class_property_names, class_values = self._class_creation_details(snap, base)
+        self._class_property_names = class_property_names
         self._rows = comparer.compare_sheet(
             sheet, pdm, list_pdm_only=True,
             property_mappings=self._property_mappings,
@@ -682,7 +684,11 @@ class ImportCompareDialog(QDialog):
                     }
                     for prop in self._comparison_pdm:
                         if prop.id not in already:
-                            combo.addItem(f"{prop.name} [{prop.code or 'no code'}]", prop.id)
+                            class_name = self._class_property_names.get(str(prop.id), "")
+                            display_name = class_name or prop.name
+                            if class_name and norm(class_name) != norm(prop.name):
+                                display_name += f" (PDM: {prop.name})"
+                            combo.addItem(f"{display_name} [{prop.code or 'no code'}]", prop.id)
                     current = self._property_assignments.get(str(feature.row)) or r.property_id
                     combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
                     combo.currentIndexChanged.connect(
