@@ -141,9 +141,9 @@ class ImportCompareDialog(QDialog):
         self._tabs.addTab(self._build_comparison_tab(), "2. Comparison")
         self._tabs.addTab(self._build_resolution_tab(), "3. Code Resolution")
         self._tabs.addTab(self._build_history_tab(), "4. History")
-        self._tabs.addTab(self._build_configuration_sets_tab(), "5. Configuration Sets")
         self._on_mode_changed()
         self._refresh_history()
+        self._refresh_configuration_sets()
 
     # -- construction --------------------------------------------------
     def _build_import_tab(self) -> QWidget:
@@ -156,6 +156,8 @@ class ImportCompareDialog(QDialog):
         self._config_base.setToolTip(
             "Choose the Base Article that this pasted configuration set belongs to.")
         config_row.addWidget(self._config_base, 1)
+        self._config_base.currentIndexChanged.connect(self._on_configuration_base_changed)
+        self._config_base.currentIndexChanged.connect(self._refresh_configuration_sets)
         config_row.addWidget(QLabel("Set name:", w))
         self._config_name = QLineEdit(w)
         self._config_name.setPlaceholderText("e.g. Standard Product")
@@ -206,6 +208,15 @@ class ImportCompareDialog(QDialog):
         self._save_mappings_btn = QPushButton("Save mappings", w)
         self._save_mappings_btn.clicked.connect(self._save_manual_mappings)
         review_row.addWidget(self._save_mappings_btn)
+        self._analyse_set_btn = QPushButton("Analyse Set", w)
+        self._analyse_set_btn.clicked.connect(self._analyse_configuration_set)
+        review_row.addWidget(self._analyse_set_btn)
+        self._remove_set_btn = QPushButton("Remove Set", w)
+        self._remove_set_btn.clicked.connect(self._remove_configuration_set)
+        review_row.addWidget(self._remove_set_btn)
+        self._preview_dependencies_btn = QPushButton("Preview Dependencies", w)
+        self._preview_dependencies_btn.clicked.connect(self._preview_configuration_dependencies)
+        review_row.addWidget(self._preview_dependencies_btn)
         lay.addLayout(review_row)
         self._table = QTableWidget(0, 6, w)
         self._table.setHorizontalHeaderLabels(["Property", "PDM Description", "PDM Code", "Excel Description", "Excel Code", "Status"])
@@ -284,53 +295,6 @@ class ImportCompareDialog(QDialog):
         self._history_table.itemDoubleClicked.connect(lambda *_: self._open_selected_history())
         lay.addWidget(self._history_table, 1)
         return w
-
-    def _build_configuration_sets_tab(self) -> QWidget:
-        w = QWidget(self)
-        lay = QVBoxLayout(w)
-        intro = QLabel(
-            "Store each pasted Base Article configuration set separately. Analyse each set independently; "
-            "unresolved mappings block inference. Nothing here changes PDM data or creates relations.",
-            w)
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
-
-        self._config_base.currentIndexChanged.connect(self._on_configuration_base_changed)
-        self._config_base.currentIndexChanged.connect(self._refresh_configuration_sets)
-
-        actions = QHBoxLayout()
-        analyse = QPushButton("Analyse Selected Set", w)
-        analyse.clicked.connect(self._analyse_configuration_set)
-        actions.addWidget(analyse)
-        remove = QPushButton("Remove Selected Set", w)
-        remove.clicked.connect(self._remove_configuration_set)
-        actions.addWidget(remove)
-        consolidate = QPushButton("Preview Consolidated Dependencies", w)
-        consolidate.clicked.connect(self._preview_configuration_dependencies)
-        actions.addWidget(consolidate)
-        actions.addStretch(1)
-        lay.addLayout(actions)
-
-        self._config_table = QTableWidget(0, 5, w)
-        self._config_table.setHorizontalHeaderLabels(
-            ["Base Article", "Set Name", "Source Sheet", "Layout / Rows", "Analysis Status"])
-        self._config_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._config_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._config_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._config_table.verticalHeader().setVisible(False)
-        self._config_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self._config_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self._config_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self._config_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        self._config_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        lay.addWidget(self._config_table, 2)
-        self._refresh_configuration_sets()
-        return w
-
-    def _on_configuration_base_changed(self, *_a) -> None:
-        base_article = self._config_base.currentData()
-        if base_article:
-            self._config_name.setText(str(base_article))
 
     def _refresh_configuration_sets(self, *_a) -> None:
         if not hasattr(self, "_config_table"):
