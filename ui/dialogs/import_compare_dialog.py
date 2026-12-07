@@ -632,8 +632,14 @@ class ImportCompareDialog(QDialog):
                 continue
             key = str(feature.row)
             if key not in property_mappings:
-                already_assigned = {pid for row_key, pid in property_mappings.items()
-                                    if row_key != key and pid != "__skip__"}
+                already_assigned = {
+                    str(r.property_id) for r in rows
+                    if r.kind == "property" and r.xl_row and r.xl_row != feature.row and r.property_id
+                }
+                already_assigned.update(
+                    pid for row_key, pid in property_mappings.items()
+                    if row_key != key and pid != "__skip__"
+                )
                 choices = ["- leave unmatched -"] + [
                     f"{p.name} [{p.code or 'no code'}] (ID: {p.id})"
                     for p in pdm if p.id not in already_assigned
