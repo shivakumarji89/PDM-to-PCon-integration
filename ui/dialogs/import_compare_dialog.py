@@ -726,10 +726,15 @@ class ImportCompareDialog(QDialog):
                         combo.addItem("- select PDM value -", None)
                         combo.addItem("- add as new Class Creation value -", "__new__")
                         combo.addItem("- leave unmatched -", "__skip__")
-                        for pdm_value in prop.values:
-                            combo.addItem(f"{pdm_value.value} [{pdm_value.code or 'no code'}]", str(pdm_value.id))
                         key = f"{feature.row}:{excel_value.row}"
                         current = self._value_mappings.get(key)
+                        already_used = {
+                            mapped for other_key, mapped in self._value_mappings.items()
+                            if other_key != key and mapped not in ("__new__", "__skip__")
+                        }
+                        for pdm_value in prop.values:
+                            if str(pdm_value.id) not in already_used or str(pdm_value.id) == str(current):
+                                combo.addItem(f"{pdm_value.value} [{pdm_value.code or 'no code'}]", str(pdm_value.id))
                         combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
                         combo.currentIndexChanged.connect(
                             lambda _index, mapping_key=key, widget=combo:
