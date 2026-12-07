@@ -103,7 +103,10 @@ def _compare_values(
     for v in feature.values:
         d, c = norm(v.description), v.code.strip()
         forced_id = (value_mappings or {}).get(f"{feature.row}:{v.row}")
-        if forced_id and forced_id != "__new__":
+        if forced_id == "__new__":
+            row(EXCEL_ONLY_VALUE, v)
+            continue
+        if forced_id:
             forced = next((p for p in pdm_vals if str(p.id) == str(forced_id)), None)
             if forced is not None and str(forced.id) not in taken:
                 taken.add(str(forced.id))
