@@ -44,13 +44,21 @@ def _prop_status(feature: ExcelFeature, prop: PdmProperty) -> str:
     return MATCH
 
 
-def compare_sheet(sheet: ParsedSheet, pdm: list[PdmProperty], list_pdm_only: bool = True) -> list[CompareRow]:
+def compare_sheet(
+    sheet: ParsedSheet, pdm: list[PdmProperty], list_pdm_only: bool = True,
+    property_mappings: dict[str, str] | None = None,
+    value_mappings: dict[str, str] | None = None,
+) -> list[CompareRow]:
     rows: list[CompareRow] = []
     used: set[str] = set()
     for feature in sheet.features:
         label = feature.name or feature.description
         xl_desc = feature.description or feature.name
-        prop, ambiguous = _pair_property(feature, pdm, used)
+        forced_property = (property_mappings or {}).get(str(feature.row))
+        prop = next((p for p in pdm if p.id == str(forced_property)), None) if forced_property else None
+        ambiguous = False
+        if prop is None and not forced_property:
+            prop, ambiguous = _pair_property(feature, pdm, used)
         if ambiguous:
             rows.append(CompareRow("property", label, "", "", xl_desc, feature.code, AMBIGUOUS,
                                    xl_row=feature.row))
@@ -68,7 +76,7 @@ def compare_sheet(sheet: ParsedSheet, pdm: list[PdmProperty], list_pdm_only: boo
         used.add(prop.id)
         rows.append(CompareRow("property", label, prop.name, prop.code, xl_desc, feature.code,
                                _prop_status(feature, prop), prop.id, "", prop.is_option, feature.row))
-        rows.extend(_compare_values(feature, prop, label))
+        rows.extend(_compare_values(feature, prop, label, value_mappings or {}))
     if list_pdm_only:
         for prop in pdm:
             if prop.id not in used:
@@ -77,7 +85,10 @@ def compare_sheet(sheet: ParsedSheet, pdm: list[PdmProperty], list_pdm_only: boo
     return rows
 
 
-def _compare_values(feature: ExcelFeature, prop: PdmProperty, label: str) -> list[CompareRow]:
+def _compare_values(
+    feature: ExcelFeature, prop: PdmProperty, label: str,
+    value_mappings: dict[str, str] | None = None,
+) -> list[CompareRow]:
     out: list[CompareRow] = []
     pdm_vals = list(prop.values)
     taken: set[str] = set()
@@ -91,6 +102,15 @@ def _compare_values(feature: ExcelFeature, prop: PdmProperty, label: str) -> lis
 
     for v in feature.values:
         d, c = norm(v.description), v.code.strip()
+        forced_id = (value_mappings or {}).get(f"{feature.row}:{v.row}")
+        if forced_id and forced_id != "__new__":
+            forced = next((p for p in pdm_vals if str(p.id) == str(forced_id)), None)
+            if forced is not None and str(forced.id) not in taken:
+                taken.add(str(forced.id))
+                status = MATCH if d == norm(forced.value) and (not c or c == (forced.code or "").strip()) else (
+                    DESC_DIFF if d != norm(forced.value) else CODE_DIFF)
+                row(status, v, forced)
+                continue
         by_desc = [p for p in pdm_vals if d and norm(p.value) == d and str(p.id) not in taken]
         by_code = [p for p in pdm_vals if c and (p.code or "").strip() == c and str(p.id) not in taken]
         if len(by_desc) > 1 or (by_desc and by_code and by_desc[0] is not by_code[0]):
