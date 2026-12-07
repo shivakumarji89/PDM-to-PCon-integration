@@ -1656,7 +1656,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "The imported MDB baseline is read-only. Switch to the PDM view to import.",
             )
             return
-        ImportCompareDialog(self._context, on_applied=self.refresh, parent=self).exec()
+        ImportCompareDialog(self._context, on_applied=self._on_import_compare_applied, parent=self).exec()
+
+    def _on_import_compare_applied(self) -> None:
+        """Refresh Class Creation and persist a successful Import & Compare apply."""
+        self.refresh()
+        window = self.window()
+        save_project = getattr(window, "_on_file_save", None)
+        if callable(save_project):
+            # Existing projects are overwritten in place; first apply prompts for
+            # the .mkproj destination through the normal Save Project workflow.
+            save_project()
 
     def _manage_mdb_classifications(self) -> None:
         """Edit imported MDB class purposes from inside Class Creation."""
