@@ -723,6 +723,16 @@ class ImportCompareDialog(QDialog):
         self._update_buttons()
 
     def _on_property_mapping_changed(self, row_key: str, value) -> None:
+        # Freeze the current result for every other Excel property row before
+        # rebuilding the comparison. Otherwise automatic matching is recalculated
+        # after one row changes and can make the other dropdowns jump to different
+        # PDM properties.
+        for row in self._rows:
+            if row.kind == "property" and row.xl_row and row.property_id:
+                key = str(row.xl_row)
+                if key != row_key and key not in self._property_mappings:
+                    self._property_mappings[key] = str(row.property_id)
+
         if value is None:
             self._property_mappings.pop(row_key, None)
         else:
