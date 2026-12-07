@@ -6,6 +6,8 @@ the change list and confirms. Parsing, matching, comparing and applying live in
 """
 from __future__ import annotations
 
+from copy import deepcopy
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
@@ -576,7 +578,11 @@ class ImportCompareDialog(QDialog):
         scope_result = attr_scope.attribute_scope(
             parsed_sheet, snap, self._resolutions(snap),
             attribute_property_ids=set(article_scope.property_ids))
-        self._sheet, sheet = scope_result.sheet, scope_result.sheet
+        # Wide-layout features share the header's row number. A row number alone
+        # cannot identify a property dropdown: use the source column as a stable,
+        # unique key for each feature without changing the parsed source sheet.
+        sheet = self._unique_feature_rows(scope_result.sheet)
+        self._sheet = sheet
         if not sheet.features:
             details = "\\n".join(scope_result.describe() + sheet.issues)
             QMessageBox.warning(self, "Import & Compare", details
@@ -721,6 +727,18 @@ class ImportCompareDialog(QDialog):
             f"{self._comparison_base} | {self._comparison_base_name}: "
             + "; ".join(f"{count} {status}" for status, count in counts.items()))
         self._update_buttons()
+
+    @staticmethod
+    def _unique_feature_rows(sheet):
+        """Give wide-layout feature mappings stable, distinct row keys per column."""
+        if sheet.layout != "wide":
+            return sheet
+        result = deepcopy(sheet)
+        for feature in result.features:
+            # Negative keys cannot collide with real positive Excel row numbers.
+            # Column numbers are stable when reopening the same saved sheet.
+            feature.row = -(feature.col + 1)
+        return result
 
     @staticmethod
     def _assignments_from_rows(rows) -> dict:
