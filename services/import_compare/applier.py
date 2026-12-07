@@ -168,7 +168,7 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
                         **common)
                 continue
             cur_code = cur[0] if cur else (r.pdm_code if r.pdm_code in by_code else "")
-            if not cur_code or cur_code not in by_code:
+            if cur is None and (not cur_code or cur_code not in by_code):
                 add(action="info", description=f"{label}: '{r.pdm_desc}' ({r.pdm_code}) differs from Excel",
                     blocked=f"The value is not in class {cls.name}.", **common)
                 continue
