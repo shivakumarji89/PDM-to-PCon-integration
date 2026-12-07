@@ -206,3 +206,21 @@ def test_conflicting_conditions_for_same_dependent_value_are_flagged():
     assert len(result["conflicts"]) == 1
     assert result["conflicts"][0]["value_ids"] == ["x"]
     assert len(result["conflicts"][0]["alternatives"]) == 2
+
+def test_saved_configuration_set_preserves_exact_excel_clipboard_text_through_snapshot_round_trip():
+    from models.snapshot import Snapshot
+    from services.snapshot_serialization import snapshot_from_dict, snapshot_to_dict
+
+    snap = Snapshot()
+    entry = add_configuration_set(snap, "ABC", "Standard", LONG)
+
+    assert entry["excel_text"] == LONG
+
+    restored = snapshot_from_dict(snapshot_to_dict(snap))
+    saved = get_configuration_set(restored, entry["id"])
+    assert saved is not None
+    assert saved["base_article"] == "ABC"
+    assert saved["name"] == "Standard"
+    assert saved["excel_text"] == LONG
+    assert saved["grid"] == entry["grid"]
+
