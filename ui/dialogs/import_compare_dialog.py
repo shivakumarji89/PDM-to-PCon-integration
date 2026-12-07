@@ -612,14 +612,17 @@ class ImportCompareDialog(QDialog):
             return
         saved_set = get_configuration_set(snap, set_id) if set_id else None
         saved_mappings = (saved_set or {}).get("manual_mappings") or {}
-        property_mappings = dict(saved_mappings.get("properties") or {})
+        properties_by_id = {p.id: p for p in pdm}
+        property_mappings = {
+            str(row): str(pid) for row, pid in (saved_mappings.get("properties") or {}).items()
+            if str(pid) == "__skip__" or str(pid) in properties_by_id
+        }
         value_mappings = dict(saved_mappings.get("values") or {})
 
         # First pass uses automatic matching plus mappings previously saved for this set.
         rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True,
                                       property_mappings=property_mappings,
                                       value_mappings=value_mappings)
-        properties_by_id = {p.id: p for p in pdm}
 
         # Resolve unmatched/ambiguous properties explicitly. Only existing PDM Attribute
         # properties are offered; PDM source properties are never created or modified.
@@ -629,8 +632,11 @@ class ImportCompareDialog(QDialog):
                 continue
             key = str(feature.row)
             if key not in property_mappings:
+                already_assigned = {pid for row_key, pid in property_mappings.items()
+                                    if row_key != key and pid != "__skip__"}
                 choices = ["- leave unmatched -"] + [
-                    f"{p.name} [{p.code or 'no code'}] (ID: {p.id})" for p in pdm
+                    f"{p.name} [{p.code or 'no code'}] (ID: {p.id})"
+                    for p in pdm if p.id not in already_assigned
                 ]
                 choice, ok = QInputDialog.getItem(
                     self, "Map Excel Property",
@@ -639,7 +645,9 @@ class ImportCompareDialog(QDialog):
                     choices, 0, False)
                 if not ok:
                     return
-                if choice != choices[0]:
+                if choice == choices[0]:
+                    property_mappings[key] = "__skip__"
+                else:
                     selected = next((p for p in pdm if f"{p.name} [{p.code or 'no code'}] (ID: {p.id})" == choice), None)
                     if selected:
                         property_mappings[key] = selected.id
