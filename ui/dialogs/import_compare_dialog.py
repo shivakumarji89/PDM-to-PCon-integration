@@ -565,8 +565,15 @@ class ImportCompareDialog(QDialog):
 
     def _reset_result(self) -> None:
         self._rows, self._compared_text, self._current_key, self._stored_view = [], None, "", False
+        self._comparison_pdm = []
+        self._property_mappings = {}
+        self._value_mappings = {}
+        self._mapping_features = {}
+        self._mapping_values = {}
         self._table.setRowCount(0)
         self._summary.setText("No comparison has been run yet.")
+        if hasattr(self, "_mapping_counts"):
+            self._mapping_counts.setText("Matched: 0 | Needs mapping: 0 | New values: 0")
 
     def _update_buttons(self) -> None:
         text = self._input.toPlainText() if hasattr(self, "_input") else ""
@@ -889,6 +896,11 @@ class ImportCompareDialog(QDialog):
         self._input.blockSignals(True)
         self._input.setPlainText(entry.get("excel_text", ""))
         self._input.blockSignals(False)
+        self._comparison_pdm = []
+        self._property_mappings = {}
+        self._value_mappings = {}
+        self._mapping_features = {}
+        self._mapping_values = {}
         self._rows = history.rows_of(entry)
         self._compared_text = self._active_compare_text = entry.get("excel_text", "")
         self._comparison_base = str(entry.get("subject") or "")
