@@ -180,13 +180,6 @@ class ImportCompareDialog(QDialog):
         lay.addWidget(self._input, 1)
 
         row = QHBoxLayout()
-        self._analyze_btn = QPushButton("Parse & Identify", w)
-        self._analyze_btn.clicked.connect(self._analyze)
-        row.addWidget(self._analyze_btn)
-        self._candidates = QComboBox(w)
-        self._candidates.setMinimumWidth(420)
-        self._candidates.currentIndexChanged.connect(self._on_candidate_chosen)
-        row.addWidget(self._candidates, 1)
         self._compare_btn = QPushButton("Compare", w)
         self._compare_btn.clicked.connect(self._compare)
         row.addWidget(self._compare_btn)
@@ -194,13 +187,6 @@ class ImportCompareDialog(QDialog):
         clear.clicked.connect(self._input.clear)
         row.addWidget(clear)
         lay.addLayout(row)
-
-        self._ident_label = QLabel("Paste Excel data, then select Parse & Identify.", w)
-        self._ident_label.setWordWrap(True)
-        self._ident_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._ident_label.setMinimumHeight(72)
-        self._ident_label.setAlignment(Qt.AlignmentFlag.AlignTop)
-        lay.addWidget(self._ident_label)
         return w
 
     def _build_comparison_tab(self) -> QWidget:
@@ -500,16 +486,7 @@ class ImportCompareDialog(QDialog):
         return self._mode.currentData()
 
     def _subject(self) -> str:
-        if self._mode_value() == MODE_GENERIC:
-            return self._label.text().strip() or "Generic"
-        sel = self._selected_candidate()
-        return sel.base if sel else ""
-
-    def _selected_candidate(self):
-        i = self._candidates.currentIndex()
-        if i <= 0 or self._ident is None:
-            return None
-        return self._ident.candidates[i - 1]
+        return str(self._config_base.currentData() or "")
 
     def _touch(self) -> None:
         mark = getattr(getattr(self._context, "snapshot_manager", None), "mark_modified", None)
@@ -517,10 +494,6 @@ class ImportCompareDialog(QDialog):
             mark()
 
     def _on_mode_changed(self, *_a) -> None:
-        generic = self._mode_value() == MODE_GENERIC
-        self._label.setVisible(generic)
-        self._candidates.setVisible(not generic)
-        self._rules.setText(_GENERIC_RULES if generic else _ARTICLE_RULES)
         self._reset_result()
         self._update_buttons()
 
@@ -535,8 +508,7 @@ class ImportCompareDialog(QDialog):
 
     def _update_buttons(self) -> None:
         text = self._input.toPlainText() if hasattr(self, "_input") else ""
-        generic = self._mode_value() == MODE_GENERIC
-        can_compare = bool(text.strip()) and (generic or self._selected_candidate() is not None)
+        can_compare = bool(text.strip()) and bool(self._config_base.currentData())
         self._compare_btn.setEnabled(can_compare)
         fresh = bool(self._rows) and self._compared_text == text and not self._stored_view
         self._overwrite_btn.setEnabled(fresh)
@@ -564,109 +536,42 @@ class ImportCompareDialog(QDialog):
                 self._res_table.setItem(i, c, _item(text, _METHOD_COLOURS.get(r.method)))
         self._res_table.resizeColumnsToContents()
 
-    # -- analyse / identify --------------------------------------------
-    def _analyze(self) -> None:
-        snap = self._snapshot
-        self._reset_result()
-        raw = parse_sheet(self._input.toPlainText())
-        resolutions = self._resolutions(snap)
-        self._render_resolutions(snap, resolutions)
-        scoped = attr_scope.attribute_scope(raw, snap, resolutions) if snap is not None else None
-        self._sheet = sheet = scoped.sheet if scoped else raw
-        msgs = list(sheet.issues)
-        if snap is None:
-            msgs.append("No PDM snapshot is loaded.")
-        if scoped is not None and raw.features:
-            msgs.extend(scoped.describe())
-        if not sheet.features:
-            self._ident = None
-            self._candidates.clear()
-            self._ident_label.setText("\n".join(msgs))
-            self._update_buttons()
-            return
-        cols = ", ".join(f"{r}: col {i + 1}" for r, i in sheet.columns.items())
-        msgs.insert(0, f"Parsed {len(sheet.features)} feature(s), "
-                       f"{sum(len(f.values) for f in sheet.features)} value(s) ({sheet.layout} layout). "
-                       f"Columns - {cols}.")
-        if sheet.meta:
-            msgs.append("Sheet info (not compared): "
-                        + "; ".join(f"{k}: {v or '-'}" for k, v in sheet.meta.items()))
-        if sheet.notes:
-            msgs.append(f"{len(sheet.notes)} note(s) kept separately; notes are not compared.")
-        msgs.extend(f"Assumption: {a}" for a in sheet.assumptions)
-        if self._mode_value() == MODE_GENERIC:
-            if sheet.prefixes:
-                msgs.append("Product Prefix is ignored in Generic mode.")
-            self._ident_label.setText("\n".join(msgs))
-            self._update_buttons()
-            return
-        if len(sheet.prefixes) > 1:
-            msgs.append(f"The sheet has {len(sheet.prefixes)} product prefixes ({', '.join(sheet.prefixes)}); "
-                        "all rows are compared against ONE base article. Paste one article at a time.")
-        try:
-            self._entries = self._context.xocd_export_service.base_code_entries(snap) if snap else []
-        except Exception as exc:  # BaseIdentityConflict etc.
-            self._entries = []
-            msgs.append(f"Base articles could not be resolved: {exc}")
-        self._ident = matcher.identify_base_article(snap, self._entries, sheet) if snap and self._entries else None
-        self._candidates.blockSignals(True)
-        self._candidates.clear()
-        self._candidates.addItem(_SELECT)
-        if self._ident is not None:
-            for c in self._ident.candidates:
-                self._candidates.addItem(
-                    f"{c.base} - {c.name or 'no name'} ({c.reason}; {c.overlap:.0%} of features in PDM)")
-            msgs.append(self._ident.message)
-            if self._ident.selected is not None:
-                self._candidates.setCurrentIndex(1 + self._ident.candidates.index(self._ident.selected))
-        else:
-            msgs.append("No base article identified.")
-        self._candidates.blockSignals(False)
-        self._ident_label.setText("\n".join(msgs))
-        self._on_candidate_chosen()
-
-    def _on_candidate_chosen(self, *_a) -> None:
-        sel = self._selected_candidate()
-        if sel is not None and self._snapshot is not None:
-            history.record_pending(self._snapshot, MODE_ARTICLE, sel.base, sel.name, self._input.toPlainText())
-            self._touch()
-            self._refresh_history()
-        self._update_buttons()
-
     # -- compare ---------------------------------------------------------
     def _compare(self) -> None:
         snap, text = self._snapshot, self._input.toPlainText()
         if snap is None:
             return
+        base = str(self._config_base.currentData() or "").strip()
+        if not base:
+            QMessageBox.information(self, "Import & Compare", "Select a Base Article before comparing.")
+            return
         self._sheet = sheet = attr_scope.attribute_scope(parse_sheet(text), snap, self._resolutions(snap)).sheet
         if not sheet.features:
-            QMessageBox.warning(self, "Import & Compare", "\n".join(sheet.issues)
+            QMessageBox.warning(self, "Import & Compare", "\\n".join(sheet.issues)
                                 or "No Attribute features found (Options and finishes are excluded).")
             return
-        generic = self._mode_value() == MODE_GENERIC
-        if generic:
-            pdm = matcher.pdm_properties_all(snap)
-            base, base_name = "", ""
-        else:
-            sel = self._selected_candidate()
-            if sel is None:
-                return
-            ids = {a for a, b in self._entries if (b or "").strip() == sel.base}
-            pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, sel.base))
-            base, base_name = sel.base, sel.name
-            if not pdm:
-                QMessageBox.warning(self, "Import & Compare",
-                                    f"The PDM snapshot carries no properties for base article {base}.")
-        self._rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=not generic)
+        try:
+            self._entries = self._context.xocd_export_service.base_code_entries(snap)
+        except Exception as exc:
+            QMessageBox.warning(self, "Import & Compare", f"Base Articles could not be resolved: {exc}")
+            return
+        ids = {a for a, b in self._entries if (b or "").strip() == base}
+        pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, base))
+        if not pdm:
+            QMessageBox.warning(self, "Import & Compare",
+                                f"The PDM snapshot carries no properties for Base Article {base}.")
+            return
+        base_name = self._config_name.text().strip() or base
+        self._rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True)
         self._compared_text, self._stored_view = text, False
-        subject = self._subject()
-        entry = history.record_compared(snap, self._mode_value(), subject, base_name, text, self._rows,
+        subject = base
+        entry = history.record_compared(snap, MODE_ARTICLE, subject, base_name, text, self._rows,
                                         comparer.needs_review(self._rows, sheet))
         self._current_key = entry["key"]
         self._touch()
         self._render_rows(self._rows)
         counts = comparer.summarize(self._rows)
-        self._summary.setText(f"{subject or 'Generic'}: " + "; ".join(f"{n} {k}" for k, n in counts.items())
+        self._summary.setText(f"{subject}: " + "; ".join(f"{n} {k}" for k, n in counts.items())
                               + (("  |  Parse notes: " + " ".join(sheet.issues)) if sheet.issues else ""))
         self._refresh_history()
         self._update_buttons()
@@ -696,7 +601,10 @@ class ImportCompareDialog(QDialog):
         if snap is None or not self._rows or self._compared_text != self._input.toPlainText():
             QMessageBox.information(self, "Import & Compare", "Compare the current Excel data first.")
             return
-        base = self._subject() if self._mode_value() == MODE_ARTICLE else ""
+        base = self._subject()
+        if not base:
+            QMessageBox.information(self, action, "Select a Base Article before applying changes.")
+            return
         plan = applier.build_plan(snap, self._rows, action, base)
         actionable = [c for c in plan if not c.blocked and c.action != "info"]
         if not actionable:
@@ -773,17 +681,13 @@ class ImportCompareDialog(QDialog):
         entry = history.find(self._snapshot, r["key"])
         if entry is None:
             return
-        self._mode.blockSignals(True)
-        self._mode.setCurrentIndex(self._mode.findData(entry["mode"]))
-        self._mode.blockSignals(False)
-        self._label.setVisible(entry["mode"] == MODE_GENERIC)
-        self._candidates.setVisible(entry["mode"] != MODE_GENERIC)
-        self._rules.setText(_GENERIC_RULES if entry["mode"] == MODE_GENERIC else _ARTICLE_RULES)
+        base_index = self._config_base.findData(entry.get("subject", ""))
+        if base_index >= 0:
+            self._config_base.setCurrentIndex(base_index)
+        self._config_name.setText(entry.get("base_name") or entry.get("subject", ""))
         self._input.blockSignals(True)
         self._input.setPlainText(entry.get("excel_text", ""))
         self._input.blockSignals(False)
-        if entry["mode"] == MODE_GENERIC:
-            self._label.setText(entry["subject"])
         self._rows = history.rows_of(entry)
         self._compared_text, self._stored_view, self._current_key = entry.get("excel_text", ""), True, entry["key"]
         self._render_rows(self._rows)
