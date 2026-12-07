@@ -307,6 +307,20 @@ def test_attribute_also_in_an_attribute_class_stays_compared():
     assert not out.excluded and [f.name for f in out.sheet.features] == ["Width"]
 
 
+def test_option_wins_when_same_named_attribute_is_not_carried_by_selected_base_article():
+    snap = _snapshot()
+    # A same-named Attribute exists globally, but this Base Article does not carry it.
+    snap.properties.append(Property(id="P_UNUSED", name="Worktop Finish"))
+    article_scope = matcher.base_scope(snap, {"1"}, "NV100")
+    parsed = parse_sheet(chr(10).join(chr(9).join(r) for r in [
+        ["Product Prefix", "Feature", "Feature Description", "Feature Code", "Value", "Value Code", "Notes"],
+        ["NV100", "Worktop Finish", "", "", "White", "W", ""],
+    ]))
+    out = scope.attribute_scope(parsed, snap, attribute_property_ids=set(article_scope.property_ids))
+    assert dict(out.excluded)["Worktop Finish"] == "PDM Option"
+    assert not out.sheet.features
+
+
 def test_pdm_option_finish_matches_excel_header_when_punctuation_differs():
     snap = _snapshot()
     option = next(o for o in snap.options if o.name == "Worktop Finish")
