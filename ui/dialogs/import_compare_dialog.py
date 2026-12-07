@@ -22,7 +22,7 @@ from services.import_compare import applier, comparer, history, matcher, scope a
 from services.import_compare.parser import parse_sheet
 from services.import_compare.configuration_sets import (
     add_configuration_set, analyse_configuration_set, consolidated_configuration_dependencies,
-    list_configuration_sets, remove_configuration_set,
+    get_configuration_set, list_configuration_sets, remove_configuration_set,
 )
 from services.order_code_resolution_service import (
     METHOD_ORDER_CODE, METHOD_REVIEW, METHOD_SLICED, resolve_properties,
@@ -124,6 +124,10 @@ class ImportCompareDialog(QDialog):
         self._compared_text: str | None = None
         self._current_key = ""
         self._stored_view = False
+        self._comparison_base = ""
+        self._comparison_base_name = ""
+        self._active_compare_text = ""
+        self._active_set_id = ""
 
         root = QVBoxLayout(self)
         self._tabs = QTabWidget(self)
@@ -192,7 +196,17 @@ class ImportCompareDialog(QDialog):
     def _build_comparison_tab(self) -> QWidget:
         w = QWidget(self)
         lay = QVBoxLayout(w)
-        self._summary = QLabel("No comparison has been run yet. Import Excel data and select Compare.", w)
+        source_row = QHBoxLayout()
+        source_row.addWidget(QLabel("Saved Configuration Set:", w))
+        self._comparison_set = QComboBox(w)
+        self._comparison_set.setMinimumWidth(320)
+        self._comparison_set.setToolTip("Select one saved Base Article configuration set to compare with current Class Creation data.")
+        source_row.addWidget(self._comparison_set, 1)
+        compare_set = QPushButton("Compare Selected Set", w)
+        compare_set.clicked.connect(self._compare_selected_configuration_set)
+        source_row.addWidget(compare_set)
+        lay.addLayout(source_row)
+        self._summary = QLabel("Select a saved configuration set and compare it with the current Class Creation data.", w)
         self._summary.setWordWrap(True)
         lay.addWidget(self._summary)
         self._table = QTableWidget(0, 6, w)
@@ -363,6 +377,7 @@ class ImportCompareDialog(QDialog):
         # selection must not hide configuration sets saved for other articles.
         rows = list_configuration_sets(snap) if snap is not None else []
         self._config_rows = rows
+        self._refresh_comparison_set_choices()
         self._config_table.setRowCount(len(rows))
         for i, entry in enumerate(rows):
             values = [
@@ -375,6 +390,39 @@ class ImportCompareDialog(QDialog):
             for col, value in enumerate(values):
                 self._config_table.setItem(i, col, _item(str(value), data=entry.get("id") if col == 0 else None))
         self._config_table.resizeRowsToContents()
+
+    def _refresh_comparison_set_choices(self) -> None:
+        if not hasattr(self, "_comparison_set"):
+            return
+        selected_id = self._comparison_set.currentData()
+        rows = list_configuration_sets(self._snapshot) if self._snapshot is not None else []
+        self._comparison_set.blockSignals(True)
+        self._comparison_set.clear()
+        self._comparison_set.addItem("- select saved configuration set -", None)
+        for entry in rows:
+            label = f'{entry.get("base_article", "")} | {entry.get("name", "")}'
+            self._comparison_set.addItem(label, entry.get("id"))
+        restore = self._comparison_set.findData(selected_id) if selected_id else 0
+        self._comparison_set.setCurrentIndex(restore if restore >= 0 else 0)
+        self._comparison_set.blockSignals(False)
+
+    def _compare_selected_configuration_set(self) -> None:
+        snap = self._snapshot
+        set_id = self._comparison_set.currentData()
+        if snap is None or not set_id:
+            QMessageBox.information(self, "Import & Compare", "Select a saved configuration set first.")
+            return
+        entry = get_configuration_set(snap, str(set_id))
+        if entry is None:
+            QMessageBox.warning(self, "Import & Compare", "The selected configuration set could not be found.")
+            self._refresh_comparison_set_choices()
+            return
+        text = str(entry.get("excel_text") or "")
+        base = str(entry.get("base_article") or "").strip()
+        if not text.strip() or not base:
+            QMessageBox.warning(self, "Import & Compare", "The selected set is missing its Base Article or saved Excel data.")
+            return
+        self._run_comparison(text, base, str(entry.get("name") or base), str(set_id))
 
     def _selected_configuration_set(self):
         row = self._config_table.currentRow()
@@ -403,6 +451,7 @@ class ImportCompareDialog(QDialog):
         self._touch()
         self._refresh_configuration_sets()
         self._input.clear()
+        self._refresh_comparison_set_choices()
         QMessageBox.information(
             self, "Configuration Sets",
             f'Saved "{entry["name"]}" for Base Article {entry["base_article"]}.')
@@ -488,7 +537,7 @@ class ImportCompareDialog(QDialog):
         return self._mode.currentData()
 
     def _subject(self) -> str:
-        return str(self._config_base.currentData() or "")
+        return str(self._comparison_base or self._config_base.currentData() or "")
 
     def _touch(self) -> None:
         mark = getattr(getattr(self._context, "snapshot_manager", None), "mark_modified", None)
@@ -512,7 +561,7 @@ class ImportCompareDialog(QDialog):
         text = self._input.toPlainText() if hasattr(self, "_input") else ""
         can_compare = bool(text.strip()) and bool(self._config_base.currentData())
         self._compare_btn.setEnabled(can_compare)
-        fresh = bool(self._rows) and self._compared_text == text and not self._stored_view
+        fresh = bool(self._rows) and self._compared_text == self._active_compare_text and not self._stored_view
         self._overwrite_btn.setEnabled(fresh)
         self._merge_btn.setEnabled(fresh)
         self._cancel_btn.setEnabled(bool(self._rows))
@@ -540,12 +589,16 @@ class ImportCompareDialog(QDialog):
 
     # -- compare ---------------------------------------------------------
     def _compare(self) -> None:
-        snap, text = self._snapshot, self._input.toPlainText()
-        if snap is None:
-            return
         base = str(self._config_base.currentData() or "").strip()
         if not base:
             QMessageBox.information(self, "Import & Compare", "Select a Base Article before comparing.")
+            return
+        self._run_comparison(self._input.toPlainText(), base,
+                             self._config_name.text().strip() or base, "")
+
+    def _run_comparison(self, text: str, base: str, base_name: str, set_id: str = "") -> None:
+        snap = self._snapshot
+        if snap is None:
             return
         self._sheet = sheet = attr_scope.attribute_scope(parse_sheet(text), snap, self._resolutions(snap)).sheet
         if not sheet.features:
@@ -563,17 +616,17 @@ class ImportCompareDialog(QDialog):
             QMessageBox.warning(self, "Import & Compare",
                                 f"The PDM snapshot carries no properties for Base Article {base}.")
             return
-        base_name = self._config_name.text().strip() or base
         self._rows = comparer.compare_sheet(sheet, pdm, list_pdm_only=True)
-        self._compared_text, self._stored_view = text, False
-        subject = base
-        entry = history.record_compared(snap, MODE_ARTICLE, subject, base_name, text, self._rows,
+        self._compared_text, self._active_compare_text = text, text
+        self._comparison_base, self._comparison_base_name = base, base_name
+        self._active_set_id, self._stored_view = set_id, False
+        entry = history.record_compared(snap, MODE_ARTICLE, base, base_name, text, self._rows,
                                         comparer.needs_review(self._rows, sheet))
         self._current_key = entry["key"]
         self._touch()
         self._render_rows(self._rows)
         counts = comparer.summarize(self._rows)
-        self._summary.setText(f"{subject}: " + "; ".join(f"{n} {k}" for k, n in counts.items())
+        self._summary.setText(f"{base} | {base_name}: " + "; ".join(f"{n} {k}" for k, n in counts.items())
                               + (("  |  Parse notes: " + " ".join(sheet.issues)) if sheet.issues else ""))
         self._refresh_history()
         self._update_buttons()
@@ -600,7 +653,7 @@ class ImportCompareDialog(QDialog):
     # -- decisions ---------------------------------------------------------
     def _decide(self, action: str) -> None:
         snap = self._snapshot
-        if snap is None or not self._rows or self._compared_text != self._input.toPlainText():
+        if snap is None or not self._rows or self._compared_text != self._active_compare_text:
             QMessageBox.information(self, "Import & Compare", "Compare the current Excel data first.")
             return
         base = self._subject()
@@ -691,7 +744,11 @@ class ImportCompareDialog(QDialog):
         self._input.setPlainText(entry.get("excel_text", ""))
         self._input.blockSignals(False)
         self._rows = history.rows_of(entry)
-        self._compared_text, self._stored_view, self._current_key = entry.get("excel_text", ""), True, entry["key"]
+        self._compared_text = self._active_compare_text = entry.get("excel_text", "")
+        self._comparison_base = str(entry.get("subject") or "")
+        self._comparison_base_name = str(entry.get("base_name") or self._comparison_base)
+        self._active_set_id = ""
+        self._stored_view, self._current_key = True, entry["key"]
         self._render_rows(self._rows)
         self._summary.setText(
             f"Stored comparison of {entry['subject']} from {entry.get('last_compared') or 'never compared'} "
