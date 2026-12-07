@@ -864,23 +864,13 @@ class ImportCompareDialog(QDialog):
             QMessageBox.information(self, action, "There is nothing to apply: no change can be made to the "
                                     "Class Creation data from this comparison.")
             return
-        if action == applier.MERGE:
-            # Merge is deliberately automatic: add only missing PDM-backed Attribute
-            # properties/values. Existing differences are left unchanged; blocked
-            # changes remain skipped. Overwrite retains its explicit review dialog.
-            approved = {
-                c.id for c in actionable
-                if c.action in ("add_property", "add_value", "set_value_code") and c.default_checked
-            }
-            result = applier.apply_changes(
-                snap, self._context.engineering_class_service, plan, approved)
-        else:
-            dlg = _ReviewDialog(action, plan, self)
-            if dlg.exec() != QDialog.DialogCode.Accepted:
-                return
-            approved = dlg.approved_ids()
+        if action in (applier.MERGE, applier.OVERWRITE):
+            # Both actions apply their pre-approved plan directly. The comparison
+            # table is the review surface; Merge defaults to additions/code fills,
+            # while Overwrite defaults to all eligible differences and additions.
+            approved = {c.id for c in actionable if c.default_checked}
             if not approved:
-                QMessageBox.information(self, action, "No change was selected; nothing was applied.")
+                QMessageBox.information(self, action, "There is nothing eligible to apply from this comparison.")
                 return
             result = applier.apply_changes(
                 snap, self._context.engineering_class_service, plan, approved)
