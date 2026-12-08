@@ -3167,18 +3167,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return f"B_{pascal}"
 
     def _prop_relation_object(self, prop) -> str:
-        """Relation object(s) actually bound to the attribute's values; blank
-        when the attribute is generic (none of its values gets a relation).
-        Several distinct objects show the first plus a ``+N`` count."""
-        names = getattr(self, "_relation_names", None) or {}
-        distinct = list(dict.fromkeys(
-            names[str(getattr(v, "id", ""))]
-            for v in getattr(prop, "values", [])
-            if str(getattr(v, "id", "")) in names
-        ))
-        if not distinct:
-            return ""
-        return distinct[0] if len(distinct) == 1 else f"{distinct[0]} +{len(distinct) - 1}"
+        """Property rows are intentionally not wired to Relation Objects.
+
+        Relations are displayed only on their individual value rows.
+        """
+        return ""
 
     def _value_relation_object(self, prop, value) -> str:
         """Relation object bound to the value (the one exported to
