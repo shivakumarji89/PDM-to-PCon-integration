@@ -462,8 +462,10 @@ class MaintenanceSourceMixin:
                     )
                     + "\n\nThe combined export will then create/reuse the selected "
                       "classes' properties and values, create/link their text blocks, and "
-                      "export relation objects and value links. Existing IDs and unrelated "
-                      "MDB rows will be preserved."
+                      "export relation objects and value links. Merge mode is used by default: "
+                      "existing text, relation definitions and valid links are preserved; "
+                      "missing records and links are added. Existing IDs and unrelated MDB "
+                      "rows will be preserved."
                 )
                 if class_preview.get("warnings"):
                     summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
@@ -519,6 +521,7 @@ class MaintenanceSourceMixin:
                     text_preview = coordinator.export(
                         export_snapshot, session, "text",
                         selected_article_ids=selected_article_ids, dry_run=True,
+                        merge_existing=True,
                     )
                     if not text_preview.get("ok"):
                         return {
@@ -531,6 +534,7 @@ class MaintenanceSourceMixin:
                     text_result = coordinator.export(
                         export_snapshot, session, "text",
                         selected_article_ids=selected_article_ids,
+                        merge_existing=True,
                     )
                     if not text_result.get("ok"):
                         return {
@@ -544,6 +548,7 @@ class MaintenanceSourceMixin:
                     relations_preview = coordinator.export(
                         export_snapshot, session, "relations",
                         selected_article_ids=selected_article_ids, dry_run=True,
+                        merge_existing=True,
                     )
                     if not relations_preview.get("ok"):
                         return {
@@ -556,6 +561,7 @@ class MaintenanceSourceMixin:
                     relations_result = coordinator.export(
                         export_snapshot, session, "relations",
                         selected_article_ids=selected_article_ids,
+                        merge_existing=True,
                     )
                     if not relations_result.get("ok"):
                         return {
