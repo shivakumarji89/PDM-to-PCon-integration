@@ -812,6 +812,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 elif (
                     not is_genuine_order_code(pdm_value)
                     and not (getattr(class_value, "code", "") or "").strip()
+                    # A code already present on the PDM value (for example a
+                    # ProductMaskValue code) is available information, not an
+                    # inferred code. Blue is reserved for values whose displayed
+                    # code actually comes from configuration-code inference.
+                    and not (getattr(pdm_value, "code", "") or "").strip()
                     and bool(decoded_for_property.get(value_id, "").strip())
                 ):
                     inferred_code_values.append(pdm_value)
