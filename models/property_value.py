@@ -49,6 +49,26 @@ def display_value_code_source(value, class_value=None, decoded_code: str = "") -
     return "missing"
 
 
+def class_creation_code_status(value, class_value=None, decoded_code: str = "") -> str:
+    """Return the Class Creation property-colour state for one value.
+
+    ``resolved`` means a genuine PDM Order Code or an already assigned
+    Class Creation code. ``inferred`` means the effective code is supplied
+    only by configuration decoding. Everything else is ``missing`` for
+    status purposes; ProductMaskValue fallback codes are not genuine Order
+    Codes and must not make a property appear fully resolved.
+
+    Once Merge/Overwrite stores an accepted code on the ClassValue, the
+    value becomes ``resolved`` and returns to the default (black) colour.
+    """
+    if is_genuine_order_code(value):
+        return "resolved"
+    if (getattr(class_value, "code", "") or "").strip():
+        return "resolved"
+    if not (getattr(value, "code", "") or "").strip() and (decoded_code or "").strip():
+        return "inferred"
+    return "missing"
+
 def display_value_code(value, class_value=None, decoded_code: str = "") -> str:
     """Return the displayed code using the same precedence as its source resolver."""
     source = display_value_code_source(value, class_value, decoded_code)
