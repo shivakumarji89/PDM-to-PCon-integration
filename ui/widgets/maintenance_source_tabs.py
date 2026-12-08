@@ -419,110 +419,160 @@ class MaintenanceSourceMixin:
             from services.workflow_mdb_export_service import WorkflowMdbExportService
             coordinator = WorkflowMdbExportService(self._context)
 
-            # Preview Class Creation first. Properties & Values depends on the
-            # class IDs written by this stage, so it must be previewed afterwards.
-            class_preview = coordinator.export(
-                snapshot, session, "class_creation",
-                selected_article_ids=selected_article_ids, dry_run=True,
-            )
-            if not class_preview.get("ok"):
-                QMessageBox.warning(
-                    self, "Export Class Creation",
-                    class_preview.get("error", "Class Creation preview failed."),
-                )
-                return
-
-            counts = class_preview.get("counts", {})
-            summary = (
-                f"Destination: {session.mdb_path}\n\n"
-                + "Class Creation preview:\n"
-                + "\n".join(
-                    f"{name.replace('_', ' ').title()}: {count}"
-                    for name, count in counts.items()
-                )
-                + "\n\nThe export will then create/reuse the selected classes' "
-                  "properties and property values. Existing IDs and unrelated MDB "
-                  "rows will be preserved."
-            )
-            if class_preview.get("warnings"):
-                summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
-            if QMessageBox.question(
-                self, "Confirm Class Creation + Properties Export", summary,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            ) != QMessageBox.StandardButton.Yes:
-                return
-
-            class_result = coordinator.export(
-                snapshot, session, "class_creation",
-                selected_article_ids=selected_article_ids,
-            )
-            if not class_result.get("ok"):
+            # Match the Articles export boundary: prepare an isolated snapshot
+            # on the GUI thread, then keep all MDB reads/writes on ExportRunner.
+            try:
+                export_snapshot = self._context.prepare_mdb_export_snapshot(snapshot)
+            except Exception as exc:
                 QMessageBox.critical(
                     self, "Export Class Creation",
-                    class_result.get("error", "Class Creation export failed."),
+                    f"Could not prepare the export snapshot:\\n{exc}",
                 )
                 return
 
-            # This stage must run after Class Creation because it resolves the
-            # newly created/reused MDB class IDs. Keep its own preflight: a
-            # blocked property/value export must never be reported as complete.
-            properties_preview = coordinator.export(
-                snapshot, session, "properties_values",
-                selected_article_ids=selected_article_ids, dry_run=True,
-            )
-            if not properties_preview.get("ok"):
-                QMessageBox.warning(
-                    self, "Class Creation Export Incomplete",
-                    "Class Creation was written and read-back verified, but Properties "
-                    "and Values were NOT exported.\n\n"
-                    "Class Creation counts:\n"
-                    + "\n".join(
-                        f"{name.replace('_', ' ').title()}: {count}"
-                        for name, count in class_result.get("counts", {}).items()
+            runner = window._exports()
+            title = "Export Class Creation + Properties"
+            if not runner.begin(title):
+                window._export_already_running(title)
+                return
+
+            def preview_work(emit):
+                emit("Checking selected Articles and existing Class Creation records...")
+                return coordinator.export(
+                    export_snapshot, session, "class_creation",
+                    selected_article_ids=selected_article_ids, dry_run=True,
+                )
+
+            def previewed(class_preview) -> None:
+                if not class_preview.get("ok"):
+                    runner.end()
+                    QMessageBox.warning(
+                        self, title,
+                        class_preview.get("error", "Class Creation preview failed."),
                     )
-                    + "\n\nProperties and Values preflight:\n"
-                    + properties_preview.get("error", "Preview failed.")
-                    + "\n\nResolve the property/value validation issues, then run "
-                      "Properties and Values export for the same selected Articles.",
-                )
-                return
+                    return
 
-            properties_result = coordinator.export(
-                snapshot, session, "properties_values",
-                selected_article_ids=selected_article_ids,
-            )
-            if not properties_result.get("ok"):
+                counts = class_preview.get("counts", {})
+                summary = (
+                    f"Destination: {session.mdb_path}\\n\\n"
+                    + "Class Creation preview:\\n"
+                    + "\\n".join(
+                        f"{name.replace('_', ' ').title()}: {count}"
+                        for name, count in counts.items()
+                    )
+                    + "\\n\\nAfter Class Creation, the export will create/reuse the "
+                      "selected classes' properties and property values. Existing IDs "
+                      "and unrelated MDB rows will be preserved."
+                )
+                if class_preview.get("warnings"):
+                    summary += "\\n\\nWarnings:\\n" + "\\n".join(class_preview["warnings"][:8])
+                if QMessageBox.question(
+                    self, "Confirm Class Creation + Properties Export", summary,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                ) != QMessageBox.StandardButton.Yes:
+                    runner.end()
+                    return
+
+                def write_work(emit):
+                    emit("Creating classes and Article-Class links...")
+                    class_result = coordinator.export(
+                        export_snapshot, session, "class_creation",
+                        selected_article_ids=selected_article_ids,
+                    )
+                    if not class_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Class Creation",
+                            "error": class_result.get("error", "Class Creation export failed."),
+                        }
+
+                    emit("Validating properties and property values...")
+                    properties_preview = coordinator.export(
+                        export_snapshot, session, "properties_values",
+                        selected_article_ids=selected_article_ids, dry_run=True,
+                    )
+                    if not properties_preview.get("ok"):
+                        return {
+                            "ok": False, "stage": "Properties and Values preflight",
+                            "class_result": class_result,
+                            "error": properties_preview.get("error", "Properties and Values preview failed."),
+                        }
+
+                    emit("Writing property definitions and values...")
+                    properties_result = coordinator.export(
+                        export_snapshot, session, "properties_values",
+                        selected_article_ids=selected_article_ids,
+                    )
+                    if not properties_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Properties and Values",
+                            "class_result": class_result,
+                            "error": properties_result.get("error", "Properties and Values export failed."),
+                        }
+                    emit("Verifying Class Creation, properties and values...")
+                    return {
+                        "ok": True,
+                        "class_result": class_result,
+                        "properties_result": properties_result,
+                    }
+
+                def written(result) -> None:
+                    runner.end()
+                    if not result.get("ok"):
+                        stage = result.get("stage", "Export")
+                        message = (
+                            f"{stage} did not complete.\\n\\n{result.get('error', 'Unknown error')}"
+                        )
+                        if result.get("class_result"):
+                            message = (
+                                "Class Creation was written successfully, but the complete "
+                                "export did not finish.\\n\\n" + message
+                                + "\\n\\nThe class records remain in the MDB. Resolve the "
+                                  "reported issue and retry Properties and Values for the "
+                                  "same selected Articles."
+                            )
+                        QMessageBox.critical(self, "Class Creation Export Incomplete", message)
+                        return
+
+                    class_counts = result["class_result"].get("counts", {})
+                    property_counts = result["properties_result"].get("counts", {})
+                    summary_lines = [
+                        "Class Creation: completed and read-back verified",
+                        *[
+                            f"  {name.replace('_', ' ').title()}: {count}"
+                            for name, count in class_counts.items()
+                        ],
+                        "",
+                        "Properties and Values: completed and read-back verified",
+                        *[
+                            f"  {name.replace('_', ' ').title()}: {count}"
+                            for name, count in property_counts.items()
+                        ],
+                    ]
+                    QMessageBox.information(
+                        self, "Class Creation Export Completed",
+                        "Both export stages completed successfully.\\n\\n"
+                        + "\\n".join(summary_lines),
+                    )
+
+                def failed(message: str) -> None:
+                    runner.end()
+                    QMessageBox.critical(
+                        self, "Class Creation Export Failed",
+                        f"The export stopped before completion.\\n\\n{message}\\n\\n"
+                        f"MDB: {session.mdb_path}",
+                    )
+
+                runner.run(write_work, finished=written, failed=failed)
+
+            def preview_failed(message: str) -> None:
+                runner.end()
                 QMessageBox.critical(
-                    self, "Class Creation Export Incomplete",
-                    "Class Creation was written and read-back verified, but the "
-                    "Properties and Values write failed.\n\n"
-                    + properties_result.get("error", "Properties and Values export failed.")
-                    + "\n\nThe class records remain in the MDB. Resolve the error "
-                      "and retry Properties and Values export for the same selected Articles.",
+                    self, title,
+                    f"Could not preview Class Creation export:\\n{message}",
                 )
-                return
 
-            class_counts = class_result.get("counts", {})
-            property_counts = properties_result.get("counts", {})
-            summary_lines = [
-                "Class Creation: completed and read-back verified",
-                *[
-                    f"  {name.replace('_', ' ').title()}: {count}"
-                    for name, count in class_counts.items()
-                ],
-                "",
-                "Properties and Values: completed and read-back verified",
-                *[
-                    f"  {name.replace('_', ' ').title()}: {count}"
-                    for name, count in property_counts.items()
-                ],
-            ]
-            QMessageBox.information(
-                self, "Class Creation Export Completed",
-                "Both export stages completed successfully.\n\n"
-                + "\n".join(summary_lines),
-            )
+            runner.run(preview_work, finished=previewed, failed=preview_failed)
             return
         if component in ("Text", "Relation Object"):
             title = "Text" if component == "Text" else "Relations"
