@@ -152,7 +152,7 @@ def parse_wide(sheet: ParsedSheet, hrow: int, cols: dict[str, int]) -> ParsedShe
                 sheet.assumptions.append(
                     f"'{name}': no Description/Code labels; read columns "
                     f"{desc_col + 1}/{code_col + 1} as description then code.")
-        
+        feature = ExcelFeature(name=name, row=hrow + 1, col=first)
         seen: set[tuple[str, str]] = set()
         for r, row in data:
             d = cell(row, desc_col)
