@@ -422,7 +422,7 @@ class ImportCompareDialog(QDialog):
                 answer = QMessageBox.question(
                     self, "Overwrite Configuration Set",
                     f'A configuration set named "{existing.get("name")}" already exists for '
-                    f'Base Article {base}.\\n\\nOverwrite it with the current Excel data?',
+                    f'Base Article {base}.\n\nOverwrite it with the current Excel data?',
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No)
                 if answer != QMessageBox.StandardButton.Yes:
