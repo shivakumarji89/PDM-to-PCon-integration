@@ -1,4 +1,4 @@
-"""Regression tests for XOCD relation-object bindings on properties and values."""
+"""Regression tests for value-only XOCD relation-object bindings."""
 
 from models.engineering_class import ClassPropertyAssignment, EngineeringClass
 from models.property import Property, PropertyValue
@@ -24,7 +24,7 @@ class _Context:
     engineering_class_service = _ClassService()
 
 
-def test_xocd_exports_property_and_value_relation_bindings_to_correct_rows():
+def test_xocd_exports_value_relation_bindings_without_property_links():
     snapshot = Snapshot(
         properties=[
             Property(id="parent", name="Parent"),
@@ -69,7 +69,7 @@ def test_xocd_exports_property_and_value_relation_bindings_to_correct_rows():
 
     assert len(relation_rows) == 2
     assert body_rows
-    assert property_relobj == {"parent": 1}
+    assert property_relobj == {}  # Property rows are intentionally unlinked.
     assert value_relobj == {"child-x": 2}
 
     classes = [
@@ -91,7 +91,7 @@ def test_xocd_exports_property_and_value_relation_bindings_to_correct_rows():
     )
 
     # xocd_property.csv field 6 (zero-based index 5) is RelObjID.
-    assert property_rows[0][5] == 1
+    assert property_rows[0][5] == 0
     assert property_rows[1][5] == 0
 
     value_rows = service._property_values(
