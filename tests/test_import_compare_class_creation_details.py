@@ -50,3 +50,20 @@ def test_manual_class_value_is_listed_in_comparison():
                                   class_values=values)
     manual = [r for r in rows if r.class_desc == "Manual"]
     assert len(manual) == 1 and manual[0].class_code == "Z" and manual[0].status == PDM_ONLY_VALUE
+
+def test_apply_annotations_distinguish_applied_and_skipped_rows():
+    from services.import_compare import applier
+
+    plan = [
+        NS(id=1, property_id="P1", action="set_value_code", value="Alpha",
+           description="change Alpha", blocked=""),
+        NS(id=2, property_id="P1", action="add_value", value="Manual",
+           description="add Manual", blocked=""),
+    ]
+    result = NS(applied=["change Alpha"], skipped=[("add Manual", "code already used")])
+
+    annotations = Dialog._build_apply_row_annotations(
+        plan, {1, 2}, result, applier.MERGE)
+
+    assert annotations[("value", "P1", "alpha")] == "Applied by Merge"
+    assert annotations[("value", "P1", "manual")] == "Skipped: code already used"
