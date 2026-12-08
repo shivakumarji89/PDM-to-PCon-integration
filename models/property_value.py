@@ -31,23 +31,36 @@ def class_value_code(class_value, pdm_values_by_id) -> str:
     return genuine_order_code(pdm) or (getattr(class_value, "code", "") or "").strip()
 
 
-def display_value_code(value, class_value=None, decoded_code: str = "") -> str:
-    """The code Class Creation shows for an Attribute value.
+def display_value_code_source(value, class_value=None, decoded_code: str = "") -> str:
+    """Return the source that wins effective Class Creation code precedence.
 
-    A genuine PDM Order Code always wins over the (possibly blank or stale)
-    ``ClassValue.code``. Otherwise the historical precedence is kept:
-    class value, then the PDM value's own code, then the decoded config code.
-    Display only - it never changes any stored code.
+    One of: order_code, class_value, pdm_value, configuration, missing.
+    Keeping provenance resolution beside code resolution prevents UI diagnostics
+    from independently guessing which source supplied the displayed code.
     """
     if is_genuine_order_code(value):
-        return (value.code or "").strip()
-    class_code = (getattr(class_value, "code", "") or "").strip()
-    return (
-        class_code
-        or (getattr(value, "code", "") or "").strip()
-        or (decoded_code or "")
-    ).strip()
+        return "order_code"
+    if (getattr(class_value, "code", "") or "").strip():
+        return "class_value"
+    if (getattr(value, "code", "") or "").strip():
+        return "pdm_value"
+    if (decoded_code or "").strip():
+        return "configuration"
+    return "missing"
 
+
+def display_value_code(value, class_value=None, decoded_code: str = "") -> str:
+    """Return the displayed code using the same precedence as its source resolver."""
+    source = display_value_code_source(value, class_value, decoded_code)
+    if source == "order_code":
+        return (value.code or "").strip()
+    if source == "class_value":
+        return (getattr(class_value, "code", "") or "").strip()
+    if source == "pdm_value":
+        return (getattr(value, "code", "") or "").strip()
+    if source == "configuration":
+        return (decoded_code or "").strip()
+    return ""
 
 @dataclass
 class PropertyValue:
