@@ -224,3 +224,40 @@ def test_saved_configuration_set_preserves_exact_excel_clipboard_text_through_sn
     assert saved["excel_text"] == LONG
     assert saved["grid"] == entry["grid"]
 
+
+
+
+def test_overwrite_configuration_set_replaces_source_and_resets_analysis_but_keeps_identity():
+    from services.import_compare.configuration_sets import overwrite_configuration_set
+
+    snap = SimpleNamespace(import_compare_configuration_sets=[])
+    entry = add_configuration_set(snap, "ABC", "Standard", LONG)
+    entry["analysis_status"] = "Analysed"
+    entry["dependencies"] = [{"dependent_id": "old"}]
+    entry["review"] = [{"kind": "old"}]
+    entry["manual_mappings"] = {"properties": {"1": "p1"}}
+    original_id = entry["id"]
+    original_created = entry["created_at"]
+    replacement = LONG.replace("Fixed", "Height adjustable")
+
+    updated = overwrite_configuration_set(
+        snap, original_id, "ABC", "Standard", replacement)
+
+    assert updated["id"] == original_id
+    assert updated["created_at"] == original_created
+    assert updated["excel_text"] == replacement
+    assert updated["analysis_status"] == "Not analysed"
+    assert updated["dependencies"] == []
+    assert updated["review"] == []
+    assert "manual_mappings" not in updated
+    assert len(list_configuration_sets(snap, "ABC")) == 1
+
+
+def test_overwrite_configuration_set_rejects_duplicate_name_on_another_set():
+    from services.import_compare.configuration_sets import overwrite_configuration_set
+
+    snap = SimpleNamespace(import_compare_configuration_sets=[])
+    first = add_configuration_set(snap, "ABC", "Standard", LONG)
+    add_configuration_set(snap, "ABC", "Alternative", LONG)
+    with pytest.raises(ValueError, match="already exists"):
+        overwrite_configuration_set(snap, first["id"], "ABC", "Alternative", LONG)
