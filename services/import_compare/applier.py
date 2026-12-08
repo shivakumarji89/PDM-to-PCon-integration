@@ -262,12 +262,13 @@ def apply_changes(
             else:
                 class_service.add_value(
                     snapshot, c.class_id, c.property_id, c.code, c.value,
-                    source="pdm" if c.value_id else "manual", value_id=c.value_id,
+                    source="comparison", value_id=c.value_id,
                 )
                 result.applied.append(c.description)
         elif c.action == "set_value_name":
             if c.old_code in codes and class_service.set_value_name(
                     snapshot, c.class_id, c.property_id, c.old_code, c.value):
+                codes[c.old_code].source = "comparison"
                 result.applied.append(c.description)
             else:
                 result.skipped.append((c.description, "value no longer in class"))
@@ -279,6 +280,14 @@ def apply_changes(
                 updated = c.old_code in codes and class_service.set_value_code(
                     snapshot, c.class_id, c.property_id, c.old_code, c.code)
             if updated:
+                target = next(
+                    (v for v in a.values
+                     if (c.value_id and str(v.value_id) == str(c.value_id))
+                     or (not c.value_id and v.code == c.code)),
+                    None,
+                )
+                if target is not None:
+                    target.source = "comparison"
                 result.applied.append(c.description)
             else:
                 result.skipped.append((c.description, "value missing or new code already in use"))
