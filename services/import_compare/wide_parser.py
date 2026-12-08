@@ -112,14 +112,17 @@ def parse_wide(sheet: ParsedSheet, hrow: int, cols: dict[str, int]) -> ParsedShe
                     f"Column '{name}': {len(labelled)} Description/Code-labelled columns found; "
                     "only one description column and one code column are supported - skipped.")
                 return None
-            value_cols = labelled
+            # A partially labelled pair is not enough to discard the other
+            # populated column; use the data footprint to complete that pair.
+            value_cols = (occupied if len(labelled) == 1 and len(occupied) == 2
+                          else labelled)
         elif len(occupied) <= MAX_GROUP_WIDTH:
             # Preserve a truly empty, ordinary 1- or 2-column feature so its
             # property can still be represented in the comparison.
             value_cols = occupied or span[:min(len(span), MAX_GROUP_WIDTH)]
         else:
             sheet.issues.append(
-                f"Column '{name}' spans {len(span)} header columns and has data in "
+                f"Column '{name}' spans {len(span)} columns and has data in "
                 f"{len(occupied)} columns (cols {first + 1}-{last + 1}); cannot identify one "
                 "description/code pair safely - skipped.")
             return None
