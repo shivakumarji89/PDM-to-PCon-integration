@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -626,10 +627,55 @@ class EngineeringClassService(BaseService):
             result[group.name] = cells
         return result
 
+    # -- refresh-scoped memo of the base-article groups ----------------------------------
+    # Computing the groups resolves every base identity and builds one scope per base (~25 ms on
+    # a 21k-article load). One Class Creation refresh asks for them hundreds of times (per tree
+    # row via ``token_for_group``/``base_basis_error``, per ``resolve_class_groups``). The memo
+    # lives ONLY inside ``base_groups_memo`` (one refresh), is keyed to that snapshot object and
+    # must be cleared by whoever mutates base inputs inside the scope; it never outlives it, so
+    # no later edit/import/snapshot swap can ever see stale groups.
+    _base_groups_memo: dict | None = None
+    _base_groups_memo_depth: int = 0
+    _base_groups_memo_snapshot_id: int | None = None
+
+    @contextmanager
+    def base_groups_memo(self, snapshot: Snapshot | None):
+        """Memoise :meth:`base_basis_groups` for ``snapshot`` for the duration of the block."""
+        if self._base_groups_memo_depth == 0:
+            self._base_groups_memo = {}
+            self._base_groups_memo_snapshot_id = id(snapshot)
+        self._base_groups_memo_depth += 1
+        try:
+            yield
+        finally:
+            self._base_groups_memo_depth -= 1
+            if self._base_groups_memo_depth == 0:
+                self._base_groups_memo = None
+                self._base_groups_memo_snapshot_id = None
+
+    def invalidate_base_groups_memo(self) -> None:
+        """Drop memoised groups after base inputs (article sets, reductions, links) changed."""
+        if self._base_groups_memo is not None:
+            self._base_groups_memo.clear()
+
     def base_basis_groups(self, snapshot: Snapshot) -> list[ClassGroup]:
         """The base-article groups for Class Creation's ``base_article`` basis. Raises
         ``ValueError`` when they cannot be told apart (no per-article links, or base codes
         that collide case-insensitively)."""
+        memo = self._base_groups_memo
+        if memo is not None and self._base_groups_memo_snapshot_id == id(snapshot):
+            if "groups" not in memo:
+                try:
+                    memo["groups"] = self._compute_base_basis_groups(snapshot)
+                except Exception as exc:  # replayed identically on every later call
+                    memo["groups"] = exc
+            cached = memo["groups"]
+            if isinstance(cached, Exception):
+                raise cached
+            return list(cached)
+        return self._compute_base_basis_groups(snapshot)
+
+    def _compute_base_basis_groups(self, snapshot: Snapshot) -> list[ClassGroup]:
         groups = self.base_article_groups(snapshot)
         clashes = class_naming.casefold_collisions([g.name for g in groups])
         if clashes:

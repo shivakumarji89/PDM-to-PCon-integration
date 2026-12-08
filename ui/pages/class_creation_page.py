@@ -1469,6 +1469,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         """
         if self._begin_refresh():
             return
+        # The base-article groups are identical for every call inside one refresh; compute
+        # them once (see EngineeringClassService.base_groups_memo). The memo dies with the refresh.
+        with self._context.engineering_class_service.base_groups_memo(self._context.active_snapshot):
+            self._refresh_impl()
+
+    def _refresh_impl(self) -> None:
         self._populating = True
         category = self._category_label()
         snap = self._context.active_snapshot
@@ -1499,6 +1505,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             # creation and no Development article-set synchronisation.
             service.ensure_classes_for_basis(snap, category)
             self._sync_development_article_sets()
+            # Article-set materialisation changes base identities: nothing memoised before it
+            # may be reused.
+            service.invalidate_base_groups_memo()
 
         self._active_article_scope = self._selected_article_scope()
         groups = service.resolve_class_groups(snap, category) if snap else []
