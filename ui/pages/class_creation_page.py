@@ -2430,15 +2430,26 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     )
                 else:
                     self._set_attribute_row_status(node, None)
-            elif missing_values:
-                labels = [
-                    getattr(value, "value", "") or "(unnamed)"
-                    for value in missing_values
-                ]
-                self._set_attribute_row_status(
-                    node, "#c62828",
-                    "Missing from this Class Creation property: " + ", ".join(labels),
-                )
+            else:
+                missing_code_values = []
+                inferred_code_values = []
+                for pdm_value in prop_values:
+                    value_id = str(getattr(pdm_value, "id", "") or "")
+                    code_status = class_creation_code_status(
+                        pdm_value,
+                        class_values_by_id.get(value_id),
+                        decoded.get(value_id, ""),
+                    )
+                    if code_status == "missing":
+                        missing_code_values.append(pdm_value)
+                    elif code_status == "inferred":
+                        inferred_code_values.append(pdm_value)
+                if missing_values or missing_code_values:
+                    node.setForeground(_COL_NAME, QBrush(QColor("#e07800")))
+                elif inferred_code_values:
+                    node.setForeground(_COL_NAME, QBrush(QColor("#1565c0")))
+                else:
+                    node.setForeground(_COL_NAME, QBrush())
             node.setData(_COL_NAME, Qt.ItemDataRole.UserRole, (_KIND_PROP, prop))
             if group_name:
                 node.setData(_COL_NAME, Qt.ItemDataRole.UserRole + 2, group_name)
