@@ -431,7 +431,7 @@ class MaintenanceSourceMixin:
                 return
 
             runner = window._exports()
-            title = "Export Class Creation + Properties"
+            title = "Export Class Creation + Properties + Text + Relations"
             if not runner.begin(title):
                 window._export_already_running(title)
                 return
@@ -509,12 +509,62 @@ class MaintenanceSourceMixin:
                             "class_result": class_result,
                             "error": properties_result.get("error", "Properties and Values export failed."),
                         }
-                    emit("Verifying Class Creation, properties and values...")
-                    return {
-                        "ok": True,
+                    completed = {
                         "class_result": class_result,
                         "properties_result": properties_result,
                     }
+
+                    emit("Validating selected text blocks and existing text links...")
+                    text_preview = coordinator.export(
+                        export_snapshot, session, "text",
+                        selected_article_ids=selected_article_ids, dry_run=True,
+                    )
+                    if not text_preview.get("ok"):
+                        return {
+                            "ok": False, "stage": "Text preflight",
+                            "completed": completed,
+                            "error": text_preview.get("error", "Text preview failed."),
+                        }
+
+                    emit("Writing text blocks and linking properties and values...")
+                    text_result = coordinator.export(
+                        export_snapshot, session, "text",
+                        selected_article_ids=selected_article_ids,
+                    )
+                    if not text_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Text",
+                            "completed": completed,
+                            "error": text_result.get("error", "Text export failed."),
+                        }
+                    completed["text_result"] = text_result
+
+                    emit("Validating relation objects and selected value links...")
+                    relations_preview = coordinator.export(
+                        export_snapshot, session, "relations",
+                        selected_article_ids=selected_article_ids, dry_run=True,
+                    )
+                    if not relations_preview.get("ok"):
+                        return {
+                            "ok": False, "stage": "Relations preflight",
+                            "completed": completed,
+                            "error": relations_preview.get("error", "Relations preview failed."),
+                        }
+
+                    emit("Writing relation objects and linking values...")
+                    relations_result = coordinator.export(
+                        export_snapshot, session, "relations",
+                        selected_article_ids=selected_article_ids,
+                    )
+                    if not relations_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Relations",
+                            "completed": completed,
+                            "error": relations_result.get("error", "Relations export failed."),
+                        }
+                    completed["relations_result"] = relations_result
+                    emit("Verifying Class Creation, properties, text and relations...")
+                    return {"ok": True, **completed}
 
                 def written(result) -> None:
                     runner.end()
@@ -523,36 +573,57 @@ class MaintenanceSourceMixin:
                         message = (
                             f"{stage} did not complete.\n\n{result.get('error', 'Unknown error')}"
                         )
+                        completed = result.get("completed") or {}
                         if result.get("class_result"):
+                            completed = {
+                                "class_result": result.get("class_result"),
+                                **completed,
+                            }
+                        if completed:
+                            completed_labels = [
+                                label for key, label in (
+                                    ("class_result", "Class Creation"),
+                                    ("properties_result", "Properties and Values"),
+                                    ("text_result", "Text"),
+                                    ("relations_result", "Relations"),
+                                ) if key in completed
+                            ]
                             message = (
-                                "Class Creation was written successfully, but the complete "
-                                "export did not finish.\n\n" + message
-                                + "\n\nThe class records remain in the MDB. Resolve the "
-                                  "reported issue and retry Properties and Values for the "
-                                  "same selected Articles."
+                                "The following stages completed and remain in the MDB: "
+                                + ", ".join(completed_labels)
+                                + f".\n\n{stage} did not complete.\n\n"
+                                + result.get("error", "Unknown error")
+                                + "\n\nRetry the combined export for the same selected Articles "
+                                  "after resolving the reported issue. Existing records are preserved."
                             )
                         QMessageBox.critical(self, "Class Creation Export Incomplete", message)
                         return
 
-                    class_counts = result["class_result"].get("counts", {})
-                    property_counts = result["properties_result"].get("counts", {})
-                    summary_lines = [
-                        "Class Creation: completed and read-back verified",
-                        *[
+                    stage_details = (
+                        ("Class Creation", "class_result"),
+                        ("Properties and Values", "properties_result"),
+                        ("Text", "text_result"),
+                        ("Relations", "relations_result"),
+                    )
+                    summary_lines = []
+                    all_warnings = []
+                    for label, key in stage_details:
+                        stage_result = result[key]
+                        counts = stage_result.get("counts", {})
+                        summary_lines.append(f"{label}: completed and read-back verified")
+                        summary_lines.extend(
                             f"  {name.replace('_', ' ').title()}: {count}"
-                            for name, count in class_counts.items()
-                        ],
-                        "",
-                        "Properties and Values: completed and read-back verified",
-                        *[
-                            f"  {name.replace('_', ' ').title()}: {count}"
-                            for name, count in property_counts.items()
-                        ],
-                    ]
+                            for name, count in counts.items()
+                        )
+                        all_warnings.extend(stage_result.get("warnings", []))
+                        summary_lines.append("")
+                    message = "All four export stages completed successfully.\n\n" + "\n".join(summary_lines)
+                    if all_warnings:
+                        message += "\nWarnings:\n" + "\n".join(
+                            f"• {warning}" for warning in list(dict.fromkeys(all_warnings))[:12]
+                        )
                     QMessageBox.information(
-                        self, "Class Creation Export Completed",
-                        "Both export stages completed successfully.\n\n"
-                        + "\n".join(summary_lines),
+                        self, "Class Creation Export Completed", message,
                     )
 
                 def failed(message: str) -> None:
