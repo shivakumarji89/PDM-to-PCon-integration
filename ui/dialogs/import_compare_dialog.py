@@ -209,15 +209,6 @@ class ImportCompareDialog(QDialog):
         self._save_mappings_btn = QPushButton("Save mappings", w)
         self._save_mappings_btn.clicked.connect(self._save_manual_mappings)
         review_row.addWidget(self._save_mappings_btn)
-        self._analyse_set_btn = QPushButton("Analyse Set", w)
-        self._analyse_set_btn.clicked.connect(self._analyse_configuration_set)
-        review_row.addWidget(self._analyse_set_btn)
-        self._remove_set_btn = QPushButton("Remove Set", w)
-        self._remove_set_btn.clicked.connect(self._remove_configuration_set)
-        review_row.addWidget(self._remove_set_btn)
-        self._preview_dependencies_btn = QPushButton("Preview Dependencies", w)
-        self._preview_dependencies_btn.clicked.connect(self._preview_configuration_dependencies)
-        review_row.addWidget(self._preview_dependencies_btn)
         lay.addLayout(review_row)
         self._table = QTableWidget(0, 6, w)
         self._table.setHorizontalHeaderLabels(["Property", "Class Creation Description", "Class Creation Code", "Excel Description", "Excel Code", "Status"])
@@ -234,14 +225,11 @@ class ImportCompareDialog(QDialog):
         buttons = QHBoxLayout()
         self._overwrite_btn = QPushButton("Overwrite", w)
         self._merge_btn = QPushButton("Merge", w)
-        self._cancel_btn = QPushButton("Discard Comparison", w)
         self._overwrite_btn.setToolTip("Replace differing Class Creation data with the Excel data (review first).")
         self._merge_btn.setToolTip("Keep existing data; add missing items; differences only if you approve.")
-        self._cancel_btn.setToolTip("Abandon this comparison. Class Creation is not modified.")
         self._overwrite_btn.clicked.connect(lambda: self._decide(applier.OVERWRITE))
         self._merge_btn.clicked.connect(lambda: self._decide(applier.MERGE))
-        self._cancel_btn.clicked.connect(self._cancel_comparison)
-        for b in (self._overwrite_btn, self._merge_btn, self._cancel_btn):
+        for b in (self._overwrite_btn, self._merge_btn):
             buttons.addWidget(b)
         buttons.addStretch(1)
         close = QPushButton("Close", w)
@@ -335,10 +323,6 @@ class ImportCompareDialog(QDialog):
         self._refresh_comparison_set_choices()
         selected_id = self._comparison_set.currentData() if hasattr(self, "_comparison_set") else None
         has_set = bool(selected_id and get_configuration_set(snap, str(selected_id)))
-        for name in ("_analyse_set_btn", "_remove_set_btn", "_preview_dependencies_btn"):
-            button = getattr(self, name, None)
-            if button is not None:
-                button.setEnabled(has_set)
     def _refresh_comparison_set_choices(self) -> None:
         if not hasattr(self, "_comparison_set"):
             return
@@ -547,7 +531,6 @@ class ImportCompareDialog(QDialog):
         fresh = bool(self._rows) and self._compared_text == self._active_compare_text and not self._stored_view
         self._overwrite_btn.setEnabled(fresh)
         self._merge_btn.setEnabled(fresh)
-        self._cancel_btn.setEnabled(bool(self._rows))
 
     # -- Order Code first, sliced fallback second ---------------------------
     def _resolutions(self, snap) -> dict:
