@@ -63,7 +63,18 @@ def class_creation_code_status(value, class_value=None, decoded_code: str = "") 
     """
     if is_genuine_order_code(value):
         return "resolved"
-    if (getattr(class_value, "code", "") or "").strip():
+    stored = (getattr(class_value, "code", "") or "").strip()
+    if stored:
+        # Class Creation stores a code it INFERRED from the article code on a class value that is
+        # still labelled ``source="pdm"``. When PDM carries no code for the value and the stored
+        # code is exactly the decoded one, nothing but slicing supplied it: it stays inferred
+        # (blue) until PDM, a manual edit that changes it, or Import & Compare supplies the code.
+        if (
+            getattr(class_value, "source", "pdm") in ("", "pdm")
+            and not (getattr(value, "code", "") or "").strip()
+            and stored == (decoded_code or "").strip()
+        ):
+            return "inferred"
         return "resolved"
     if not (getattr(value, "code", "") or "").strip() and (decoded_code or "").strip():
         return "inferred"
