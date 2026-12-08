@@ -641,13 +641,19 @@ class EngineeringClassService(BaseService):
     @contextmanager
     def base_groups_memo(self, snapshot: Snapshot | None):
         """Memoise :meth:`base_basis_groups` for ``snapshot`` for the duration of the block."""
+        exporter = getattr(self.context, "xocd_export_service", None)
+        hold = getattr(exporter, "hold_identity_memo", None)
         if self._base_groups_memo_depth == 0:
             self._base_groups_memo = {}
             self._base_groups_memo_snapshot_id = id(snapshot)
         self._base_groups_memo_depth += 1
+        if hold is not None:
+            hold(snapshot)
         try:
             yield
         finally:
+            if hold is not None:
+                exporter.release_identity_memo()
             self._base_groups_memo_depth -= 1
             if self._base_groups_memo_depth == 0:
                 self._base_groups_memo = None
@@ -657,6 +663,10 @@ class EngineeringClassService(BaseService):
         """Drop memoised groups after base inputs (article sets, reductions, links) changed."""
         if self._base_groups_memo is not None:
             self._base_groups_memo.clear()
+        invalidate = getattr(getattr(self.context, "xocd_export_service", None),
+                             "invalidate_identity_memo", None)
+        if invalidate is not None:
+            invalidate()
 
     def base_basis_groups(self, snapshot: Snapshot) -> list[ClassGroup]:
         """The base-article groups for Class Creation's ``base_article`` basis. Raises

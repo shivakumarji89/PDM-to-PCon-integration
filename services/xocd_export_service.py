@@ -355,10 +355,47 @@ class XocdExportService(BaseService):
 
     # -- Structural table builders --------------------------------------
 
+    # Refresh-scoped memo (see ``EngineeringClassService.base_groups_memo``): resolving the identities
+    # of a large load costs ~0.1 s and one Class Creation refresh asks for them once per group.
+    # Only live between ``hold_identity_memo`` enter/exit, for one snapshot object.
+    _identity_memo: dict | None = None
+    _identity_memo_depth: int = 0
+    _identity_memo_snapshot_id: int | None = None
+
+    def hold_identity_memo(self, snapshot) -> None:
+        if self._identity_memo_depth == 0:
+            self._identity_memo = {}
+            self._identity_memo_snapshot_id = id(snapshot)
+        self._identity_memo_depth += 1
+
+    def release_identity_memo(self) -> None:
+        self._identity_memo_depth = max(0, self._identity_memo_depth - 1)
+        if self._identity_memo_depth == 0:
+            self._identity_memo = None
+            self._identity_memo_snapshot_id = None
+
+    def invalidate_identity_memo(self) -> None:
+        if self._identity_memo is not None:
+            self._identity_memo.clear()
+
     def resolve_base_identities(self, snapshot: Snapshot):
         """The canonical base-article identity map (see ``base_identity``): ``reduced_article``,
         then ``base_length_overrides``, then the price base. The single base rule shared by the
         Articles page, the Class workflow and the full-series and incremental exports."""
+        memo = self._identity_memo
+        if memo is not None and self._identity_memo_snapshot_id == id(snapshot):
+            if "identities" not in memo:
+                try:
+                    memo["identities"] = self._resolve_base_identities(snapshot)
+                except Exception as exc:  # replayed identically while the memo lives
+                    memo["identities"] = exc
+            cached = memo["identities"]
+            if isinstance(cached, Exception):
+                raise cached
+            return cached
+        return self._resolve_base_identities(snapshot)
+
+    def _resolve_base_identities(self, snapshot: Snapshot):
         from services.engineering.base_identity import BaseIdentityConflict, resolve_base_identities
 
         identities = resolve_base_identities(snapshot, self._price_base_of(snapshot))
