@@ -67,7 +67,7 @@ from core.modules import WorkbenchModule
 from services.engineering.engineering_reduction_service import (
     collapse_duplicate_values,
 )
-from models.property_value import display_value_code, display_value_code_source, is_genuine_order_code
+from models.property_value import class_creation_code_status, display_value_code, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
@@ -804,40 +804,31 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             for pdm_value in property_values:
                 value_id = str(getattr(pdm_value, "id", "") or "")
                 class_value = class_value_by_id.get(value_id)
-                effective_code = display_value_code(
+                code_status = class_creation_code_status(
                     pdm_value, class_value, decoded_for_property.get(value_id, "")
-                ).strip()
-                if not effective_code:
+                )
+                if code_status == "missing":
                     missing_code_values.append(pdm_value)
-                elif display_value_code_source(
-                    pdm_value, class_value, decoded_for_property.get(value_id, "")
-                ) == "configuration":
+                elif code_status == "inferred":
                     inferred_code_values.append(pdm_value)
 
-            # The status belongs on the property name, so users can scan the
-            # left-hand list without inspecting each value row.
-            if missing_values:
-                status_color = "#c62828"
-                status_text = (
-                    "Missing PDM values in Class Creation: "
-                    + ", ".join(
-                        getattr(value, "value", "") or "(unnamed)"
-                        for value in missing_values
-                    )
-                )
-            elif missing_code_values:
+            # Default (black) means every value has a trusted PDM Order Code
+            # or an accepted Class Creation code. Configuration-only values
+            # are blue; missing/untrusted values are orange.
+            missing_items = list(missing_values) + missing_code_values
+            if missing_items:
                 status_color = "#e07800"
                 status_text = (
-                    "Missing code for: "
+                    "Missing values/codes: "
                     + ", ".join(
                         getattr(value, "value", "") or "(unnamed)"
-                        for value in missing_code_values
+                        for value in missing_items
                     )
                 )
             elif inferred_code_values:
                 status_color = "#1565c0"
                 status_text = (
-                    "Inferred code for: "
+                    "Configuration-inferred code for: "
                     + ", ".join(
                         getattr(value, "value", "") or "(unnamed)"
                         for value in inferred_code_values
