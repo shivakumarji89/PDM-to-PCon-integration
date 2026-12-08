@@ -483,10 +483,9 @@ class RelationMdbExportService(BaseService):
                             f"Relation Object '{rel.name}' requires the MDB property '{class_name}:{class_prop}'. "
                             "Export Properties & Values first."
                         )}
-                    mdb_property_id = str(matches[0].get("com_PropertyID"))
-                    error = bind("property", mdb_property_id, obj_id, rel.name)
-                    if error:
-                        return {"ok": False, "error": error}
+                    # Keep the source-property/class validation above, but
+                    # do not wire Relation Objects to tCOMd_Property. Only
+                    # value-level bindings are written to tCOMd_PropValue.
 
             # Source value IDs are not MDB surrogate IDs. Resolve them by
             # (selected class, normalized property, exported value code).
