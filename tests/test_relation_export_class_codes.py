@@ -89,6 +89,7 @@ def test_class_only_code_binds_the_value_to_the_new_relation_object():
     assert result["ok"], result
     obj = next(o for o in db.data["objects"] if o["com_RelObjName"] == "B_CONTROL_BOX_A_N")
     assert db.data["values"][0]["com_RelObjID"] == obj["com_RelObjID"]
+    assert db.data["properties"][0]["com_RelObjID"] is None  # Property row stays unlinked.
     assert any(r["com_RelationName"] == "BA_CONTROL_BOX_A_N" for r in db.data["relations"])
     assert any((l["com_RelObjTypeCode"], l["com_RelObjDomainCode"]) == ("1", "C") for l in db.data["links"])
 
@@ -104,6 +105,7 @@ def test_pdm_code_still_resolves_when_class_has_no_code():
     service, db, session, snapshot = _world(class_code="", pdm_code="N")
     assert _export(service, session, snapshot)["ok"]
     assert db.data["values"][0]["com_RelObjID"] is not None
+    assert db.data["properties"][0]["com_RelObjID"] is None
 
 
 def test_duplicate_mdb_values_remain_an_error():
