@@ -18,7 +18,7 @@ from models.engineering_class import ClassValue
 from models.property import Property
 from models.property_value import (
     CODE_SOURCE_MASK, CODE_SOURCE_ORDER_CODE, PropertyValue, display_value_code,
-    is_genuine_order_code,
+    display_value_code_source, is_genuine_order_code,
 )
 from test_maintenance_snapshot_consistency import _context
 from ui.pages.class_creation_page import (
@@ -54,6 +54,25 @@ def test_mask_derived_code_is_not_genuine_and_keeps_current_precedence():
     assert display_value_code(mask, _cv("")) == "MK"          # then the PDM (mask) code
     assert display_value_code(mask, None, "dec") == "MK"
 
+
+@pytest.mark.parametrize(
+    "value,class_value,decoded,expected",
+    [
+        (_v("1", "08", CODE_SOURCE_ORDER_CODE), _cv("ZZ"), "D", "order_code"),
+        (_v("1", "MK", CODE_SOURCE_MASK), _cv("QQ"), "D", "class_value"),
+        (_v("1", "MK", CODE_SOURCE_MASK), _cv(""), "D", "pdm_value"),
+        (_v("1", "", ""), _cv(""), "D", "configuration"),
+        (_v("1", "", ""), _cv(""), "", "missing"),
+    ],
+)
+def test_display_code_source_tracks_the_actual_precedence(value, class_value, decoded, expected):
+    assert display_value_code_source(value, class_value, decoded) == expected
+
+
+def test_existing_code_source_prevents_false_inferred_status_even_when_decoder_has_code():
+    mask = _v("1", "MK", CODE_SOURCE_MASK)
+    assert display_value_code(mask, _cv(""), "D") == "MK"
+    assert display_value_code_source(mask, _cv(""), "D") == "pdm_value"
 
 def test_no_pdm_code_keeps_current_precedence():
     bare = _v("1", "", "")
