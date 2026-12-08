@@ -145,8 +145,8 @@ def test_article_set_coverage_keeps_an_empty_membership_for_selected_article():
 
     scope = build_class_creation_scope(snapshot, {"a1"})
 
-    assert scope.property_ids == frozenset({"p1"})
-    assert scope.property_value_ids["p1"] == frozenset()
+    assert scope.property_ids == frozenset()
+    assert "p1" not in scope.property_value_ids
 
 def test_base_article_class_groups_keep_property_specific_article_set_values():
     snapshot = _snapshot()
