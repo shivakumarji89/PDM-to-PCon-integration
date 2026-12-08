@@ -144,9 +144,7 @@ class ImportCompareDialog(QDialog):
         root.addWidget(self._tabs, 1)
         self._tabs.addTab(self._build_import_tab(), "1. Import & Identify")
         self._tabs.addTab(self._build_comparison_tab(), "2. Comparison")
-        self._tabs.addTab(self._build_history_tab(), "3. History")
         self._on_mode_changed()
-        self._refresh_history()
         self._refresh_configuration_sets()
 
     # -- construction --------------------------------------------------
@@ -209,6 +207,10 @@ class ImportCompareDialog(QDialog):
         self._row_filter.addItems(["All rows", "Needs mapping only"])
         self._row_filter.currentIndexChanged.connect(lambda *_: self._render_rows(self._rows))
         review_row.addWidget(self._row_filter)
+        self._history_btn = QPushButton("History", w)
+        self._history_btn.setToolTip("View and reopen previous comparisons.")
+        self._history_btn.clicked.connect(self._show_history_dialog)
+        review_row.addWidget(self._history_btn)
         self._save_mappings_btn = QPushButton("Save mappings", w)
         self._save_mappings_btn.clicked.connect(self._save_manual_mappings)
         review_row.addWidget(self._save_mappings_btn)
@@ -254,24 +256,27 @@ class ImportCompareDialog(QDialog):
         self._update_buttons()
         return w
 
-    def _build_history_tab(self) -> QWidget:
-        w = QWidget(self)
-        lay = QVBoxLayout(w)
+    def _build_history_dialog(self) -> QDialog:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Comparison History")
+        dialog.resize(820, 480)
+        lay = QVBoxLayout(dialog)
         row = QHBoxLayout()
-        self._show_pending = QCheckBox("Include base articles not yet imported", w)
+        self._show_pending = QCheckBox("Include base articles not yet imported", dialog)
         self._show_pending.setChecked(True)
         self._show_pending.toggled.connect(self._refresh_history)
         row.addWidget(self._show_pending)
-        self._status_filter = QComboBox(w)
-        self._status_filter.addItems(["All statuses", "Pending", "Compared", "Accepted", "Cancelled", "Needs Review"])
+        self._status_filter = QComboBox(dialog)
+        self._status_filter.addItems(
+            ["All statuses", "Pending", "Compared", "Accepted", "Cancelled", "Needs Review"])
         self._status_filter.currentIndexChanged.connect(self._refresh_history)
         row.addWidget(self._status_filter)
         row.addStretch(1)
-        open_btn = QPushButton("Open comparison", w)
+        open_btn = QPushButton("Open comparison", dialog)
         open_btn.clicked.connect(self._open_selected_history)
         row.addWidget(open_btn)
         lay.addLayout(row)
-        self._history_table = QTableWidget(0, 5, w)
+        self._history_table = QTableWidget(0, 5, dialog)
         self._history_table.setHorizontalHeaderLabels(
             ["Base Article", "Import Type", "Status", "Last Compared", "Accepted Action"])
         self._history_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -281,7 +286,13 @@ class ImportCompareDialog(QDialog):
         self._history_table.horizontalHeader().setStretchLastSection(True)
         self._history_table.itemDoubleClicked.connect(lambda *_: self._open_selected_history())
         lay.addWidget(self._history_table, 1)
-        return w
+        return dialog
+
+    def _show_history_dialog(self) -> None:
+        if not hasattr(self, "_history_dialog"):
+            self._history_dialog = self._build_history_dialog()
+        self._refresh_history()
+        self._history_dialog.exec()
 
     def _on_configuration_base_changed(self, *_a) -> None:
         base_article = self._config_base.currentData()
@@ -1132,5 +1143,6 @@ class ImportCompareDialog(QDialog):
         self._summary.setText(
             f"Stored comparison of {entry['subject']} from {entry.get('last_compared') or 'never compared'} "
             f"(status {entry['status']}). Select the Base Article and press Compare to re-run against the current snapshot.")
-        self._tabs.setCurrentIndex(1)
+        if hasattr(self, "_history_dialog"):
+            self._history_dialog.accept()
         self._update_buttons()
