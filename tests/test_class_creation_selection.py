@@ -119,7 +119,9 @@ def test_article_set_value_coverage_overrides_product_wide_menu_for_base_scope()
     one_article = build_class_creation_scope(snapshot, {"a1"})
     both_articles = build_class_creation_scope(snapshot, {"a1", "a2"})
 
+    assert one_article.property_ids == frozenset({"p1"})
     assert one_article.property_value_ids["p1"] == frozenset({"pv1"})
+    assert both_articles.property_ids == frozenset({"p1"})
     assert both_articles.property_value_ids["p1"] == frozenset({"pv1", "pv2"})
 
 
