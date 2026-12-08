@@ -799,6 +799,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if getattr(value, "value_id", "")
             }
             decoded_for_property = resolved_config_codes.get(str(prop.id), {})
+            comparison_managed = any(
+                str(getattr(value, "source", "") or "") == "comparison"
+                for value in (getattr(cls_prop, "values", []) or [])
+            )
             missing_code_values = []
             inferred_code_values = []
             for pdm_value in property_values:
@@ -812,31 +816,51 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 elif code_status == "inferred":
                     inferred_code_values.append(pdm_value)
 
-            # Default (black) means every value has a trusted PDM Order Code
-            # or an accepted Class Creation code. Configuration-only values
-            # are blue; missing/untrusted values are orange.
-            missing_items = list(missing_values) + missing_code_values
-            if missing_items:
-                status_color = "#e07800"
+            if comparison_managed:
+                # Import & Compare switches this property to binary completeness:
+                # black when every PDM value is represented with a code, red otherwise.
+                missing_comparison_values = [
+                    value for value in property_values
+                    if not (
+                        (class_value := class_value_by_id.get(
+                            str(getattr(value, "id", "") or "")
+                        ))
+                        and (getattr(class_value, "code", "") or "").strip()
+                    )
+                ]
+                incomplete = bool(missing_values or missing_comparison_values)
+                status_color = "#c62828" if incomplete else None
                 status_text = (
-                    "Missing values/codes: "
+                    "Missing Class Creation values/codes: "
                     + ", ".join(
                         getattr(value, "value", "") or "(unnamed)"
-                        for value in missing_items
+                        for value in list(missing_values) + missing_comparison_values
                     )
-                )
-            elif inferred_code_values:
-                status_color = "#1565c0"
-                status_text = (
-                    "Configuration-inferred code for: "
-                    + ", ".join(
-                        getattr(value, "value", "") or "(unnamed)"
-                        for value in inferred_code_values
-                    )
-                )
+                ) if incomplete else ""
             else:
-                status_color = None
-                status_text = ""
+                # Raw PDM: black = direct, blue = inferred, orange = unresolved.
+                missing_items = list(missing_values) + missing_code_values
+                if missing_items:
+                    status_color = "#e07800"
+                    status_text = (
+                        "Missing values/codes: "
+                        + ", ".join(
+                            getattr(value, "value", "") or "(unnamed)"
+                            for value in missing_items
+                        )
+                    )
+                elif inferred_code_values:
+                    status_color = "#1565c0"
+                    status_text = (
+                        "Configuration-inferred code for: "
+                        + ", ".join(
+                            getattr(value, "value", "") or "(unnamed)"
+                            for value in inferred_code_values
+                        )
+                    )
+                else:
+                    status_color = None
+                    status_text = ""
 
             if status_color:
                 name_item.setForeground(QBrush(QColor(status_color)))
@@ -898,14 +922,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             relation = self._prop_relation_object(prop)
             self._attr_master.setItem(row, 4, QTableWidgetItem(relation))
-            if missing_values:
+            if comparison_managed:
+                color = status_color or ""
                 for column in range(self._attr_master.columnCount()):
                     cell = self._attr_master.item(row, column)
                     if cell is not None:
-                        cell.setForeground(QBrush(QColor("#c62828")))
+                        cell.setForeground(QBrush(QColor(color)) if color else QBrush())
                     widget = self._attr_master.cellWidget(row, column)
                     if isinstance(widget, QComboBox):
-                        widget.setStyleSheet("QComboBox { color: #c62828; }")
+                        widget.setStyleSheet(
+                            "QComboBox { color: " + color + "; }" if color else ""
+                        )
 
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
@@ -2334,7 +2361,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             node.setIcon(_COL_NAME, self._dependency_icon(dependent))
             # Config-code diagnostics: tint + explain any property the decoder
             # flagged (unresolved / mixed-width), with the suggested fix on hover.
-            prop_findings = getattr(self, "_prop_findings", {}).get(str(prop.id), [])
+            comparison_managed = any(
+                str(getattr(value, "source", "") or "") == "comparison"
+                for value in (getattr(cls_prop, "values", []) or [])
+            )
+            prop_findings = (
+                [] if comparison_managed
+                else getattr(self, "_prop_findings", {}).get(str(prop.id), [])
+            )
             if prop_findings:
                 node.setToolTip(_COL_NAME, "\n".join(
                     f"\u26a0 {f.message}\n   \u2192 {f.suggestion}" for f in prop_findings
@@ -2370,7 +2404,33 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             missing_values = self._missing_pdm_values(
                 prop, group_name, prop_values
             )
-            if missing_values:
+            if comparison_managed:
+                class_values_by_id = {
+                    str(getattr(value, "value_id", "")): value
+                    for value in (getattr(cls_prop, "values", []) or [])
+                    if getattr(value, "value_id", "")
+                }
+                missing_comparison_values = [
+                    value for value in prop_values
+                    if not (
+                        (class_value := class_values_by_id.get(
+                            str(getattr(value, "id", "") or "")
+                        ))
+                        and (getattr(class_value, "code", "") or "").strip()
+                    )
+                ]
+                if missing_values or missing_comparison_values:
+                    labels = [
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in list(missing_values) + missing_comparison_values
+                    ]
+                    self._set_attribute_row_status(
+                        node, "#c62828",
+                        "Missing from this Class Creation property: " + ", ".join(labels),
+                    )
+                else:
+                    self._set_attribute_row_status(node, None)
+            elif missing_values:
                 labels = [
                     getattr(value, "value", "") or "(unnamed)"
                     for value in missing_values
