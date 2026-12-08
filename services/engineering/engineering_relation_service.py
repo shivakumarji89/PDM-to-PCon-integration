@@ -125,26 +125,8 @@ class EngineeringRelationService(BaseService):
                     property_id=str(prop.id or ""),
                 ))
 
-            # Property-level com_RelObjID is owned by the property relation,
-            # not by a value-level precondition.  In the canonical model this is
-            # the action relation (A_Code_<Property>).  B_<Property>_<Value>
-            # relations are bound through tCOMd_PropValue instead.
-            relation_name = next(
-                (
-                    relation.name
-                    for relation in relations
-                    if str(getattr(relation, "property_id", "")) == str(prop.id or "")
-                    and not str(getattr(relation, "value_id", "") or "")
-                    and str(getattr(relation, "type_code", "")) == "3"
-                ),
-                "",
-            )
-            if relation_name:
-                for cls in getattr(snapshot.engineering, "classes", []) or []:
-                    for assignment in getattr(cls, "properties", []) or []:
-                        if str(getattr(assignment, "property_id", "")) == str(prop.id or ""):
-                            assignment.relation_object = relation_name
-
+            # Relation Objects are no longer wired to Property rows.
+            # Value-level preconditions remain bound to their individual values.
         # Option values carry the bulk of the configurable choice relations (e.g.
         # fabrics), authored identically to property value preconditions.
         for rel in self._dependency_preconditions(
