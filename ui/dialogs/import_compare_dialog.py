@@ -277,31 +277,97 @@ class ImportCompareDialog(QDialog):
         return dialog
 
     def _start_base_article_import(self) -> None:
-        """UI entry point: choose a base article, then paste Excel data."""
+        """UI entry point: choose a base article from an informative list, then paste Excel data."""
         if self._snapshot is None:
             QMessageBox.warning(self, "Import & Compare", "Load a PDM snapshot first.")
             return
         self._refresh_configuration_sets()
+
         chooser = QDialog(self)
         chooser.setWindowTitle("Select Base Article")
-        chooser.resize(420, 120)
+        chooser.resize(980, 560)
         layout = QVBoxLayout(chooser)
-        layout.addWidget(QLabel("Choose the Base Article for this Excel comparison:", chooser))
-        base_combo = QComboBox(chooser)
-        for index in range(1, self._config_base.count()):
-            base_combo.addItem(self._config_base.itemText(index), self._config_base.itemData(index))
-        layout.addWidget(base_combo)
+
+        filter_row = QHBoxLayout()
+        include_pending = QCheckBox("Include base articles not yet imported", chooser)
+        include_pending.setChecked(True)
+        filter_row.addWidget(include_pending)
+        status_filter = QComboBox(chooser)
+        status_filter.addItems(
+            ["All statuses", "Pending", "Compared", "Accepted", "Cancelled", "Needs Review"])
+        filter_row.addWidget(status_filter)
+        filter_row.addStretch(1)
+        layout.addLayout(filter_row)
+
+        article_table = QTableWidget(0, 5, chooser)
+        article_table.setHorizontalHeaderLabels(
+            ["Base Article", "Import Type", "Status", "Last Compared", "Accepted Action"])
+        article_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        article_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        article_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        article_table.verticalHeader().setVisible(False)
+        article_table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(article_table, 1)
+
+        rows: list[dict] = []
+
+        def refresh_articles(*_args) -> None:
+            bases: list[str] = []
+            if include_pending.isChecked():
+                try:
+                    xocd = self._context.xocd_export_service
+                    bases = xocd.base_codes_from_entries(xocd.base_code_entries(self._snapshot))
+                except Exception:
+                    bases = []
+            current_rows = history.table_rows(self._snapshot, bases)
+            wanted_status = status_filter.currentText()
+            if wanted_status != "All statuses":
+                current_rows = [r for r in current_rows if r["status"] == wanted_status]
+            current_rows.sort(
+                key=lambda r: (r["status"] == H_ACCEPTED, str(r["subject"]).casefold()))
+            rows.clear()
+            rows.extend(current_rows)
+            article_table.setRowCount(len(rows))
+            for row_index, entry in enumerate(rows):
+                import_type = "Article-based" if entry["mode"] == MODE_ARTICLE else "Generic"
+                values = [
+                    str(entry["subject"]),
+                    import_type,
+                    str(entry["status"]),
+                    (entry.get("last_compared") or "").replace("T", " "),
+                    str(entry.get("accepted_action") or ""),
+                ]
+                bg = ("#d4edda" if entry["status"] == H_ACCEPTED else
+                      "#ececec" if entry["status"] == H_CANCELLED else None)
+                for column, value in enumerate(values):
+                    cell = _item(value, bg)
+                    if column == 0:
+                        cell.setData(Qt.ItemDataRole.UserRole, str(entry.get("subject") or ""))
+                    article_table.setItem(row_index, column, cell)
+            article_table.resizeColumnsToContents()
+            article_table.horizontalHeader().setStretchLastSection(True)
+
+        include_pending.toggled.connect(refresh_articles)
+        status_filter.currentIndexChanged.connect(refresh_articles)
+        article_table.itemDoubleClicked.connect(lambda *_: chooser.accept())
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
             parent=chooser,
         )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Select Base Article")
         buttons.accepted.connect(chooser.accept)
         buttons.rejected.connect(chooser.reject)
         layout.addWidget(buttons)
-        if base_combo.count() == 0 or chooser.exec() != QDialog.DialogCode.Accepted:
+        refresh_articles()
+
+        if article_table.rowCount() == 0 or chooser.exec() != QDialog.DialogCode.Accepted:
             return
-        base = str(base_combo.currentData() or "").strip()
+        selected_row = article_table.currentRow()
+        selected_item = article_table.item(selected_row, 0) if selected_row >= 0 else None
+        base = str(selected_item.data(Qt.ItemDataRole.UserRole) or "").strip() if selected_item else ""
         if not base:
+            QMessageBox.information(self, "Select Base Article", "Select a Base Article from the list.")
             return
         base_index = self._config_base.findData(base)
         if base_index >= 0:
