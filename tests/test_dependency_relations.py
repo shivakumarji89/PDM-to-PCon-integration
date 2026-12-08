@@ -67,12 +67,18 @@ class PropertyRelationUnwiringTests(unittest.TestCase):
         assignment = SimpleNamespace(property_id="size", relation_object="A_Code_Size")
         snap = Snapshot(properties=[prop])
         snap.engineering.classes = [SimpleNamespace(properties=[assignment])]
+        value_relation = RelationObject(
+            name="B_Size_800", type_code="1", domain="C",
+            value_ids=["size:800"], rel_obj_id="90", relation_id="900",
+        )
+        snap.relation_objects = [value_relation]
         service, _ = _service()
 
         relations = service.rebuild_relation_objects(snap)
 
         self.assertEqual(assignment.relation_object, "")
-        self.assertTrue(any(rel.value_ids for rel in relations if rel.domain == "C" and rel.type_code == "1"))
+        self.assertIn(value_relation, relations)
+        self.assertEqual(value_relation.value_ids, ["size:800"])
 
 
 class AttributeToOptionTests(unittest.TestCase):
