@@ -133,10 +133,10 @@ def parse_wide(sheet: ParsedSheet, hrow: int, cols: dict[str, int]) -> ParsedShe
         desc_col, code_col = value_cols[0], (value_cols[1] if len(value_cols) == 2 else None)
         if len(value_cols) == 2:
             roles = [labels.get(c) for c in value_cols]
-            if roles == ["code", "desc"]:
+            if roles in (["code", "desc"], ["code", None], [None, "code"]):
                 desc_col, code_col = value_cols[1], value_cols[0]
-            elif roles == ["desc", "code"]:
-                pass
+            elif roles in (["desc", "code"], ["desc", None], [None, "desc"]):
+                desc_col, code_col = value_cols[0], value_cols[1]
             elif roles[0] == roles[1] and roles[0] is not None:
                 sheet.issues.append(f"Column '{name}': both columns are labelled '{roles[0]}' - skipped.")
                 return None
