@@ -63,6 +63,7 @@ class TextMdbExportService(BaseService):
         self, snapshot: Snapshot, session: MdbExportSession,
         selected_article_ids: set[str] | None = None, dry_run: bool = False,
         replace_existing_text: bool = False,
+        merge_existing: bool = False,
     ) -> dict[str, Any]:
         """``replace_existing_text=True`` is the separate, explicit authorization to overwrite existing
         populated text in an attached workspace; the normal export buttons never pass it."""
@@ -71,7 +72,7 @@ class TextMdbExportService(BaseService):
         legacy = legacy_session_error(session)
         if legacy:
             return {"ok": False, "error": legacy, "legacy_session": True}
-        attached = is_attached(session)
+        attached = is_attached(session) or bool(merge_existing)
         conflicts: list[dict[str, Any]] = []
         selected = {str(v) for v in (selected_article_ids or set()) if str(v)}
         if not selected:
@@ -222,15 +223,21 @@ class TextMdbExportService(BaseService):
         if not chosen:
             return {"ok": False, "error": "No Text blocks are related to the selected articles."}
 
+        # A donor row is optional: attached/clean templates can legitimately have
+        # an empty tCOMd_Text table. Use the ProductStudio language columns already
+        # supported by the full exporter when no prototype row was captured.
         proto = dict(session.prototypes.get("tCOMd_Text", {}))
-        if not proto:
-            return {"ok": False, "error": "The session is missing the tCOMd_Text template prototype."}
         language_columns = {
             str(col)[len("com_Text_1_"):].strip().lower(): str(col)
             for col in proto if str(col).lower().startswith("com_text_1_")
         }
         if not language_columns:
-            return {"ok": False, "error": "The session MDB has no supported tCOMd_Text language columns."}
+            language_columns = {
+                language: f"com_Text_1_{language}"
+                for language in ("de", "en", "fr", "nl")
+            }
+        for column in language_columns.values():
+            proto.setdefault(column, "")
         text_columns = [
             "com_TextID", "com_TextName", "com_TextTypeCode", "com_PackageID",
             *dict.fromkeys(language_columns.values()),
@@ -501,7 +508,8 @@ class TextMdbExportService(BaseService):
         result = {"ok": True, "dry_run": dry_run, "mdb_path": session.mdb_path,
                   "counts": counts, "operations": len(plan),
                   "conflicts": conflicts, "warnings": warnings,
-                  "attached": attached, "replace_existing_text": bool(replace_existing_text)}
+                  "attached": attached, "merge_existing": bool(merge_existing),
+                  "replace_existing_text": bool(replace_existing_text)}
         if not getattr(session, "attached_flag_known", True):
             result["warnings"].insert(0, (
                 "This session was saved before attached-workspace tracking existed; it is treated as "
