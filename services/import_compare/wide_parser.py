@@ -95,34 +95,61 @@ def parse_wide(sheet: ParsedSheet, hrow: int, cols: dict[str, int]) -> ParsedShe
 
     def read_group(name: str, first: int, last: int) -> ExcelFeature | None:
         span = list(range(first, last + 1))
-        if len(span) > MAX_GROUP_WIDTH:
+
+        # Merged feature headers can span many clipboard columns even when the
+        # feature itself occupies only a description/code pair. Use the explicit
+        # subheader row when present; otherwise inspect which columns actually
+        # contain data. Empty columns inside the merged range are layout padding,
+        # not part of the feature.
+        labelled = [c for c in span if labels.get(c) in ("desc", "code")]
+        occupied = [
+            c for c in span
+            if any(cell(row, c) for _r, row in data)
+        ]
+        if labelled:
+            if len(labelled) > MAX_GROUP_WIDTH:
+                sheet.issues.append(
+                    f"Column '{name}': {len(labelled)} Description/Code-labelled columns found; "
+                    "only one description column and one code column are supported - skipped.")
+                return None
+            value_cols = labelled
+        elif len(occupied) <= MAX_GROUP_WIDTH:
+            # Preserve a truly empty, ordinary 1- or 2-column feature so its
+            # property can still be represented in the comparison.
+            value_cols = occupied or span[:min(len(span), MAX_GROUP_WIDTH)]
+        else:
             sheet.issues.append(
-                f"Column '{name}' spans {len(span)} columns (cols {first + 1}-{last + 1}); only 1 "
-                "(description) or 2 (description + code) are supported - skipped.")
+                f"Column '{name}' spans {len(span)} header columns and has data in "
+                f"{len(occupied)} columns (cols {first + 1}-{last + 1}); cannot identify one "
+                "description/code pair safely - skipped.")
             return None
-        desc_col, code_col = span[0], (span[1] if len(span) == 2 else None)
-        if len(span) == 2:
-            roles = [labels.get(c) for c in span]
+
+        if len(value_cols) > MAX_GROUP_WIDTH:
+            sheet.issues.append(f"Column '{name}': unsupported feature width - skipped.")
+            return None
+        desc_col, code_col = value_cols[0], (value_cols[1] if len(value_cols) == 2 else None)
+        if len(value_cols) == 2:
+            roles = [labels.get(c) for c in value_cols]
             if roles == ["code", "desc"]:
-                desc_col, code_col = span[1], span[0]
+                desc_col, code_col = value_cols[1], value_cols[0]
             elif roles == ["desc", "code"]:
                 pass
-            elif None not in roles and roles[0] == roles[1]:
+            elif roles[0] == roles[1] and roles[0] is not None:
                 sheet.issues.append(f"Column '{name}': both columns are labelled '{roles[0]}' - skipped.")
                 return None
             else:
-                firsts = [cell(row, span[0]) for _r, row in data if cell(row, span[0])]
-                seconds = [cell(row, span[1]) for _r, row in data if cell(row, span[1])]
+                firsts = [cell(row, value_cols[0]) for _r, row in data if cell(row, value_cols[0])]
+                seconds = [cell(row, value_cols[1]) for _r, row in data if cell(row, value_cols[1])]
                 if firsts and all(_code_like(v) for v in firsts) and any(not _code_like(v) for v in seconds):
                     sheet.issues.append(
-                        f"Column '{name}': ambiguous - column {span[0] + 1} looks like codes and column "
-                        f"{span[1] + 1} like descriptions, but there are no Description/Code labels. "
+                        f"Column '{name}': ambiguous - column {value_cols[0] + 1} looks like codes and column "
+                        f"{value_cols[1] + 1} like descriptions, but there are no Description/Code labels. "
                         "Add a label row under the header - skipped.")
                     return None
                 sheet.assumptions.append(
-                    f"'{name}': no Description/Code labels; read columns {span[0] + 1}/{span[1] + 1} "
-                    "as description then code.")
-        feature = ExcelFeature(name=name, row=hrow + 1, col=first)
+                    f"'{name}': no Description/Code labels; read columns "
+                    f"{desc_col + 1}/{code_col + 1} as description then code.")
+        
         seen: set[tuple[str, str]] = set()
         for r, row in data:
             d = cell(row, desc_col)
