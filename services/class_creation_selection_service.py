@@ -179,10 +179,11 @@ def build_class_creation_scope(
             property_id = str(getattr(attribute, "id", "") or "")
             if not property_id:
                 continue
-            property_ids.add(property_id)
             values = list(getattr(attribute, "values", []) or [])
             # Non-empty carrier lists are the evidence that this ArticleSet has
-            # article-level membership for this property.
+            # article-level membership for this property. When that evidence exists,
+            # the property itself belongs to this base only if at least one value
+            # is carried by one of the selected articles.
             if any(getattr(value, "article_ids", None) for value in values):
                 article_set_scoped_properties.add(property_id)
                 scoped = article_set_property_coverage.setdefault(property_id, set())
@@ -191,6 +192,12 @@ def build_class_creation_scope(
                     carriers = {str(a) for a in (getattr(value, "article_ids", []) or [])}
                     if value_id and selected_in_set.intersection(carriers):
                         scoped.add(value_id)
+                if scoped:
+                    property_ids.add(property_id)
+            else:
+                # Legacy/unscoped ArticleSet properties have no per-article
+                # membership evidence, so retain the existing fallback behaviour.
+                property_ids.add(property_id)
         for option in getattr(article_set, "options", []) or []:
             option_id = str(getattr(option, "id", "") or "")
             if not option_id:
