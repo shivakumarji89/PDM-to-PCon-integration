@@ -67,3 +67,15 @@ def test_apply_annotations_distinguish_applied_and_skipped_rows():
 
     assert annotations[("value", "P1", "alpha")] == "Applied by Merge"
     assert annotations[("value", "P1", "manual")] == "Skipped: code already used"
+
+
+
+def test_removed_comparison_feature_identity_is_stable_and_column_specific():
+    first = ExcelFeature(row=2, col=17, name="Power Entry Cord", description="Power Entry Cord")
+    same_feature = ExcelFeature(row=2, col=17, name=" power   entry cord ", description="Power Entry Cord")
+    another_column = ExcelFeature(row=2, col=27, name="Power Entry Cord", description="Power Entry Cord")
+
+    identity = Dialog._feature_identity(first)
+
+    assert identity == Dialog._feature_identity(same_feature)
+    assert identity != Dialog._feature_identity(another_column)
