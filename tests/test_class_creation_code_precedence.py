@@ -17,8 +17,8 @@ from core.modules import WorkbenchModule
 from models.engineering_class import ClassValue
 from models.property import Property
 from models.property_value import (
-    CODE_SOURCE_MASK, CODE_SOURCE_ORDER_CODE, PropertyValue, display_value_code,
-    display_value_code_source, is_genuine_order_code,
+    CODE_SOURCE_MASK, CODE_SOURCE_ORDER_CODE, PropertyValue, class_creation_code_status,
+    display_value_code, display_value_code_source, is_genuine_order_code,
 )
 from test_maintenance_snapshot_consistency import _context
 from ui.pages.class_creation_page import (
@@ -68,6 +68,25 @@ def test_mask_derived_code_is_not_genuine_and_keeps_current_precedence():
 def test_display_code_source_tracks_the_actual_precedence(value, class_value, decoded, expected):
     assert display_value_code_source(value, class_value, decoded) == expected
 
+
+@pytest.mark.parametrize(
+    "value,class_value,decoded,expected",
+    [
+        (_v("1", "08", CODE_SOURCE_ORDER_CODE), _cv(""), "D", "resolved"),
+        (_v("1", "", ""), _cv("08"), "D", "resolved"),
+        (_v("1", "", ""), _cv(""), "D", "inferred"),
+        (_v("1", "", ""), _cv(""), "", "missing"),
+        (_v("1", "MK", CODE_SOURCE_MASK), _cv(""), "D", "missing"),
+    ],
+)
+def test_property_colour_status_has_only_resolved_inferred_and_missing_states(value, class_value, decoded, expected):
+    assert class_creation_code_status(value, class_value, decoded) == expected
+
+
+def test_merge_or_overwrite_accepted_class_code_returns_property_to_resolved_state():
+    value = _v("1", "", "")
+    assignment_value = _cv("08")
+    assert class_creation_code_status(value, assignment_value, "D") == "resolved"
 
 def test_existing_code_source_prevents_false_inferred_status_even_when_decoder_has_code():
     mask = _v("1", "MK", CODE_SOURCE_MASK)
