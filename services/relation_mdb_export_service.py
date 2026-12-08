@@ -251,11 +251,23 @@ class RelationMdbExportService(BaseService):
         for row in package_relations:
             relation_by_name.setdefault(self._key(row.get("com_RelationName")), []).append(row)
 
-        # Donor rows are optional. All relationship-specific columns are populated
-        # explicitly below; MDB defaults supply any remaining schema defaults.
+        # Relation tables carry category/manufacturer-specific defaults beyond
+        # the relationship columns populated below. Unlike Text, do not invent
+        # these fields when the session has no donor row.
         object_proto = dict(session.prototypes.get("tCOMd_RelObj", {}))
         relation_proto = dict(session.prototypes.get("tCOMd_Relation", {}))
         link_proto = dict(session.prototypes.get("tCOMd_RelObjRel", {}))
+        if not object_proto or not relation_proto or not link_proto:
+            missing = [table for table, proto in (
+                ("tCOMd_RelObj", object_proto),
+                ("tCOMd_Relation", relation_proto),
+                ("tCOMd_RelObjRel", link_proto),
+            ) if not proto]
+            return {"ok": False, "error": (
+                "The session is missing Relation table donor defaults for: "
+                + ", ".join(missing)
+                + ". No MDB changes were made."
+            )}
         merge_warnings: list[str] = []
 
         next_obj = max(self._next_id(data["objects"], "com_RelObjID"), self._int((data.get("object_max") or [{}])[0].get("max_id")) + 1)
