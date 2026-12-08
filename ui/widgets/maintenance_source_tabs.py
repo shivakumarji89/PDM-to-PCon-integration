@@ -460,14 +460,15 @@ class MaintenanceSourceMixin:
                         f"{name.replace('_', ' ').title()}: {count}"
                         for name, count in counts.items()
                     )
-                    + "\n\nAfter Class Creation, the export will create/reuse the "
-                      "selected classes' properties and property values. Existing IDs "
-                      "and unrelated MDB rows will be preserved."
+                    + "\n\nThe combined export will then create/reuse the selected "
+                      "classes' properties and values, create/link their text blocks, and "
+                      "export relation objects and value links. Existing IDs and unrelated "
+                      "MDB rows will be preserved."
                 )
                 if class_preview.get("warnings"):
                     summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
                 if QMessageBox.question(
-                    self, "Confirm Class Creation + Properties Export", summary,
+                    self, "Confirm Class Creation + Properties + Text + Relations Export", summary,
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 ) != QMessageBox.StandardButton.Yes:
