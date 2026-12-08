@@ -662,7 +662,8 @@ class ImportCompareDialog(QDialog):
         new_values = sum(1 for value in self._value_mappings.values() if value == "__new__")
         for i, r in enumerate(rows):
             bg = _STATUS_COLOURS.get(r.status)
-            row_key = (r.kind, str(r.property_id or ""), norm(r.xl_desc or r.pdm_desc or ""))
+            row_label = r.property_label if r.kind == "property" else (r.xl_desc or r.pdm_desc or "")
+            row_key = (r.kind, str(r.property_id or ""), norm(row_label))
             annotation = self._apply_row_annotations.get(row_key, "")
             status_text = f"{r.status} | {annotation}" if annotation else r.status
             cells = [r.property_label if r.kind == "property" else "", r.class_desc, r.class_code,
