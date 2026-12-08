@@ -25,7 +25,7 @@ from services.import_compare.parser import parse_sheet, norm
 from services.engineering import class_naming
 from services.import_compare.configuration_sets import (
     add_configuration_set, analyse_configuration_set, consolidated_configuration_dependencies,
-    get_configuration_set, list_configuration_sets, remove_configuration_set,
+    get_configuration_set, list_configuration_sets, overwrite_configuration_set, remove_configuration_set,
 )
 from services.order_code_resolution_service import (
     METHOD_ORDER_CODE, METHOD_REVIEW, METHOD_SLICED, resolve_properties,
@@ -411,9 +411,26 @@ class ImportCompareDialog(QDialog):
                     self, "Configuration Sets",
                     "Select a Base Article from the loaded PDM snapshot before saving.")
                 return
-            entry = add_configuration_set(
-                snap, str(base_article), self._config_name.text(),
-                self._input.toPlainText())
+            base = str(base_article)
+            name = self._config_name.text()
+            excel_text = self._input.toPlainText()
+            existing = next((
+                row for row in list_configuration_sets(snap, base)
+                if str(row.get("name", "")).strip().casefold() == str(name).strip().casefold()
+            ), None)
+            if existing is not None:
+                answer = QMessageBox.question(
+                    self, "Overwrite Configuration Set",
+                    f'A configuration set named "{existing.get("name")}" already exists for '
+                    f'Base Article {base}.\\n\\nOverwrite it with the current Excel data?',
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No)
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+                entry = overwrite_configuration_set(
+                    snap, str(existing["id"]), base, name, excel_text)
+            else:
+                entry = add_configuration_set(snap, base, name, excel_text)
         except ValueError as exc:
             QMessageBox.warning(self, "Configuration Sets", str(exc))
             return
