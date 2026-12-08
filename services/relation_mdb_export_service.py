@@ -9,7 +9,8 @@ from models.snapshot import Snapshot
 from services.engineering.exported_value_codes import class_property_names, class_value_codes
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
-from services.class_creation_selection_service import build_class_creation_scope, classes_for_article
+from services.class_creation_selection_service import build_class_creation_scope
+from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.ocd_export_service import OcdExportService
 from services.relation_link_policy import (
     LinkDescriber, conflict_entry, conflict_message, decide, is_attached,

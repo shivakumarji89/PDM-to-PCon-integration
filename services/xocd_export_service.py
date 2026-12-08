@@ -28,6 +28,7 @@ from typing import Any
 
 from core.export_readiness import relation_object_key, resolve_entity_bindings
 from services.engineering.exported_value_codes import collect_value_bindings, scoped_value_resolver
+from models.property_value import normalize_value_code
 from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
@@ -314,9 +315,9 @@ class XocdExportService(BaseService):
         flat: dict[str, str] = {}
         for pv in snapshot.property_values:
             code = ((pv.code or "").strip() or resolved.get(str(pv.property_id), {}).get(str(pv.id), ""))
-            flat[str(pv.id)] = code.replace("#", "")
+            flat[str(pv.id)] = normalize_value_code(code)
         for ov in snapshot.option_values:
-            flat[str(ov.id)] = (ov.code or "").strip().replace("#", "")
+            flat[str(ov.id)] = normalize_value_code(ov.code)
         return flat
 
     @staticmethod

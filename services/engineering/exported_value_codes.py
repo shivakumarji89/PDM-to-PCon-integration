@@ -8,7 +8,7 @@ exporter share these lookups instead of each re-deriving codes.
 """
 from __future__ import annotations
 
-from models.property_value import class_value_code
+from models.property_value import class_value_code, normalize_value_code
 
 
 def _key(text) -> str:
@@ -37,7 +37,7 @@ def class_value_codes(snapshot) -> dict[tuple[str, str, str], str]:
                 vid = str(getattr(cv, "value_id", "") or "")
                 pair = pdm.get(vid)
                 code = class_value_code(cv, {vid: pair[1]} if pair else {})
-                code = (code or "").replace("#", "").strip()
+                code = normalize_value_code(code)
                 if pid and vid and code:
                     out.setdefault((_key(getattr(cls, "name", "")), pid, vid), code)
     return out

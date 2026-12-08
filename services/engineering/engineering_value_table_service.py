@@ -17,6 +17,7 @@ from services.engineering.class_naming import ATTRIBUTE, standard_class_name
 from collections import defaultdict
 
 from models.property import Property
+from models.property_value import normalize_value_code
 from models.relation_object import RelationObject
 from models.snapshot import Snapshot
 from models.value_table import ValueCombinationTable
@@ -397,4 +398,4 @@ class EngineeringValueTableService(BaseService):
         if text.isdigit():
             return text
         code = (value.code or "").strip() or (decoded_code or "").strip()
-        return code.replace("#", "")
+        return normalize_value_code(code)

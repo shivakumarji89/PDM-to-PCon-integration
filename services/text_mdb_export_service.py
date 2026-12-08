@@ -20,7 +20,8 @@ from models.snapshot import Snapshot
 from models.text_block import TextBlock
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
-from services.class_creation_selection_service import build_class_creation_scope, classes_for_article
+from services.class_creation_selection_service import build_class_creation_scope
+from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.engineering.engineering_text_service import text_block_name
 from services.ocd_export_service import _TEXT_TYPE_OCD
 from services.relation_link_policy import decide as decide_link

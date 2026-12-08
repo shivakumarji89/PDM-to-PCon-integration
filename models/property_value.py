@@ -8,6 +8,16 @@ CODE_SOURCE_ORDER_CODE = "order_code"
 CODE_SOURCE_MASK = "product_mask"
 
 
+def normalize_value_code(code) -> str:
+    """The one exported spelling of a value code, used by every export path.
+
+    # is a deprecated non-standard fabric flag in PDM order codes (1FD#): production MDBs hold
+    the same fabrics without it, so it is dropped here, once, instead of per exporter. Surrounding
+    whitespace is stripped; the code is otherwise untouched.
+    """
+    return str(code or "").replace("#", "").strip()
+
+
 def genuine_order_code(value) -> str:
     """The stripped PDM code of a genuine ``OrderCodeValue``; "" for a mask/blank-source/blank value."""
     if getattr(value, "code_source", "") != CODE_SOURCE_ORDER_CODE:
@@ -20,6 +30,12 @@ def is_genuine_order_code(value) -> bool:
     return bool(genuine_order_code(value))
 
 
+def raw_class_value_code(class_value, pdm_values_by_id) -> str:
+    """class_value_code before normalisation (kept so collisions the normaliser creates can be reported)."""
+    pdm = pdm_values_by_id.get(str(getattr(class_value, "value_id", "") or ""))
+    return genuine_order_code(pdm) or (getattr(class_value, "code", "") or "").strip()
+
+
 def class_value_code(class_value, pdm_values_by_id) -> str:
     """The code export / reduction uses for a ``ClassValue``.
 
@@ -28,7 +44,7 @@ def class_value_code(class_value, pdm_values_by_id) -> str:
     an id with no PDM value - keeps the existing precedence: the class code, stripped.
     """
     pdm = pdm_values_by_id.get(str(getattr(class_value, "value_id", "") or ""))
-    return genuine_order_code(pdm) or (getattr(class_value, "code", "") or "").strip()
+    return normalize_value_code(genuine_order_code(pdm) or (getattr(class_value, "code", "") or "").strip())
 
 
 def display_value_code_source(value, class_value=None, decoded_code: str = "") -> str:
