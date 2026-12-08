@@ -682,11 +682,24 @@ class RelationMdbExportService(BaseService):
             relation_row = verified_relations.get(relation_id)
             expected_relation_name = str(getattr(rel, "relation_name", "") or
                                          OcdExportService._relation_name(name)).strip()
-            if object_row is None or self._key(object_row.get("com_RelObjName")) != name_key:
-                return {**result, "ok": False, "error": f"Relation Object read-back verification failed for '{name}'."}
+            expected_object_name = name
+            expected_body = str(getattr(rel, "body", "") or "")
+            if merge_existing:
+                existing_object = object_by_id.get(obj_id)
+                if existing_object is not None:
+                    expected_object_name = str(existing_object.get("com_RelObjName") or name)
+                existing_relation = relation_by_id.get(relation_id)
+                if existing_relation is None:
+                    matches = relation_by_name.get(self._key(expected_relation_name), [])
+                    existing_relation = matches[0] if matches else None
+                if existing_relation is not None:
+                    expected_relation_name = str(existing_relation.get("com_RelationName") or expected_relation_name)
+                    expected_body = str(existing_relation.get("com_RelationBody") or "")
+            if object_row is None or self._key(object_row.get("com_RelObjName")) != self._key(expected_object_name):
+                return {**result, "ok": False, "error": f"Relation Object read-back verification failed for '{expected_object_name}'."}
             if (relation_row is None
                     or self._key(relation_row.get("com_RelationName")) != self._key(expected_relation_name)
-                    or str(relation_row.get("com_RelationBody") or "") != str(getattr(rel, "body", "") or "")):
+                    or str(relation_row.get("com_RelationBody") or "") != expected_body):
                 return {**result, "ok": False, "error": f"Relation read-back verification failed for '{expected_relation_name}'."}
         pk_by_table = {
             "tCOMd_RelObj": ("objects", "com_RelObjID"),
