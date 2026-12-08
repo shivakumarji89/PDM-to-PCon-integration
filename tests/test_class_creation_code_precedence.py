@@ -23,6 +23,7 @@ from models.property_value import (
 from test_maintenance_snapshot_consistency import _context
 from ui.pages.class_creation_page import (
     _COL_CODE, _COL_NAME, _KIND_PROP, _KIND_PROP_VALUE, ClassCreationPage,
+    _attribute_value_status,
 )
 
 
@@ -254,3 +255,22 @@ def test_non_genuine_values_remain_editable_through_the_handlers():
     item.setText("ED")                    # itemChanged is wired to the real handler
     cv = next(cv for a in cls.properties for cv in a.values if cv.value_id == "m1")
     assert cv.code == "ED" and mask.code == "MK"                    # class edited, PDM value untouched
+
+
+
+@pytest.mark.parametrize(
+    "description,code,width,expected_status,expected_tick",
+    [
+        ("None", "N", 2, "Invalid width: property=2, code=1", True),
+        ("Access cutout", "A", 2, "Invalid width: property=2, code=1", True),
+        ("Flash gap no access", "FN", 2, "PDM", True),
+        ("Missing code", "", 1, "Needs Sliced code", False),
+        ("", "X", 1, "Missing value description.", False),
+    ],
+)
+def test_value_status_ticks_populated_values_even_when_width_needs_review(
+    description, code, width, expected_status, expected_tick,
+):
+    status, tick = _attribute_value_status(description, code, "", width)
+    assert status == expected_status
+    assert tick is expected_tick
