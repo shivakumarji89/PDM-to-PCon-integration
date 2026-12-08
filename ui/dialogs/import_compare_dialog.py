@@ -11,9 +11,10 @@ from copy import deepcopy
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu,
+    QApplication, QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+    QProgressDialog, QPushButton, QSplitter, QTabWidget, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget, QMenu,
 )
 
 from models.import_compare import (
@@ -986,8 +987,34 @@ class ImportCompareDialog(QDialog):
             if not approved:
                 QMessageBox.information(self, action, "There is nothing eligible to apply from this comparison.")
                 return
-            result = applier.apply_changes(
-                snap, self._context.engineering_class_service, plan, approved)
+            progress = QProgressDialog(
+                f"Preparing {action.toLowerCase()}...", "", 0, len(approved), self)
+            progress.setWindowTitle(f"{action} - Class Creation")
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setMinimumDuration(0)
+            progress.setCancelButton(None)
+            progress.setAutoClose(False)
+            progress.setAutoReset(False)
+
+            def update_progress(current: int, total: int, description: str) -> None:
+                progress.setMaximum(max(1, total))
+                progress.setValue(min(current, max(1, total)))
+                progress.setLabelText(
+                    f"{action}: {current} of {total} changes\\n{description}")
+                QApplication.processEvents()
+
+            try:
+                result = applier.apply_changes(
+                    snap, self._context.engineering_class_service, plan, approved,
+                    on_progress=update_progress)
+                if result.applied:
+                    progress.setRange(0, 0)
+                    progress.setLabelText(
+                        f"{action} completed. Refreshing Class Creation and comparison...")
+                    QApplication.processEvents()
+            except Exception:
+                progress.close()
+                raise
         if result.applied:
             # Keep the user's property/value mapping decisions with the saved
             # Configuration Set so the same Excel input can be compared again.
@@ -1018,6 +1045,8 @@ class ImportCompareDialog(QDialog):
             self._apply_row_annotations = self._build_apply_row_annotations(
                 plan, approved, result, action)
             self._render_rows(self._rows)
+        if 'progress' in locals():
+            progress.close()
         self._refresh_history()
         if action == applier.MERGE:
             blocked = [(c.description, c.blocked) for c in plan if c.blocked]
