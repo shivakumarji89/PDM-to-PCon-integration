@@ -28,11 +28,7 @@ from services.import_compare.configuration_sets import (
     add_configuration_set, analyse_configuration_set, consolidated_configuration_dependencies,
     get_configuration_set, list_configuration_sets, overwrite_configuration_set, remove_configuration_set,
 )
-from services.order_code_resolution_service import (
-    METHOD_ORDER_CODE, METHOD_REVIEW, METHOD_SLICED, resolve_properties,
-)
-
-_METHOD_COLOURS = {METHOD_ORDER_CODE: "#dff0d8", METHOD_SLICED: "#fff3cd", METHOD_REVIEW: "#f8d7da"}
+from services.order_code_resolution_service import METHOD_ORDER_CODE, resolve_properties
 
 _STATUS_COLOURS = {
     MATCH: None, CODE_BLANK: None,
@@ -148,8 +144,7 @@ class ImportCompareDialog(QDialog):
         root.addWidget(self._tabs, 1)
         self._tabs.addTab(self._build_import_tab(), "1. Import & Identify")
         self._tabs.addTab(self._build_comparison_tab(), "2. Comparison")
-        self._tabs.addTab(self._build_resolution_tab(), "3. Code Resolution")
-        self._tabs.addTab(self._build_history_tab(), "4. History")
+        self._tabs.addTab(self._build_history_tab(), "3. History")
         self._on_mode_changed()
         self._refresh_history()
         self._refresh_configuration_sets()
@@ -257,25 +252,6 @@ class ImportCompareDialog(QDialog):
         buttons.addWidget(close)
         lay.addLayout(buttons)
         self._update_buttons()
-        return w
-
-    def _build_resolution_tab(self) -> QWidget:
-        w = QWidget(self)
-        lay = QVBoxLayout(w)
-        intro = QLabel("How each PDM Attribute property is resolved. Order Code is preferred; existing sliced-code decoding is the fallback. Unresolved properties remain available for review.", w)
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
-        self._res_table = QTableWidget(0, 4, w)
-        self._res_table.setHorizontalHeaderLabels(["Property", "Method", "Token", "Reason"])
-        self._res_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._res_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._res_table.setAlternatingRowColors(True)
-        self._res_table.verticalHeader().setVisible(False)
-        self._res_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self._res_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self._res_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self._res_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        lay.addWidget(self._res_table, 1)
         return w
 
     def _build_history_tab(self) -> QWidget:
@@ -578,15 +554,6 @@ class ImportCompareDialog(QDialog):
         except Exception:
             sliced = None   # slicing unavailable -> unresolved properties become Needs Review
         return resolve_properties(snap, sliced)
-
-    def _render_resolutions(self, snap, resolutions) -> None:
-        order = {METHOD_ORDER_CODE: 0, METHOD_SLICED: 1, METHOD_REVIEW: 2}
-        rows = sorted(resolutions.values(), key=lambda r: (order.get(r.method, 9), r.name.lower()))
-        self._res_table.setRowCount(len(rows))
-        for i, r in enumerate(rows):
-            for c, text in enumerate((r.name, r.method, r.token, r.reason)):
-                self._res_table.setItem(i, c, _item(text, _METHOD_COLOURS.get(r.method)))
-        self._res_table.resizeColumnsToContents()
 
     def _run_comparison(self, text: str, base: str, base_name: str, set_id: str = "",
                         manual_mappings: dict | None = None,
