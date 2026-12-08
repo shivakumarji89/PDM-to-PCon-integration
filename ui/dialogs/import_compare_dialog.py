@@ -185,18 +185,13 @@ class ImportCompareDialog(QDialog):
     def _build_comparison_tab(self) -> QWidget:
         w = QWidget(self)
         lay = QVBoxLayout(w)
-        source_row = QHBoxLayout()
-        source_row.addWidget(QLabel("Saved Configuration Set:", w))
+        # Keep the configuration-set model available for existing set-management
+        # actions, but do not expose a second comparison entry point here. Base
+        # Article selection and reopening comparisons are handled by the existing
+        # History popup below.
         self._comparison_set = QComboBox(w)
-        self._comparison_set.setMinimumWidth(320)
-        self._comparison_set.setToolTip("Select one saved Base Article configuration set to compare with current Class Creation data.")
         self._comparison_set.currentIndexChanged.connect(self._on_comparison_set_selection_changed)
-        source_row.addWidget(self._comparison_set, 1)
-        compare_set = QPushButton("Compare Selected Set", w)
-        compare_set.clicked.connect(self._compare_selected_configuration_set)
-        source_row.addWidget(compare_set)
-        lay.addLayout(source_row)
-        self._summary = QLabel("Select a saved configuration set and compare it with the current Class Creation data.", w)
+        self._summary = QLabel("Select a Base Article using the button below to open its comparison.", w)
         self._summary.setWordWrap(True)
         lay.addWidget(self._summary)
         review_row = QHBoxLayout()
@@ -207,8 +202,8 @@ class ImportCompareDialog(QDialog):
         self._row_filter.addItems(["All rows", "Needs mapping only"])
         self._row_filter.currentIndexChanged.connect(lambda *_: self._render_rows(self._rows))
         review_row.addWidget(self._row_filter)
-        self._history_btn = QPushButton("History", w)
-        self._history_btn.setToolTip("View and reopen previous comparisons.")
+        self._history_btn = QPushButton("Select Base Article", w)
+        self._history_btn.setToolTip("Select a Base Article and open its existing comparison history.")
         self._history_btn.clicked.connect(self._show_history_dialog)
         review_row.addWidget(self._history_btn)
         self._save_mappings_btn = QPushButton("Save mappings", w)
