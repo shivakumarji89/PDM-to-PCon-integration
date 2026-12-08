@@ -1017,7 +1017,7 @@ class ImportCompareDialog(QDialog):
             if not change.property_id:
                 continue
             if change.action == "add_property":
-                key = ("property", str(change.property_id), "")
+                key = ("property", str(change.property_id), norm(change.property_name or ""))
             else:
                 key = ("value", str(change.property_id), norm(change.value or ""))
             if change.description in applied_descriptions:
