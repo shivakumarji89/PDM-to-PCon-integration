@@ -99,6 +99,12 @@ class EngineeringRelationService(BaseService):
             if not prop_name:
                 continue
             prop_decoded = decoded.get(str(prop.id), {})
+            # Clear legacy property-level Relation Object assignments from
+            # snapshots created before value-only wiring was adopted.
+            for cls in getattr(snapshot.engineering, "classes", []) or []:
+                for assignment in getattr(cls, "properties", []) or []:
+                    if str(getattr(assignment, "property_id", "")) == str(prop.id or ""):
+                        assignment.relation_object = ""
             values = self._ordered_values(prop.values)
 
             # Action: only value->code mappings where the code differs from the
