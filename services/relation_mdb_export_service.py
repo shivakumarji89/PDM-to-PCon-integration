@@ -39,6 +39,7 @@ class RelationMdbExportService(BaseService):
         self, snapshot: Snapshot, session: MdbExportSession,
         selected_article_ids: set[str] | None = None, dry_run: bool = False,
         workflow: str | None = None, replace_existing_links: bool = False,
+        merge_existing: bool = False,
     ) -> dict[str, Any]:
         """Export selected-article relation objects.
 
@@ -250,11 +251,12 @@ class RelationMdbExportService(BaseService):
         for row in package_relations:
             relation_by_name.setdefault(self._key(row.get("com_RelationName")), []).append(row)
 
+        # Donor rows are optional. All relationship-specific columns are populated
+        # explicitly below; MDB defaults supply any remaining schema defaults.
         object_proto = dict(session.prototypes.get("tCOMd_RelObj", {}))
         relation_proto = dict(session.prototypes.get("tCOMd_Relation", {}))
         link_proto = dict(session.prototypes.get("tCOMd_RelObjRel", {}))
-        if not object_proto or not relation_proto or not link_proto:
-            return {"ok": False, "error": "The session is missing one or more Relation Object table prototypes."}
+        merge_warnings: list[str] = []
 
         next_obj = max(self._next_id(data["objects"], "com_RelObjID"), self._int((data.get("object_max") or [{}])[0].get("max_id")) + 1)
         next_relation = max(self._next_id(data["relations"], "com_RelationID"), self._int((data.get("relation_max") or [{}])[0].get("max_id")) + 1)
@@ -287,9 +289,15 @@ class RelationMdbExportService(BaseService):
                     )}
                 obj_id = retained_obj_id
                 if self._key(retained_object.get("com_RelObjName")) != name_key:
-                    updates.append({"op": "update", "table": "tCOMd_RelObj",
-                                    "set": {"com_RelObjName": name},
-                                    "where": {"com_RelObjID": obj_id}})
+                    if merge_existing:
+                        merge_warnings.append(
+                            f"Relation Object id {obj_id}: existing name "
+                            f"'{retained_object.get('com_RelObjName')}' preserved; incoming '{name}' not applied."
+                        )
+                    else:
+                        updates.append({"op": "update", "table": "tCOMd_RelObj",
+                                        "set": {"com_RelObjName": name},
+                                        "where": {"com_RelObjID": obj_id}})
             elif object_matches:
                 obj_id = self._int(object_matches[0].get("com_RelObjID"))
             else:
@@ -316,18 +324,34 @@ class RelationMdbExportService(BaseService):
                 relation_id = retained_relation_id
                 changed = {}
                 if self._key(retained_relation.get("com_RelationName")) != self._key(relation_name):
-                    changed["com_RelationName"] = relation_name
+                    if merge_existing:
+                        merge_warnings.append(
+                            f"Relation id {relation_id}: existing name "
+                            f"'{retained_relation.get('com_RelationName')}' preserved."
+                        )
+                    else:
+                        changed["com_RelationName"] = relation_name
                 if str(retained_relation.get("com_RelationBody") or "") != body:
-                    changed["com_RelationBody"] = body
+                    if merge_existing:
+                        merge_warnings.append(
+                            f"Relation '{relation_name}': existing body preserved; incoming body not applied."
+                        )
+                    else:
+                        changed["com_RelationBody"] = body
                 if changed:
                     updates.append({"op": "update", "table": "tCOMd_Relation",
                                     "set": changed, "where": {"com_RelationID": relation_id}})
             elif relation_matches:
                 relation_id = self._int(relation_matches[0].get("com_RelationID"))
                 if str(relation_matches[0].get("com_RelationBody") or "") != body:
-                    updates.append({"op": "update", "table": "tCOMd_Relation",
-                                    "set": {"com_RelationBody": body},
-                                    "where": {"com_RelationID": relation_id}})
+                    if merge_existing:
+                        merge_warnings.append(
+                            f"Relation '{relation_name}': existing body preserved; incoming body not applied."
+                        )
+                    else:
+                        updates.append({"op": "update", "table": "tCOMd_Relation",
+                                        "set": {"com_RelationBody": body},
+                                        "where": {"com_RelationID": relation_id}})
             else:
                 relation_id = next_relation
                 next_relation += 1
@@ -582,7 +606,7 @@ class RelationMdbExportService(BaseService):
         existing_refs.update({("article_class", str(r.get("com_ArticleClassID"))): r.get("com_RelObjID") for r in data["article_classes"]})
         existing_refs.update({("property", str(r.get("com_PropertyID"))): r.get("com_RelObjID") for r in data["properties"]})
         existing_refs.update({("value", str(r.get("com_ValueID"))): r.get("com_RelObjID") for r in data["values"]})
-        attached = is_attached(session)
+        attached = is_attached(session) or bool(merge_existing)
         # Objects created by this very plan are valid targets; existing ones are looked up in the MDB.
         planned_objects = [{"com_RelObjID": op["rows"][0]["com_RelObjID"],
                             "com_RelObjName": op["rows"][0]["com_RelObjName"]}
@@ -625,7 +649,8 @@ class RelationMdbExportService(BaseService):
         plan = inserts + updates
         result = {"ok": True, "dry_run": dry_run, "mdb_path": session.mdb_path,
                   "counts": counts, "operations": len(plan), "conflicts": conflicts,
-                  "warnings": [conflict_message(c) for c in conflicts]}
+                  "warnings": merge_warnings + [conflict_message(c) for c in conflicts],
+                  "merge_existing": bool(merge_existing)}
         if dry_run:
             return result
         if not plan:
