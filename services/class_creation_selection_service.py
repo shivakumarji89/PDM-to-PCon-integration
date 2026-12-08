@@ -214,7 +214,15 @@ def build_class_creation_scope(
                         scoped.add(value_id)
 
     for property_id in article_set_scoped_properties:
-        property_value_ids[property_id] = article_set_property_coverage.get(property_id, set())
+        covered_values = article_set_property_coverage.get(property_id, set())
+        property_value_ids[property_id] = covered_values
+        # Direct article/product links may already have added this property above.
+        # Explicit ArticleSet carrier membership is authoritative, so remove a
+        # product-menu-only property when none of its values belongs to selection.
+        if covered_values:
+            property_ids.add(property_id)
+        else:
+            property_ids.discard(property_id)
     for option_id in article_set_scoped_options:
         option_value_ids[option_id] = article_set_option_coverage.get(option_id, set())
 
