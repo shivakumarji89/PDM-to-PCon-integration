@@ -294,6 +294,23 @@ def test_apply_only_approved_changes_and_no_removal():
     assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
 
 
+def test_apply_reports_progress_for_each_approved_change():
+    snap = _snapshot()
+    plan = _plan(snap, applier.OVERWRITE, "NV100\\tColour\\t\\t\\tRed\\tR\\t", "\\t\\t\\t\\tBlack\\tBK\\t")
+    approved = {change.id for change in plan if change.default_checked}
+    updates = []
+
+    result = applier.apply_changes(
+        snap, EngineeringClassService(None), plan, approved,
+        on_progress=lambda current, total, description: updates.append(
+            (current, total, description)))
+
+    assert len(result.applied) == len(approved)
+    assert updates[0][0] == 0
+    assert updates[-1][0] == len(approved)
+    assert all(total == len(approved) for _current, total, _description in updates)
+
+
 def test_apply_code_and_name_changes_when_approved():
     snap = _snapshot()
     plan = _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tBlack\tBK\t", "\t\t\t\tGrae\tG\t")
