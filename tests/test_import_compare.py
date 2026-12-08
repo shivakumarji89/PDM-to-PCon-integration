@@ -330,6 +330,7 @@ def test_merge_updates_blank_class_value_code_by_pdm_value_id():
 
     assert result.applied == [change.description]
     assert {v.value_id: v.code for v in _assign(snap).values}["V2"] == "BK"
+    assert next(v for v in _assign(snap).values if v.value_id == "V2").source == "comparison"
     assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
 
 
@@ -351,6 +352,7 @@ def test_merge_fills_blank_code_even_when_description_also_differs():
     value = next(v for v in _assign(snap).values if v.value_id == "V2")
     assert value.value == "Black"  # Merge fills the missing code, not the differing description.
     assert value.code == "BK"
+    assert value.source == "comparison"
     assert result.applied == [fill_code.description]
 
 
@@ -378,7 +380,7 @@ def test_merge_adds_pdm_value_missing_from_class_with_excel_code():
     result = applier.apply_changes(snap, EngineeringClassService(None), plan, {change.id})
 
     added = next(v for v in _assign(snap).values if v.value_id == "V2")
-    assert added.code == "BK" and added.value == "Black" and added.source == "pdm"
+    assert added.code == "BK" and added.value == "Black" and added.source == "comparison"
     assert result.applied == [change.description]
     assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
 
