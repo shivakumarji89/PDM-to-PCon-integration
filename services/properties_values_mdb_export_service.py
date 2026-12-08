@@ -239,10 +239,13 @@ class PropertiesValuesMdbExportService(BaseService):
         option_by_id = {str(o.id): o for o in (getattr(snapshot, "options", []) or []) if getattr(o, "id", None) is not None}
         code_map = xocd._value_code_map(snapshot)
         value_digits = xocd._value_lengths(snapshot)
+        # Empty prototype rows are valid for category templates that carry the
+        # table schema but no sample product properties/values. As in the full
+        # OCD exporter, all workflow-owned columns are written explicitly below
+        # and database defaults apply to any remaining columns. Do not require
+        # donor rows in tCOMd_Property or tCOMd_PropValue.
         property_proto = dict(session.prototypes.get("tCOMd_Property", {}))
         value_proto = dict(session.prototypes.get("tCOMd_PropValue", {}))
-        if not property_proto or not value_proto:
-            return {"ok": False, "error": "The session is missing tCOMd_Property or tCOMd_PropValue template prototypes."}
 
         preflight = PreflightResult()
         existing_digits = {
