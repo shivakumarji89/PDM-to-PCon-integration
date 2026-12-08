@@ -223,19 +223,47 @@ class TextMdbExportService(BaseService):
         if not chosen:
             return {"ok": False, "error": "No Text blocks are related to the selected articles."}
 
-        # A donor row is optional: attached/clean templates can legitimately have
-        # an empty tCOMd_Text table. Use the ProductStudio language columns already
-        # supported by the full exporter when no prototype row was captured.
+        # A donor row is optional. Inspect the actual Access schema rather than
+        # guessing language columns (some ProductStudio MDBs also contain Italian).
         proto = dict(session.prototypes.get("tCOMd_Text", {}))
-        language_columns = {
-            str(col)[len("com_Text_1_"):].strip().lower(): str(col)
-            for col in proto if str(col).lower().startswith("com_text_1_")
+        schema_reader = getattr(db, "read_schema", None)
+        if callable(schema_reader):
+            try:
+                schema = schema_reader(session.mdb_path)
+                text_schema_columns = {
+                    str(column.get("COLUMN_NAME") or "").strip()
+                    for column in schema.get("columns", [])
+                    if str(column.get("TABLE_NAME") or "").strip().lower() == "tcomd_text"
+                    and str(column.get("COLUMN_NAME") or "").strip()
+                }
+            except Exception as exc:
+                return {"ok": False, "error": (
+                    f"Could not inspect the tCOMd_Text schema: {exc}. No MDB changes were made."
+                )}
+        else:
+            text_schema_columns = set(proto)
+        required_text_columns = {
+            "com_TextID", "com_TextName", "com_TextTypeCode", "com_PackageID"
         }
-        if not language_columns:
-            language_columns = {
-                language: f"com_Text_1_{language}"
-                for language in ("de", "en", "fr", "nl")
-            }
+        missing_text_columns = required_text_columns - text_schema_columns
+        if missing_text_columns:
+            return {"ok": False, "error": (
+                "The destination tCOMd_Text schema is missing required columns: "
+                + ", ".join(sorted(missing_text_columns))
+                + ". No MDB changes were made."
+            )}
+        language_columns = {
+            str(column)[len("com_Text_1_"):].strip().lower(): str(column)
+            for column in text_schema_columns
+            if str(column).lower().startswith("com_text_1_")
+            and str(column)[len("com_Text_1_"):].strip()
+        }
+        if not any(language.endswith("_en") or language == "en" for language in language_columns):
+            return {"ok": False, "error": (
+                "The destination tCOMd_Text schema has no English language column. "
+                "No MDB changes were made."
+            )}
+        # Only populate language columns actually present in the target MDB.
         for column in language_columns.values():
             proto.setdefault(column, "")
         text_columns = [
