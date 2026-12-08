@@ -177,13 +177,19 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
                     is_difference=True, default_checked=overwrite,
                     description=f"{label} [{cur_code}]: rename '{by_code[cur_code][1]}' -> '{r.xl_desc}' in {cls.name}",
                     **common)
-            else:
-                new = r.xl_code.strip()
-                clash = new in by_code and new != cur_code
-                add(action="set_value_code", old_code=cur_code, value_id=r.value_id,
+
+            # Description differences take precedence in the comparison status, but a
+            # row can also carry a real code difference. Plan that independently so a
+            # Merge can safely fill a blank Class Creation code without renaming data.
+            new = (r.xl_code or "").strip()
+            current_code = (cur[0] if cur else cur_code) or ""
+            if new and new != current_code:
+                clash = new in by_code and new != current_code
+                add(action="set_value_code", old_code=current_code, value_id=r.value_id,
                     code=new, value=r.xl_desc, is_difference=True,
                     default_checked=(overwrite or mode == MERGE) and not clash,
-                    description=f"{label} '{by_code[cur_code][1]}': change order code {cur_code} -> {new} in {cls.name}"
+                    description=f"{label} '{by_code.get(current_code, (None, r.class_desc or r.pdm_desc))[1]}': "
+                    f"change order code {current_code or '(blank)'} -> {new} in {cls.name}"
                     " (changes how article codes decode)",
                     blocked=f"Code {new} is already used by another value in {cls.name}." if clash else "",
                     **common)
