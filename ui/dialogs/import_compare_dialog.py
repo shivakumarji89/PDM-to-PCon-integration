@@ -687,6 +687,25 @@ class ImportCompareDialog(QDialog):
                 feature = self._mapping_features.get(str(r.xl_row))
                 if feature is not None:
                     combo = QComboBox(self._table)
+                    # Property assignment is the key decision in this row: make
+                    # the selected property visibly distinct from ordinary cell text.
+                    combo.setFont(combo.font())
+                    property_font = combo.font()
+                    property_font.setBold(True)
+                    combo.setFont(property_font)
+                    combo.setMinimumWidth(250)
+                    combo.setMinimumHeight(30)
+                    combo.setStyleSheet(
+                        "QComboBox { background-color: #ffffff; color: #202020; "
+                        "border: 1px solid #6f879d; border-radius: 4px; "
+                        "padding: 4px 28px 4px 8px; font-weight: 600; }"
+                        "QComboBox:hover { border: 1px solid #315f86; "
+                        "background-color: #f7fbff; }"
+                        "QComboBox:focus { border: 2px solid #315f86; }"
+                        "QComboBox QAbstractItemView { background: #ffffff; "
+                        "color: #202020; selection-background-color: #dceeff; "
+                        "selection-color: #202020; }"
+                    )
                     combo.addItem("- select PDM property -", None)
                     combo.addItem("- leave unmatched -", "__skip__")
                     already = {
@@ -699,9 +718,11 @@ class ImportCompareDialog(QDialog):
                             combo.addItem(f"{class_name or prop.name} [{prop.code or 'no code'}]", prop.id)
                     current = self._property_assignments.get(str(feature.row)) or r.property_id
                     combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
+                    combo.setToolTip(combo.currentText())
                     combo.currentIndexChanged.connect(
                         lambda _index, key=str(feature.row), widget=combo:
-                            self._on_property_mapping_changed(key, widget.currentData()))
+                            (widget.setToolTip(widget.currentText()),
+                             self._on_property_mapping_changed(key, widget.currentData())))
                     self._table.setCellWidget(i, 1, combo)
 
             elif r.kind == "value" and r.status in (EXCEL_ONLY_VALUE, AMBIGUOUS) and r.property_id:
