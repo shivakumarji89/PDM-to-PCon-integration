@@ -191,6 +191,10 @@ class ImportCompareDialog(QDialog):
         # History popup below.
         self._comparison_set = QComboBox(w)
         self._comparison_set.currentIndexChanged.connect(self._on_comparison_set_selection_changed)
+        # Retained for internal configuration-set compatibility only. It is no
+        # longer part of the Comparison UI and must not appear as an orphaned
+        # child widget over the summary label.
+        self._comparison_set.hide()
         self._summary = QLabel("Select a Base Article using the button below to open its comparison.", w)
         self._summary.setWordWrap(True)
         lay.addWidget(self._summary)
