@@ -103,13 +103,13 @@ def test_wide_group_wider_than_two_columns_is_reported():
 
 
 def test_wide_merged_header_uses_occupied_description_code_pair():
-    header = _row("Product Prefix", "Power Entry Cord", "", "", "", "Depth", "")
-    labels = _row("", "Description", "Code", "", "", "Description", "Code")
+    header = _row("Product Prefix", "Power Entry Cord", "", "", "", "Depth", "", "Width", "")
+    labels = _row("", "Description", "Code", "", "", "Description", "Code", "Description", "Code")
     text = "\n".join([
         header, labels,
-        _row("NV100", "UK", "U", "", "", "600", "6"),
-        _row("", "Schuko", "D", "", "", "700", "7"),
-        _row("", "Switzerland", "S", "", "", "", ""),
+        _row("NV100", "UK", "U", "", "", "600", "6", "1200", "12"),
+        _row("", "Schuko", "D", "", "", "700", "7", "", ""),
+        _row("", "Switzerland", "S", "", "", "", "", "", ""),
     ])
 
     sheet = parse_sheet(text)
@@ -123,11 +123,11 @@ def test_wide_merged_header_uses_occupied_description_code_pair():
 
 
 def test_wide_merged_header_without_labels_uses_only_populated_columns():
-    header = _row("Product Prefix", "Power Entry Cord", "", "", "", "Depth", "")
+    header = _row("Product Prefix", "Power Entry Cord", "", "", "", "Depth", "", "Width", "")
     text = "\n".join([
         header,
-        _row("NV100", "UK", "U", "", "", "600", "6"),
-        _row("", "Schuko", "D", "", "", "700", "7"),
+        _row("NV100", "UK", "U", "", "", "600", "6", "1200", "12"),
+        _row("", "Schuko", "D", "", "", "700", "7", "", ""),
     ])
 
     sheet = parse_sheet(text)
