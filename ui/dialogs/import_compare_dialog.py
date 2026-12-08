@@ -223,8 +223,17 @@ class ImportCompareDialog(QDialog):
         self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._table.customContextMenuRequested.connect(self._comparison_context_menu)
         self._table.verticalHeader().setVisible(False)
-        self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        header = self._table.horizontalHeader()
+        # Keep compact identity/code columns content-sized while allowing the
+        # description and status columns to share all remaining viewport width.
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        header.setMinimumSectionSize(72)
+        header.setStretchLastSection(False)
         lay.addWidget(self._table, 1)
 
         buttons = QHBoxLayout()
@@ -829,7 +838,7 @@ class ImportCompareDialog(QDialog):
                     property_font = combo.font()
                     property_font.setBold(True)
                     combo.setFont(property_font)
-                    combo.setMinimumWidth(250)
+                    combo.setMinimumWidth(0)
                     combo.setMinimumHeight(30)
                     combo.setStyleSheet(
                         "QComboBox { background-color: #ffffff; color: #202020; "
@@ -888,8 +897,6 @@ class ImportCompareDialog(QDialog):
                                 self._on_value_mapping_changed(mapping_key, widget.currentData()))
                         self._table.setCellWidget(i, 1, combo)
 
-        self._table.resizeColumnsToContents()
-        self._table.horizontalHeader().setStretchLastSection(True)
         if hasattr(self, "_mapping_counts"):
             self._mapping_counts.setText(
                 f"Matched: {matched} | Needs mapping: {unmatched} | New values: {new_values}")
