@@ -140,10 +140,11 @@ class ImportCompareDialog(QDialog):
         self._removed_comparison_features: set[tuple[str, int]] = set()
 
         root = QVBoxLayout(self)
-        self._tabs = QTabWidget(self)
-        root.addWidget(self._tabs, 1)
-        self._tabs.addTab(self._build_import_tab(), "1. Import & Identify")
-        self._tabs.addTab(self._build_comparison_tab(), "2. Comparison")
+        # Keep the existing import controls and callbacks available internally,
+        # but expose only one main Comparison surface.
+        self._import_tab = self._build_import_tab()
+        self._comparison_tab = self._build_comparison_tab()
+        root.addWidget(self._comparison_tab, 1)
         self._on_mode_changed()
         self._refresh_configuration_sets()
 
@@ -207,8 +208,8 @@ class ImportCompareDialog(QDialog):
         self._row_filter.currentIndexChanged.connect(lambda *_: self._render_rows(self._rows))
         review_row.addWidget(self._row_filter)
         self._history_btn = QPushButton("Select Base Article", w)
-        self._history_btn.setToolTip("Select a Base Article and open its existing comparison history.")
-        self._history_btn.clicked.connect(self._show_history_dialog)
+        self._history_btn.setToolTip("Select a Base Article, paste Excel data and start comparison.")
+        self._history_btn.clicked.connect(self._start_base_article_import)
         review_row.addWidget(self._history_btn)
         self._save_mappings_btn = QPushButton("Save mappings", w)
         self._save_mappings_btn.clicked.connect(self._save_manual_mappings)
@@ -274,6 +275,88 @@ class ImportCompareDialog(QDialog):
         self._history_table.itemDoubleClicked.connect(lambda *_: self._open_selected_history())
         lay.addWidget(self._history_table, 1)
         return dialog
+
+    def _start_base_article_import(self) -> None:
+        """UI entry point: choose a base article, then paste Excel data."""
+        if self._snapshot is None:
+            QMessageBox.warning(self, "Import & Compare", "Load a PDM snapshot first.")
+            return
+        self._refresh_configuration_sets()
+        chooser = QDialog(self)
+        chooser.setWindowTitle("Select Base Article")
+        chooser.resize(420, 120)
+        layout = QVBoxLayout(chooser)
+        layout.addWidget(QLabel("Choose the Base Article for this Excel comparison:", chooser))
+        base_combo = QComboBox(chooser)
+        for index in range(1, self._config_base.count()):
+            base_combo.addItem(self._config_base.itemText(index), self._config_base.itemData(index))
+        layout.addWidget(base_combo)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            parent=chooser,
+        )
+        buttons.accepted.connect(chooser.accept)
+        buttons.rejected.connect(chooser.reject)
+        layout.addWidget(buttons)
+        if base_combo.count() == 0 or chooser.exec() != QDialog.DialogCode.Accepted:
+            return
+        base = str(base_combo.currentData() or "").strip()
+        if not base:
+            return
+        base_index = self._config_base.findData(base)
+        if base_index >= 0:
+            self._config_base.setCurrentIndex(base_index)
+
+        paste_dialog = QDialog(self)
+        paste_dialog.setWindowTitle(f"Paste Excel Data - {base}")
+        paste_dialog.resize(760, 420)
+        paste_layout = QVBoxLayout(paste_dialog)
+        paste_layout.addWidget(QLabel(
+            "Paste the cells copied from Product Owner Excel, including the header row:",
+            paste_dialog,
+        ))
+        paste_edit = QPlainTextEdit(paste_dialog)
+        paste_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        paste_edit.setPlaceholderText(
+            "Product Prefix\\tFeature\\tFeature Description\\tFeature Code\\tValue\\tValue Code\\tNotes"
+        )
+        paste_layout.addWidget(paste_edit, 1)
+        paste_buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            parent=paste_dialog,
+        )
+        paste_buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Identify & Compare")
+        paste_buttons.accepted.connect(paste_dialog.accept)
+        paste_buttons.rejected.connect(paste_dialog.reject)
+        paste_layout.addWidget(paste_buttons)
+        if paste_dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        excel_text = paste_edit.toPlainText()
+        if not excel_text.strip():
+            QMessageBox.information(self, "Import & Compare", "Paste Excel data before continuing.")
+            return
+
+        # Use the existing configuration-set persistence functions and comparison
+        # workflow. The set name is the selected Base Article; no new service logic.
+        existing = next(
+            (entry for entry in list_configuration_sets(self._snapshot, base)
+             if str(entry.get("name") or "").strip().casefold() == base.casefold()),
+            None,
+        )
+        try:
+            if existing is not None:
+                set_entry = overwrite_configuration_set(
+                    self._snapshot, str(existing["id"]), base, base, excel_text
+                )
+            else:
+                set_entry = add_configuration_set(self._snapshot, base, base, excel_text)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Import & Compare", str(exc))
+            return
+        self._touch()
+        self._refresh_configuration_sets()
+        self._refresh_comparison_set_choices()
+        self._run_comparison(excel_text, base, base, str(set_entry.get("id") or ""))
 
     def _show_history_dialog(self) -> None:
         if not hasattr(self, "_history_dialog"):
