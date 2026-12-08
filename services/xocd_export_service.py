@@ -613,17 +613,8 @@ class XocdExportService(BaseService):
             for bound_value_id in value_ids:
                 if bound_value_id:
                     value_relobj[str(bound_value_id)] = rel_id
-            # Match the direct-MDB exporter: a value-bound relation belongs on
-            # PropValue, while a property-bound action belongs on Property.
-            property_ids = [
-                str(value) for value in (getattr(rel, "property_ids", []) or [])
-                if str(value)
-            ]
-            property_id = str(getattr(rel, "property_id", "") or "")
-            if not value_ids and property_id and property_id not in property_ids:
-                property_ids.append(property_id)
-            for bound_property_id in property_ids:
-                property_relobj.setdefault(bound_property_id, rel_id)
+            # Deliberately do not populate property_relobj. Relation Objects
+            # are linked to PropValue rows only; Property rows remain unlinked.
         if entity_bindings is not None:
             articles, article_classes, conflicts = resolve_entity_bindings(relation_objects)
             entity_bindings["article"] = {
