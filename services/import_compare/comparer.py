@@ -140,8 +140,12 @@ def _compare_values(
     pdm_vals = list(prop.values)
     taken: set[str] = set()
 
+    shown_details: set[tuple[str, str]] = set()
+
     def row(status, v=None, pv=None, class_detail=None):
         class_desc, class_code = class_detail or ("", "")
+        if class_detail is not None:
+            shown_details.add((class_desc, class_code))
         out.append(CompareRow(
             "value", label,
             (pv.value or "") if pv else "", (pv.code or "") if pv else "",
@@ -240,6 +244,14 @@ def _compare_values(
                 class_detail = class_values.get((str(prop.id), str(pv.id)))
                 if class_detail is not None:
                     row(PDM_ONLY_VALUE, None, pv, class_detail)
+    if class_values is not None:
+        # Class Creation values with no PDM counterpart (manually created) still belong
+        # in the comparison; they are keyed by text only.
+        prefix = "__text__"
+        for (pid, vkey), detail in class_values.items():
+            if pid == str(prop.id) and vkey.startswith(prefix) and detail not in shown_details:
+                shown_details.add(detail)
+                row(PDM_ONLY_VALUE, None, None, detail)
     return out
 
 

@@ -133,6 +133,7 @@ class ImportCompareDialog(QDialog):
         self._active_set_id = ""
         self._comparison_pdm = []
         self._class_property_names = {}
+        self._class_values = {}
         self._property_mappings = {}
         self._property_assignments = {}
         self._value_mappings = {}
@@ -623,6 +624,7 @@ class ImportCompareDialog(QDialog):
         }
         class_property_names, class_values = self._class_creation_details(snap, base)
         self._class_property_names = class_property_names
+        self._class_values = class_values
         self._rows = comparer.compare_sheet(
             sheet, pdm, list_pdm_only=True,
             property_mappings=self._property_mappings,
@@ -685,10 +687,7 @@ class ImportCompareDialog(QDialog):
                     for prop in self._comparison_pdm:
                         if prop.id not in already:
                             class_name = self._class_property_names.get(str(prop.id), "")
-                            display_name = class_name or prop.name
-                            if class_name and norm(class_name) != norm(prop.name):
-                                display_name += f" (PDM: {prop.name})"
-                            combo.addItem(f"{display_name} [{prop.code or 'no code'}]", prop.id)
+                            combo.addItem(f"{class_name or prop.name} [{prop.code or 'no code'}]", prop.id)
                     current = self._property_assignments.get(str(feature.row)) or r.property_id
                     combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
                     combo.currentIndexChanged.connect(
@@ -714,7 +713,9 @@ class ImportCompareDialog(QDialog):
                         }
                         for pdm_value in prop.values:
                             if str(pdm_value.id) not in already_used or str(pdm_value.id) == str(current):
-                                combo.addItem(f"{pdm_value.value} [{pdm_value.code or 'no code'}]", str(pdm_value.id))
+                                detail = self._class_values.get((str(prop.id), str(pdm_value.id)))
+                                label_desc, label_code = detail if detail else (pdm_value.value, pdm_value.code)
+                                combo.addItem(f"{label_desc} [{label_code or 'no code'}]", str(pdm_value.id))
                         combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
                         combo.currentIndexChanged.connect(
                             lambda _index, mapping_key=key, widget=combo:
@@ -777,47 +778,60 @@ class ImportCompareDialog(QDialog):
                     return feature, value
         return None
 
-    def _class_creation_details(self, snapshot, base: str):
-        """Return property names and value descriptions/codes from this base's Attribute class only."""
+    def _base_attribute_class(self, snapshot, base: str):
+        """The selected Base Article's ``_ATTRIBUTE`` class assignments, or None.
+
+        Exact ``{BASE}_ATTRIBUTE`` first. Otherwise the class Class Creation itself
+        resolves for the base's articles (range / article-set bases carry a group
+        token). Several different classes are ambiguous: never guess one.
+        """
+        from services.engineering.engineering_class_service import EngineeringClassService
+        from services.class_creation_selection_service import classes_for_article
         classes = list(getattr(getattr(snapshot, "engineering", None), "classes", None) or [])
-        target = next((
-            cls for cls in classes
-            if class_naming.class_kind(cls.name) == class_naming.ATTRIBUTE
-            and norm(class_naming.class_token(cls.name)) == norm(base)
-        ), None)
-        if target is None:
+        exact = EngineeringClassService.find_standard_class(classes, base, class_naming.ATTRIBUTE)
+        if exact is not None:
+            return list(exact.properties or [])
+        found: dict[str, list] = {}
+        for article_id in sorted({a for a, b in (self._entries or []) if (b or "").strip() == base}):
+            try:
+                resolved = classes_for_article(snapshot, classes, article_id, base_of={article_id: base})
+            except Exception:
+                continue
+            for cls in resolved:
+                if class_naming.class_kind(cls.name) == class_naming.ATTRIBUTE:
+                    merged = found.setdefault(cls.name, [])
+                    have = {str(a.property_id) for a in merged}
+                    merged.extend(a for a in cls.properties if str(a.property_id) not in have)
+        return next(iter(found.values())) if len(found) == 1 else None
+
+    def _class_creation_details(self, snapshot, base: str):
+        """Property names and value descriptions/codes of this base's Attribute class only.
+
+        Values are keyed by their linked PDM value id when they have one, and always by
+        normalised text so manually created values (no value id) are included.
+        """
+        assignments = self._base_attribute_class(snapshot, base)
+        if assignments is None:
             return {}, {}
 
         def key(value: str) -> str:
             return "".join(ch for ch in norm(value) if ch.isalnum())
 
-        pdm_by_property = {}
-        for prop in getattr(snapshot, "properties", None) or []:
-            pdm_by_property[str(prop.id)] = list(getattr(prop, "values", None) or [])
-        for value in getattr(snapshot, "property_values", None) or []:
-            pdm_by_property.setdefault(str(getattr(value, "property_id", "") or ""), []).append(value)
-
         property_names = {}
         class_values = {}
-        for assignment in getattr(target, "properties", None) or []:
+        for assignment in assignments:
             pid = str(getattr(assignment, "property_id", "") or "")
             if not pid:
                 continue
             name = str(getattr(assignment, "property_name", "") or "").strip()
             if name:
                 property_names[pid] = name
-            pdm_values = pdm_by_property.get(pid, [])
             for value in getattr(assignment, "values", None) or []:
                 desc = str(getattr(value, "value", "") or "").strip()
                 code = str(getattr(value, "code", "") or "").strip()
                 value_id = str(getattr(value, "value_id", "") or "")
-                matches = [pv for pv in pdm_values if value_id and str(getattr(pv, "id", "")) == value_id]
-                if not matches and key(desc):
-                    text_matches = [pv for pv in pdm_values if key(getattr(pv, "value", "")) == key(desc)]
-                    if len(text_matches) == 1:
-                        matches = text_matches
-                for pv in matches:
-                    class_values[(pid, str(pv.id))] = (desc, code)
+                if value_id:
+                    class_values[(pid, value_id)] = (desc, code)
                 if key(desc):
                     class_values[(pid, "__text__" + key(desc))] = (desc, code)
         return property_names, class_values
@@ -826,6 +840,7 @@ class ImportCompareDialog(QDialog):
         if self._sheet is None or not self._comparison_pdm:
             return
         class_property_names, class_values = self._class_creation_details(self._snapshot, self._comparison_base)
+        self._class_values = class_values
         self._rows = comparer.compare_sheet(
             self._sheet, self._comparison_pdm, list_pdm_only=True,
             property_mappings=self._property_assignments,
