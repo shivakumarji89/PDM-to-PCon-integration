@@ -11,6 +11,7 @@ empty Excel cell never changes anything.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from models.import_compare import (
     CODE_DIFF, DESC_DIFF, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, PDM_ONLY_PROPERTY, CompareRow,
@@ -196,29 +197,48 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
     return plan
 
 
-def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_ids: set[int]) -> ApplyResult:
+def apply_changes(
+    snapshot,
+    class_service,
+    plan: list[PlannedChange],
+    approved_ids: set[int],
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> ApplyResult:
     """Apply only the approved, unblocked changes. Re-checks each against the live class state.
 
     Order Code resolution is re-validated here against the live snapshot: a property PDM resolves
     by Order Code is populated from PDM and is never changed from an Excel sheet."""
     result = ApplyResult()
-    order_code_ids = order_code_property_ids(resolve_properties(snapshot))
     ordered = sorted((c for c in plan if c.id in approved_ids and not c.blocked and c.action != "info"),
                      key=lambda c: 0 if c.action == "add_property" else 1)
-    for c in ordered:
+    total = len(ordered)
+    if on_progress:
+        on_progress(0, total, "Preparing Class Creation updates...")
+    order_code_ids = order_code_property_ids(resolve_properties(snapshot))
+    if on_progress:
+        on_progress(0, total, "Applying approved changes...")
+    for index, c in enumerate(ordered, start=1):
         a = None
         cls = next((k for k in snapshot.engineering.classes if k.id == c.class_id), None)
         if cls is None:
             result.skipped.append((c.description, "class no longer exists"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if class_naming.class_kind(cls.name) in _NON_ATTRIBUTE_KINDS:
             result.skipped.append((c.description, "Option/Visual classes are not changed"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if not _is_attribute_property(snapshot, c.property_id):
             result.skipped.append((c.description, "not an Attribute property"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if str(c.property_id) in order_code_ids:
             result.skipped.append((c.description, "resolved by Order Code - populated from PDM"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         a = _assignment(cls, c.property_id)
         if c.action == "add_property":
@@ -227,9 +247,13 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
             else:
                 class_service.assign_property(snapshot, c.class_id, c.property_id, c.property_name)
                 result.applied.append(c.description)
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if a is None:
             result.skipped.append((c.description, "property not in class"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         codes = {v.code: v for v in a.values}
         if c.action == "add_value":
@@ -258,4 +282,8 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
                 result.applied.append(c.description)
             else:
                 result.skipped.append((c.description, "value missing or new code already in use"))
+        if on_progress:
+            on_progress(index, total, c.description)
+    if on_progress:
+        on_progress(total, total, "Finishing Class Creation updates...")
     return result
