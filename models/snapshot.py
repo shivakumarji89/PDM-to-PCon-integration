@@ -203,6 +203,10 @@ class Snapshot:
     # automatic suggestion (redundant duplicates ignored). Persisted; user wins.
     config_ignore_overrides: dict[str, bool] = field(default_factory=dict)
 
+    # Per-workflow UI state that must survive project save/reopen (stable source IDs only).
+    # Workflow pages own their namespaced keys; transient widget objects never belong here.
+    workflow_state: dict[str, dict] = field(default_factory=dict)
+
     # User selection for MDB export: property id -> export? (True = include).
     # Absent defaults to included so existing projects remain unchanged.
     mdb_export_property_overrides: dict[str, bool] = field(default_factory=dict)
