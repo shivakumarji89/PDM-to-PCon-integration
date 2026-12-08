@@ -67,7 +67,7 @@ from core.modules import WorkbenchModule
 from services.engineering.engineering_reduction_service import (
     collapse_duplicate_values,
 )
-from models.property_value import display_value_code, is_genuine_order_code
+from models.property_value import display_value_code, display_value_code_source, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
@@ -809,16 +809,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 ).strip()
                 if not effective_code:
                     missing_code_values.append(pdm_value)
-                elif (
-                    not is_genuine_order_code(pdm_value)
-                    and not (getattr(class_value, "code", "") or "").strip()
-                    # A code already present on the PDM value (for example a
-                    # ProductMaskValue code) is available information, not an
-                    # inferred code. Blue is reserved for values whose displayed
-                    # code actually comes from configuration-code inference.
-                    and not (getattr(pdm_value, "code", "") or "").strip()
-                    and bool(decoded_for_property.get(value_id, "").strip())
-                ):
+                elif display_value_code_source(
+                    pdm_value, class_value, decoded_for_property.get(value_id, "")
+                ) == "configuration":
                     inferred_code_values.append(pdm_value)
 
             # The status belongs on the property name, so users can scan the
