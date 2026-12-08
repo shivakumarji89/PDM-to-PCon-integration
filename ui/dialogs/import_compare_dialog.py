@@ -139,6 +139,7 @@ class ImportCompareDialog(QDialog):
         self._value_mappings = {}
         self._mapping_features = {}
         self._mapping_values = {}
+        self._apply_row_annotations = {}
 
         root = QVBoxLayout(self)
         self._tabs = QTabWidget(self)
@@ -568,7 +569,8 @@ class ImportCompareDialog(QDialog):
                 self._res_table.setItem(i, c, _item(text, _METHOD_COLOURS.get(r.method)))
         self._res_table.resizeColumnsToContents()
 
-    def _run_comparison(self, text: str, base: str, base_name: str, set_id: str = "") -> None:
+    def _run_comparison(self, text: str, base: str, base_name: str, set_id: str = "",
+                        manual_mappings: dict | None = None) -> None:
         snap = self._snapshot
         if snap is None:
             return
@@ -607,7 +609,8 @@ class ImportCompareDialog(QDialog):
                                 f"The PDM snapshot carries no properties for Base Article {base}.")
             return
         saved_set = get_configuration_set(snap, set_id) if set_id else None
-        saved_mappings = (saved_set or {}).get("manual_mappings") or {}
+        saved_mappings = manual_mappings if manual_mappings is not None else (saved_set or {}).get("manual_mappings") or {}
+        self._apply_row_annotations = {}
         properties_by_id = {p.id: p for p in pdm}
         property_mappings = {
             str(row): str(pid) for row, pid in (saved_mappings.get("properties") or {}).items()
@@ -659,8 +662,11 @@ class ImportCompareDialog(QDialog):
         new_values = sum(1 for value in self._value_mappings.values() if value == "__new__")
         for i, r in enumerate(rows):
             bg = _STATUS_COLOURS.get(r.status)
+            row_key = (r.kind, str(r.property_id or ""), norm(r.xl_desc or r.pdm_desc or ""))
+            annotation = self._apply_row_annotations.get(row_key, "")
+            status_text = f"{r.status} | {annotation}" if annotation else r.status
             cells = [r.property_label if r.kind == "property" else "", r.class_desc, r.class_code,
-                     r.xl_desc, r.xl_code, r.status]
+                     r.xl_desc, r.xl_code, status_text]
             for col, value in enumerate(cells):
                 item = _item(value, bg)
                 if r.kind == "property":
@@ -959,8 +965,24 @@ class ImportCompareDialog(QDialog):
                     }
             history.record_accepted(snap, self._current_key, action)
             self._touch()
+            # Refresh the owning Class Creation page first. Then re-run the same
+            # comparison against the active snapshot so the table reflects the
+            # actual post-apply ClassValue state, not the pre-apply rows.
             if self._on_applied:
                 self._on_applied()
+            compare_text = self._compared_text or ""
+            compare_base = self._comparison_base or base
+            compare_name = self._comparison_base_name or compare_base
+            active_set_id = self._active_set_id
+            mappings = {
+                "properties": dict(self._property_assignments),
+                "values": dict(self._value_mappings),
+            }
+            self._run_comparison(compare_text, compare_base, compare_name, active_set_id,
+                                 manual_mappings=mappings)
+            self._apply_row_annotations = self._build_apply_row_annotations(
+                plan, approved, result, action)
+            self._render_rows(self._rows)
         self._refresh_history()
         if action == applier.MERGE:
             blocked = [(c.description, c.blocked) for c in plan if c.blocked]
@@ -984,6 +1006,29 @@ class ImportCompareDialog(QDialog):
             msg += "\nNo acceptance was recorded."
         QMessageBox.information(self, action, msg)
         self._update_buttons()
+
+    @staticmethod
+    def _build_apply_row_annotations(plan, approved, result, action: str) -> dict:
+        """Annotate refreshed rows with the outcome of this apply operation."""
+        annotations = {}
+        applied_descriptions = set(result.applied)
+        skipped = dict(result.skipped)
+        for change in plan:
+            if not change.property_id:
+                continue
+            if change.action == "add_property":
+                key = ("property", str(change.property_id), "")
+            else:
+                key = ("value", str(change.property_id), norm(change.value or ""))
+            if change.description in applied_descriptions:
+                annotations[key] = f"Applied by {action}"
+            else:
+                reason = change.blocked or skipped.get(change.description)
+                if reason:
+                    annotations[key] = f"Skipped: {reason}"
+                elif change.id in approved and not change.blocked and change.action != "info":
+                    annotations[key] = "Not applied"
+        return annotations
 
     def _cancel_comparison(self) -> None:
         if self._snapshot is not None and self._current_key:
