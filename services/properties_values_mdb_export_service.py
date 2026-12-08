@@ -360,19 +360,21 @@ class PropertiesValuesMdbExportService(BaseService):
                 if skipped_without_code:
                     preflight.warnings.append(f"{label}: {skipped_without_code} value(s) have no code and are not exported.")
 
-                # Value-less properties: Graphic/Relation scope and text type are legitimate; a
-                # configuration property nobody can pick a value for is not.
+                # Match the full Generate MDB and XOCD exporters: retain every in-scope
+                # property definition, but write only value rows with valid codes. A
+                # configuration property with no coded values is not a reason to abort
+                # unrelated properties in this selected Class Creation export.
                 if not codes and not is_text:
                     already_has_values = existing_property_id is not None and any(
                         k[0] == str(existing_property_id) for k in value_keys
                     )
-                    if scope_code == "C" and not already_has_values:
-                        preflight.blocking.append(
-                            f"{label}: configuration property has no exportable values"
-                            + (f" ({skipped_without_code} value(s) lack a code)" if skipped_without_code else "")
-                            + ". Give its values codes, set its usage to Graphic, or untick it for MDB export."
-                        )
-                    elif scope_code != "C":
+                    if scope_code == "C":
+                        if not already_has_values:
+                            preflight.warnings.append(
+                                f"{label}: configuration property has no exportable values; "
+                                "the property definition is retained and no value rows are added."
+                            )
+                    else:
                         preflight.info.append(f"{label}: graphic property exported without values.")
 
                 digits = required_digits(
