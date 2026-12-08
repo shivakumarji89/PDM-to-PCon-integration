@@ -1831,6 +1831,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         for member_id in removed_member_ids:
             self._base_len_by_member.pop(member_id, None)
         self._export_selected_article_ids.difference_update(targets)
+        self._persist_export_selection()
         self._invalidate_validation(snapshot)
         self._validation = None
         self._auto_reduced_signature = object()
@@ -2283,6 +2284,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._export_selected_article_ids.difference_update(visible_ids)
         self._sync_export_row_checkboxes()
         self._update_export_header_state()
+        self._persist_export_selection()
 
     def _sync_export_row_checkboxes(self) -> None:
         self._populating = True
@@ -2516,6 +2518,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_selected_article_ids.update(ids)
         self._sync_export_row_checkboxes()
         self._update_export_header_state()
+        self._persist_export_selection()
 
     def _make_english_description_item(self, base: str) -> QTableWidgetItem:
         """Return the editable English artshort value keyed by the resolved Base Article."""
