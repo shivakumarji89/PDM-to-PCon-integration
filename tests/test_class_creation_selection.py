@@ -259,3 +259,33 @@ def test_unscoped_legacy_article_set_property_keeps_the_fallback():
     )]
 
     assert "p_legacy" in build_class_creation_scope(snapshot, {"a1"}).property_ids
+
+
+def test_article_set_property_listed_without_any_value_does_not_add_the_property():
+    """Real ArticleSets list every class property, including ones with no values/carriers. That is
+    an empty entry, not membership: direct article links decide (Control box leaked into every base)."""
+    snapshot = _snapshot()          # a1 carries only pv1 (property p1); nothing links a1 to p_other
+    snapshot.article_sets = [SimpleNamespace(
+        article_ids=["a1"],
+        properties=[SimpleNamespace(id="p_other", values=[])],
+        options=[],
+    )]
+
+    scope = build_class_creation_scope(snapshot, {"a1"})
+
+    assert scope.property_ids == frozenset({"p1"})
+    assert "p_other" not in scope.property_value_ids
+
+
+def test_base_groups_do_not_inherit_empty_article_set_properties():
+    snapshot = _two_property_snapshot()
+    snapshot.article_sets = [SimpleNamespace(
+        article_ids=["a1", "a2"],
+        properties=[SimpleNamespace(id="control", values=[]), SimpleNamespace(id="desk", values=[])],
+        options=[],
+    )]
+
+    by_name = {g.name: g for g in _base_service().base_article_groups(snapshot)}
+
+    assert set(by_name["BASE_B"].prop_ids) == {"desk"}              # Control Box stays out of B
+    assert set(by_name["BASE_A"].prop_ids) == {"control", "desk"}

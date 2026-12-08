@@ -194,10 +194,14 @@ def build_class_creation_scope(
                         scoped.add(value_id)
                 if scoped:
                     property_ids.add(property_id)
-            else:
-                # Legacy/unscoped ArticleSet properties have no per-article
-                # membership evidence, so retain the existing fallback behaviour.
+            elif values:
+                # Legacy/unscoped ArticleSet property: it lists a value menu but no
+                # per-article carriers, so membership evidence is genuinely unavailable
+                # and the existing fallback is kept.
                 property_ids.add(property_id)
+            # else: the set lists the property with NO values at all. That is an empty
+            # entry, not membership: it must not add the property to this selection
+            # (direct article links / explicit coverage decide).
         for option in getattr(article_set, "options", []) or []:
             option_id = str(getattr(option, "id", "") or "")
             if not option_id:
