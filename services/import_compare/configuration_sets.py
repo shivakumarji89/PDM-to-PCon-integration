@@ -81,6 +81,68 @@ def add_configuration_set(
     return entry
 
 
+def overwrite_configuration_set(
+    snapshot,
+    set_id: str,
+    base_article: str,
+    name: str,
+    excel_text: str,
+    *,
+    source_sheet: str = "",
+) -> dict:
+    """Replace the source data of one existing set while preserving its stable id/creation time."""
+    entry = get_configuration_set(snapshot, set_id)
+    if entry is None:
+        raise ValueError("The configuration set to overwrite could not be found.")
+
+    base = str(base_article or "").strip()
+    label = str(name or "").strip()
+    text = str(excel_text or "")
+    if not base:
+        raise ValueError("A Base Article is required.")
+    if not label:
+        raise ValueError("A configuration-set name is required.")
+    if not text.strip():
+        raise ValueError("Paste Excel configuration data before saving the set.")
+
+    duplicate = next((
+        row for row in list_configuration_sets(snapshot, base)
+        if row.get("id") != set_id
+        and str(row.get("name", "")).strip().casefold() == label.casefold()
+    ), None)
+    if duplicate is not None:
+        raise ValueError(
+            f'A different configuration set named "{label}" already exists for Base Article {base}.'
+        )
+
+    parsed = parse_sheet(text)
+    if not parsed.features:
+        detail = " ".join(parsed.issues) or "No feature rows were recognised."
+        raise ValueError(f"Cannot save this configuration set: {detail}")
+
+    # Replace source-derived and analysis fields. Keep the id and created_at so
+    # history/references to this saved set remain stable. Old mappings/dependencies
+    # are discarded because they may no longer match the replacement Excel data.
+    entry.update({
+        "base_article": base,
+        "name": label,
+        "source_sheet": str(source_sheet or "").strip(),
+        "layout": parsed.layout,
+        "header_row": parsed.header_row,
+        "columns": dict(parsed.columns),
+        "prefixes": list(parsed.prefixes),
+        "grid": [list(row) for row in parsed.grid],
+        "excel_text": text,
+        "issues": list(parsed.issues),
+        "analysis_status": "Not analysed",
+        "dependencies": [],
+        "review": [],
+    })
+    entry.pop("manual_mappings", None)
+    entry.pop("analysed_rows", None)
+    return entry
+
+
 def remove_configuration_set(snapshot, set_id: str) -> bool:
     """Remove exactly one set by id. Returns False when it is not present."""
     rows = _sets(snapshot)
