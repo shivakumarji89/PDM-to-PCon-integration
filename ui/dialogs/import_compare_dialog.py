@@ -797,7 +797,6 @@ class ImportCompareDialog(QDialog):
                               + (("  |  Parse notes: " + " ".join(sheet.issues)) if sheet.issues else ""))
         self._refresh_history()
         self._update_buttons()
-        self._tabs.setCurrentIndex(1)
 
     def _render_rows(self, rows) -> None:
         if hasattr(self, "_row_filter") and self._row_filter.currentText() == "Needs mapping only":
