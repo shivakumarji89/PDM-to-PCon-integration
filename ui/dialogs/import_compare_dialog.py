@@ -140,6 +140,7 @@ class ImportCompareDialog(QDialog):
         self._mapping_features = {}
         self._mapping_values = {}
         self._apply_row_annotations = {}
+        self._removed_comparison_features: set[tuple[str, int]] = set()
 
         root = QVBoxLayout(self)
         self._tabs = QTabWidget(self)
@@ -570,7 +571,8 @@ class ImportCompareDialog(QDialog):
         self._res_table.resizeColumnsToContents()
 
     def _run_comparison(self, text: str, base: str, base_name: str, set_id: str = "",
-                        manual_mappings: dict | None = None) -> None:
+                        manual_mappings: dict | None = None,
+                        preserve_removed_features: bool = False) -> None:
         snap = self._snapshot
         if snap is None:
             return
@@ -590,6 +592,15 @@ class ImportCompareDialog(QDialog):
         # cannot identify a property dropdown: use the source column as a stable,
         # unique key for each feature without changing the parsed source sheet.
         sheet = self._unique_feature_rows(scope_result.sheet)
+        if preserve_removed_features:
+            sheet.features = [
+                feature for feature in sheet.features
+                if self._feature_identity(feature) not in self._removed_comparison_features
+            ]
+        else:
+            # A fresh comparison starts from the complete source sheet. User removals
+            # are local to the current comparison and should not silently carry over.
+            self._removed_comparison_features.clear()
         self._sheet = sheet
         if not sheet.features:
             details = "\\n".join(scope_result.describe() + sheet.issues)
@@ -759,6 +770,7 @@ class ImportCompareDialog(QDialog):
         feature = self._mapping_features.get(str(row_key))
         if feature is None:
             return
+        self._removed_comparison_features.add(self._feature_identity(feature))
         self._sheet.features = [
             f for f in self._sheet.features if str(f.row) != str(row_key)
         ]
@@ -860,6 +872,11 @@ class ImportCompareDialog(QDialog):
             f"{self._comparison_base} | {self._comparison_base_name}: "
             + "; ".join(f"{count} {status}" for status, count in counts.items()))
         self._update_buttons()
+
+    @staticmethod
+    def _feature_identity(feature) -> tuple[str, int]:
+        """Stable identity for a source feature across a comparison refresh."""
+        return norm(feature.name or feature.description), int(feature.col or 0)
 
     @staticmethod
     def _unique_feature_rows(sheet):
@@ -980,7 +997,7 @@ class ImportCompareDialog(QDialog):
                 "values": dict(self._value_mappings),
             }
             self._run_comparison(compare_text, compare_base, compare_name, active_set_id,
-                                 manual_mappings=mappings)
+                                 manual_mappings=mappings, preserve_removed_features=True)
             self._apply_row_annotations = self._build_apply_row_annotations(
                 plan, approved, result, action)
             self._render_rows(self._rows)
