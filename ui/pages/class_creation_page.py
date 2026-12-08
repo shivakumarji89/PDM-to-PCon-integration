@@ -119,6 +119,28 @@ _TYPE_OPTIONS = [
 _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
 
 
+def _attribute_value_status(
+    description: str, sliced_code: str, pdm_code: str = "", width: int = 0,
+) -> tuple[str, bool]:
+    """Return the value's presence status and its completion tick state.
+
+    The tick means a value has a usable description and sliced code. Width
+    mismatches remain visible in the tooltip, but do not turn an existing
+    value/code into a missing-value cross.
+    """
+    if not str(description or "").strip():
+        return "Missing value description.", False
+    code = str(sliced_code or "").strip()
+    if not code:
+        return "Needs Sliced code", False
+    expected_width = max(0, int(width or 0))
+    if expected_width and len(code) != expected_width:
+        return f"Invalid width: property={expected_width}, code={len(code)}", True
+    if code != str(pdm_code or "").strip():
+        return "Corrected", True
+    return "PDM", True
+
+
 def _status_icon(ok: bool) -> QIcon:
     """Compact green-check / red-cross status icon for value rows."""
     size = 16
@@ -1105,16 +1127,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 row, 2, QTableWidgetItem(self._value_relation_object(prop, value))
             )
             width = max(0, int(getattr(cls_prop, "width", 0) or 0))
-            status = "PDM"
-            if cv is not None and getattr(cv, "source", "pdm") != "pdm":
+            status, status_ok = _attribute_value_status(
+                getattr(value, "value", ""), sliced, pdm_code, width
+            )
+            if cv is not None and getattr(cv, "source", "pdm") != "pdm" and status_ok:
                 status = "Added"
-            elif not sliced:
-                status = "Needs Sliced code"
-            elif width > 0 and len(sliced) != width:
-                status = f"Invalid width: property={width}, code={len(sliced)}"
-            elif sliced_item.text() != pdm_code:
-                status = "Corrected"
-            status_ok = status not in ("Needs Sliced code",) and not status.startswith("Invalid width")
             status_item = QTableWidgetItem()
             status_item.setIcon(_status_icon(status_ok))
             status_item.setToolTip(status)
