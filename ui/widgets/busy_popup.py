@@ -46,23 +46,36 @@ class BusyPopup(QDialog):
         layout.addWidget(bar)
         self._noop = False
 
-    def set_status(self, text: str) -> None:
-        """Set the status line without pumping the event loop (for work running on a thread)."""
-        self._status.setText(text)
+    def _resize_to_content(self) -> None:
+        """Recalculate wrapped-label height while preserving the popup width."""
+        layout = self.layout()
+        if layout is not None:
+            layout.activate()
+        self.adjustSize()
+        self._reposition_centered()
 
-    def show_centered(self) -> None:
-        """Show the popup over its parent window without pumping the event loop."""
+    def _reposition_centered(self) -> None:
+        """Keep the popup centred over its parent after its height changes."""
         parent = self.parentWidget()
         if parent is not None:
             center = parent.window().geometry().center()
-            self.move(center.x() - self.width() // 2, center.y() - 40)
+            self.move(center.x() - self.width() // 2, center.y() - self.height() // 2)
+
+    def set_status(self, text: str) -> None:
+        """Set the status line without pumping the event loop (for work running on a thread)."""
+        self._status.setText(text)
+        self._resize_to_content()
+
+    def show_centered(self) -> None:
+        """Show the popup over its parent window without pumping the event loop."""
+        self._resize_to_content()
         self.show()
 
     def update_status(self, text: str) -> None:
         """Set the status line and repaint (pumps the event loop)."""
         if self._noop:
             return
-        self._status.setText(text)
+        self.set_status(text)
         QApplication.processEvents()
 
     def __enter__(self) -> "BusyPopup":
