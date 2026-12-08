@@ -316,6 +316,41 @@ def test_merge_updates_blank_class_value_code_by_pdm_value_id():
     assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
 
 
+def test_merge_fills_blank_code_even_when_description_also_differs():
+    snap = _snapshot()
+    _assign(snap).values[1].code = ""
+
+    # Excel's description differs from PDM, while its code identifies the PDM value.
+    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tJet Black\\tBK\\t")
+    rename = next(c for c in plan if c.action == "set_value_name")
+    fill_code = next(c for c in plan if c.action == "set_value_code")
+
+    assert not rename.default_checked
+    assert fill_code.value_id == "V2" and fill_code.default_checked and not fill_code.blocked
+
+    result = applier.apply_changes(
+        snap, EngineeringClassService(None), plan, {fill_code.id})
+
+    value = next(v for v in _assign(snap).values if v.value_id == "V2")
+    assert value.value == "Black"  # Merge fills the missing code, not the differing description.
+    assert value.code == "BK"
+    assert result.applied == [fill_code.description]
+
+
+def test_overwrite_applies_description_and_code_differences_together():
+    snap = _snapshot()
+    _assign(snap).values[1].code = ""
+
+    plan = _plan(snap, applier.OVERWRITE, "NV100\\tColour\\t\\t\\tJet Black\\tBK\\t")
+    approved = {c.id for c in plan if c.default_checked}
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, approved)
+
+    value = next(v for v in _assign(snap).values if v.value_id == "V2")
+    assert value.value == "Jet Black"
+    assert value.code == "BK"
+    assert len(result.applied) == 2
+
+
 def test_merge_adds_pdm_value_missing_from_class_with_excel_code():
     snap = _snapshot()
     _assign(snap).values = [v for v in _assign(snap).values if v.value_id != "V2"]
