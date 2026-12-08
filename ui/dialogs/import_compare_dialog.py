@@ -988,7 +988,7 @@ class ImportCompareDialog(QDialog):
                 QMessageBox.information(self, action, "There is nothing eligible to apply from this comparison.")
                 return
             progress = QProgressDialog(
-                f"Preparing {action.toLowerCase()}...", "", 0, len(approved), self)
+                f"Preparing {action.lower()}...", "", 0, len(approved), self)
             progress.setWindowTitle(f"{action} - Class Creation")
             progress.setWindowModality(Qt.WindowModality.WindowModal)
             progress.setMinimumDuration(0)
@@ -1000,7 +1000,7 @@ class ImportCompareDialog(QDialog):
                 progress.setMaximum(max(1, total))
                 progress.setValue(min(current, max(1, total)))
                 progress.setLabelText(
-                    f"{action}: {current} of {total} changes\\n{description}")
+                    f"{action}: {current} of {total} changes\n{description}")
                 QApplication.processEvents()
 
             try:
