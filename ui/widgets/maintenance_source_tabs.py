@@ -426,7 +426,7 @@ class MaintenanceSourceMixin:
             except Exception as exc:
                 QMessageBox.critical(
                     self, "Export Class Creation",
-                    f"Could not prepare the export snapshot:\\n{exc}",
+                    f"Could not prepare the export snapshot:\n{exc}",
                 )
                 return
 
@@ -454,18 +454,18 @@ class MaintenanceSourceMixin:
 
                 counts = class_preview.get("counts", {})
                 summary = (
-                    f"Destination: {session.mdb_path}\\n\\n"
-                    + "Class Creation preview:\\n"
-                    + "\\n".join(
+                    f"Destination: {session.mdb_path}\n\n"
+                    + "Class Creation preview:\n"
+                    + "\n".join(
                         f"{name.replace('_', ' ').title()}: {count}"
                         for name, count in counts.items()
                     )
-                    + "\\n\\nAfter Class Creation, the export will create/reuse the "
+                    + "\n\nAfter Class Creation, the export will create/reuse the "
                       "selected classes' properties and property values. Existing IDs "
                       "and unrelated MDB rows will be preserved."
                 )
                 if class_preview.get("warnings"):
-                    summary += "\\n\\nWarnings:\\n" + "\\n".join(class_preview["warnings"][:8])
+                    summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
                 if QMessageBox.question(
                     self, "Confirm Class Creation + Properties Export", summary,
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -521,13 +521,13 @@ class MaintenanceSourceMixin:
                     if not result.get("ok"):
                         stage = result.get("stage", "Export")
                         message = (
-                            f"{stage} did not complete.\\n\\n{result.get('error', 'Unknown error')}"
+                            f"{stage} did not complete.\n\n{result.get('error', 'Unknown error')}"
                         )
                         if result.get("class_result"):
                             message = (
                                 "Class Creation was written successfully, but the complete "
-                                "export did not finish.\\n\\n" + message
-                                + "\\n\\nThe class records remain in the MDB. Resolve the "
+                                "export did not finish.\n\n" + message
+                                + "\n\nThe class records remain in the MDB. Resolve the "
                                   "reported issue and retry Properties and Values for the "
                                   "same selected Articles."
                             )
@@ -551,15 +551,15 @@ class MaintenanceSourceMixin:
                     ]
                     QMessageBox.information(
                         self, "Class Creation Export Completed",
-                        "Both export stages completed successfully.\\n\\n"
-                        + "\\n".join(summary_lines),
+                        "Both export stages completed successfully.\n\n"
+                        + "\n".join(summary_lines),
                     )
 
                 def failed(message: str) -> None:
                     runner.end()
                     QMessageBox.critical(
                         self, "Class Creation Export Failed",
-                        f"The export stopped before completion.\\n\\n{message}\\n\\n"
+                        f"The export stopped before completion.\n\n{message}\n\n"
                         f"MDB: {session.mdb_path}",
                     )
 
@@ -569,7 +569,7 @@ class MaintenanceSourceMixin:
                 runner.end()
                 QMessageBox.critical(
                     self, title,
-                    f"Could not preview Class Creation export:\\n{message}",
+                    f"Could not preview Class Creation export:\n{message}",
                 )
 
             runner.run(preview_work, finished=previewed, failed=preview_failed)
