@@ -182,6 +182,17 @@ class TextMasterScanRepository:
             identity,
         ).fetchone()
         now = _now()
+        source_context = stage.get("source_context")
+        if source_context is None:
+            try:
+                source_context = json.loads(stage.get("source_context_json") or "{}")
+            except (TypeError, ValueError):
+                source_context = {}
+        if not isinstance(source_context, dict):
+            source_context = {}
+        source_context_json = json.dumps(
+            source_context, ensure_ascii=False, sort_keys=True
+        )
         if existing is None:
             occurrence_id = str(uuid.uuid4())
             connection.execute(
@@ -193,7 +204,7 @@ class TextMasterScanRepository:
                 (occurrence_id, master_text_id, stage["source_system"], stage["manufacturer"],
                  stage["series_id"], stage["series_name"], stage["source_entity_type"],
                  stage["source_entity_id"], stage["source_field"], stage["source_text"], now, now,
-                 json.dumps(stage.get("source_context", {}), ensure_ascii=False, sort_keys=True)),
+                 source_context_json),
             )
             after = {
                 "source_occurrence_id": occurrence_id,
@@ -206,7 +217,7 @@ class TextMasterScanRepository:
                 "source_entity_id": stage["source_entity_id"],
                 "source_field": stage["source_field"],
                 "source_text": stage["source_text"],
-                "source_context": stage.get("source_context", {}),
+                "source_context": source_context,
                 "is_active": 1,
             }
             _audit(connection, occurrence_id, "source_occurrence_mapped", None, after, actor,
@@ -221,7 +232,7 @@ class TextMasterScanRepository:
                WHERE source_occurrence_id = ?""",
             (master_text_id, stage["manufacturer"], stage["series_name"],
              stage["source_text"], now,
-             json.dumps(stage.get("source_context", {}), ensure_ascii=False, sort_keys=True),
+             source_context_json,
              occurrence_id),
         )
         after_row = connection.execute(
