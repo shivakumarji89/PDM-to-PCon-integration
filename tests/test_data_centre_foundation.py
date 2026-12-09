@@ -721,3 +721,24 @@ def test_bulk_exact_match_application_does_not_silently_resolve_conflicts(servic
     exact_match = next(row for row in after if row["classification"] == "exact_match")
     assert conflict["review_status"] == "pending"
     assert exact_match["review_status"] == "mapped"
+
+def test_bulk_exact_match_application_is_atomic_if_a_target_loses_approval(service):
+    width = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    depth = service.create_draft(TextCategory.PROPERTY_NAME, "Depth")
+    service.approve(width.master_text_id, 1)
+    approved_depth = service.approve(depth.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    result = scanner.scan([
+        _source_record("Width", "P-140", series_id="SER-140"),
+        _source_record("Depth", "P-141", series_id="SER-141"),
+    ])
+
+    service.archive(depth.master_text_id, approved_depth.revision)
+    with pytest.raises(ValueError, match="no longer approved"):
+        scanner.apply_exact_matches(result.refresh_run_id)
+
+    assert service.statistics()["occurrences"] == 0
+    assert all(
+        row["review_status"] == "pending"
+        for row in scanner.list_staging(result.refresh_run_id)
+    )
