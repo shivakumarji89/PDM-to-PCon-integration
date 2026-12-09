@@ -758,3 +758,15 @@ def test_bulk_exact_match_application_is_atomic_if_a_target_loses_approval(servi
         row["review_status"] == "pending"
         for row in scanner.list_staging(result.refresh_run_id)
     )
+
+def test_recent_audit_events_include_before_and_after_snapshots(service):
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.update_english_text(entry.master_text_id, "Overall Width", entry.revision)
+
+    event = next(
+        item for item in service.recent_audit_events()
+        if item["action"] == "english_text_updated"
+    )
+
+    assert json.loads(event["before_json"])["english_text"] == "Width"
+    assert json.loads(event["after_json"])["english_text"] == "Overall Width"
