@@ -171,20 +171,41 @@ class TextMasterScanRepository:
             allowed_status = "draft" if review_status == "draft_created" else "approved"
             if target["status"] != allowed_status:
                 raise ValueError(f"The selected Text Master entry must have status {allowed_status}.")
-            self._upsert_occurrence(connection, stage, master_text_id, actor)
-            before = dict(row)
-            connection.execute(
-                """UPDATE text_scan_staging
-                   SET matched_master_text_id = ?, review_status = ?
-                   WHERE staging_id = ?""",
-                (master_text_id, review_status, staging_id),
-            )
-            after_row = connection.execute(
-                "SELECT * FROM text_scan_staging WHERE staging_id = ?", (staging_id,)
-            ).fetchone()
-            _audit(connection, staging_id, f"scan_result_{review_status}", before,
-                   dict(after_row), actor, entity_type="text_scan_staging")
-            return dict(after_row)
+
+            # One explicit terminology decision applies to every identical
+            # pending source occurrence in this refresh run, across series.
+            matching = connection.execute(
+                """SELECT * FROM text_scan_staging
+                   WHERE refresh_run_id = ? AND category = ? AND source_text = ?
+                     AND review_status = 'pending'
+                     AND classification IN ('new_candidate', 'possible_standardisation', 'conflict')
+                   ORDER BY staging_id""",
+                (stage["refresh_run_id"], stage["category"], stage["source_text"]),
+            ).fetchall()
+            updated_selected = None
+            for matching_row in matching:
+                matching_stage = dict(matching_row)
+                self._upsert_occurrence(connection, matching_stage, master_text_id, actor)
+                connection.execute(
+                    """UPDATE text_scan_staging
+                       SET matched_master_text_id = ?, review_status = ?
+                       WHERE staging_id = ?""",
+                    (master_text_id, review_status, matching_stage["staging_id"]),
+                )
+                after_row = connection.execute(
+                    "SELECT * FROM text_scan_staging WHERE staging_id = ?",
+                    (matching_stage["staging_id"],),
+                ).fetchone()
+                _audit(
+                    connection, matching_stage["staging_id"],
+                    f"scan_result_{review_status}", matching_stage, dict(after_row),
+                    actor, entity_type="text_scan_staging",
+                )
+                if matching_stage["staging_id"] == staging_id:
+                    updated_selected = dict(after_row)
+            if updated_selected is None:
+                raise ValueError("No pending source occurrence was available to map.")
+            return updated_selected
 
     def create_draft_from_stage(self, staging_id: str, actor: str) -> str:
         with self.database.transaction() as connection:
@@ -196,31 +217,66 @@ class TextMasterScanRepository:
             stage = dict(row)
             if stage["review_status"] != "pending":
                 raise ValueError("This scan result has already been reviewed.")
-            master_id = str(uuid.uuid4())
-            now = _now()
-            connection.execute(
-                """INSERT INTO text_master_entries
-                   (master_text_id, category, english_text, comparison_key, status,
-                    created_at, updated_at, created_by, updated_by, revision)
-                   VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, 1)""",
-                (master_id, stage["category"], stage["source_text"], stage["source_text"],
-                 now, now, actor, actor),
-            )
-            entry = {
-                "master_text_id": master_id, "category": stage["category"],
-                "english_text": stage["source_text"], "comparison_key": stage["source_text"],
-                "status": "draft", "created_at": now, "updated_at": now,
-                "created_by": actor, "updated_by": actor, "revision": 1,
-            }
-            _audit(connection, master_id, "created_from_scan_candidate", None, entry, actor)
-            self._upsert_occurrence(connection, stage, master_id, actor)
-            connection.execute(
-                "UPDATE text_scan_staging SET matched_master_text_id = ?, review_status = 'draft_created' WHERE staging_id = ?",
-                (master_id, staging_id),
-            )
-            _audit(connection, staging_id, "scan_candidate_created_as_draft", dict(row),
-                   {"staging_id": staging_id, "matched_master_text_id": master_id,
-                    "review_status": "draft_created"}, actor, entity_type="text_scan_staging")
+
+            # Reuse an existing Draft for this exact category/text pair instead
+            # of attempting to create a duplicate Master Text ID.
+            existing_draft = connection.execute(
+                """SELECT * FROM text_master_entries
+                   WHERE category = ? AND comparison_key = ? AND status = 'draft'""",
+                (stage["category"], stage["source_text"]),
+            ).fetchone()
+            if existing_draft is not None:
+                master_id = existing_draft["master_text_id"]
+            else:
+                master_id = str(uuid.uuid4())
+                now = _now()
+                connection.execute(
+                    """INSERT INTO text_master_entries
+                       (master_text_id, category, english_text, comparison_key, status,
+                        created_at, updated_at, created_by, updated_by, revision)
+                       VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, 1)""",
+                    (master_id, stage["category"], stage["source_text"], stage["source_text"],
+                     now, now, actor, actor),
+                )
+                entry = {
+                    "master_text_id": master_id, "category": stage["category"],
+                    "english_text": stage["source_text"], "comparison_key": stage["source_text"],
+                    "status": "draft", "created_at": now, "updated_at": now,
+                    "created_by": actor, "updated_by": actor, "revision": 1,
+                }
+                _audit(connection, master_id, "created_from_scan_candidate", None, entry, actor)
+
+            # The user explicitly chose Create/Reuse Draft. Apply that one
+            # decision to all identical pending candidate occurrences in this run.
+            matching = connection.execute(
+                """SELECT * FROM text_scan_staging
+                   WHERE refresh_run_id = ? AND category = ? AND source_text = ?
+                     AND review_status = 'pending'
+                     AND classification IN ('new_candidate', 'possible_standardisation')
+                   ORDER BY staging_id""",
+                (stage["refresh_run_id"], stage["category"], stage["source_text"]),
+            ).fetchall()
+            mapped_count = 0
+            for matching_row in matching:
+                matching_stage = dict(matching_row)
+                self._upsert_occurrence(connection, matching_stage, master_id, actor)
+                connection.execute(
+                    """UPDATE text_scan_staging
+                       SET matched_master_text_id = ?, review_status = 'draft_created'
+                       WHERE staging_id = ?""",
+                    (master_id, matching_stage["staging_id"]),
+                )
+                _audit(
+                    connection, matching_stage["staging_id"],
+                    "scan_candidate_created_as_draft", matching_stage,
+                    {"staging_id": matching_stage["staging_id"],
+                     "matched_master_text_id": master_id,
+                     "review_status": "draft_created"},
+                    actor, entity_type="text_scan_staging",
+                )
+                mapped_count += 1
+            if mapped_count == 0:
+                raise ValueError("No pending candidate occurrence was available to map.")
             return master_id
 
     def reject(self, staging_id: str, actor: str) -> None:
