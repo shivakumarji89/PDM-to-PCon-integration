@@ -141,7 +141,7 @@ class TextMasterRepository:
         safe_limit = max(1, min(int(limit), 1000))
         with self.database.read_connection() as connection:
             rows = connection.execute(
-                "SELECT event_id, entity_type, entity_id, action, actor, created_at "
+                "SELECT event_id, entity_type, entity_id, action, before_json, after_json, actor, created_at "
                 "FROM audit_events ORDER BY created_at DESC, event_id DESC LIMIT ?",
                 (safe_limit,),
             ).fetchall()
