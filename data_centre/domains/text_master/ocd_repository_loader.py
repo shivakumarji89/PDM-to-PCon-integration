@@ -53,6 +53,21 @@ class OcdSeriesLoadResult:
     issues: tuple[OcdSeriesLoadIssue, ...]
     cancelled: bool = False
     series_count: int = 0
+    classifications: tuple["OcdClassClassification", ...] = ()
+
+
+@dataclass(frozen=True)
+class OcdClassClassification:
+    manufacturer: str
+    program: str
+    series_id: str
+    series_name: str
+    class_id: str
+    category: str
+    descriptions: tuple[str, ...] = ()
+    article_count: int = 0
+    property_count: int = 0
+    value_count: int = 0
 
 
 _ENGLISH_LANGUAGE_ORDER = ("en", "en-us", "en-gb", "en-uk")
@@ -163,8 +178,10 @@ class OcdRepositoryTextSourceLoader:
     No active Workbench Snapshot, PDM connection, or source-file write is used.
     """
 
-    def __init__(self, config: AppConfig):
+    def __init__(self, config: AppConfig, class_overrides: dict | None = None):
         self.config = config
+        self.class_overrides = dict(class_overrides or {})
+        self._table_cache = {}
         workspace_paths = list((getattr(config, "manufacturer_workspaces", {}) or {}).values())
         workspace_paths.extend(getattr(config, "repository_workspaces", None) or [])
         workspace_paths = list(dict.fromkeys(str(path) for path in workspace_paths if str(path or "").strip()))
@@ -174,6 +191,19 @@ class OcdRepositoryTextSourceLoader:
             root = getattr(config, "metatype_repository_root", "") or ""
             self.catalogue = OcdCatalogueService(root)
         self.csv_loader = OcdCsvLoader()
+
+    def _read_table(self, db_dir: Path, table_name: str):
+        key = (str(Path(db_dir).resolve()), table_name)
+        if key not in self._table_cache:
+            self._table_cache[key] = self.csv_loader.read_table(db_dir, table_name)
+        return self._table_cache[key]
+
+    def _override_for(self, group: OcdRepositorySeries, class_id: str) -> str | None:
+        return self.class_overrides.get(
+            (group.manufacturer, group.program, class_id)
+        ) or self.class_overrides.get(
+            f"{group.manufacturer}|{group.program}|{class_id}"
+        )
 
     def list_series(self, *, force_refresh: bool = False) -> list[OcdRepositorySeries]:
         """Return the available manufacturer/program/series scopes from OCD article tables."""
@@ -186,12 +216,13 @@ class OcdRepositoryTextSourceLoader:
                 WorkspaceCatalogueService("", paths)
                 if paths else OcdCatalogueService(getattr(self.config, "metatype_repository_root", "") or "")
             )
+            self._table_cache.clear()
 
         scan = self.catalogue.scan()
         groups = []
         seen = set()
         for program in scan.programs:
-            rows = self.csv_loader.read_table(program.db_dir, "article")
+            rows = self._read_table(program.db_dir, "article")
             counts = defaultdict(int)
             for row in rows:
                 if str(row.get("manufacturer") or "").strip() != program.manufacturer_id:
@@ -219,7 +250,7 @@ class OcdRepositoryTextSourceLoader:
 
     def _records_for_series(self, group: OcdRepositorySeries) -> list[TextSourceRecord]:
         """Join series articles → classes → properties/values → English text IDs."""
-        articles = self.csv_loader.read_table(group.db_dir, "article")
+        articles = self._read_table(group.db_dir, "article")
         article_ids = {
             str(row.get("article_nr") or "").strip()
             for row in articles
@@ -253,7 +284,10 @@ class OcdRepositoryTextSourceLoader:
                 for text_id in sorted(class_text_ids_by_class.get(class_id, ()))
                 if text_id in class_texts
             ]
-            class_categories[class_id] = _class_category(class_id, descriptions)
+            class_categories[class_id] = (
+                self._override_for(group, class_id)
+                or _class_category(class_id, descriptions)
+            )
         properties = self.csv_loader.read_table(group.db_dir, "property")
         property_pairs = {
             (
