@@ -72,6 +72,34 @@ class MaintenanceAlignmentService(BaseService):
             self.context.clear_workflow_session(self._SESSION)
         return applied
 
+    def record_manual_base_length_override(
+        self, snapshot, article_code: str, value: int | None
+    ) -> bool:
+        """Persist an explicit user edit made while the Maintenance overlay is active.
+
+        The live override map may contain temporary MDB-derived values. The
+        serializer intentionally writes the pre-scope map instead, so a manual
+        edit must also update that persisted baseline and the scope session.
+        """
+        code = str(article_code or "").strip()
+        if snapshot is None or not code:
+            return False
+        original = getattr(snapshot, "base_length_overrides_original", None)
+        if original is None:
+            return False
+
+        updated = dict(original)
+        if value is None:
+            updated.pop(code, None)
+        else:
+            updated[code] = max(0, int(value))
+        snapshot.base_length_overrides_original = updated
+
+        session = self.context.workflow_session(self._SESSION)
+        if session.get("pdm_snapshot") is snapshot:
+            session["original_overrides"] = dict(updated)
+        return True
+
     def restore_pdm_scope(self) -> bool:
         """Restore the shared PDM overrides and reductions after Maintenance."""
         session = self.context.workflow_session(self._SESSION)
