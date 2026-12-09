@@ -620,3 +620,24 @@ def test_incremental_scan_normalizes_padded_source_identity_before_lookup(servic
     assert incremental.scanned_count == 1
     assert incremental.staged_count == 0
     assert incremental.unchanged_source_count == 1
+
+def test_incremental_scan_flags_a_draft_mapping_after_its_english_text_changes(service):
+    scanner = TextMasterScanService(service.database)
+    first = scanner.scan([
+        _source_record("Original candidate", "P-110", series_id="SER-110"),
+    ])
+    draft_id = scanner.create_draft_from_candidate(
+        scanner.list_staging(first.refresh_run_id)[0]["staging_id"]
+    )
+    draft = service.get(draft_id)
+    service.update_english_text(draft_id, "Edited canonical wording", draft.revision)
+
+    incremental = scanner.scan([
+        _source_record("Original candidate", "P-110", series_id="SER-110"),
+    ], mode="incremental")
+    staged = scanner.list_staging(incremental.refresh_run_id)
+
+    assert incremental.staged_count == 1
+    assert incremental.unchanged_source_count == 0
+    assert staged[0]["classification"] == "conflict"
+    assert staged[0]["review_status"] == "pending"
