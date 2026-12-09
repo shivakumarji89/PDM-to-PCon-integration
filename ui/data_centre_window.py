@@ -660,7 +660,7 @@ class DataCentreWindow(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(12, 12, 12, 12)
         note = QLabel(
-            "Review read-only scans launched from the Text workflow or the multi-series PDM scanner. Exact approved matches are linked automatically; "
+            "Review read-only scans launched from the Text workflow or the multi-series OCD repository scanner. Exact approved matches are linked automatically; "
             "similar wording and conflicts always require an explicit decision."
         )
         note.setWordWrap(True)
@@ -671,7 +671,7 @@ class DataCentreWindow(QDialog):
         self.multi_series_scan_button = QPushButton("Scan OCD Series...")
         self.multi_series_scan_button.setEnabled(self.context is not None)
         self.multi_series_scan_button.setToolTip(
-            "Select multiple PDM ProductRanges and scan them into one shared Text Master refresh."
+            "Select multiple OCD repository series and scan them into one shared Text Master refresh."
         )
         self.multi_series_scan_button.clicked.connect(self.scan_product_series)
         series_actions.addWidget(self.multi_series_scan_button)
