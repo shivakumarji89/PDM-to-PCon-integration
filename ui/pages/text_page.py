@@ -75,6 +75,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._row_blocks: list[TextBlock] = []
         self._populating = False
         self._language_columns: dict[int, str] = {}
+        self._blocks_by_identity = {}
         self._text_master_lookup = {}
 
         # Debounce search typing so the table rebuilds once the user pauses.
@@ -255,6 +256,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._table.setHorizontalHeaderLabels(headers)
         self._table.setRowCount(0)
         self._row_blocks = []
+        self._blocks_by_identity = {}
         untranslated = self._context.engineering_text_service.is_untranslated
         for entry in items:
             row = self._table.rowCount()
@@ -270,6 +272,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
                 self._row_blocks.append(None)
                 continue
             block = entry
+            self._blocks_by_identity[(block.type_code, block.name)] = block
             type_item = QTableWidgetItem(block.type_code)
             type_item.setFlags(type_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             name_item = QTableWidgetItem(block.name)
@@ -319,9 +322,11 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         if language is None:
             return
         row = item.row()
-        if not (0 <= row < len(self._row_blocks)):
+        type_item = self._table.item(row, _COL_TYPE)
+        name_item = self._table.item(row, _COL_NAME)
+        if type_item is None or name_item is None:
             return
-        block = self._row_blocks[row]
+        block = self._blocks_by_identity.get((type_item.text(), name_item.text()))
         if block is None:
             return
         if self._context.engineering_text_service.set_language(
