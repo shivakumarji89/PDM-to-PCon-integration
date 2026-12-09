@@ -442,7 +442,8 @@ class PconArticleObxGeneratorPage(BasePage):
         return dialog
 
     def _start(self, title: str, work, finished, *, steps: int = 1, subject: str = "",
-               status: QLabel | None = None, show_progress: bool = True) -> None:
+               status: QLabel | None = None, show_progress: bool = True,
+               indeterminate: bool = False) -> None:
         """Run work off the GUI thread; catalogue refreshes can be silent."""
         if self._run is not None and self._run.active:
             return
@@ -450,6 +451,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._run = run
         reporter = run.reporter
         reporter.begin(max(1, steps), title=title, subject=subject)
+        if indeterminate:
+            reporter.set_indeterminate(True)
         if show_progress:
             dialog = self._progress_monitor()
             dialog.bind(reporter)
@@ -946,7 +949,7 @@ class PconArticleObxGeneratorPage(BasePage):
             self._on_generated(outcome)
 
         self._start("Generating valid SKUs", work, finished, steps=len(numbers),
-                    subject=", ".join(numbers)[:80])
+                    subject=", ".join(numbers)[:80], indeterminate=True)
 
     def _on_generated(self, outcome: GenerationOutcome) -> None:
         self._outcome = outcome
