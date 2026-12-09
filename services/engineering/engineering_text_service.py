@@ -19,16 +19,19 @@ LANGUAGES: tuple[str, ...] = ("de", "en", "fr", "nl")
 
 
 def text_block_name(name: str) -> str:
-    """MDB text-block key from a name: drop a trailing ``(variant)`` and join
-    capitalised words with ``_`` (e.g. ``'Top Material'`` -> ``'Top_Material'``).
-    Mirrors ``ClassCreationPage._text_block`` so both workspaces agree.
-    """
-    base = (name or "").strip()
-    if base.endswith(")") and "(" in base:
-        base = base[: base.rfind("(")].strip()
-    words = base.replace("-", " ").replace("_", " ").split()
-    return "_".join(w[:1].upper() + w[1:] for w in words if w)
+    """Canonical MDB identifier for properties and their text blocks.
 
+    Keep meaningful parenthetical qualifiers, remove separators/punctuation,
+    and capitalize each alphanumeric word. Control box (A) becomes ControlBoxA.
+    Shared by the UI and all MDB/XOCD export paths.
+    """
+    import re
+
+    words = re.findall(r"[A-Za-z0-9]+", str(name or ""))
+    ident = "".join(word[:1].upper() + word[1:] for word in words)
+    if ident and ident[0].isdigit():
+        ident = "P" + ident
+    return ident
 
 class EngineeringTextService(BaseService):
     """Build and edit the active snapshot's text blocks."""
