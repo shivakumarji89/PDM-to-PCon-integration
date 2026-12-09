@@ -432,6 +432,29 @@ class RelationMdbExportService(BaseService):
             values_by_property_code.setdefault(
                 (str(row.get("com_PropertyID")), self._key(row.get("com_PropValueFrom"))), []
             ).append(row)
+        # Keep the source value membership of each class assignment. A PDM
+        # property may be assigned to several classes while a particular value
+        # is exportable in only some of them. Properties & Values writes only
+        # the values carried by each assignment (or the source values when the
+        # assignment has no explicit ClassValue list).
+        class_assignment_values: dict[tuple[str, str], set[str]] = {}
+        class_assignment_has_values: set[tuple[str, str]] = set()
+        for engineering_class in getattr(getattr(snapshot, "engineering", None), "classes", []) or []:
+            class_key = self._key(getattr(engineering_class, "name", ""))
+            for assignment in getattr(engineering_class, "properties", []) or []:
+                source_id = str(getattr(assignment, "property_id", "") or "")
+                if not class_key or not source_id:
+                    continue
+                assignment_key = (class_key, source_id)
+                assignment_values = list(getattr(assignment, "values", []) or [])
+                if assignment_values:
+                    class_assignment_has_values.add(assignment_key)
+                    class_assignment_values[assignment_key] = {
+                        str(getattr(value, "value_id", "") or "")
+                        for value in assignment_values
+                        if str(getattr(value, "value_id", "") or "")
+                    }
+
         value_parent: dict[str, str] = {}
         for value in getattr(snapshot, "property_values", []) or []:
             value_parent[str(getattr(value, "id", "") or "")] = str(getattr(value, "property_id", "") or "")
@@ -543,6 +566,11 @@ class RelationMdbExportService(BaseService):
                 set(getattr(rel, "value_ids", []) or [])
                 | ({str(getattr(rel, "value_id", ""))} if getattr(rel, "value_id", "") else set())
             )
+            # The combined export is scoped to the selected Articles. A shared
+            # dependency relation may list child values for other articles too;
+            # those values were intentionally not written by Properties & Values
+            # in this run and must not become a false missing-MDB-value failure.
+            source_value_ids &= selected_value_ids
             value_items = [(v, None) for v in sorted(source_value_ids)] + [
                 (v, b) for b, v in sorted(
                     (str(b), str(v)) for b, v in (getattr(rel, "base_value_ids", []) or []))
@@ -558,26 +586,37 @@ class RelationMdbExportService(BaseService):
                 if scope_base is not None:
                     # Class-scoped: only the classes of that base-article group.
                     class_names &= {str(n) for n in selected_class_names.get(scope_base, set())}
-                has_code = bool(code) or any(
-                    exported_codes.get((self._key(cn), parent_id, str(source_value_id)))
-                    for cn in class_names)
-                if source is None or not prop_name or not has_code or not class_names:
+                if source is None or not prop_name or not class_names:
                     return {"ok": False, "error": (
                         f"Relation Object '{rel.name}' has an unresolved source value '{source_value_id}'."
                     )}
                 for class_name in class_names:
-                    class_row = class_rows_by_name.get(self._key(class_name))
+                    class_key = self._key(class_name)
+                    assignment_key = (class_key, parent_id)
+                    # When an assignment has an explicit ClassValue list, a
+                    # value absent from that list is not exported for this class.
+                    # An empty assignment list is the PV exporter's documented
+                    # fallback to the source property's values.
+                    if (
+                        assignment_key in class_assignment_has_values
+                        and str(source_value_id) not in class_assignment_values.get(assignment_key, set())
+                    ):
+                        continue
+                    # Match the exact class-specific code written by Properties
+                    # & Values. If neither Class Creation nor the PDM/decoded
+                    # fallback supplies a code, that class has no MDB value row
+                    # and must not be treated as a missing-row export failure.
+                    class_code = self._key(
+                        exported_codes.get((class_key, parent_id, str(source_value_id)), "")) or code
+                    if not class_code:
+                        continue
+                    class_row = class_rows_by_name.get(class_key)
                     if class_row is None:
                         return {"ok": False, "error": (
                             f"Relation Object '{rel.name}' requires Class Creation for '{class_name}'."
                         )}
-                    class_key = self._key(class_name)
                     class_prop = self._key(xocd._prop_ident(
                         exported_names.get((class_key, parent_id)) or source_name))
-                    # The value is exported under the code Class Creation holds for it in THIS
-                    # class (genuine PDM Order Code first); the PDM/decoded code is the fallback.
-                    class_code = self._key(
-                        exported_codes.get((class_key, parent_id, str(source_value_id)), "")) or code
                     mdb_props = properties_by_class_name.get(
                         (str(class_row.get("com_ClassID")), class_prop), []
                     )
