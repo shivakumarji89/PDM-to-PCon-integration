@@ -3634,7 +3634,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             cv = class_values_by_id.get(str(getattr(value, "id", "")))
             self._opt_values.setItem(row, 0, QTableWidgetItem(value.value or "-"))
 
-            sliced_item = QTableWidgetItem((value.code or "").strip())
+            display_code = (value.code or "").strip().replace("#", "")
+            sliced_item = QTableWidgetItem(display_code)
             sliced_item.setToolTip("Option value code. Edit the Class Creation code in Development.")
             if cv is not None and editable:
                 sliced_item.setFlags(
@@ -3644,7 +3645,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
             self._opt_values.setItem(row, 1, sliced_item)
 
-            option_value_code = (getattr(cv, "code", "") or value.code or "").strip()
+            option_value_code = (
+                getattr(cv, "code", "") or value.code or ""
+            ).strip().replace("#", "")
             option_value_text_block = (
                 f"{option_text_block}_{option_value_code}" if option_value_code else ""
             )
@@ -3657,9 +3660,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 row, 3, QTableWidgetItem(self._value_relation_object(option, value))
             )
 
-            status = "Active" if (value.code or "").strip() else "Needs code"
+            status = "Active" if display_code else "Needs code"
             status_item = QTableWidgetItem()
-            status_item.setIcon(_status_icon(bool((value.code or "").strip())))
+            status_item.setIcon(_status_icon(bool(display_code)))
             status_item.setToolTip(status)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self._opt_values.setItem(row, 4, status_item)
