@@ -181,11 +181,7 @@ class TextMasterScanService:
                 except (TypeError, ValueError):
                     existing_context = {}
             source_metadata_unchanged = existing_context == item["source_context"]
-            if (
-                existing is not None
-                and existing["source_text"] == text
-                and source_metadata_unchanged
-            ):
+            if existing is not None and existing["source_text"] == text:
                 mapped_master = master_by_id.get(existing["master_text_id"])
             if (
                 mapped_master is not None
