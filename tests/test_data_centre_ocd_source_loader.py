@@ -182,7 +182,8 @@ def test_ocd_loader_applies_manufacturer_program_scoped_class_override(tmp_path)
         manufacturer="HM", program="range", db_dir=db, article_count=1,
     )
 
-    records = loader._records_for_series(series)
+    loaded = loader.load_records([series])
+    records = loaded.records
 
     assert any(
         item.category is TextCategory.OPTION_NAME and item.source_text == "Overall Width"
@@ -192,6 +193,10 @@ def test_ocd_loader_applies_manufacturer_program_scoped_class_override(tmp_path)
         item.category is TextCategory.PROPERTY_NAME and item.source_text == "Overall Width"
         for item in records
     )
+    override_report = next(
+        item for item in loaded.classifications if item.class_id == "CLASS_A"
+    )
+    assert override_report.is_overridden is True
 
 
 def test_finish_tokens_take_precedence_over_attribute_name_suffix_but_not_conflicting_descriptions():
