@@ -520,6 +520,17 @@ class DataCentreWindow(QDialog):
         note.setStyleSheet(f"color:{theme.MUTED};")
         layout.addWidget(note)
 
+        series_actions = QHBoxLayout()
+        self.multi_series_scan_button = QPushButton("Scan Product Series...")
+        self.multi_series_scan_button.setEnabled(self.context is not None)
+        self.multi_series_scan_button.setToolTip(
+            "Select multiple PDM ProductRanges and scan them into one shared Text Master refresh."
+        )
+        self.multi_series_scan_button.clicked.connect(self.scan_product_series)
+        series_actions.addWidget(self.multi_series_scan_button)
+        series_actions.addStretch(1)
+        layout.addLayout(series_actions)
+
         runs_label = QLabel("Refresh Runs")
         runs_label.setFont(theme.font("section_header"))
         layout.addWidget(runs_label)
@@ -839,6 +850,18 @@ class DataCentreWindow(QDialog):
             QMessageBox.warning(self, "Refresh Centre", str(error))
             return
         self.refresh_all()
+
+    def scan_product_series(self):
+        if self.context is None:
+            QMessageBox.information(
+                self, "Scan Product Series",
+                "Open MK Data Centre from the Workbench Tools menu to use the configured PDM catalogue.",
+            )
+            return
+        dialog = MultiSeriesScanDialog(self.context.config, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.tabs.setCurrentIndex(2)
+            self.refresh_all()
 
     def refresh_audit(self):
         events = self.service.recent_audit_events(250)
