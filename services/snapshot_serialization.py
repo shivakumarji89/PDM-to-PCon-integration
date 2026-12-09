@@ -559,6 +559,7 @@ def class_value_to_dict(value: ClassValue) -> dict[str, Any]:
         "code": value.code,
         "value": value.value,
         "source": value.source,
+        "text_block": value.text_block,
     }
 
 
@@ -568,6 +569,7 @@ def class_value_from_dict(data: dict[str, Any]) -> ClassValue:
         code=data.get("code", ""),
         value=data.get("value", ""),
         source=data.get("source", "pdm"),
+        text_block=data.get("text_block", ""),
     )
 
 
