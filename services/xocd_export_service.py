@@ -322,16 +322,8 @@ class XocdExportService(BaseService):
 
     @staticmethod
     def _prop_ident(name: str) -> str:
-        """Valid OCD property identifier: alphanumeric + underscore only, first
-        char a letter (pCon rejects spaces/special chars). Parenthetical
-        qualifiers are KEPT (as ``_Qualifier``) so distinct properties like
-        ``Fabric type`` and ``Fabric type (Secondary)`` don't collapse into one
-        name and collide in their class."""
-        ident = re.sub(r"[^0-9A-Za-z_]", "", text_block_name(name.replace("(", " ").replace(")", " ")))
-        ident = re.sub(r"_+", "_", ident).strip("_")
-        if not ident or not ident[0].isalpha():
-            ident = "P_" + ident
-        return ident
+        """Canonical exported property identifier shared with Text-block keys."""
+        return text_block_name(name)
 
     @staticmethod
     def _ocd_date(value: Any, default: str) -> str:
