@@ -44,7 +44,7 @@
 ## Deliberately not included
 
 - No changes to existing workflow navigation; the standalone administration window is opened from Tools.
-- No coupling to the active Workbench ApplicationContext, project, or Snapshot; the PDM batch loader creates a separate short-lived context solely to read selected series.
+- No coupling to the active Workbench project or Snapshot; the OCD repository loader reads configured repository files directly and does not create a PDM context.
 - The Text Workflow action still scans the active Snapshot only; multi-series loading is launched from Data Centre > Refresh Centre.
 - No MDB export or PDM changes.
 - No translation generation, fuzzy matching, or automatic source replacement.
