@@ -353,10 +353,15 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         from data_centre.storage.database import DataCentreDatabase
 
         self._scan_master_btn.setEnabled(False)
+        auto_mapping_warning = ""
         try:
             scanner = TextMasterScanService(DataCentreDatabase())
             result = scanner.scan_snapshot(snapshot)
-            auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
+            try:
+                auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
+            except Exception as error:
+                auto_mapped_count = 0
+                auto_mapping_warning = str(error)
         except Exception as error:
             QMessageBox.critical(
                 self, "Text Master Scan",
@@ -365,6 +370,13 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             return
         finally:
             self._scan_master_btn.setEnabled(True)
+
+        if auto_mapping_warning:
+            QMessageBox.warning(
+                self, "Text Master Exact Matching",
+                "The scan results were saved, but automatic exact-match linking was incomplete. "
+                "Review the pending exact matches in Data Centre.\n\n" + auto_mapping_warning,
+            )
 
         try:
             self._refresh_text_master_lookup()
