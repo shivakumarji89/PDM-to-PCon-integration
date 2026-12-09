@@ -222,10 +222,11 @@ class TextMasterScanService:
                 review_status = "mapped"
                 if existing is not None and not source_metadata_unchanged:
                     review_status = "pending"
-                if mode == "incremental" and source_metadata_unchanged:
+                if source_metadata_unchanged:
                     unchanged_occurrence_ids.append(existing["source_occurrence_id"])
-                    unchanged_source_count += 1
-                    continue
+                    if mode == "incremental":
+                        unchanged_source_count += 1
+                        continue
             elif (
                 mapped_master is not None
                 and mapped_master.category is category
@@ -238,10 +239,11 @@ class TextMasterScanService:
                 review_status = "draft_created"
                 if existing is not None and not source_metadata_unchanged:
                     review_status = "pending"
-                if mode == "incremental" and source_metadata_unchanged:
+                if source_metadata_unchanged:
                     unchanged_occurrence_ids.append(existing["source_occurrence_id"])
-                    unchanged_source_count += 1
-                    continue
+                    if mode == "incremental":
+                        unchanged_source_count += 1
+                        continue
             elif exact is not None:
                 if existing is not None and existing["master_text_id"] != exact.master_text_id:
                     classification, matched_id = "conflict", existing["master_text_id"]
