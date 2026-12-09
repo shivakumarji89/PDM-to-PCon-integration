@@ -3623,7 +3623,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._populate_visible_option_values(option, group_name)
 
     def _on_option_master_changed(self, item: QTableWidgetItem) -> None:
-        if self._populating or item.column() != 1:
+        if self._populating:
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
         if not meta:
