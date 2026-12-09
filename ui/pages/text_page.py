@@ -125,7 +125,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
 
         self._scan_master_btn = QPushButton("Scan & Compare", box)
         self._scan_master_btn.setToolTip(
-            "Read the current series' English property and option text, compare it with MK Data Centre, and stage the results for review."
+            "Read the current series' English property and option text, auto-link exact approved matches, and stage new, similar, or conflicting text for review."
         )
         self._scan_master_btn.clicked.connect(self._on_scan_text_master)
         layout.addWidget(self._scan_master_btn)
