@@ -593,7 +593,7 @@ class DataCentreWindow(QDialog):
         self.apply_exact_button = QPushButton("Apply Exact Matches")
         self.map_suggestion_button = QPushButton("Map Selected Suggestion")
         self.resolve_conflict_button = QPushButton("Resolve Conflict")
-        self.create_draft_button = QPushButton("Create Draft")
+        self.create_draft_button = QPushButton("Create / Reuse Draft")
         self.reject_scan_button = QPushButton("Reject")
         self.apply_exact_button.clicked.connect(self.apply_exact_matches)
         self.map_suggestion_button.clicked.connect(self.map_selected_suggestion)
@@ -845,7 +845,7 @@ class DataCentreWindow(QDialog):
             return
         answer = QMessageBox.question(
             self, "Create Draft",
-            f"Create a new Draft Text Master entry for this source text?\n\n{stage['source_text']}",
+            f"Create or reuse a Draft Text Master entry for this exact category and English text?\n\n{stage['source_text']}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
