@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 
 from threading import Event
 
@@ -148,10 +149,13 @@ class _SeriesScanWorker(QRunnable):
     def run(self):
         try:
             from data_centre.domains.text_master.ocd_repository_loader import OcdRepositoryTextSourceLoader
+            from data_centre.domains.text_master.ocd_classification import OcdClassificationRepository
             from data_centre.domains.text_master import TextMasterScanService
             from data_centre.storage.database import DataCentreDatabase
 
-            loader = OcdRepositoryTextSourceLoader(self.config)
+            database = DataCentreDatabase()
+            overrides = OcdClassificationRepository(database).list_overrides()
+            loader = OcdRepositoryTextSourceLoader(self.config, class_overrides=overrides)
             loaded = loader.load_records(
                 self.groups,
                 progress=lambda name, current, total: self.signals.progress.emit(name, current, total),
@@ -168,9 +172,10 @@ class _SeriesScanWorker(QRunnable):
             self.signals.progress.emit(
                 "Comparing OCD text records against Text Master", len(self.groups), len(self.groups)
             )
-            scanner = TextMasterScanService(DataCentreDatabase())
+            scanner = TextMasterScanService(database)
             result = scanner.scan(loaded.records, mode=self.mode, scope={
                 "source_system": "OCD",
+                "classification_report": [asdict(item) for item in loaded.classifications],
                 "series": [{
                     "series_id": group.series_id,
                     "series_name": group.series_name,
