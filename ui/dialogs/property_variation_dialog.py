@@ -135,24 +135,52 @@ class PropertyVariationDialog(QDialog):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         self.tree.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.rows: list[_Row] = []
-        self.groups: dict[str, QTreeWidgetItem] = {}
-        for group in GROUPS:
-            members = [p for p in self._properties if p.group == group]
-            if not members:
-                continue
-            top = QTreeWidgetItem(self.tree, [group])
-            top.setFirstColumnSpanned(True)                     # the header reads across the whole row
-            font = top.font(0)
-            font.setBold(True)
-            top.setFont(0, font)
-            top.setForeground(0, QBrush(QColor(theme.INK)))
-            top.setSizeHint(0, QSize(0, _GROUP_H))
-            for column in range(4):
-                top.setBackground(column, QBrush(QColor(theme.ACCENT_SOFT)))
-            self.groups[group] = top
-            for prop in members:
-                self._add_row(top, prop, group)
-            top.setExpanded(True)
+        # Single-article selection keeps the compact Attribute / Option / Visual layout.
+        # For multiple articles, mirror Class Creation's expandable group headers:
+        # Article -> Attribute / Option / Visual -> properties.
+        self.groups: dict[object, QTreeWidgetItem] = {}
+        self.article_groups: dict[str, QTreeWidgetItem] = {}
+        self._group_members: dict[object, list[MergedProperty]] = {}
+        self._primary_article: dict[str, str] = {}
+        self._reference_items: list[QTreeWidgetItem] = []
+        if len(self._articles) > 1:
+            for article in self._articles:
+                article_props = [p for p in self._properties if article in p.articles]
+                if not article_props:
+                    continue
+                article_node = self._make_group_node(self.tree, article,
+                                                     f"{article}  ·  {len(article_props)} properties",
+                                                     article=True)
+                self.article_groups[article] = article_node
+                for group in GROUPS:
+                    members = [p for p in article_props if p.group == group]
+                    if not members:
+                        continue
+                    group_key = (article, group)
+                    group_node = self._make_group_node(article_node, group,
+                                                        f"{group}  ·  {len(members)} properties")
+                    self.groups[group_key] = group_node
+                    self._group_members[group_key] = members
+                    for prop in members:
+                        owner = self._primary_article.get(prop.key)
+                        if owner is None:
+                            self._primary_article[prop.key] = article
+                            self._add_row(group_node, prop, group)
+                        else:
+                            self._add_reference_row(group_node, prop, owner, article)
+                article_node.setExpanded(True)
+        else:
+            for group in GROUPS:
+                members = [p for p in self._properties if p.group == group
+                           and (not self._articles or any(a in p.articles for a in self._articles))]
+                if not members:
+                    continue
+                top = self._make_group_node(self.tree, group, group)
+                self.groups[group] = top
+                self._group_members[group] = members
+                for prop in members:
+                    self._add_row(top, prop, group)
+                top.setExpanded(True)
         layout.addWidget(self.tree, 1)
 
         self.error = QLabel(self)
@@ -205,6 +233,33 @@ class PropertyVariationDialog(QDialog):
                             min(480, (area.height() - 80) if area else 480))
 
     # ------------------------------------------------------------------ rows
+    def _make_group_node(self, parent, key: str, label: str, *, article: bool = False) -> QTreeWidgetItem:
+        """Create a Class-Creation-style expandable group header."""
+        node = QTreeWidgetItem(parent, [label])
+        node.setFirstColumnSpanned(True)
+        font = node.font(0)
+        font.setBold(True)
+        node.setFont(0, font)
+        node.setForeground(0, QBrush(QColor(theme.INK)))
+        node.setSizeHint(0, QSize(0, _GROUP_H + (4 if article else 0)))
+        for column in range(4):
+            node.setBackground(column, QBrush(QColor(theme.ACCENT_SOFT if article else theme.SURFACE_ALT)))
+        node.setExpanded(True)
+        return node
+
+    def _add_reference_row(self, parent: QTreeWidgetItem, prop: MergedProperty,
+                           owner_article: str, article: str) -> None:
+        """Show a repeated property under each article without creating a second independent rule."""
+        values = [v.value for v in prop.values if article in v.articles]
+        item = QTreeWidgetItem(parent, [f"{prop.display}  ·  configured under {owner_article}"])
+        item.setSizeHint(0, QSize(0, _ROW_H))
+        item.setToolTip(0, f"{prop.class_name}:{prop.name}\nAvailable values for {article}: "
+                           + (", ".join(values) if values else "None"))
+        item.setForeground(0, QBrush(QColor(theme.INK_SOFT)))
+        item.setText(3, f"{len(values)} valid value(s) for {article}")
+        item.setToolTip(3, item.text(3))
+        self._reference_items.append(item)
+
     def _add_row(self, parent: QTreeWidgetItem, prop: MergedProperty, group: str) -> None:
         item = QTreeWidgetItem(parent, [prop.display])
         coverage = (f"\nOffered by {len(prop.articles)} of {len(self._articles)} selected articles."
@@ -298,7 +353,12 @@ class PropertyVariationDialog(QDialog):
         needle = text.strip().casefold()
         for row in self.rows:
             row.item.setHidden(bool(needle) and needle not in f"{row.prop.display} {row.prop.name}".casefold())
+        for item in self._reference_items:
+            item.setHidden(bool(needle) and needle not in item.text(0).casefold()
+                           and needle not in item.toolTip(0).casefold())
         for top in self.groups.values():
+            top.setHidden(all(top.child(i).isHidden() for i in range(top.childCount())))
+        for top in self.article_groups.values():
             top.setHidden(all(top.child(i).isHidden() for i in range(top.childCount())))
 
     # ------------------------------------------------------------------ state
@@ -365,11 +425,27 @@ class PropertyVariationDialog(QDialog):
             font = row.item.font(3)
             font.setBold(bad)
             row.item.setFont(3, font)
-        for group, top in self.groups.items():
-            members = [r for r in self.rows if r.group == group]
-            n = {mode: sum(1 for r in members if self.mode_of(r) == mode) for mode, _ in _MODES}
-            top.setText(0, f"{group}   ·   {len(members)} propert{'y' if len(members) == 1 else 'ies'}   ·   "
-                           f"{n[MODE_VARY]} Vary | {n[MODE_SHARED]} Shared | {n[MODE_MATCH]} Match")
+        for group_key, top in self.groups.items():
+            members = self._group_members.get(group_key, [])
+            if isinstance(group_key, tuple):
+                article, group = group_key
+                # Repeated properties are references in this article group; their single rule is
+                # owned by the first article where the property occurs.
+                counts = {mode: sum(1 for r in self.rows
+                                    if r.prop in members and self.mode_of(r) == mode)
+                          for mode, _ in _MODES}
+                top.setText(0, f"{group}  ·  {len(members)} properties  ·  "
+                               f"{counts[MODE_VARY]} Vary | {counts[MODE_SHARED]} Shared | "
+                               f"{counts[MODE_MATCH]} Match")
+            else:
+                group = group_key
+                rows = [r for r in self.rows if r.group == group]
+                n = {mode: sum(1 for r in rows if self.mode_of(r) == mode) for mode, _ in _MODES}
+                top.setText(0, f"{group}   ·   {len(rows)} propert{'y' if len(rows) == 1 else 'ies'}   ·   "
+                               f"{n[MODE_VARY]} Vary | {n[MODE_SHARED]} Shared | {n[MODE_MATCH]} Match")
+        for article, top in self.article_groups.items():
+            count = sum(1 for p in self._properties if article in p.articles)
+            top.setText(0, f"{article}  ·  {count} properties")
         count = {mode: sum(1 for r in self.rows if self.mode_of(r) == mode) for mode, _ in _MODES}
         self.summary.setText(f"{len(self._properties)} properties | {count[MODE_VARY]} Vary | "
                              f"{count[MODE_SHARED]} Shared | {count[MODE_MATCH]} Match")
