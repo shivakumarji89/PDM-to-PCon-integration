@@ -972,6 +972,7 @@ class DataCentreWindow(QDialog):
                 item = QTableWidgetItem(str(value))
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, run["refresh_run_id"])
+                    item.setData(Qt.ItemDataRole.UserRole + 1, run["scope_json"])
                 if column == 9:
                     item.setToolTip(scope_label)
                 self.scan_runs.setItem(row, column, item)
@@ -1092,13 +1093,14 @@ class DataCentreWindow(QDialog):
         run_id = self._selected_run_id() if hasattr(self, "scan_runs") else None
         if not run_id:
             return {}
-        for run in self.scan_service.list_runs(1000):
-            if run["refresh_run_id"] == run_id:
-                try:
-                    return json.loads(run["scope_json"] or "{}")
-                except (TypeError, ValueError):
-                    return {}
-        return {}
+        rows = self.scan_runs.selectionModel().selectedRows()
+        if not rows:
+            return {}
+        item = self.scan_runs.item(rows[0].row(), 0)
+        try:
+            return json.loads(item.data(Qt.ItemDataRole.UserRole + 1) or "{}")
+        except (TypeError, ValueError):
+            return {}
 
     def review_classification_report(self):
         report = self._selected_run_scope().get("classification_report", [])
