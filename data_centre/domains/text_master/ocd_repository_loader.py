@@ -468,11 +468,20 @@ class OcdRepositoryTextSourceLoader:
         cancel_event: Event | None = None,
     ) -> OcdSeriesLoadResult:
         """Load selected series independently; the caller decides whether to commit a batch scan."""
-        selected = list(groups)
+        selected = sorted(
+            list(groups),
+            key=lambda item: (str(item.db_dir).casefold(), item.series_name.casefold()),
+        )
         records = []
         issues = []
         classifications = []
+        active_db_dir = None
         for index, group in enumerate(selected, start=1):
+            current_db_dir = str(group.db_dir.resolve())
+            if current_db_dir != active_db_dir:
+                # Keep only one program's parsed tables in memory at a time.
+                self._table_cache.clear()
+                active_db_dir = current_db_dir
             if cancel_event is not None and cancel_event.is_set():
                 return OcdSeriesLoadResult(tuple(records), tuple(issues), True, len(selected))
             try:
