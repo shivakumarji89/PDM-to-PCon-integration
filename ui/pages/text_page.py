@@ -349,7 +349,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         if message.clickedButton() is review_button:
             try:
                 from ui.data_centre_window import DataCentreWindow
-                window = DataCentreWindow(self.window())
+                window = DataCentreWindow(self.window(), context=self._context)
                 window.tabs.setCurrentIndex(2)
                 window.exec()
             except Exception as error:
