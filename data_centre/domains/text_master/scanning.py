@@ -126,7 +126,8 @@ class TextMasterScanService:
         scored.sort(key=lambda item: (-item["similarity"], item["english_text"].casefold()))
         return scored[:MAX_SUGGESTIONS]
 
-    def scan(self, records: Iterable[TextSourceRecord], *, mode: str = "full", scope: dict | None = None):
+    def scan(self, records: Iterable[TextSourceRecord], *, mode: str = "full",
+             scope: dict | None = None, progress=None):
         if mode not in {"full", "incremental"}:
             raise ValueError("Scan mode must be 'full' or 'incremental'.")
         prepared, issues, seen_identity = [], [], {}
