@@ -371,8 +371,12 @@ class TextMasterScanService:
         stage = self.staging.get_staging(staging_id)
         if stage is None:
             raise ValueError(f"Scan staging row not found: {staging_id}")
-        if stage["classification"] not in {"new_candidate", "possible_standardisation"}:
-            raise ValueError("Only new candidates or reviewed suggestions can create a draft.")
+        if stage["classification"] not in {
+            "new_candidate", "possible_standardisation", "conflict"
+        }:
+            raise ValueError(
+                "Only candidates, suggestions, or eligible conflicts can create or reuse a Draft."
+            )
         return self.staging.create_draft_from_stage(staging_id, actor)
 
     def reject(self, staging_id: str, actor: str = "Text Master Reviewer") -> None:
