@@ -264,7 +264,11 @@ class PropertyVariationDialog(QDialog):
         item = QTreeWidgetItem(parent, [prop.display])
         coverage = (f"\nOffered by {len(prop.articles)} of {len(self._articles)} selected articles."
                     if len(prop.articles) < len(self._articles) else "")
-        item.setToolTip(0, f"{prop.display}\n{prop.class_name}:{prop.name}{coverage}")
+        value_coverage = "\n".join(
+            f"{value.value}: {', '.join(value.articles)}" for value in prop.values
+        )
+        item.setToolTip(0, f"{prop.display}\n{prop.class_name}:{prop.name}{coverage}"
+                           + (f"\nValid values by article:\n{value_coverage}" if len(self._articles) > 1 else ""))
         for column in range(4):
             item.setSizeHint(column, QSize(0, _ROW_H))
 
@@ -284,7 +288,9 @@ class PropertyVariationDialog(QDialog):
         value_box = combo()
         value_box.addItem(f"Distribute across {len(prop.values)} value(s)", None)
         for value in prop.values:
-            value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else ""), value.value)
+            article_hint = f"  [{', '.join(value.articles)}]" if len(self._articles) > 1 else ""
+            value_box.addItem("Pin: " + value.value + (f" — {value.label}" if value.label else "")
+                              + article_hint, value.value)
         value_box.hide()                                     # backing store only; the Setting button is the visible control
         must_values: set[str] = set()
         setting_button = QToolButton(self.tree)
@@ -303,6 +309,8 @@ class PropertyVariationDialog(QDialog):
         setting_menu.addSeparator()
         for value in prop.values:
             label = value.value + (f" — {value.label}" if value.label else "")
+            if len(self._articles) > 1:
+                label += f"  [{', '.join(value.articles)}]"
             action = setting_menu.addAction(label)
             action.setCheckable(True)
             action.setChecked(False)
