@@ -1,7 +1,7 @@
 # MK Data Centre — Foundation Implementation
 
 **Increment:** 1 — isolated persistence foundation  
-**Status:** Foundation and Text Master workflows implemented; multi-series service entry point added; verification pending
+**Status:** Foundation, Text Master workflows, and multi-series PDM scan UI implemented; verification pending
 
 ## Delivered scope
 
@@ -25,6 +25,10 @@
 - A read-only Snapshot adapter extracts only English Property Name, Property Value, Option Name, and Option Value text blocks.
 - `scan_snapshots(...)` accepts multiple already-loaded product-series Snapshots and combines them into one refresh run against the same shared Text Master. The run records each series in its scope, and source occurrence identity retains series provenance.
 - Multi-series scanning rejects duplicate `(source system, series ID)` inputs in the same batch to prevent accidental duplicate ingestion.
+- The Refresh Centre can load the configured PDM product catalogue, group products by stable ProductRange/series ID, and let the user select multiple series for one scan.
+- Selected series are loaded through the existing PDM family loader in a separate `ApplicationContext`; the active Workbench Snapshot and project are not used or replaced.
+- English text blocks are derived from each loaded series using the existing `EngineeringTextService`, then combined into one shared Text Master refresh run.
+- The multi-series loader reports progress, supports cancellation between series, and refuses to create a partial refresh run if any selected series fails to load.
 - Scan classification supports exact approved match, new candidate, possible standardisation suggestion, and conflict; similarity is suggestion-only.
 - Incremental scans skip unchanged, already-approved source mappings while updating last-seen metadata; full scans re-stage the complete scope and preserve already-approved standardisation mappings.
 - Review actions support exact mapping, explicit standardisation approval, draft creation, conflict resolution, and rejection. Source Snapshot data is never edited by scan or review.
@@ -33,7 +37,7 @@
 
 - No changes to existing workflow navigation; the standalone administration window is opened from Tools.
 - No ApplicationContext or project/Snapshot integration.
-- No multi-series source loader or series-selection UI yet; the current Text Workflow action still scans the active Snapshot only. The new multi-series service API can scan a caller-supplied collection of already-loaded Snapshots.
+- The Text Workflow action still scans the active Snapshot only; multi-series loading is launched from Data Centre > Refresh Centre.
 - No MDB export or PDM changes.
 - No translation generation, fuzzy matching, or automatic source replacement.
 - The Text workflow has one additive Scan & Compare action; it reads the active Snapshot and opens persistent review staging without changing source text.
@@ -50,4 +54,4 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures, PDM catalogue loading, multi-series selection, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
