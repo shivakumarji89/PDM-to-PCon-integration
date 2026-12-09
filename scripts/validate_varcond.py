@@ -171,8 +171,8 @@ def main() -> int:
     res11 = VarCondService.__new__(VarCondService).generate(snapshot=snap11)
     leg = next(r.rule for r in res11.rules if "'FKCKITLEG1'" in r.rule)
     top = next(r.rule for r in res11.rules if "'FKCTOP1580W'" in r.rule)
-    assert "Base_Type = 'T'" in leg and "Top_Material" not in leg, leg
-    assert "Top_Material = 'A'" in top and "Base_Type" not in top, top
+    assert "BaseType = 'T'" in leg and "TopMaterial" not in leg, leg
+    assert "TopMaterial = 'A'" in top and "BaseType" not in top, top
     print("OK: each component's IF uses only its own controlling head properties")
 
     # 12) Exact-duplicate rules collapse to one; the short-code warning fires
