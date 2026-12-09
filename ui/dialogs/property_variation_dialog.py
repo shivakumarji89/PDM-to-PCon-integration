@@ -275,7 +275,10 @@ class PropertyVariationDialog(QDialog):
         row_ref = _Row(prop, item, mode_box, value_box, source_box, stack, group, setting_button, must_values)
         self.rows.append(row_ref)
         setting_button.setText(value_box.currentText())
-        mode_box.setCurrentIndex(mode_box.findData(MODE_SHARED))                # everything starts shared
+        # Defaults follow the existing class-based Attribute / Option / Misc classification.
+        # Attribute properties vary by default; Option and Visual / Misc properties stay shared.
+        default_mode = MODE_VARY if group == "Attribute" else MODE_SHARED
+        mode_box.setCurrentIndex(mode_box.findData(default_mode))
         for box in (mode_box, value_box, source_box):                           # each row follows only its own controls
             box.currentIndexChanged.connect(lambda *_: self._refresh())
 
