@@ -40,25 +40,37 @@ def _repository(tmp_path):
         ["A1", "1", "CLASS_A", "C1", "0"],
         ["A1", "2", "CLASS_C", "C3", "0"],
         ["A1", "3", "CLASS_MISC", "C4", "0"],
+        ["A1", "4", "CLASS_FINISH", "C5", "0"],
+        ["A1", "5", "CLASS_SHORT", "C6", "0"],
+        ["A1", "6", "CLASS_LONG", "C7", "0"],
         ["A2", "1", "CLASS_B", "C2", "0"],
     ])
     _write(db / "ocd_property.csv", [
         ["CLASS_A", "WIDTH", "1", "P1", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
         ["CLASS_C", "FRAME", "1", "P3", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
         ["CLASS_MISC", "TRIM", "1", "P4", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
+        ["CLASS_FINISH", "UPHOLSTERY", "1", "P5", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
+        ["CLASS_SHORT", "SHORT_LABEL", "1", "P6", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
+        ["CLASS_LONG", "LONG_DESCRIPTION", "1", "P7", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
         ["CLASS_B", "HEIGHT", "1", "P2", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
     ])
     _write(db / "ocd_propertyvalue.csv", [
         ["CLASS_A", "WIDTH", "1", "V1", "", "1", "0", "EQ", "W", "", "", "0", "20200101", "99991231"],
         ["CLASS_C", "FRAME", "1", "V3", "", "1", "0", "EQ", "F", "", "", "0", "20200101", "99991231"],
         ["CLASS_MISC", "TRIM", "1", "V4", "", "1", "0", "EQ", "T", "", "", "0", "20200101", "99991231"],
+        ["CLASS_FINISH", "UPHOLSTERY", "1", "V5", "", "1", "0", "EQ", "L", "", "", "0", "20200101", "99991231"],
+        ["CLASS_SHORT", "SHORT_LABEL", "1", "V6", "", "1", "0", "EQ", "S", "", "", "0", "20200101", "99991231"],
+        ["CLASS_LONG", "LONG_DESCRIPTION", "1", "V7", "", "1", "0", "EQ", "D", "", "", "0", "20200101", "99991231"],
         ["CLASS_B", "HEIGHT", "1", "V2", "", "1", "0", "EQ", "H", "", "", "0", "20200101", "99991231"],
     ])
     _write(db / "ocd_propclasstext.csv", [
         ["C1", "en", "1", "", "Features"],
         ["C2", "en", "1", "", "Finishes"],
         ["C3", "en", "1", "", "Option"],
-        ["C4", "en", "1", "", "Finishes"],
+        ["C4", "en", "1", "", "Miscellaneous"],
+        ["C5", "en", "1", "", "Finishes"],
+        ["C6", "en", "1", "", "Short Text"],
+        ["C7", "en", "1", "", "Long Text"],
     ])
     _write(db / "ocd_propertytext.csv", [
         ["P1", "en", "2", "", "Width"],
@@ -66,6 +78,9 @@ def _repository(tmp_path):
         ["P1", "de", "1", "", "Breite"],
         ["P2", "de", "1", "", "Höhe"],
         ["P4", "en", "1", "", "Polished Trim"],
+        ["P5", "en", "1", "", "Upholstery Finish"],
+        ["P6", "en", "1", "", "Short label"],
+        ["P7", "en", "1", "", "Long description"],
         ["ORPHAN", "en", "1", "", "Unused text"],
     ])
     _write(db / "ocd_propvaluetext.csv", [
@@ -73,6 +88,9 @@ def _repository(tmp_path):
         ["V2", "en", "1", "", "Tall"],
         ["V3", "en", "1", "", "Graphite"],
         ["V4", "en", "1", "", "Polished"],
+        ["V5", "en", "1", "", "Leather"],
+        ["V6", "en", "1", "", "Short value"],
+        ["V7", "en", "1", "", "Long value"],
     ])
     return db
 
@@ -97,10 +115,10 @@ def test_ocd_loader_extracts_referenced_english_property_text_for_selected_serie
 
     assert by_category[TextCategory.PROPERTY_NAME] == ["Overall Width"]
     assert by_category[TextCategory.PROPERTY_VALUE] == ["Wide"]
-    assert by_category[TextCategory.OPTION_NAME] == ["Frame"]
-    assert by_category[TextCategory.OPTION_VALUE] == ["Graphite"]
+    assert by_category[TextCategory.OPTION_NAME] == ["Frame", "Upholstery Finish"]
+    assert by_category[TextCategory.OPTION_VALUE] == ["Graphite", "Leather"]
     assert all(record.series_id == "HM:range:AERON" for record in records)
-    assert {record.source_entity_id for record in records} == {"P1", "P3", "V1", "V3"}
+    assert {record.source_entity_id for record in records} == {"P1", "P3", "P5", "V1", "V3", "V5"}
     assert {record.source_system for record in records} == {"OCD"}
 
 
