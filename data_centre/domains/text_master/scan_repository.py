@@ -49,6 +49,7 @@ class TextMasterScanRepository:
     def save_scan(
         self, mode: str, scope: dict, staged_rows: list[dict], summary: dict,
         unchanged_occurrence_ids: list[str] | None = None,
+        removed_occurrence_ids: list[str] | None = None,
     ) -> str:
         run_id = str(uuid.uuid4())
         now = _now()
@@ -62,23 +63,40 @@ class TextMasterScanRepository:
             )
             if unchanged_occurrence_ids:
                 connection.executemany(
-                    "UPDATE text_source_occurrences SET last_seen_at = ? WHERE source_occurrence_id = ?",
+                    "UPDATE text_source_occurrences SET last_seen_at = ?, is_active = 1 WHERE source_occurrence_id = ?",
                     [(now, occurrence_id) for occurrence_id in unchanged_occurrence_ids],
                 )
+            for occurrence_id in removed_occurrence_ids or ():
+                row = connection.execute(
+                    "SELECT * FROM text_source_occurrences WHERE source_occurrence_id = ? AND is_active = 1",
+                    (occurrence_id,),
+                ).fetchone()
+                if row is None:
+                    continue
+                before = dict(row)
+                connection.execute(
+                    "UPDATE text_source_occurrences SET is_active = 0 WHERE source_occurrence_id = ?",
+                    (occurrence_id,),
+                )
+                after = dict(before)
+                after["is_active"] = 0
+                _audit(connection, occurrence_id, "source_occurrence_missing_from_repository",
+                       before, after, "OCD Refresh", entity_type="text_source_occurrence")
             for item in staged_rows:
                 connection.execute(
                     """INSERT INTO text_scan_staging
                        (staging_id, refresh_run_id, source_occurrence_key, source_system,
                         manufacturer, series_id, series_name, source_entity_type, source_entity_id,
                         source_field, category, source_text, classification, matched_master_text_id,
-                        suggestions_json, review_status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        suggestions_json, review_status, created_at, source_context_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (item["staging_id"], run_id, item["source_occurrence_key"], item["source_system"],
                      item["manufacturer"], item["series_id"], item["series_name"],
                      item["source_entity_type"], item["source_entity_id"], item["source_field"],
                      item["category"], item["source_text"], item["classification"],
                      item["matched_master_text_id"], json.dumps(item["suggestions"], sort_keys=True),
-                     item.get("review_status", "pending"), now),
+                     item.get("review_status", "pending"), now,
+                     json.dumps(item.get("source_context", {}), ensure_ascii=False, sort_keys=True)),
                 )
         return run_id
 
@@ -106,6 +124,7 @@ class TextMasterScanRepository:
             for row in rows:
                 item = dict(row)
                 item["suggestions"] = json.loads(item.pop("suggestions_json") or "[]")
+                item["source_context"] = json.loads(item.pop("source_context_json", "{}") or "{}")
                 result.append(item)
             return result
 
@@ -118,6 +137,7 @@ class TextMasterScanRepository:
                 return None
             item = dict(row)
             item["suggestions"] = json.loads(item.pop("suggestions_json") or "[]")
+            item["source_context"] = json.loads(item.pop("source_context_json", "{}") or "{}")
             return item
 
     @staticmethod
@@ -139,11 +159,12 @@ class TextMasterScanRepository:
                 """INSERT INTO text_source_occurrences
                    (source_occurrence_id, master_text_id, source_system, manufacturer,
                     series_id, series_name, source_entity_type, source_entity_id,
-                    source_field, source_text, first_seen_at, last_seen_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    source_field, source_text, first_seen_at, last_seen_at, is_active, source_context_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""",
                 (occurrence_id, master_text_id, stage["source_system"], stage["manufacturer"],
                  stage["series_id"], stage["series_name"], stage["source_entity_type"],
-                 stage["source_entity_id"], stage["source_field"], stage["source_text"], now, now),
+                 stage["source_entity_id"], stage["source_field"], stage["source_text"], now, now,
+                 json.dumps(stage.get("source_context", {}), ensure_ascii=False, sort_keys=True)),
             )
             after = {"source_occurrence_id": occurrence_id, "master_text_id": master_text_id,
                      "source_system": stage["source_system"], "series_id": stage["series_id"],
@@ -158,10 +179,12 @@ class TextMasterScanRepository:
         connection.execute(
             """UPDATE text_source_occurrences
                SET master_text_id = ?, manufacturer = ?, series_name = ?,
-                   source_text = ?, last_seen_at = ?
+                   source_text = ?, last_seen_at = ?, is_active = 1, source_context_json = ?
                WHERE source_occurrence_id = ?""",
             (master_text_id, stage["manufacturer"], stage["series_name"],
-             stage["source_text"], now, occurrence_id),
+             stage["source_text"], now,
+             json.dumps(stage.get("source_context", {}), ensure_ascii=False, sort_keys=True),
+             occurrence_id),
         )
         after_row = connection.execute(
             "SELECT * FROM text_source_occurrences WHERE source_occurrence_id = ?",
