@@ -2,7 +2,11 @@
 import sqlite3
 import pytest
 from data_centre.domains.text_master import ConcurrencyError, DuplicateTextError, InvalidTextEntryError, TextCategory, TextMasterService, TextMasterStatus
-from data_centre.storage.database import DataCentreDatabase, UnsupportedSchemaVersionError
+from data_centre.storage.database import DataCentreDatabase, UnsupportedSchemaVersionError, _MIGRATIONS
+from data_centre.domains.text_master import TextMasterScanService, TextSourceRecord
+from models.snapshot import Snapshot, SnapshotMetadata
+from models.product import Product
+from models.text_block import TextBlock
 
 @pytest.fixture
 def service(tmp_path):
@@ -11,7 +15,7 @@ def service(tmp_path):
 def test_store_is_created_and_migrated(service):
     assert service.database.path.is_file()
     with service.database.read_connection() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"text_master_entries", "text_source_occurrences", "audit_events", "refresh_runs"} <= tables
 
@@ -201,3 +205,148 @@ def test_excel_import_flags_update_that_duplicates_another_master_entry(tmp_path
     preview = service.preview_excel_import(path)
     assert not preview.can_commit
     assert any("another Master Text ID" in issue.message for issue in preview.issues)
+
+
+def _source_record(text, entity_id, *, category=TextCategory.PROPERTY_NAME, series_id="SERIES-1"):
+    return TextSourceRecord(
+        category=category, source_text=text, source_system="PDM", series_id=series_id,
+        source_entity_type="property", source_entity_id=entity_id,
+        source_field=category.value, manufacturer="HM", series_name="Test Series",
+    )
+
+
+def test_scan_classifies_exact_suggestion_and_new_candidate_without_source_writes(service):
+    finish = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    service.approve(finish.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    result = scanner.scan([
+        _source_record("Finish", "P-1"),
+        _source_record("Finishes", "P-2"),
+        _source_record("Unique Surface Treatment", "P-3"),
+    ], scope={"manufacturer": "HM"})
+    assert result.scanned_count == 3
+    assert result.exact_match_count == 1
+    assert result.standardisation_suggestion_count == 1
+    assert result.new_candidate_count == 1
+    assert result.conflict_count == 0
+    rows = scanner.list_staging(result.refresh_run_id)
+    assert {row["classification"] for row in rows} == {
+        "exact_match", "possible_standardisation", "new_candidate"
+    }
+    assert service.statistics()["occurrences"] == 0
+
+
+def test_scan_exact_matches_can_be_mapped_idempotently(service):
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(entry.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    record = _source_record("Width", "P-10")
+    first = scanner.scan([record])
+    assert scanner.apply_exact_matches(first.refresh_run_id) == 1
+    assert service.statistics()["occurrences"] == 1
+    second = scanner.scan([record], mode="incremental")
+    assert second.exact_match_count == 1
+    assert scanner.apply_exact_matches(second.refresh_run_id) == 1
+    assert service.statistics()["occurrences"] == 1
+
+
+def test_standardisation_suggestion_requires_explicit_approval(service):
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    service.approve(entry.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    result = scanner.scan([_source_record("Finishes", "P-20")])
+    stage = scanner.list_staging(result.refresh_run_id)[0]
+    assert stage["classification"] == "possible_standardisation"
+    assert stage["review_status"] == "pending"
+    scanner.approve_standardisation(stage["staging_id"], entry.master_text_id)
+    updated = scanner.list_staging(result.refresh_run_id)[0]
+    assert updated["review_status"] == "mapped"
+    assert updated["matched_master_text_id"] == entry.master_text_id
+    assert service.statistics()["occurrences"] == 1
+
+
+def test_new_scan_candidate_creates_draft_not_approved_entry(service):
+    scanner = TextMasterScanService(service.database)
+    result = scanner.scan([_source_record("Distinct New Terminology", "P-30")])
+    stage = scanner.list_staging(result.refresh_run_id)[0]
+    master_id = scanner.create_draft_from_candidate(stage["staging_id"])
+    entry = service.get(master_id)
+    assert entry.status is TextMasterStatus.DRAFT
+    assert entry.english_text == "Distinct New Terminology"
+    assert scanner.list_staging(result.refresh_run_id)[0]["review_status"] == "draft_created"
+    assert service.statistics()["occurrences"] == 1
+
+
+def test_existing_source_mapping_with_changed_master_target_is_a_conflict(service):
+    finish = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    service.approve(finish.master_text_id, 1)
+    finishes = service.create_draft(TextCategory.PROPERTY_NAME, "Finishes")
+    service.approve(finishes.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    original = _source_record("Finish", "P-40")
+    first = scanner.scan([original])
+    scanner.apply_exact_matches(first.refresh_run_id)
+    changed = scanner.scan([_source_record("Finishes", "P-40")])
+    assert changed.conflict_count == 1
+    conflict = scanner.list_staging(changed.refresh_run_id)[0]
+    assert conflict["classification"] == "conflict"
+    scanner.resolve_conflict(conflict["staging_id"], finishes.master_text_id)
+    resolved = scanner.list_staging(changed.refresh_run_id)[0]
+    assert resolved["review_status"] == "mapped"
+    with service.database.read_connection() as connection:
+        mapped = connection.execute(
+            "SELECT master_text_id FROM text_source_occurrences WHERE source_entity_id = 'P-40'"
+        ).fetchone()
+    assert mapped["master_text_id"] == finishes.master_text_id
+
+
+def test_duplicate_source_occurrence_in_same_scan_is_reported_and_ignored(service):
+    scanner = TextMasterScanService(service.database)
+    record = _source_record("New Text", "P-50")
+    result = scanner.scan([record, record])
+    assert result.scanned_count == 1
+    assert len(result.input_issues) == 1
+    assert "Duplicate source occurrence" in result.input_issues[0].message
+
+
+def test_schema_v1_migrates_to_v2_with_backup(tmp_path):
+    path = tmp_path / "v1.sqlite3"
+    connection = sqlite3.connect(path)
+    for statement in _MIGRATIONS[1]:
+        connection.execute(statement)
+    connection.execute("PRAGMA user_version = 1")
+    connection.commit()
+    connection.close()
+    database = DataCentreDatabase(path)
+    database.initialize()
+    with database.read_connection() as migrated:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert migrated.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='text_scan_staging'"
+        ).fetchone() is not None
+    assert len(list(tmp_path.glob("v1.sqlite3.pre-migration-*.bak"))) == 1
+
+
+def test_snapshot_adapter_extracts_only_four_english_text_categories(service):
+    snapshot = Snapshot(
+        id="SNAP-1",
+        metadata=SnapshotMetadata(source="PDM", product_code="PRD-01"),
+        product=Product(code="PRD-01", name="Example Chair", series_id="SER-01", range_name="Example Range"),
+        text_blocks=[
+            TextBlock(name="PROP.WIDTH", type_code="property", en="Width"),
+            TextBlock(name="PROPVAL.BLACK", type_code="propvalue", en="Black"),
+            TextBlock(name="OPTION.CASTOR", type_code="option", en="Castor"),
+            TextBlock(name="OPTIONVALUE.GLIDE", type_code="optionvalue", en="Glides"),
+            TextBlock(name="ARTICLE.LONG", type_code="artlong", en="Long description"),
+        ],
+    )
+    scanner = TextMasterScanService(service.database)
+    result = scanner.scan_snapshot(snapshot)
+    rows = scanner.list_staging(result.refresh_run_id)
+    assert result.scanned_count == 4
+    assert {row["category"] for row in rows} == {
+        "property_name", "property_value", "option_name", "option_value"
+    }
+    assert {row["source_text"] for row in rows} == {"Width", "Black", "Castor", "Glides"}
+    assert all(row["series_id"] == "SER-01" for row in rows)
+    assert snapshot.text_blocks[-1].en == "Long description"

@@ -1,15 +1,18 @@
 """Standalone administration window for MK Data Centre."""
 from __future__ import annotations
 
+import json
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog,
 )
 
 from data_centre.domains.text_master import (
+    TextMasterScanService,
     ConcurrencyError, DuplicateTextError, InvalidTextEntryError,
     TextCategory, TextMasterService, TextMasterStatus,
 )
@@ -114,6 +117,7 @@ class DataCentreWindow(QDialog):
         self.setMinimumSize(960, 640)
         self.resize(1160, 760)
         self.service = TextMasterService(DataCentreDatabase())
+        self.scan_service = TextMasterScanService(self.service.database)
         self._build_ui()
         self.refresh_all()
 
@@ -139,6 +143,7 @@ class DataCentreWindow(QDialog):
         self.tabs = QTabWidget(self)
         self.tabs.addTab(self._overview_tab(), "Overview")
         self.tabs.addTab(self._master_tab(), "Text Master")
+        self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
 
@@ -232,6 +237,67 @@ class DataCentreWindow(QDialog):
         self._update_actions()
         return page
 
+    def _scan_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel(
+            "Review read-only scans launched from a product Text workflow. Exact matches can be mapped; "
+            "similar wording always requires an explicit decision."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(note)
+
+        runs_label = QLabel("Refresh Runs")
+        runs_label.setFont(theme.font("section_header"))
+        layout.addWidget(runs_label)
+        self.scan_runs = QTableWidget(0, 6)
+        self.scan_runs.setHorizontalHeaderLabels(["Run ID", "Mode", "Status", "Started (UTC)", "Scanned", "Input Issues"])
+        self.scan_runs.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.scan_runs.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.scan_runs.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.scan_runs.verticalHeader().setVisible(False)
+        standardize_table(self.scan_runs, settings_key="data_centre_scan_runs")
+        self.scan_runs.itemSelectionChanged.connect(self.refresh_staging)
+        layout.addWidget(self.scan_runs, 1)
+
+        staging_label = QLabel("Scan Review Staging")
+        staging_label.setFont(theme.font("section_header"))
+        layout.addWidget(staging_label)
+        self.scan_staging = QTableWidget(0, 6)
+        self.scan_staging.setHorizontalHeaderLabels([
+            "Category", "Source English", "Classification", "Suggestions", "Review Status", "Series"
+        ])
+        self.scan_staging.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.scan_staging.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.scan_staging.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.scan_staging.verticalHeader().setVisible(False)
+        standardize_table(self.scan_staging, settings_key="data_centre_scan_staging")
+        self.scan_staging.itemSelectionChanged.connect(self._update_scan_actions)
+        layout.addWidget(self.scan_staging, 2)
+
+        actions = QHBoxLayout()
+        self.apply_exact_button = QPushButton("Apply Exact Matches")
+        self.map_suggestion_button = QPushButton("Map Selected Suggestion")
+        self.resolve_conflict_button = QPushButton("Resolve Conflict")
+        self.create_draft_button = QPushButton("Create Draft")
+        self.reject_scan_button = QPushButton("Reject")
+        self.apply_exact_button.clicked.connect(self.apply_exact_matches)
+        self.map_suggestion_button.clicked.connect(self.map_selected_suggestion)
+        self.resolve_conflict_button.clicked.connect(self.resolve_scan_conflict)
+        self.create_draft_button.clicked.connect(self.create_scan_draft)
+        self.reject_scan_button.clicked.connect(self.reject_scan_row)
+        for button in (
+            self.apply_exact_button, self.map_suggestion_button, self.resolve_conflict_button,
+            self.create_draft_button, self.reject_scan_button,
+        ):
+            actions.addWidget(button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        self._update_scan_actions()
+        return page
+
     def _audit_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -251,6 +317,7 @@ class DataCentreWindow(QDialog):
         try:
             self.refresh_overview()
             self.refresh_entries()
+            self.refresh_scan_runs()
             self.refresh_audit()
         except Exception as error:
             QMessageBox.critical(self, "MK Data Centre", f"Could not read the Data Centre database.\n\n{error}")
@@ -286,6 +353,216 @@ class DataCentreWindow(QDialog):
                 self.entries.setItem(row, column, item)
         self.entries.setSortingEnabled(True)
         self._update_actions()
+
+    def refresh_scan_runs(self):
+        runs = self.scan_service.list_runs(100)
+        self.scan_runs.setSortingEnabled(False)
+        self.scan_runs.setRowCount(0)
+        for run in runs:
+            summary = json.loads(run["summary_json"] or "{}")
+            row = self.scan_runs.rowCount()
+            self.scan_runs.insertRow(row)
+            values = [
+                run["refresh_run_id"], run["mode"], run["status"],
+                run["started_at"].replace("T", " ")[:19],
+                str(summary.get("scanned_count", 0)),
+                str(summary.get("input_issue_count", 0)),
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, run["refresh_run_id"])
+                self.scan_runs.setItem(row, column, item)
+        self.scan_runs.setSortingEnabled(True)
+        if self.scan_runs.rowCount() and not self.scan_runs.selectionModel().hasSelection():
+            self.scan_runs.selectRow(0)
+        else:
+            self.refresh_staging()
+
+    def _selected_run_id(self):
+        rows = self.scan_runs.selectionModel().selectedRows()
+        if not rows:
+            return None
+        item = self.scan_runs.item(rows[0].row(), 0)
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def refresh_staging(self):
+        run_id = self._selected_run_id()
+        rows = self.scan_service.list_staging(run_id) if run_id else []
+        self.scan_staging.setSortingEnabled(False)
+        self.scan_staging.setRowCount(0)
+        for stage in rows:
+            suggestions = stage["suggestions"]
+            suggestion_text = "; ".join(
+                f"{item['english_text']} ({item['similarity']:.0%})" for item in suggestions
+            )
+            values = [
+                stage["category"], stage["source_text"], stage["classification"],
+                suggestion_text, stage["review_status"], stage["series_name"] or stage["series_id"],
+            ]
+            row = self.scan_staging.rowCount()
+            self.scan_staging.insertRow(row)
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, stage["staging_id"])
+                self.scan_staging.setItem(row, column, item)
+        self.scan_staging.setSortingEnabled(True)
+        self._update_scan_actions()
+
+    def _selected_staging(self):
+        rows = self.scan_staging.selectionModel().selectedRows()
+        if not rows:
+            return None
+        item = self.scan_staging.item(rows[0].row(), 0)
+        if item is None:
+            return None
+        staging_id = item.data(Qt.ItemDataRole.UserRole)
+        run_id = self._selected_run_id()
+        return next(
+            (row for row in self.scan_service.list_staging(run_id) if row["staging_id"] == staging_id),
+            None,
+        ) if run_id else None
+
+    def _update_scan_actions(self):
+        stage = self._selected_staging() if hasattr(self, "scan_staging") else None
+        run_id = self._selected_run_id() if hasattr(self, "scan_runs") else None
+        pending = [
+            row for row in self.scan_service.list_staging(run_id)
+            if row["review_status"] == "pending"
+        ] if run_id else []
+        if hasattr(self, "apply_exact_button"):
+            self.apply_exact_button.setEnabled(any(row["classification"] == "exact_match" for row in pending))
+            self.map_suggestion_button.setEnabled(
+                stage is not None and stage["review_status"] == "pending"
+                and stage["classification"] == "possible_standardisation"
+                and bool(stage["suggestions"])
+            )
+            self.resolve_conflict_button.setEnabled(
+                stage is not None and stage["review_status"] == "pending"
+                and stage["classification"] == "conflict"
+            )
+            self.create_draft_button.setEnabled(
+                stage is not None and stage["review_status"] == "pending"
+                and stage["classification"] in {"new_candidate", "possible_standardisation"}
+            )
+            self.reject_scan_button.setEnabled(stage is not None and stage["review_status"] == "pending")
+
+    def apply_exact_matches(self):
+        run_id = self._selected_run_id()
+        if not run_id:
+            return
+        answer = QMessageBox.question(
+            self, "Apply Exact Matches",
+            "Map all pending exact matches to their approved Text Master entries? Source series will not be modified.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            count = self.scan_service.apply_exact_matches(run_id, actor="Workbench User")
+        except Exception as error:
+            QMessageBox.critical(self, "Refresh Centre", str(error))
+            return
+        self.refresh_all()
+        QMessageBox.information(self, "Refresh Centre", f"Mapped {count} exact source occurrence(s).")
+
+    def map_selected_suggestion(self):
+        stage = self._selected_staging()
+        if stage is None:
+            return
+        suggestions = stage["suggestions"]
+        if not suggestions:
+            return
+        labels = [
+            f"{item['english_text']}  ({item['similarity']:.0%})"
+            for item in suggestions
+        ]
+        choice, accepted = QInputDialog.getItem(
+            self, "Approve Standardisation",
+            "Select the approved Text Master entry to map this source occurrence to:",
+            labels, 0, False,
+        )
+        if not accepted:
+            return
+        target = suggestions[labels.index(choice)]
+        try:
+            self.scan_service.approve_standardisation(
+                stage["staging_id"], target["master_text_id"], actor="Workbench User"
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Refresh Centre", str(error))
+            return
+        self.refresh_all()
+
+    def resolve_scan_conflict(self):
+        stage = self._selected_staging()
+        if stage is None:
+            return
+        candidates = self.service.list_entries(
+            category=stage["category"], status=TextMasterStatus.APPROVED
+        )
+        if not candidates:
+            QMessageBox.information(self, "Resolve Conflict", "There are no approved entries in this category.")
+            return
+        labels = [f"{entry.english_text}  [{entry.master_text_id}]" for entry in candidates]
+        choice, accepted = QInputDialog.getItem(
+            self, "Resolve Source Conflict",
+            "Choose the approved Text Master entry for this source occurrence:",
+            labels, 0, False,
+        )
+        if not accepted:
+            return
+        target = candidates[labels.index(choice)]
+        try:
+            self.scan_service.resolve_conflict(
+                stage["staging_id"], target.master_text_id, actor="Workbench User"
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Refresh Centre", str(error))
+            return
+        self.refresh_all()
+
+    def create_scan_draft(self):
+        stage = self._selected_staging()
+        if stage is None:
+            return
+        answer = QMessageBox.question(
+            self, "Create Draft",
+            f"Create a new Draft Text Master entry for this source text?\n\n{stage['source_text']}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.scan_service.create_draft_from_candidate(
+                stage["staging_id"], actor="Workbench User"
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Refresh Centre", str(error))
+            return
+        self.refresh_all()
+
+    def reject_scan_row(self):
+        stage = self._selected_staging()
+        if stage is None:
+            return
+        answer = QMessageBox.question(
+            self, "Reject Scan Result",
+            f"Reject this scan result?\n\n{stage['source_text']}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.scan_service.reject(stage["staging_id"], actor="Workbench User")
+        except Exception as error:
+            QMessageBox.warning(self, "Refresh Centre", str(error))
+            return
+        self.refresh_all()
 
     def refresh_audit(self):
         events = self.service.recent_audit_events(250)

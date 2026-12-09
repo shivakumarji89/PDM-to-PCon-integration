@@ -1,0 +1,241 @@
+"""Read-only Text Master comparison and review-staging workflow."""
+from __future__ import annotations
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+import hashlib
+import json
+import uuid
+from typing import Iterable
+from data_centre.domains.text_master.models import TextCategory, TextMasterStatus
+from data_centre.domains.text_master.repository import TextMasterRepository
+from data_centre.domains.text_master.scan_repository import TextMasterScanRepository
+
+SIMILARITY_THRESHOLD = 0.80
+MAX_SUGGESTIONS = 3
+
+@dataclass(frozen=True, slots=True)
+class TextSourceRecord:
+    category: TextCategory | str
+    source_text: str
+    source_system: str
+    series_id: str
+    source_entity_type: str
+    source_entity_id: str
+    source_field: str
+    manufacturer: str = ""
+    series_name: str = ""
+
+@dataclass(frozen=True, slots=True)
+class TextScanInputIssue:
+    record_index: int
+    message: str
+
+@dataclass(frozen=True, slots=True)
+class TextScanResult:
+    refresh_run_id: str
+    scanned_count: int
+    exact_match_count: int
+    new_candidate_count: int
+    standardisation_suggestion_count: int
+    conflict_count: int
+    input_issues: tuple[TextScanInputIssue, ...] = ()
+
+class TextMasterScanService:
+    """Compares supplied source records without writing to the source system."""
+    def __init__(self, database, similarity_threshold: float = SIMILARITY_THRESHOLD):
+        if not 0.0 <= similarity_threshold <= 1.0:
+            raise ValueError("Similarity threshold must be between 0 and 1.")
+        self.database = database
+        self.master = TextMasterRepository(database)
+        self.staging = TextMasterScanRepository(database)
+        self.similarity_threshold = similarity_threshold
+
+    @staticmethod
+    def _category(value) -> TextCategory:
+        return value if isinstance(value, TextCategory) else TextCategory(value)
+
+    @staticmethod
+    def _identity(record: TextSourceRecord):
+        return (
+            record.source_system.strip(), record.series_id.strip(),
+            record.source_entity_type.strip(), record.source_entity_id.strip(),
+            record.source_field.strip(),
+        )
+
+    @staticmethod
+    def _occurrence_key(identity) -> str:
+        payload = json.dumps(identity, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _validate(self, record, index):
+        if not isinstance(record, TextSourceRecord):
+            return None, TextScanInputIssue(index, "Expected a TextSourceRecord.")
+        try:
+            category = self._category(record.category)
+        except (TypeError, ValueError):
+            return None, TextScanInputIssue(index, f"Unsupported text category: {record.category!r}.")
+        text = record.source_text.strip() if isinstance(record.source_text, str) else ""
+        if not text:
+            return None, TextScanInputIssue(index, "Source text is empty or is not a string.")
+        identity_values = (
+            record.source_system, record.series_id, record.source_entity_type,
+            record.source_entity_id, record.source_field,
+        )
+        if any(not isinstance(value, str) or not value.strip() for value in identity_values):
+            return None, TextScanInputIssue(index, "Source system, series, entity type, entity ID, and field are required.")
+        identity = self._identity(record)
+        return {
+            "record": record, "category": category, "source_text": text,
+            "identity": identity, "source_occurrence_key": self._occurrence_key(identity),
+        }, None
+
+    def _suggestions(self, category, source_text, approved_cache):
+        if category.value not in approved_cache:
+            approved_cache[category.value] = self.master.list_entries(
+                category=category.value, status=TextMasterStatus.APPROVED.value
+            )
+        candidates = approved_cache[category.value]
+        scored = []
+        needle = source_text.casefold()
+        for entry in candidates:
+            score = SequenceMatcher(None, needle, entry.english_text.casefold()).ratio()
+            if score >= self.similarity_threshold:
+                scored.append({
+                    "master_text_id": entry.master_text_id,
+                    "english_text": entry.english_text,
+                    "similarity": round(score, 4),
+                })
+        scored.sort(key=lambda item: (-item["similarity"], item["english_text"].casefold()))
+        return scored[:MAX_SUGGESTIONS]
+
+    def scan(self, records: Iterable[TextSourceRecord], *, mode: str = "full", scope: dict | None = None):
+        if mode not in {"full", "incremental"}:
+            raise ValueError("Scan mode must be 'full' or 'incremental'.")
+        prepared, issues, seen_identity = [], [], {}
+        for index, record in enumerate(records, start=1):
+            item, issue = self._validate(record, index)
+            if issue is not None:
+                issues.append(issue)
+                continue
+            key = item["source_occurrence_key"]
+            signature = (item["category"].value, item["source_text"])
+            if key in seen_identity:
+                message = (
+                    "The same source occurrence was supplied with conflicting text or category."
+                    if seen_identity[key] != signature
+                    else "Duplicate source occurrence in this scan was ignored."
+                )
+                issues.append(TextScanInputIssue(index, message))
+                continue
+            seen_identity[key] = signature
+            prepared.append(item)
+
+        approved_cache, staged_rows = {}, []
+        counts = {"exact_match": 0, "new_candidate": 0, "possible_standardisation": 0, "conflict": 0}
+        for item in prepared:
+            record, category, text = item["record"], item["category"], item["source_text"]
+            existing = self.staging.find_occurrence(record)
+            exact = self.master.find_approved_exact(category.value, text)
+            matched_id, suggestions = None, []
+            if exact is not None:
+                if existing is not None and existing["master_text_id"] != exact.master_text_id:
+                    classification, matched_id = "conflict", existing["master_text_id"]
+                else:
+                    classification, matched_id = "exact_match", exact.master_text_id
+            elif existing is not None:
+                classification, matched_id = "conflict", existing["master_text_id"]
+            else:
+                non_approved = self.master.find_by_category_text(category.value, text)
+                if non_approved is not None:
+                    classification, matched_id = "conflict", non_approved.master_text_id
+                else:
+                    suggestions = self._suggestions(category, text, approved_cache)
+                    classification = "possible_standardisation" if suggestions else "new_candidate"
+            counts[classification] += 1
+            staged_rows.append({
+                "staging_id": str(uuid.uuid4()),
+                "source_occurrence_key": item["source_occurrence_key"],
+                "source_system": record.source_system.strip(),
+                "manufacturer": record.manufacturer.strip() if isinstance(record.manufacturer, str) else "",
+                "series_id": record.series_id.strip(),
+                "series_name": record.series_name.strip() if isinstance(record.series_name, str) else "",
+                "source_entity_type": record.source_entity_type.strip(),
+                "source_entity_id": record.source_entity_id.strip(),
+                "source_field": record.source_field.strip(),
+                "category": category.value, "source_text": text,
+                "classification": classification, "matched_master_text_id": matched_id,
+                "suggestions": suggestions,
+            })
+        summary = {
+            "scanned_count": len(staged_rows),
+            "exact_match_count": counts["exact_match"],
+            "new_candidate_count": counts["new_candidate"],
+            "standardisation_suggestion_count": counts["possible_standardisation"],
+            "conflict_count": counts["conflict"],
+            "input_issue_count": len(issues),
+            "input_issues": [
+                {"record_index": issue.record_index, "message": issue.message}
+                for issue in issues
+            ],
+        }
+        run_id = self.staging.save_scan(mode, scope or {}, staged_rows, summary)
+        return TextScanResult(
+            run_id, len(staged_rows), counts["exact_match"], counts["new_candidate"],
+            counts["possible_standardisation"], counts["conflict"], tuple(issues),
+        )
+
+    def scan_snapshot(self, snapshot, *, mode: str = "full"):
+        """Extract the four supported English text categories from a Snapshot read-only."""
+        from data_centre.domains.text_master.snapshot_adapter import records_from_snapshot
+        records, scope = records_from_snapshot(snapshot)
+        return self.scan(records, mode=mode, scope=scope)
+
+    def list_runs(self, limit: int = 100):
+        return self.staging.list_runs(limit)
+
+    def list_staging(self, refresh_run_id: str):
+        return self.staging.list_staging(refresh_run_id)
+
+    def apply_exact_matches(self, refresh_run_id: str, actor: str = "Text Master Scan") -> int:
+        applied = 0
+        for row in self.staging.list_staging(refresh_run_id):
+            if row["classification"] == "exact_match" and row["review_status"] == "pending":
+                self.staging.apply_mapping(row["staging_id"], row["matched_master_text_id"], actor)
+                applied += 1
+        return applied
+
+    def approve_standardisation(self, staging_id: str, master_text_id: str,
+                                actor: str = "Text Master Reviewer"):
+        stage = self.staging.get_staging(staging_id)
+        if stage is None:
+            raise ValueError(f"Scan staging row not found: {staging_id}")
+        if stage["classification"] != "possible_standardisation":
+            raise ValueError("Only standardisation suggestions can be approved through this action.")
+        target = self.master.get(master_text_id)
+        if target is None or target.status is not TextMasterStatus.APPROVED:
+            raise ValueError("The selected target must be an approved Text Master entry.")
+        return self.staging.apply_mapping(staging_id, master_text_id, actor)
+
+    def resolve_conflict(self, staging_id: str, master_text_id: str,
+                         actor: str = "Text Master Reviewer"):
+        """Resolve a source/master mapping conflict through explicit reviewer choice."""
+        stage = self.staging.get_staging(staging_id)
+        if stage is None:
+            raise ValueError(f"Scan staging row not found: {staging_id}")
+        if stage["classification"] != "conflict":
+            raise ValueError("Only conflict rows can be resolved through this action.")
+        target = self.master.get(master_text_id)
+        if target is None or target.status is not TextMasterStatus.APPROVED:
+            raise ValueError("The selected target must be an approved Text Master entry.")
+        return self.staging.apply_mapping(staging_id, master_text_id, actor)
+
+    def create_draft_from_candidate(self, staging_id: str, actor: str = "Text Master Reviewer") -> str:
+        stage = self.staging.get_staging(staging_id)
+        if stage is None:
+            raise ValueError(f"Scan staging row not found: {staging_id}")
+        if stage["classification"] not in {"new_candidate", "possible_standardisation"}:
+            raise ValueError("Only new candidates or reviewed suggestions can create a draft.")
+        return self.staging.create_draft_from_stage(staging_id, actor)
+
+    def reject(self, staging_id: str, actor: str = "Text Master Reviewer") -> None:
+        self.staging.reject(staging_id, actor)

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -60,6 +60,30 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
             status TEXT NOT NULL CHECK (status IN ('planned', 'running', 'completed', 'failed', 'cancelled')),
             started_at TEXT NOT NULL, completed_at TEXT, summary_json TEXT
         )""",
+    ),
+    2: (
+        """CREATE TABLE text_scan_staging (
+            staging_id TEXT PRIMARY KEY,
+            refresh_run_id TEXT NOT NULL REFERENCES refresh_runs(refresh_run_id) ON DELETE CASCADE,
+            source_occurrence_key TEXT NOT NULL,
+            source_system TEXT NOT NULL,
+            manufacturer TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL,
+            series_name TEXT NOT NULL DEFAULT '',
+            source_entity_type TEXT NOT NULL,
+            source_entity_id TEXT NOT NULL,
+            source_field TEXT NOT NULL,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'property_value', 'option_name', 'option_value')),
+            source_text TEXT NOT NULL,
+            classification TEXT NOT NULL CHECK (classification IN ('exact_match', 'new_candidate', 'possible_standardisation', 'conflict')),
+            matched_master_text_id TEXT REFERENCES text_master_entries(master_text_id) ON DELETE RESTRICT,
+            suggestions_json TEXT NOT NULL DEFAULT '[]',
+            review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending', 'mapped', 'draft_created', 'rejected')),
+            created_at TEXT NOT NULL,
+            UNIQUE (refresh_run_id, source_occurrence_key)
+        )""",
+        "CREATE INDEX idx_text_scan_run_classification ON text_scan_staging(refresh_run_id, classification, review_status)",
+        "CREATE INDEX idx_text_scan_occurrence ON text_scan_staging(source_occurrence_key)",
     ),
 }
 

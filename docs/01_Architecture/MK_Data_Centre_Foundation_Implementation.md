@@ -21,6 +21,10 @@
 - Text Master administration supports search, category/status filters, create, edit, approve, archive, and audit history.
 - Excel export preserves Master Text IDs. Import provides a validation preview and a single atomic commit; new entries are Draft and imported status values cannot approve entries.
 - Import validates IDs, categories, duplicate text, formulas, and changed/archived records; conflicts block the whole import.
+- Schema version 2 adds persistent scan staging linked to refresh-run history.
+- A read-only Snapshot adapter extracts only English Property Name, Property Value, Option Name, and Option Value text blocks.
+- Scan classification supports exact approved match, new candidate, possible standardisation suggestion, and conflict; similarity is suggestion-only.
+- Review actions support exact mapping, explicit standardisation approval, draft creation, conflict resolution, and rejection. Source Snapshot data is never edited by scan or review.
 
 ## Deliberately not included
 
@@ -29,7 +33,8 @@
 - No Text Workflow changes or source-series scanning.
 - No MDB export or PDM changes.
 - No translation generation, fuzzy matching, or automatic source replacement.
-- No source-series scanner or Text Workflow integration in this increment.
+- The Text workflow has one additive Scan & Compare action; it reads the active Snapshot and opens persistent review staging without changing source text.
+- No automatic replacement of source text in series or automatic translation generation.
 
 ## Verification
 

@@ -1,0 +1,230 @@
+"""Persistence operations for Text Master scan runs and review staging."""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+
+from data_centre.domains.text_master.repository import _audit, _now
+
+
+class TextMasterScanRepository:
+    def __init__(self, database):
+        self.database = database
+
+    def find_occurrence(self, record):
+        with self.database.read_connection() as connection:
+            return connection.execute(
+                """SELECT * FROM text_source_occurrences
+                   WHERE source_system = ? AND series_id = ? AND source_entity_type = ?
+                     AND source_entity_id = ? AND source_field = ?""",
+                (record.source_system, record.series_id, record.source_entity_type,
+                 record.source_entity_id, record.source_field),
+            ).fetchone()
+
+    def save_scan(self, mode: str, scope: dict, staged_rows: list[dict], summary: dict) -> str:
+        run_id = str(uuid.uuid4())
+        now = _now()
+        with self.database.transaction() as connection:
+            connection.execute(
+                """INSERT INTO refresh_runs
+                   (refresh_run_id, domain, mode, scope_json, status, started_at, completed_at, summary_json)
+                   VALUES (?, 'text_master', ?, ?, 'completed', ?, ?, ?)""",
+                (run_id, mode, json.dumps(scope, ensure_ascii=False, sort_keys=True),
+                 now, now, json.dumps(summary, sort_keys=True)),
+            )
+            for item in staged_rows:
+                connection.execute(
+                    """INSERT INTO text_scan_staging
+                       (staging_id, refresh_run_id, source_occurrence_key, source_system,
+                        manufacturer, series_id, series_name, source_entity_type, source_entity_id,
+                        source_field, category, source_text, classification, matched_master_text_id,
+                        suggestions_json, review_status, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+                    (item["staging_id"], run_id, item["source_occurrence_key"], item["source_system"],
+                     item["manufacturer"], item["series_id"], item["series_name"],
+                     item["source_entity_type"], item["source_entity_id"], item["source_field"],
+                     item["category"], item["source_text"], item["classification"],
+                     item["matched_master_text_id"], json.dumps(item["suggestions"], sort_keys=True),
+                     now),
+                )
+        return run_id
+
+    def list_runs(self, limit: int = 100) -> list[dict]:
+        safe_limit = max(1, min(int(limit), 1000))
+        with self.database.read_connection() as connection:
+            rows = connection.execute(
+                """SELECT refresh_run_id, domain, mode, scope_json, status, started_at,
+                          completed_at, summary_json
+                   FROM refresh_runs WHERE domain = 'text_master'
+                   ORDER BY started_at DESC, refresh_run_id DESC LIMIT ?""",
+                (safe_limit,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def list_staging(self, run_id: str) -> list[dict]:
+        with self.database.read_connection() as connection:
+            rows = connection.execute(
+                """SELECT * FROM text_scan_staging
+                   WHERE refresh_run_id = ?
+                   ORDER BY classification, category, source_text, staging_id""",
+                (run_id,),
+            ).fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["suggestions"] = json.loads(item.pop("suggestions_json") or "[]")
+                result.append(item)
+            return result
+
+    def get_staging(self, staging_id: str):
+        with self.database.read_connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM text_scan_staging WHERE staging_id = ?", (staging_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            item = dict(row)
+            item["suggestions"] = json.loads(item.pop("suggestions_json") or "[]")
+            return item
+
+    @staticmethod
+    def _upsert_occurrence(connection, stage: dict, master_text_id: str, actor: str) -> str:
+        identity = (
+            stage["source_system"], stage["series_id"], stage["source_entity_type"],
+            stage["source_entity_id"], stage["source_field"],
+        )
+        existing = connection.execute(
+            """SELECT * FROM text_source_occurrences
+               WHERE source_system = ? AND series_id = ? AND source_entity_type = ?
+                 AND source_entity_id = ? AND source_field = ?""",
+            identity,
+        ).fetchone()
+        now = _now()
+        if existing is None:
+            occurrence_id = str(uuid.uuid4())
+            connection.execute(
+                """INSERT INTO text_source_occurrences
+                   (source_occurrence_id, master_text_id, source_system, manufacturer,
+                    series_id, series_name, source_entity_type, source_entity_id,
+                    source_field, source_text, first_seen_at, last_seen_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (occurrence_id, master_text_id, stage["source_system"], stage["manufacturer"],
+                 stage["series_id"], stage["series_name"], stage["source_entity_type"],
+                 stage["source_entity_id"], stage["source_field"], stage["source_text"], now, now),
+            )
+            after = {"source_occurrence_id": occurrence_id, "master_text_id": master_text_id,
+                     "source_system": stage["source_system"], "series_id": stage["series_id"],
+                     "source_entity_type": stage["source_entity_type"],
+                     "source_entity_id": stage["source_entity_id"], "source_field": stage["source_field"],
+                     "source_text": stage["source_text"]}
+            _audit(connection, occurrence_id, "source_occurrence_mapped", None, after, actor,
+                   entity_type="text_source_occurrence")
+            return occurrence_id
+        occurrence_id = existing["source_occurrence_id"]
+        before = dict(existing)
+        connection.execute(
+            """UPDATE text_source_occurrences
+               SET master_text_id = ?, manufacturer = ?, series_name = ?,
+                   source_text = ?, last_seen_at = ?
+               WHERE source_occurrence_id = ?""",
+            (master_text_id, stage["manufacturer"], stage["series_name"],
+             stage["source_text"], now, occurrence_id),
+        )
+        after_row = connection.execute(
+            "SELECT * FROM text_source_occurrences WHERE source_occurrence_id = ?",
+            (occurrence_id,),
+        ).fetchone()
+        _audit(connection, occurrence_id, "source_occurrence_refreshed", before,
+               dict(after_row), actor, entity_type="text_source_occurrence")
+        return occurrence_id
+
+    def apply_mapping(self, staging_id: str, master_text_id: str, actor: str,
+                      review_status: str = "mapped") -> dict:
+        with self.database.transaction() as connection:
+            row = connection.execute(
+                "SELECT * FROM text_scan_staging WHERE staging_id = ?", (staging_id,)
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"Scan staging row not found: {staging_id}")
+            stage = dict(row)
+            if stage["review_status"] != "pending":
+                raise ValueError("This scan result has already been reviewed.")
+            target = connection.execute(
+                "SELECT * FROM text_master_entries WHERE master_text_id = ?", (master_text_id,)
+            ).fetchone()
+            if target is None:
+                raise ValueError(f"Text Master entry not found: {master_text_id}")
+            if target["category"] != stage["category"]:
+                raise ValueError("The selected Text Master entry belongs to a different category.")
+            allowed_status = "draft" if review_status == "draft_created" else "approved"
+            if target["status"] != allowed_status:
+                raise ValueError(f"The selected Text Master entry must have status {allowed_status}.")
+            self._upsert_occurrence(connection, stage, master_text_id, actor)
+            before = dict(row)
+            connection.execute(
+                """UPDATE text_scan_staging
+                   SET matched_master_text_id = ?, review_status = ?
+                   WHERE staging_id = ?""",
+                (master_text_id, review_status, staging_id),
+            )
+            after_row = connection.execute(
+                "SELECT * FROM text_scan_staging WHERE staging_id = ?", (staging_id,)
+            ).fetchone()
+            _audit(connection, staging_id, f"scan_result_{review_status}", before,
+                   dict(after_row), actor, entity_type="text_scan_staging")
+            return dict(after_row)
+
+    def create_draft_from_stage(self, staging_id: str, actor: str) -> str:
+        with self.database.transaction() as connection:
+            row = connection.execute(
+                "SELECT * FROM text_scan_staging WHERE staging_id = ?", (staging_id,)
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"Scan staging row not found: {staging_id}")
+            stage = dict(row)
+            if stage["review_status"] != "pending":
+                raise ValueError("This scan result has already been reviewed.")
+            master_id = str(uuid.uuid4())
+            now = _now()
+            connection.execute(
+                """INSERT INTO text_master_entries
+                   (master_text_id, category, english_text, comparison_key, status,
+                    created_at, updated_at, created_by, updated_by, revision)
+                   VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, 1)""",
+                (master_id, stage["category"], stage["source_text"], stage["source_text"],
+                 now, now, actor, actor),
+            )
+            entry = {
+                "master_text_id": master_id, "category": stage["category"],
+                "english_text": stage["source_text"], "comparison_key": stage["source_text"],
+                "status": "draft", "created_at": now, "updated_at": now,
+                "created_by": actor, "updated_by": actor, "revision": 1,
+            }
+            _audit(connection, master_id, "created_from_scan_candidate", None, entry, actor)
+            self._upsert_occurrence(connection, stage, master_id, actor)
+            connection.execute(
+                "UPDATE text_scan_staging SET matched_master_text_id = ?, review_status = 'draft_created' WHERE staging_id = ?",
+                (master_id, staging_id),
+            )
+            _audit(connection, staging_id, "scan_candidate_created_as_draft", dict(row),
+                   {"staging_id": staging_id, "matched_master_text_id": master_id,
+                    "review_status": "draft_created"}, actor, entity_type="text_scan_staging")
+            return master_id
+
+    def reject(self, staging_id: str, actor: str) -> None:
+        with self.database.transaction() as connection:
+            row = connection.execute(
+                "SELECT * FROM text_scan_staging WHERE staging_id = ?", (staging_id,)
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"Scan staging row not found: {staging_id}")
+            if row["review_status"] != "pending":
+                raise ValueError("This scan result has already been reviewed.")
+            connection.execute(
+                "UPDATE text_scan_staging SET review_status = 'rejected' WHERE staging_id = ?",
+                (staging_id,),
+            )
+            _audit(connection, staging_id, "scan_result_rejected", dict(row),
+                   {"staging_id": staging_id, "review_status": "rejected"}, actor,
+                   entity_type="text_scan_staging")

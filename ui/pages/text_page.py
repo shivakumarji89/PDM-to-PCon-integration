@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QMessageBox,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
@@ -114,6 +115,13 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._fill_btn.clicked.connect(self._on_fill_from_en)
         layout.addWidget(self._fill_btn)
 
+        self._scan_master_btn = QPushButton("Scan & Compare", box)
+        self._scan_master_btn.setToolTip(
+            "Read the current series' English property and option text, compare it with MK Data Centre, and stage the results for review."
+        )
+        self._scan_master_btn.clicked.connect(self._on_scan_text_master)
+        layout.addWidget(self._scan_master_btn)
+
         self._maintenance_export_component = "Text"
 
 
@@ -154,7 +162,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _lockable_widgets(self) -> list:
-        return [getattr(self, "_fill_btn", None), getattr(self, "_table", None)]
+        return [getattr(self, "_fill_btn", None), getattr(self, "_scan_master_btn", None), getattr(self, "_table", None)]
 
     def refresh(self) -> None:
         if self._begin_refresh():
@@ -290,6 +298,62 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             block, language, item.text()
         ):
             self._context.snapshot_manager.mark_modified()
+
+    def _on_scan_text_master(self) -> None:
+        """Read-only scan of the active Snapshot into Data Centre review staging."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            QMessageBox.information(
+                self, "Scan & Compare with Text Master",
+                "Load a product series before starting a Text Master scan.",
+            )
+            return
+
+        from data_centre.domains.text_master import TextMasterScanService
+        from data_centre.storage.database import DataCentreDatabase
+
+        self._scan_master_btn.setEnabled(False)
+        try:
+            result = TextMasterScanService(DataCentreDatabase()).scan_snapshot(snapshot)
+        except Exception as error:
+            QMessageBox.critical(
+                self, "Text Master Scan",
+                f"The scan could not be completed. The active Snapshot was not modified.\n\n{error}",
+            )
+            return
+        finally:
+            self._scan_master_btn.setEnabled(True)
+
+        summary = (
+            f"Scanned source text records: {result.scanned_count}\n"
+            f"Exact approved matches: {result.exact_match_count}\n"
+            f"Possible standardisation matches: {result.standardisation_suggestion_count}\n"
+            f"New candidates: {result.new_candidate_count}\n"
+            f"Conflicts: {result.conflict_count}\n"
+            f"Input issues: {len(result.input_issues)}\n\n"
+            "No source text or Snapshot values were changed. Results are saved in MK Data Centre staging."
+        )
+        if result.input_issues:
+            details = "\n".join(
+                f"Record {issue.record_index}: {issue.message}"
+                for issue in result.input_issues[:5]
+            )
+            summary += f"\n\nInput issue details:\n{details}"
+
+        message = QMessageBox(self)
+        message.setWindowTitle("Text Master Scan Complete")
+        message.setText(summary)
+        review_button = message.addButton("Review Staging", QMessageBox.ButtonRole.AcceptRole)
+        message.addButton(QMessageBox.StandardButton.Close)
+        message.exec()
+        if message.clickedButton() is review_button:
+            try:
+                from ui.data_centre_window import DataCentreWindow
+                window = DataCentreWindow(self.window())
+                window.tabs.setCurrentIndex(2)
+                window.exec()
+            except Exception as error:
+                QMessageBox.critical(self, "MK Data Centre", str(error))
 
     def _on_fill_from_en(self) -> None:
         shown = [b for b in self._row_blocks if b is not None]

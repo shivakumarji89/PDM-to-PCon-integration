@@ -114,6 +114,8 @@ Do not store credentials or secrets in the Data Centre.
 6. **Standardisation review:** suggestions only, approval required.
 7. **Translations:** attach language values to approved Master Text IDs.
 
+The initial scan adapter reads the active Snapshot's English OCD text blocks only. It maps `property`, `propvalue`, `option`, and `optionvalue` type codes to the four Text Master categories. Other text types and non-English language values are excluded from this first scan.
+
 Each increment must be implemented and tested on its own feature branch. Run the existing full test suite and focused new tests before integration. Do not merge to the working branch or `main` without explicit user approval.
 
 ## 10. Acceptance criteria for the foundation

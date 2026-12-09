@@ -8,12 +8,12 @@ from data_centre.domains.text_master.models import entry_from_row
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
-def _audit(connection, entity_id: str, action: str, before, after, actor: str) -> None:
+def _audit(connection, entity_id: str, action: str, before, after, actor: str, entity_type: str = "text_master_entry") -> None:
     connection.execute(
         """INSERT INTO audit_events
            (event_id, entity_type, entity_id, action, before_json, after_json, actor, created_at)
-           VALUES (?, 'text_master_entry', ?, ?, ?, ?, ?, ?)""",
-        (str(uuid.uuid4()), entity_id, action,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (str(uuid.uuid4()), entity_type, entity_id, action,
          json.dumps(before, ensure_ascii=False, sort_keys=True) if before is not None else None,
          json.dumps(after, ensure_ascii=False, sort_keys=True) if after is not None else None,
          actor, _now()),
@@ -90,7 +90,7 @@ class TextMasterRepository:
             before = _row_dict(row)
             cursor = connection.execute(
                 """UPDATE text_master_entries
-                   SET english_text = ?, comparison_key = ?, status = CASE WHEN status = 'approved' THEN 'draft' ELSE status END, updated_at = ?, updated_by = ?, revision = revision + 1
+                   SET english_text = ?, comparison_key = ?, updated_at = ?, updated_by = ?, revision = revision + 1
                    WHERE master_text_id = ? AND revision = ?""",
                 (english_text, comparison_key, _now(), actor, master_text_id, expected_revision),
             )
