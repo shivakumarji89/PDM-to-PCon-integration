@@ -109,7 +109,7 @@ class TextMasterScanService:
                 continue
             # A length-ratio upper bound avoids expensive sequence comparisons
             # for candidates that cannot possibly reach the configured score.
-            if min(len(needle), len(candidate)) / max(len(needle), len(candidate)) < self.similarity_threshold:
+            if (2 * min(len(needle), len(candidate)) / (len(needle) + len(candidate))) < self.similarity_threshold:
                 continue
             matcher = SequenceMatcher(None, needle, candidate, autojunk=True)
             if matcher.real_quick_ratio() < self.similarity_threshold:
