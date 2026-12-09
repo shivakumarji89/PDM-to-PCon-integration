@@ -105,9 +105,6 @@ class PdmSeriesTextSourceLoader:
             if cancel_event is not None and cancel_event.is_set():
                 return PdmSeriesLoadResult(tuple(snapshots), tuple(issues), True)
 
-            if progress is not None:
-                progress(group.series_name, index, total)
-
             try:
                 result = self.pdm_service.load_family(
                     list(group.products),
@@ -134,5 +131,8 @@ class PdmSeriesTextSourceLoader:
                 issues.append(PdmSeriesLoadIssue(
                     group.series_id, group.series_name, str(error)
                 ))
+            finally:
+                if progress is not None:
+                    progress(group.series_name, index, total)
 
         return PdmSeriesLoadResult(tuple(snapshots), tuple(issues), False)
