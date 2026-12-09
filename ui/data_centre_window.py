@@ -428,6 +428,8 @@ class MultiSeriesScanDialog(QDialog):
         self.accept()
 
     def _on_failed(self, message):
+        catalogue_failed = self._catalog_pending
+        had_catalogue = bool(self.groups)
         self._catalog_pending = False
         self._scan_pending = False
         self.scan_worker = None
@@ -441,8 +443,16 @@ class MultiSeriesScanDialog(QDialog):
         self.cancel_button.setEnabled(True)
         self.cancel_button.setText("Close")
         self.scan_button.setEnabled(bool(self._selected_groups()))
-        self.status.setText("The operation failed. No partial refresh run was committed.")
-        QMessageBox.critical(self, "Multi-Series Text Master Scan", message)
+        if catalogue_failed:
+            self.status.setText(
+                "PDM catalogue refresh failed. "
+                + ("The previous catalogue is still available." if had_catalogue else "No catalogue was loaded.")
+            )
+            title = "PDM Catalogue"
+        else:
+            self.status.setText("The scan operation failed. No partial refresh run was committed.")
+            title = "Multi-Series Text Master Scan"
+        QMessageBox.critical(self, title, message)
 
     def reject(self):
         if self._catalog_pending or self._scan_pending:
