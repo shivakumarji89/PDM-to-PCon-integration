@@ -327,11 +327,15 @@ class TextMdbExportService(BaseService):
                     continue
                 target_key = ("propvalue", self._key(f"{property_text_key}_{code}"))
                 if target_key not in chosen_keys:
-                    chosen.append(TextBlock(
-                        name=f"{property_text_key}_{code}",
-                        type_code="propvalue",
-                        en=str(getattr(value, "value", "") or ""),
-                    ))
+                    existing_target = blocks_by_key.get(target_key)
+                    chosen.append(
+                        existing_target if existing_target is not None
+                        else TextBlock(
+                            name=f"{property_text_key}_{code}",
+                            type_code="propvalue",
+                            en=str(getattr(value, "value", "") or ""),
+                        )
+                    )
                     chosen_keys.add(target_key)
         chosen += article_text_blocks
         if not chosen:
