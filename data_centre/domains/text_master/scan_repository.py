@@ -326,7 +326,7 @@ class TextMasterScanRepository:
                     "status": "draft", "created_at": now, "updated_at": now,
                     "created_by": actor, "updated_by": actor, "revision": 1,
                 }
-                _audit(connection, master_id, "created_from_scan_candidate", None, entry, actor)
+                _audit(connection, master_id, "created_from_scan_review", None, entry, actor)
 
             # The user explicitly chose Create/Reuse Draft. Apply that one
             # decision to all identical pending candidate occurrences in this run.
@@ -350,7 +350,7 @@ class TextMasterScanRepository:
                 )
                 _audit(
                     connection, matching_stage["staging_id"],
-                    "scan_candidate_created_as_draft", matching_stage,
+                    "scan_result_mapped_to_draft", matching_stage,
                     {"staging_id": matching_stage["staging_id"],
                      "matched_master_text_id": master_id,
                      "review_status": "draft_created"},
