@@ -1461,7 +1461,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         length = max(0, min(length, len(code)))
         return code[:length], code[length:]
 
-    def _apply_set(self, article_ids, value: int, refresh: bool = True, busy=None) -> None:
+    def _apply_set(
+        self, article_ids, value: int, refresh: bool = True, busy=None,
+        persist_user_override: bool = False,
+    ) -> None:
         """Reduce a set: stamp the base length, mark selected and store the
         reduced base for every article in the set (regardless of the current
         filter). ``article_ids=None`` applies to every shown load row.
@@ -1494,7 +1497,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 # the user's manual boundary without changing property/value
                 # relationships or the Ignore decision.
                 snapshot.base_length_overrides[code] = effective_value
-                self._persist_base_length_edit(snapshot, code, effective_value)
+                if persist_user_override:
+                    self._persist_base_length_edit(snapshot, code, effective_value)
             article_service.set_selected(article, True)
             if is_development:
                 base = code.split(".", 1)[0][:effective_value]
@@ -2516,7 +2520,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             return
 
         value = int(self._base_len_spin.value())
-        self._apply_set(ids, value)
+        self._apply_set(ids, value, persist_user_override=True)
         self._context.snapshot_manager.mark_modified()
 
     def _on_cell_double_clicked(self, row: int, column: int) -> None:
@@ -2678,7 +2682,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._apply_filter()
             return
 
-        self._apply_set(ids, value, refresh=True)
+        self._apply_set(ids, value, refresh=True, persist_user_override=True)
         self._context.snapshot_manager.mark_modified()
 
     # -- clear (per shown subset) ------------------------------------------
