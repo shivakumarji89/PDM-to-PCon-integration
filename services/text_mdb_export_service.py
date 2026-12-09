@@ -18,7 +18,7 @@ from typing import Any
 from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
 from models.text_block import TextBlock
-from models.property_value import normalize_value_code, raw_class_value_code
+from models.property_value import class_value_code, normalize_value_code, raw_class_value_code
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
 from services.class_creation_selection_service import build_class_creation_scope
@@ -113,6 +113,7 @@ class TextMdbExportService(BaseService):
         classes = self.context.engineering_class_service.get_classes(snapshot)
         assignment_text_names: dict[str, str] = {}
         assignment_property_names: dict[str, str] = {}
+        assignments_by_source_id: dict[str, Any] = {}
         for article_id in selected:
             for cls in classes_for_article(snapshot, classes, article_id, base_of=base_of):
                 for assignment in getattr(cls, "properties", []) or []:
@@ -124,6 +125,7 @@ class TextMdbExportService(BaseService):
                             source_id,
                             str(getattr(assignment, "text_block", "") or text_block_name(property_name)),
                         )
+                        assignments_by_source_id.setdefault(source_id, assignment)
         blocks = self.context.engineering_text_service.ensure_text_blocks(snapshot)
         selected_names: set[tuple[str, str]] = set()
         # Class Creation owns the target Text-block keys. EngineeringTextService
@@ -149,13 +151,28 @@ class TextMdbExportService(BaseService):
             text_name_aliases[("property", self._key(key))] = (
                 "property", self._key(property_text_key)
             )
+            assignment = assignments_by_source_id.get(str(prop_id))
+            class_values_by_id = {
+                str(getattr(class_value, "value_id", "") or ""): class_value
+                for class_value in (getattr(assignment, "values", []) or [])
+                if str(getattr(class_value, "value_id", "") or "")
+            }
+            pdm_by_id = {str(getattr(value, "id", "") or ""): value
+                         for value in (getattr(prop, "values", []) or [])}
             for value in getattr(prop, "values", []) or []:
                 value_id = str(getattr(value, "id", "") or "")
                 allowed = scope.property_value_ids.get(str(prop_id))
                 if allowed is not None and value_id not in allowed:
                     continue
-                code = (str(getattr(value, "code", "") or "").strip()
-                        or str(value_code_map.get(value_id, "") or "")).replace("#", "")
+                class_value = class_values_by_id.get(value_id)
+                code = (
+                    class_value_code(class_value, pdm_by_id)
+                    if class_value is not None
+                    else normalize_value_code(
+                        str(getattr(value, "code", "") or "").strip()
+                        or str(value_code_map.get(value_id, "") or "")
+                    )
+                )
                 if code:
                     source_name = self._key(f"{key}_{code}")
                     target_name = self._key(f"{property_text_key}_{code}")
@@ -259,6 +276,51 @@ class TextMdbExportService(BaseService):
             alias.name = target[1]
             alias.translations = dict(getattr(block, "translations", {}) or {})
             chosen.append(alias)
+        # If Class Creation changed a value's effective code, the corresponding
+        # value TextBlock may not exist under the new key yet. Create that target
+        # from the selected source value description, without mutating the snapshot.
+        chosen_keys = {
+            (self._key(block.type_code), self._key(block.name)) for block in chosen
+        }
+        for prop_id in scope.property_ids:
+            prop = prop_by_id.get(str(prop_id))
+            assignment = assignments_by_source_id.get(str(prop_id))
+            if prop is None or assignment is None:
+                continue
+            property_text_key = assignment_text_names.get(
+                str(prop_id), text_block_name(prop.name)
+            )
+            class_values_by_id = {
+                str(getattr(class_value, "value_id", "") or ""): class_value
+                for class_value in (getattr(assignment, "values", []) or [])
+                if str(getattr(class_value, "value_id", "") or "")
+            }
+            pdm_by_id = {str(getattr(value, "id", "") or ""): value
+                         for value in (getattr(prop, "values", []) or [])}
+            allowed = scope.property_value_ids.get(str(prop_id))
+            for value in getattr(prop, "values", []) or []:
+                value_id = str(getattr(value, "id", "") or "")
+                if allowed is not None and value_id not in allowed:
+                    continue
+                class_value = class_values_by_id.get(value_id)
+                code = (
+                    class_value_code(class_value, pdm_by_id)
+                    if class_value is not None
+                    else normalize_value_code(
+                        str(getattr(value, "code", "") or "").strip()
+                        or str(value_code_map.get(value_id, "") or "")
+                    )
+                )
+                if not code:
+                    continue
+                target_key = ("propvalue", self._key(f"{property_text_key}_{code}"))
+                if target_key not in chosen_keys:
+                    chosen.append(TextBlock(
+                        name=f"{property_text_key}_{code}",
+                        type_code="propvalue",
+                        en=str(getattr(value, "value", "") or ""),
+                    ))
+                    chosen_keys.add(target_key)
         chosen += article_text_blocks
         if not chosen:
             return {"ok": False, "error": "No Text blocks are related to the selected articles."}
