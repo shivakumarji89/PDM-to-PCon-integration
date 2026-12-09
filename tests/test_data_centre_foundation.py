@@ -517,3 +517,63 @@ def test_pdm_series_loader_honours_cancellation_between_series():
     assert result.cancelled is True
     assert len(result.snapshots) == 1
     assert loader.pdm_service.calls == 1
+
+
+def test_one_draft_decision_maps_identical_candidates_across_selected_series(service):
+    scanner = TextMasterScanService(service.database)
+    records = [
+        _source_record("Unique Shared Label", "P-70", series_id="SER-70"),
+        _source_record("Unique Shared Label", "P-70", series_id="SER-71"),
+    ]
+    result = scanner.scan(records)
+    stages = scanner.list_staging(result.refresh_run_id)
+    assert len(stages) == 2
+    assert all(row["classification"] == "new_candidate" for row in stages)
+
+    master_id = scanner.create_draft_from_candidate(stages[0]["staging_id"])
+    mapped = scanner.list_staging(result.refresh_run_id)
+
+    assert all(row["review_status"] == "draft_created" for row in mapped)
+    assert {row["matched_master_text_id"] for row in mapped} == {master_id}
+    assert service.get(master_id).status is TextMasterStatus.DRAFT
+    assert service.statistics()["occurrences"] == 2
+    assert service.statistics()["total"] == 1
+
+
+def test_later_series_reuses_existing_draft_instead_of_creating_duplicate(service):
+    scanner = TextMasterScanService(service.database)
+    first = scanner.scan([
+        _source_record("Shared Draft Term", "P-80", series_id="SER-80"),
+    ])
+    draft_id = scanner.create_draft_from_candidate(
+        scanner.list_staging(first.refresh_run_id)[0]["staging_id"]
+    )
+
+    later = scanner.scan([
+        _source_record("Shared Draft Term", "P-81", series_id="SER-81"),
+    ])
+    later_stage = scanner.list_staging(later.refresh_run_id)[0]
+    assert later_stage["classification"] == "new_candidate"
+    assert later_stage["matched_master_text_id"] == draft_id
+    assert later_stage["review_status"] == "pending"
+
+    reused_id = scanner.create_draft_from_candidate(later_stage["staging_id"])
+    assert reused_id == draft_id
+    assert service.statistics()["total"] == 1
+    assert service.statistics()["occurrences"] == 2
+
+
+def test_incremental_scan_skips_unchanged_draft_mapped_occurrence(service):
+    scanner = TextMasterScanService(service.database)
+    first = scanner.scan([
+        _source_record("Draft Mapping", "P-90", series_id="SER-90"),
+    ])
+    scanner.create_draft_from_candidate(scanner.list_staging(first.refresh_run_id)[0]["staging_id"])
+
+    incremental = scanner.scan([
+        _source_record("Draft Mapping", "P-90", series_id="SER-90"),
+    ], mode="incremental")
+
+    assert incremental.scanned_count == 1
+    assert incremental.staged_count == 0
+    assert incremental.unchanged_source_count == 1
