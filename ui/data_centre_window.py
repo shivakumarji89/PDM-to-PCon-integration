@@ -177,6 +177,8 @@ class MultiSeriesScanDialog(QDialog):
         self.config = config
         self.groups = []
         self.cancel_event = Event()
+        self._catalog_pending = True
+        self._scan_pending = False
         self.pool = QThreadPool.globalInstance()
         self.signals = _SeriesWorkerSignals(self)
         self.signals.catalog_loaded.connect(self._on_catalog_loaded)
@@ -230,6 +232,7 @@ class MultiSeriesScanDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.cancel_button = QPushButton("Close")
+        self.cancel_button.setEnabled(False)
         self.scan_button = QPushButton("Scan Selected Series")
         self.scan_button.setEnabled(False)
         self.cancel_button.clicked.connect(self._close_or_cancel)
@@ -242,6 +245,8 @@ class MultiSeriesScanDialog(QDialog):
         self.pool.start(self.catalog_worker)
 
     def _on_catalog_loaded(self, groups):
+        self._catalog_pending = False
+        self.cancel_button.setEnabled(True)
         self.groups = list(groups)
         self.table.blockSignals(True)
         self.table.setRowCount(0)
@@ -296,6 +301,7 @@ class MultiSeriesScanDialog(QDialog):
         if not selected:
             return
         self.cancel_event = Event()
+        self._scan_pending = True
         self.scan_button.setEnabled(False)
         self.select_visible.setEnabled(False)
         self.clear_selection.setEnabled(False)
@@ -309,6 +315,7 @@ class MultiSeriesScanDialog(QDialog):
         self.status.setText(f"Loading series {current:,} of {total:,}: {name}")
 
     def _on_scan_finished(self, loaded, scan_result):
+        self._scan_pending = False
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
@@ -359,6 +366,8 @@ class MultiSeriesScanDialog(QDialog):
         self.accept()
 
     def _on_failed(self, message):
+        self._catalog_pending = False
+        self._scan_pending = False
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
@@ -367,6 +376,25 @@ class MultiSeriesScanDialog(QDialog):
         self.scan_button.setEnabled(bool(self._selected_groups()))
         self.status.setText("The operation failed. No partial refresh run was committed.")
         QMessageBox.critical(self, "Multi-Series Text Master Scan", message)
+
+    def reject(self):
+        if self._catalog_pending or self._scan_pending:
+            self.cancel_event.set()
+            self.status.setText(
+                "Cancellation requested. The active catalogue or series operation must return before this window can close."
+            )
+            return
+        super().reject()
+
+    def closeEvent(self, event):
+        if self._catalog_pending or self._scan_pending:
+            self.cancel_event.set()
+            self.status.setText(
+                "Cancellation requested. The active operation must return before this window can close."
+            )
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def _close_or_cancel(self):
         if self.cancel_button.text() == "Cancel":
