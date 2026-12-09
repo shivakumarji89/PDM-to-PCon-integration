@@ -648,6 +648,16 @@ def test_incremental_scan_flags_a_draft_mapping_after_its_english_text_changes(s
     assert staged[0]["classification"] == "conflict"
     assert staged[0]["review_status"] == "pending"
 
+    replacement_draft_id = scanner.create_draft_from_candidate(staged[0]["staging_id"])
+    assert replacement_draft_id != draft_id
+    assert service.get(replacement_draft_id).english_text == "Original candidate"
+    with service.database.read_connection() as connection:
+        occurrence = connection.execute(
+            "SELECT master_text_id FROM text_source_occurrences WHERE series_id = ?",
+            ("SER-110",),
+        ).fetchone()
+    assert occurrence["master_text_id"] == replacement_draft_id
+
 def test_incremental_last_seen_update_rolls_back_when_refresh_run_cannot_be_saved(service, monkeypatch):
     master = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
     service.approve(master.master_text_id, 1)
