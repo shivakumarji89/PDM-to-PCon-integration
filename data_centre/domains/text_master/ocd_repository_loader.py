@@ -69,6 +69,7 @@ class OcdClassClassification:
     article_count: int = 0
     property_count: int = 0
     value_count: int = 0
+    is_overridden: bool = False
 
 
 _ENGLISH_LANGUAGE_ORDER = ("en", "en-us", "en-gb", "en-uk")
@@ -458,17 +459,19 @@ class OcdRepositoryTextSourceLoader:
                 class_texts[text_id] for text_id in text_ids_by_class[class_id]
                 if text_id in class_texts
             }))
+            override = self._override_for(group, class_id)
             result.append(OcdClassClassification(
                 manufacturer=group.manufacturer,
                 program=group.program,
                 series_id=group.series_id,
                 series_name=group.series_name,
                 class_id=class_id,
-                category=self._override_for(group, class_id) or _class_category(class_id, descriptions),
+                category=override or _class_category(class_id, descriptions),
                 descriptions=descriptions,
                 article_count=len(articles_by_class[class_id]),
                 property_count=property_counts[class_id],
                 value_count=value_counts[class_id],
+                is_overridden=override is not None,
             ))
         return result
 
