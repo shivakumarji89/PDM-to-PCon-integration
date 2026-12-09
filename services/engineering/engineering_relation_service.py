@@ -271,14 +271,14 @@ class EngineeringRelationService(BaseService):
             if len(signature) == 1:
                 index, tokens = signature[0]
                 body = clause(index, tokens)
-                suffix = f"{child_name.upper()}_{'_'.join(tokens)}"
+                suffix = f"{child_name}_{'_'.join(tokens)}"
                 qualified = (
-                    f"{child_name.upper()}_{parents[index][0].upper()}_{'_'.join(tokens)}"
+                    f"{child_name}_{parents[index][0]}_{'_'.join(tokens)}"
                 )
             else:
                 body = " OR ".join(f"({clause(i, t)})" for i, t in signature)
-                suffix = qualified = f"{child_name.upper()}_" + "_".join(
-                    f"{parents[i][0].upper()}_{'_'.join(t)}" for i, t in signature
+                suffix = qualified = f"{child_name}_" + "_".join(
+                    f"{parents[i][0]}_{'_'.join(t)}" for i, t in signature
                 )
             # Distinct conditions must not share a name (a different parent with
             # the same tokens, e.g. an attribute and an option both coded 'A').
@@ -437,7 +437,7 @@ class EngineeringRelationService(BaseService):
                 dict.fromkeys(entry["values"] + [v for _b, v in entry["scoped"]]),
                 key=lambda v: (value_rank.get(v, 0), v))
             tokens = [token(dep_id, v) for v in ids]
-            raw = f"B_{exported_ident(dep_id).upper()}_{'_'.join(tokens)}"
+            raw = f"B_{exported_ident(dep_id)}_{'_'.join(tokens)}"
             objects.append((raw, body, entry))
         objects.sort(key=lambda o: (o[0], o[1]))
 
