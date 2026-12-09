@@ -85,7 +85,7 @@ def _english_texts(rows) -> dict[str, str]:
 
 
 class OcdRepositoryTextSourceLoader:
-    """Discover OCD series and extract only referenced English property text.
+    """Discover OCD series and extract only referenced English property and option text.
 
     No active Workbench Snapshot, PDM connection, or source-file write is used.
     """
