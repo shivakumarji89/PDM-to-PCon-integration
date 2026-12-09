@@ -1177,9 +1177,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     status_cell.setToolTip(
                         "\n".join(part for part in (status_cell.toolTip(), row_reason) if part))
 
+            property_text_block = (
+                str(getattr(cls_prop, "text_block", "") or "").strip()
+                or self._text_block(prop.name)
+            )
+            value_text_block = (
+                f"{property_text_block}_{sliced.strip()}" if sliced.strip() else ""
+            )
             text_block_item = QTableWidgetItem(
-                (getattr(cv, "text_block", "") or "").strip()
-                or (f"{getattr(cls_prop, 'text_block', '')}_{(sliced or '').strip()}" if cls_prop and (sliced or "").strip() else "")
+                (getattr(cv, "text_block", "") or "").strip() or value_text_block
             )
             text_block_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
             text_block_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
@@ -3615,9 +3621,16 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 sliced_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable)
             self._opt_values.setItem(row, 1, sliced_item)
             cv = next((v for v in (cls_prop.values if cls_prop else []) if str(getattr(v, "value_id", "")) == str(getattr(value, "id", ""))), None)
+            option_text_block = (
+                str(getattr(cls_prop, "text_block", "") or "").strip()
+                or self._text_block(option.name)
+            )
+            option_value_code = (getattr(cv, "code", "") or value.code or "").strip()
+            option_value_text_block = (
+                f"{option_text_block}_{option_value_code}" if option_value_code else ""
+            )
             text_item = QTableWidgetItem(
-                (getattr(cv, "text_block", "") or "").strip()
-                or (f"{getattr(cls_prop, 'text_block', '')}_{(getattr(cv, 'code', '') or value.code or '').strip()}" if cls_prop else "")
+                (getattr(cv, "text_block", "") or "").strip() or option_value_text_block
             )
             text_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
             self._opt_values.setItem(row, 2, text_item)
@@ -3885,9 +3898,16 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_values.setItem(row, 0, QTableWidgetItem(cv.value or ""))
             self._visual_values.setItem(row, 1, QTableWidgetItem(cv.code or ""))
             relation = self._relation_object(definition.name)
+            visual_text_block = (
+                str(getattr(cls_prop, "text_block", "") or "").strip()
+                or self._text_block(definition.name)
+            )
+            visual_value_code = (cv.code or "").strip()
+            visual_value_text_block = (
+                f"{visual_text_block}_{visual_value_code}" if visual_value_code else ""
+            )
             text_item = QTableWidgetItem(
-                (getattr(cv, "text_block", "") or "").strip()
-                or (f"{getattr(cls_prop, 'text_block', '')}_{(cv.code or '').strip()}" if cls_prop and (cv.code or "").strip() else "")
+                (getattr(cv, "text_block", "") or "").strip() or visual_value_text_block
             )
             text_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
             self._visual_values.setItem(row, 2, text_item)
