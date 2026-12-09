@@ -185,14 +185,22 @@ class TextMasterScanRepository:
             if target["status"] != allowed_status:
                 raise ValueError(f"The selected Text Master entry must have status {allowed_status}.")
 
-            # One explicit terminology decision applies to every identical
-            # pending source occurrence in this refresh run, across series.
+            # An exact-match bulk action must not silently resolve conflicts.
+            # Standardisation approval and conflict resolution are explicit
+            # decisions, so those actions may propagate across identical pending
+            # source wording in this refresh run.
+            if stage["classification"] == "exact_match":
+                classification_filter = "classification = 'exact_match'"
+            else:
+                classification_filter = (
+                    "classification IN ('new_candidate', 'possible_standardisation', 'conflict')"
+                )
             matching = connection.execute(
-                """SELECT * FROM text_scan_staging
-                   WHERE refresh_run_id = ? AND category = ? AND source_text = ?
-                     AND review_status = 'pending'
-                     AND classification IN ('new_candidate', 'possible_standardisation', 'conflict')
-                   ORDER BY staging_id""",
+                f"""SELECT * FROM text_scan_staging
+                    WHERE refresh_run_id = ? AND category = ? AND source_text = ?
+                      AND review_status = 'pending'
+                      AND {classification_filter}
+                    ORDER BY staging_id""",
                 (stage["refresh_run_id"], stage["category"], stage["source_text"]),
             ).fetchall()
             updated_selected = None
