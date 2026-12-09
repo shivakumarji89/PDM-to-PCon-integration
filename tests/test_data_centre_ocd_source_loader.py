@@ -43,6 +43,7 @@ def _repository(tmp_path):
         ["A1", "4", "CLASS_FINISH", "C5", "0"],
         ["A1", "5", "CLASS_SHORT", "C6", "0"],
         ["A1", "6", "CLASS_LONG", "C7", "0"],
+        ["A1", "7", "CLASS_VENDOR", "C8", "0"],
         ["A2", "1", "CLASS_B", "C2", "0"],
     ])
     _write(db / "ocd_property.csv", [
@@ -71,6 +72,7 @@ def _repository(tmp_path):
         ["C5", "en", "1", "", "Finishes"],
         ["C6", "en", "1", "", "Short Text"],
         ["C7", "en", "1", "", "Long Text"],
+        ["C8", "en", "1", "", "Custom control"],
     ])
     _write(db / "ocd_propertytext.csv", [
         ["P1", "en", "2", "", "Width"],
@@ -158,6 +160,7 @@ def test_ocd_loader_preserves_article_class_property_lineage_and_class_coverage(
     assert by_class["CLASS_SHORT"].category == "Excluded"
     assert by_class["CLASS_LONG"].category == "Excluded"
     assert by_class["CLASS_MISC"].category == "Excluded"
+    assert by_class["CLASS_VENDOR"].category == "Unclassified"
     width = next(
         item for item in loaded.records
         if item.category is TextCategory.PROPERTY_NAME
