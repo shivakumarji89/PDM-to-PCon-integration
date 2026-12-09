@@ -390,8 +390,14 @@ class TextMasterScanService:
     def list_runs(self, limit: int = 100):
         return self.staging.list_runs(limit)
 
-    def list_staging(self, refresh_run_id: str):
-        return self.staging.list_staging(refresh_run_id)
+    def list_staging(self, refresh_run_id: str, limit: int = 500, offset: int = 0):
+        return self.staging.list_staging(refresh_run_id, limit=limit, offset=offset)
+
+    def count_staging(self, refresh_run_id: str):
+        return self.staging.count_staging(refresh_run_id)
+
+    def get_staging(self, staging_id: str):
+        return self.staging.get_staging(staging_id)
 
     def apply_exact_matches(self, refresh_run_id: str, actor: str = "Text Master Scan") -> int:
         """Atomically map all pending exact matches in a refresh run."""
