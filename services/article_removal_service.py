@@ -104,12 +104,13 @@ class ArticleRemovalService:
             str(getattr(article, "code", "") or "")
             for article in snapshot.articles
         }
-        overrides = getattr(snapshot, "base_length_overrides", None)
-        if isinstance(overrides, dict):
-            snapshot.base_length_overrides = {
-                code: value for code, value in overrides.items()
-                if str(code) not in removed_codes or str(code) in remaining_codes
-            }
+        for name in ("base_length_overrides", "manual_base_length_overrides"):
+            overrides = getattr(snapshot, name, None)
+            if isinstance(overrides, dict):
+                setattr(snapshot, name, {
+                    code: value for code, value in overrides.items()
+                    if str(code) not in removed_codes or str(code) in remaining_codes
+                })
 
         scope = getattr(snapshot, "scope_reduced_articles", None)
         if isinstance(scope, dict):
