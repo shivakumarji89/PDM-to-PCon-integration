@@ -17,7 +17,7 @@ def service(tmp_path):
 def test_store_is_created_and_migrated(service):
     assert service.database.path.is_file()
     with service.database.read_connection() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"text_master_entries", "text_source_occurrences", "audit_events", "refresh_runs", "text_scan_staging"} <= tables
 
@@ -320,7 +320,7 @@ def test_duplicate_source_occurrence_in_same_scan_is_reported_and_ignored(servic
     assert "Duplicate source occurrence" in result.input_issues[0].message
 
 
-def test_schema_v1_migrates_to_v2_with_backup(tmp_path):
+def test_schema_v1_migrates_to_v3_with_backup(tmp_path):
     path = tmp_path / "v1.sqlite3"
     connection = sqlite3.connect(path)
     for statement in _MIGRATIONS[1]:
@@ -331,7 +331,7 @@ def test_schema_v1_migrates_to_v2_with_backup(tmp_path):
     database = DataCentreDatabase(path)
     database.initialize()
     with database.read_connection() as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
         assert migrated.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='text_scan_staging'"
         ).fetchone() is not None
@@ -770,3 +770,104 @@ def test_recent_audit_events_include_before_and_after_snapshots(service):
 
     assert json.loads(event["before_json"])["english_text"] == "Width"
     assert json.loads(event["after_json"])["english_text"] == "Overall Width"
+
+
+def test_incremental_refresh_marks_missing_source_occurrences_inactive_and_reactivates(service):
+    master = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(master.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    record = _source_record("Width", "P-REMOVED", series_id="SER-REMOVED")
+    scope = {"source_system": "PDM", "series": [{"series_id": "SER-REMOVED"}]}
+
+    first = scanner.scan([record], scope=scope)
+    scanner.apply_exact_matches(first.refresh_run_id)
+    removed = scanner.scan([], mode="incremental", scope=scope)
+
+    assert removed.removed_source_count == 1
+    assert service.statistics()["occurrences"] == 0
+    with service.database.read_connection() as connection:
+        inactive = connection.execute(
+            "SELECT is_active FROM text_source_occurrences WHERE series_id = ?",
+            ("SER-REMOVED",),
+        ).fetchone()
+    assert inactive["is_active"] == 0
+
+    restored = scanner.scan([record], mode="incremental", scope=scope)
+    assert restored.unchanged_source_count == 1
+    assert restored.removed_source_count == 0
+    assert service.statistics()["occurrences"] == 1
+
+
+def test_incremental_refresh_updates_changed_article_property_lineage(service):
+    master = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(master.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    scope = {"source_system": "OCD", "series": [{"series_id": "HM:Program:Series"}]}
+    first_record = TextSourceRecord(
+        category=TextCategory.PROPERTY_NAME, source_text="Width", source_system="OCD",
+        series_id="HM:Program:Series", source_entity_type="ocd_propertytext",
+        source_entity_id="T1", source_field="en", manufacturer="HM",
+        series_name="Series", source_context={"references": [{"article_nr": "A1", "prop_class": "C1", "property_id": "P1"}]},
+    )
+    first = scanner.scan([first_record], scope=scope)
+    scanner.apply_exact_matches(first.refresh_run_id)
+
+    changed_record = TextSourceRecord(
+        category=TextCategory.PROPERTY_NAME, source_text="Width", source_system="OCD",
+        series_id="HM:Program:Series", source_entity_type="ocd_propertytext",
+        source_entity_id="T1", source_field="en", manufacturer="HM",
+        series_name="Series", source_context={"references": [{"article_nr": "A2", "prop_class": "C1", "property_id": "P1"}]},
+    )
+    changed = scanner.scan([changed_record], mode="incremental", scope=scope)
+    stage = scanner.list_staging(changed.refresh_run_id)[0]
+    assert stage["classification"] == "exact_match"
+    assert stage["review_status"] == "pending"
+    scanner.apply_exact_matches(changed.refresh_run_id)
+
+    with service.database.read_connection() as connection:
+        occurrence = connection.execute(
+            "SELECT source_context_json FROM text_source_occurrences WHERE source_entity_id = 'T1'"
+        ).fetchone()
+    assert json.loads(occurrence["source_context_json"])["references"][0]["article_nr"] == "A2"
+
+
+def test_ocd_classification_overrides_are_scoped_and_audited(service):
+    from data_centre.domains.text_master.ocd_classification import OcdClassificationRepository
+
+    repository = OcdClassificationRepository(service.database)
+    saved = repository.save_override(
+        "HM", "Program-A", "CUSTOM_FINISH", "Option",
+        reason="Confirmed as selectable finish", actor="reviewer",
+    )
+
+    assert saved["category"] == "Option"
+    assert repository.list_overrides()[("HM", "Program-A", "CUSTOM_FINISH")] == "Option"
+    with service.database.read_connection() as connection:
+        event = connection.execute(
+            "SELECT action, actor FROM audit_events WHERE entity_type = 'ocd_classification_override'"
+        ).fetchone()
+    assert event["action"] == "ocd_classification_override_created"
+    assert event["actor"] == "reviewer"
+
+
+def test_schema_v2_migrates_to_v3_with_traceability_and_class_review_tables(tmp_path):
+    path = tmp_path / "v2.sqlite3"
+    connection = sqlite3.connect(path)
+    for version in (1, 2):
+        for statement in _MIGRATIONS[version]:
+            connection.execute(statement)
+        connection.execute(f"PRAGMA user_version = {version}")
+    connection.commit()
+    connection.close()
+
+    database = DataCentreDatabase(path)
+    database.initialize()
+    with database.read_connection() as migrated:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+        occurrence_columns = {row["name"] for row in migrated.execute("PRAGMA table_info(text_source_occurrences)")}
+        staging_columns = {row["name"] for row in migrated.execute("PRAGMA table_info(text_scan_staging)")}
+        assert {"is_active", "source_context_json"} <= occurrence_columns
+        assert "source_context_json" in staging_columns
+        assert migrated.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ocd_classification_overrides'"
+        ).fetchone() is not None
