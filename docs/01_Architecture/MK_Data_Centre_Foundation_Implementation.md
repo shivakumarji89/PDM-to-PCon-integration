@@ -29,6 +29,7 @@
 - Selected series are loaded through the existing PDM family loader in a separate `ApplicationContext`; the active Workbench Snapshot and project are not used or replaced.
 - English text blocks are derived from each loaded series using the existing `EngineeringTextService`, then combined into one shared Text Master refresh run.
 - The multi-series loader reports progress, supports cancellation between series, and refuses to create a partial refresh run if any selected series fails to load.
+- One explicit Create / Reuse Draft decision maps all identical pending category/text occurrences in the same refresh run to one Master Text ID across series. Later scans detect and offer an existing exact Draft for reuse; unchanged incremental Draft mappings are skipped.
 - Scan classification supports exact approved match, new candidate, possible standardisation suggestion, and conflict; similarity is suggestion-only.
 - Incremental scans skip unchanged, already-approved source mappings while updating last-seen metadata; full scans re-stage the complete scope and preserve already-approved standardisation mappings.
 - Review actions support exact mapping, explicit standardisation approval, draft creation, conflict resolution, and rejection. Source Snapshot data is never edited by scan or review.
