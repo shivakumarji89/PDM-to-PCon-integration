@@ -185,7 +185,7 @@ class TextMdbExportService(BaseService):
                         "propvalue", target_name
                     )
         for option_id in scope.option_ids:
-            option = option_by_id.get(str(option_id))
+            option = option_by_id.get(str(option_id)) or prop_by_id.get(str(option_id))
             if option is None:
                 continue
             key = text_block_name(option.name)
@@ -194,19 +194,37 @@ class TextMdbExportService(BaseService):
             text_name_aliases[("option", self._key(key))] = (
                 "option", option_text_key
             )
-            for value in getattr(option, "values", []) or []:
+            assignment = assignments_by_source_id.get(str(option_id))
+            class_values_by_id = {
+                str(getattr(cv, "value_id", "") or ""): cv
+                for cv in (getattr(assignment, "values", []) or [])
+                if str(getattr(cv, "value_id", "") or "")
+            }
+            source_values = list(getattr(option, "values", []) or [])
+            if not source_values:
+                source_values = [
+                    value for value in (getattr(snapshot, "option_values", []) or [])
+                    if str(getattr(value, "option_id", "") or "") == str(option_id)
+                ] or [
+                    value for value in (getattr(snapshot, "property_values", []) or [])
+                    if str(getattr(value, "property_id", "") or "") == str(option_id)
+                ]
+            allowed = scope.option_value_ids.get(str(option_id))
+            for value in source_values:
                 value_id = str(getattr(value, "id", "") or "")
-                allowed = scope.option_value_ids.get(str(option_id))
                 if allowed is not None and value_id not in allowed:
                     continue
-                code = str(getattr(value, "code", "") or "").strip().replace("#", "")
+                class_value = class_values_by_id.get(value_id)
+                code = (
+                    class_value_code(class_value, {value_id: value})
+                    if class_value is not None
+                    else normalize_value_code(
+                        str(getattr(value, "code", "") or "").strip()
+                        or str(value_code_map.get(value_id, "") or "")
+                    )
+                )
                 if code:
                     source_name = self._key(f"{key}_{code}")
-                    class_value = next(
-                        (cv for cv in (getattr(assignment, "values", []) or [])
-                         if str(getattr(cv, "value_id", "") or "") == value_id),
-                        None,
-                    )
                     target_name = (
                         str(getattr(class_value, "text_block", "") or "").strip()
                         or f"{option_text_key}_{code}"
