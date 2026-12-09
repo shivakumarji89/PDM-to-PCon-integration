@@ -112,13 +112,27 @@ class TextMasterScanRepository:
             ).fetchall()
             return [dict(row) for row in rows]
 
-    def list_staging(self, run_id: str) -> list[dict]:
+    def count_staging(self, run_id: str) -> dict:
+        with self.database.read_connection() as connection:
+            row = connection.execute(
+                """SELECT COUNT(*) AS total,
+                          SUM(CASE WHEN review_status = 'pending' THEN 1 ELSE 0 END) AS pending,
+                          SUM(CASE WHEN review_status = 'pending' AND classification = 'exact_match' THEN 1 ELSE 0 END) AS pending_exact
+                   FROM text_scan_staging WHERE refresh_run_id = ?""",
+                (run_id,),
+            ).fetchone()
+            return {key: int(row[key] or 0) for key in ("total", "pending", "pending_exact")}
+
+    def list_staging(self, run_id: str, limit: int = 500, offset: int = 0) -> list[dict]:
+        safe_limit = max(1, min(int(limit), 2000))
+        safe_offset = max(0, int(offset))
         with self.database.read_connection() as connection:
             rows = connection.execute(
                 """SELECT * FROM text_scan_staging
                    WHERE refresh_run_id = ?
-                   ORDER BY classification, category, source_text, staging_id""",
-                (run_id,),
+                   ORDER BY classification, category, source_text, staging_id
+                   LIMIT ? OFFSET ?""",
+                (run_id, safe_limit, safe_offset),
             ).fetchall()
             result = []
             for row in rows:
