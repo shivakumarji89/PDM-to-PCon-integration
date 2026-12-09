@@ -264,7 +264,15 @@ class OcdRepositoryTextSourceLoader:
             if str(row.get("prop_class") or "").strip() in class_ids
             and str(row.get("property") or "").strip()
         }
+        article_ids_by_class = defaultdict(set)
+        for class_row in selected_classes:
+            class_id = str(class_row.get("prop_class") or "").strip()
+            article_id = str(class_row.get("article_nr") or "").strip()
+            if class_id and article_id:
+                article_ids_by_class[class_id].add(article_id)
+
         property_text_ids_by_category = defaultdict(set)
+        source_context_by_text = defaultdict(list)
         for row in properties:
             class_id = str(row.get("prop_class") or "").strip()
             key = (class_id, str(row.get("property") or "").strip())
@@ -273,6 +281,11 @@ class OcdRepositoryTextSourceLoader:
                 category = class_categories.get(class_id, "Misc")
                 if category in {"Attribute", "Option"}:
                     property_text_ids_by_category[category].add(text_id)
+                    for article_id in sorted(article_ids_by_class.get(class_id, ())):
+                        source_context_by_text[("property", text_id)].append({
+                            "program": group.program, "article_nr": article_id,
+                            "prop_class": class_id, "property_id": key[1],
+                        })
         values = self.csv_loader.read_table(group.db_dir, "propertyvalue")
         value_text_ids_by_category = defaultdict(set)
         for row in values:
@@ -283,6 +296,11 @@ class OcdRepositoryTextSourceLoader:
                 category = class_categories.get(class_id, "Misc")
                 if category in {"Attribute", "Option"}:
                     value_text_ids_by_category[category].add(text_id)
+                    for article_id in sorted(article_ids_by_class.get(class_id, ())):
+                        source_context_by_text[("value", text_id)].append({
+                            "program": group.program, "article_nr": article_id,
+                            "prop_class": class_id, "property_id": key[1],
+                        })
 
         property_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propertytext"))
         value_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propvaluetext"))
@@ -304,6 +322,7 @@ class OcdRepositoryTextSourceLoader:
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
+                        source_context={"references": source_context_by_text[("property", text_id)]},
                     ))
         for class_category, text_category in (
             ("Attribute", TextCategory.PROPERTY_VALUE),
@@ -322,6 +341,7 @@ class OcdRepositoryTextSourceLoader:
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
+                        source_context={"references": source_context_by_text[("value", text_id)]},
                     ))
         return records
 
