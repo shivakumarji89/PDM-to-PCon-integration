@@ -1,6 +1,6 @@
 # MK Data Centre — Architecture and Implementation Guardrails
 
-**Status:** Approved architecture; implementation not yet integrated  
+**Status:** Approved architecture; phased implementation in progress on `feature/mk-data-centre-foundation`  
 **Scope:** MK Product Workbench  
 **Initial domain:** Text Master  
 **Development branch:** `feature/mk-data-centre-foundation`
