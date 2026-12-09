@@ -18,6 +18,7 @@ from core.config import AppConfig
 from services.ocd_engine.catalogue import OcdCatalogueService
 from services.ocd_engine.csv_loader import OcdCsvLoader
 from services.ocd_engine.workspace_catalogue import WorkspaceCatalogueService
+from services.ocd_engine.schema_loader import load_schemas
 from data_centre.domains.text_master.models import TextCategory
 from services.engineering import class_naming
 from services.mdb_classification_service import MdbClassificationService
@@ -379,6 +380,18 @@ class OcdRepositoryTextSourceLoader:
                     ))
         return records
 
+    def _validate_required_tables(self, group: OcdRepositorySeries):
+        schemas = load_schemas(group.db_dir)
+        required = ("article", "propertyclass", "property", "propertyvalue", "propertytext", "propvaluetext")
+        missing = [
+            name for name in required
+            if name not in schemas or not (group.db_dir / schemas[name].file).is_file()
+        ]
+        if missing:
+            raise ValueError(
+                "Required OCD source table file(s) are missing: " + ", ".join(missing)
+            )
+
     def _classification_report_for_series(self, group: OcdRepositorySeries):
         articles = self._read_table(group.db_dir, "article")
         article_ids = {
@@ -446,6 +459,7 @@ class OcdRepositoryTextSourceLoader:
             if cancel_event is not None and cancel_event.is_set():
                 return OcdSeriesLoadResult(tuple(records), tuple(issues), True, len(selected))
             try:
+                self._validate_required_tables(group)
                 records.extend(self._records_for_series(group))
                 classifications.extend(self._classification_report_for_series(group))
             except Exception as error:
