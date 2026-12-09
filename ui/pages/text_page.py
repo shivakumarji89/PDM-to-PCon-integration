@@ -46,6 +46,13 @@ _LANGUAGE_LABELS = {
     "es": "Spanish",
 }
 
+_TEXT_MASTER_CATEGORY_BY_TYPE = {
+    "property": "property_name",
+    "propvalue": "property_value",
+    "option": "option_name",
+    "optionvalue": "option_value",
+}
+
 _FILTER_ALL = "All types"
 _GROUP_NONE = "No grouping"
 _GROUP_TYPE = "Group by type"
@@ -68,6 +75,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._row_blocks: list[TextBlock] = []
         self._populating = False
         self._language_columns: dict[int, str] = {}
+        self._text_master_lookup = {}
 
         # Debounce search typing so the table rebuilds once the user pauses.
         self._filter_timer = QTimer(self)
@@ -235,10 +243,10 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._table.clearSpans()
         languages = self._context.engineering_text_service.languages_for_blocks(self._all_blocks)
         self._language_columns = {
-            index + 2: language for index, language in enumerate(languages)
+            index + 3: language for index, language in enumerate(languages)
         }
-        self._table.setColumnCount(2 + len(languages))
-        headers = ["Type", "Text Name"] + [
+        self._table.setColumnCount(3 + len(languages))
+        headers = ["Type", "Text Name", "Text Master"] + [
             _LANGUAGE_LABELS.get(language, language.upper())
             for language in languages
         ]
@@ -256,7 +264,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
                 header.setFont(font)
                 header.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 self._table.setItem(row, 0, header)
-                self._table.setSpan(row, 0, 1, 2 + len(languages))
+                self._table.setSpan(row, 0, 1, 3 + len(languages))
                 self._row_blocks.append(None)
                 continue
             block = entry
@@ -267,8 +275,28 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             if untranslated(block):
                 name_item.setForeground(QBrush(QColor(theme.COLOR_WARNING)))
                 name_item.setToolTip("Untranslated (a language is empty).")
+            master_category = _TEXT_MASTER_CATEGORY_BY_TYPE.get(block.type_code)
+            english_text = (block.get_language("en") or "").strip()
+            master_entry = self._text_master_lookup.get(
+                (master_category, english_text)
+            ) if master_category and english_text else None
+            master_item = QTableWidgetItem("Exact match" if master_entry else "—")
+            master_item.setFlags(master_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            if master_entry is not None:
+                master_item.setForeground(QBrush(QColor(theme.ACCENT)))
+                master_item.setToolTip(
+                    "Exact approved Text Master match\n"
+                    f"Master Text ID: {master_entry.master_text_id}\n"
+                    f"Canonical English: {master_entry.english_text}"
+                )
+            else:
+                master_item.setToolTip(
+                    "No exact approved Text Master match is currently loaded. "
+                    "Run Scan & Compare to refresh this indicator."
+                )
             self._table.setItem(row, _COL_TYPE, type_item)
             self._table.setItem(row, _COL_NAME, name_item)
+            self._table.setItem(row, 2, master_item)
             for column, language in self._language_columns.items():
                 self._table.setItem(
                     row, column, QTableWidgetItem(block.get_language(language))
@@ -298,6 +326,18 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             block, language, item.text()
         ):
             self._context.snapshot_manager.mark_modified()
+            if language == "en":
+                self._apply_filter()
+
+    def _refresh_text_master_lookup(self) -> None:
+        from data_centre.domains.text_master import TextMasterService, TextMasterStatus
+        from data_centre.storage.database import DataCentreDatabase
+
+        service = TextMasterService(DataCentreDatabase())
+        self._text_master_lookup = {
+            (entry.category.value, entry.english_text): entry
+            for entry in service.list_entries(status=TextMasterStatus.APPROVED)
+        }
 
     def _on_scan_text_master(self) -> None:
         """Read-only scan of the active Snapshot into Data Centre review staging."""
@@ -314,7 +354,9 @@ class TextPage(MaintenanceSourceMixin, BasePage):
 
         self._scan_master_btn.setEnabled(False)
         try:
-            result = TextMasterScanService(DataCentreDatabase()).scan_snapshot(snapshot)
+            scanner = TextMasterScanService(DataCentreDatabase())
+            result = scanner.scan_snapshot(snapshot)
+            auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
         except Exception as error:
             QMessageBox.critical(
                 self, "Text Master Scan",
@@ -324,9 +366,19 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         finally:
             self._scan_master_btn.setEnabled(True)
 
+        try:
+            self._refresh_text_master_lookup()
+            self._apply_filter()
+        except Exception as error:
+            QMessageBox.warning(
+                self, "Text Master Match Display",
+                f"The scan results were saved, but the workflow match indicators could not be refreshed.\n\n{error}",
+            )
+
         summary = (
             f"Scanned source text records: {result.scanned_count}\n"
-            f"Exact approved matches: {result.exact_match_count}\n"
+            f"Exact approved matches found: {result.exact_match_count}\n"
+            f"Exact matches newly linked: {auto_mapped_count}\n"
             f"Possible standardisation matches: {result.standardisation_suggestion_count}\n"
             f"New candidates: {result.new_candidate_count}\n"
             f"Conflicts: {result.conflict_count}\n"
