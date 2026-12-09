@@ -261,7 +261,7 @@ class OcdRepositoryTextSourceLoader:
         if not article_ids:
             return []
 
-        classes = self.csv_loader.read_table(group.db_dir, "propertyclass")
+        classes = self._read_table(group.db_dir, "propertyclass")
         selected_classes = [
             row for row in classes
             if str(row.get("article_nr") or "").strip() in article_ids
@@ -276,7 +276,7 @@ class OcdRepositoryTextSourceLoader:
                 class_text_ids_by_class[class_id].add(text_id)
         # PropClassText is optional: standard class IDs can still be classified
         # without it; unknown classes remain Unclassified and are not imported.
-        class_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propclasstext"))
+        class_texts = _english_texts(self._read_table(group.db_dir, "propclasstext"))
         class_categories = {}
         for class_id in class_ids:
             descriptions = [
@@ -288,7 +288,7 @@ class OcdRepositoryTextSourceLoader:
                 self._override_for(group, class_id)
                 or _class_category(class_id, descriptions)
             )
-        properties = self.csv_loader.read_table(group.db_dir, "property")
+        properties = self._read_table(group.db_dir, "property")
         property_pairs = {
             (
                 str(row.get("prop_class") or "").strip(),
@@ -320,7 +320,7 @@ class OcdRepositoryTextSourceLoader:
                             "program": group.program, "article_nr": article_id,
                             "prop_class": class_id, "property_id": key[1],
                         })
-        values = self.csv_loader.read_table(group.db_dir, "propertyvalue")
+        values = self._read_table(group.db_dir, "propertyvalue")
         value_text_ids_by_category = defaultdict(set)
         for row in values:
             class_id = str(row.get("prop_class") or "").strip()
@@ -336,8 +336,8 @@ class OcdRepositoryTextSourceLoader:
                             "prop_class": class_id, "property_id": key[1],
                         })
 
-        property_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propertytext"))
-        value_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propvaluetext"))
+        property_texts = _english_texts(self._read_table(group.db_dir, "propertytext"))
+        value_texts = _english_texts(self._read_table(group.db_dir, "propvaluetext"))
         records = []
         for class_category, text_category in (
             ("Attribute", TextCategory.PROPERTY_NAME),
@@ -379,6 +379,57 @@ class OcdRepositoryTextSourceLoader:
                     ))
         return records
 
+    def _classification_report_for_series(self, group: OcdRepositorySeries):
+        articles = self._read_table(group.db_dir, "article")
+        article_ids = {
+            str(row.get("article_nr") or "").strip()
+            for row in articles
+            if str(row.get("manufacturer") or "").strip() == group.manufacturer
+            and str(row.get("series") or "").strip() == group.series_name
+            and str(row.get("article_nr") or "").strip()
+        }
+        selected_classes = [
+            row for row in self._read_table(group.db_dir, "propertyclass")
+            if str(row.get("article_nr") or "").strip() in article_ids
+            and str(row.get("prop_class") or "").strip()
+        ]
+        articles_by_class = defaultdict(set)
+        text_ids_by_class = defaultdict(set)
+        for row in selected_classes:
+            class_id = str(row.get("prop_class") or "").strip()
+            article_id = str(row.get("article_nr") or "").strip()
+            text_id = str(row.get("textnr") or "").strip()
+            if article_id:
+                articles_by_class[class_id].add(article_id)
+            if text_id:
+                text_ids_by_class[class_id].add(text_id)
+        class_texts = _english_texts(self._read_table(group.db_dir, "propclasstext"))
+        property_counts = defaultdict(int)
+        for row in self._read_table(group.db_dir, "property"):
+            property_counts[str(row.get("prop_class") or "").strip()] += 1
+        value_counts = defaultdict(int)
+        for row in self._read_table(group.db_dir, "propertyvalue"):
+            value_counts[str(row.get("prop_class") or "").strip()] += 1
+        result = []
+        for class_id in sorted(articles_by_class):
+            descriptions = tuple(sorted({
+                class_texts[text_id] for text_id in text_ids_by_class[class_id]
+                if text_id in class_texts
+            }))
+            result.append(OcdClassClassification(
+                manufacturer=group.manufacturer,
+                program=group.program,
+                series_id=group.series_id,
+                series_name=group.series_name,
+                class_id=class_id,
+                category=self._override_for(group, class_id) or _class_category(class_id, descriptions),
+                descriptions=descriptions,
+                article_count=len(articles_by_class[class_id]),
+                property_count=property_counts[class_id],
+                value_count=value_counts[class_id],
+            ))
+        return result
+
     def load_records(
         self,
         groups: Iterable[OcdRepositorySeries],
@@ -390,14 +441,18 @@ class OcdRepositoryTextSourceLoader:
         selected = list(groups)
         records = []
         issues = []
+        classifications = []
         for index, group in enumerate(selected, start=1):
             if cancel_event is not None and cancel_event.is_set():
                 return OcdSeriesLoadResult(tuple(records), tuple(issues), True, len(selected))
             try:
                 records.extend(self._records_for_series(group))
+                classifications.extend(self._classification_report_for_series(group))
             except Exception as error:
                 issues.append(OcdSeriesLoadIssue(group.series_id, group.series_name, str(error)))
             finally:
                 if progress is not None:
                     progress(group.series_name, index, len(selected))
-        return OcdSeriesLoadResult(tuple(records), tuple(issues), False, len(selected))
+        return OcdSeriesLoadResult(
+            tuple(records), tuple(issues), False, len(selected), tuple(classifications)
+        )
