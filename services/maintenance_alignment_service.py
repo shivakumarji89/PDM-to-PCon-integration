@@ -273,17 +273,14 @@ class MaintenanceAlignmentService(BaseService):
             return 0
 
         overrides = dict(getattr(pdm_snapshot, "base_length_overrides", {}) or {})
-        applied = 0
+        previous_overrides = dict(overrides)
         for article, mdb_article, _reason in cls.resolve_articles(
             pdm_snapshot, mdb_import_snapshot
         ):
             if mdb_article is None:
                 continue
             code = str(article.code or "").strip()
-            length = len(str(mdb_article.code).strip())
-            if overrides.get(code) != length:
-                overrides[code] = length
-                applied += 1
+            overrides[code] = len(str(mdb_article.code).strip())
 
         # Explicit user edits are durable project decisions. Apply them after
         # released-MDB defaults so reopening Maintenance cannot silently replace
@@ -299,12 +296,15 @@ class MaintenanceAlignmentService(BaseService):
             if code not in article_codes or value is None:
                 continue
             length = max(0, int(value))
-            if overrides.get(code) != length:
-                overrides[code] = length
-                applied += 1
+            overrides[code] = length
 
         pdm_snapshot.base_length_overrides = overrides
-        return applied
+        # Count changed article boundaries after precedence has been resolved,
+        # not intermediate MDB/manual writes to the same article.
+        return sum(
+            1 for code in set(previous_overrides) | set(overrides)
+            if previous_overrides.get(code) != overrides.get(code)
+        )
 
     def align(self, state: MaintenanceSnapshot) -> MaintenanceAlignment:
         """Relate each Maintenance PDM article to its released MDB base article."""
