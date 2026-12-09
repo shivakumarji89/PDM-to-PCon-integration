@@ -311,31 +311,8 @@ class TextMasterScanService:
         return self.staging.list_staging(refresh_run_id)
 
     def apply_exact_matches(self, refresh_run_id: str, actor: str = "Text Master Scan") -> int:
-        """Apply all pending exact matches, counting every mapped occurrence once.
-
-        The repository propagates one exact category/text decision to identical
-        pending exact rows across series. Re-read staging after each decision so
-        already-propagated rows are not submitted a second time.
-        """
-        applied = 0
-        while True:
-            pending = [
-                row for row in self.staging.list_staging(refresh_run_id)
-                if row["classification"] == "exact_match"
-                and row["review_status"] == "pending"
-            ]
-            if not pending:
-                return applied
-            row = pending[0]
-            same_term_count = sum(
-                1 for candidate in pending
-                if candidate["category"] == row["category"]
-                and candidate["source_text"] == row["source_text"]
-            )
-            self.staging.apply_mapping(
-                row["staging_id"], row["matched_master_text_id"], actor
-            )
-            applied += same_term_count
+        """Atomically map all pending exact matches in a refresh run."""
+        return self.staging.apply_exact_matches(refresh_run_id, actor)
 
     def approve_standardisation(self, staging_id: str, master_text_id: str,
                                 actor: str = "Text Master Reviewer"):
