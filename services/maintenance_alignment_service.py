@@ -93,6 +93,13 @@ class MaintenanceAlignmentService(BaseService):
             manual[code] = max(0, int(value))
         snapshot.manual_base_length_overrides = manual
 
+        live_overrides = dict(getattr(snapshot, "base_length_overrides", {}) or {})
+        if value is None:
+            live_overrides.pop(code, None)
+        else:
+            live_overrides[code] = max(0, int(value))
+        snapshot.base_length_overrides = live_overrides
+
         # Keep the durable/base view in sync as well. While a Maintenance scope
         # is active, the serializer writes this baseline rather than the live
         # MDB overlay, and restore_pdm_scope returns to the same user decision.
