@@ -232,6 +232,11 @@ class RelationMdbExportService(BaseService):
             "object_max": "SELECT MAX(com_RelObjID) AS max_id FROM tCOMd_RelObj",
             "relation_max": "SELECT MAX(com_RelationID) AS max_id FROM tCOMd_Relation",
             "link_max": "SELECT MAX(com_RelObjRelID) AS max_id FROM tCOMd_RelObjRel",
+            # Older sessions may not have captured Relation donor defaults.
+            # Read live rows as a backward-compatible fallback for those sessions.
+            "object_proto": "SELECT TOP 1 * FROM tCOMd_RelObj",
+            "relation_proto": "SELECT TOP 1 * FROM tCOMd_Relation",
+            "link_proto": "SELECT TOP 1 * FROM tCOMd_RelObjRel",
         }
         try:
             data = db.read_tables(session.mdb_path, tables)
@@ -254,9 +259,23 @@ class RelationMdbExportService(BaseService):
         # Relation tables carry category/manufacturer-specific defaults beyond
         # the relationship columns populated below. Unlike Text, do not invent
         # these fields when the session has no donor row.
-        object_proto = dict(session.prototypes.get("tCOMd_RelObj", {}))
-        relation_proto = dict(session.prototypes.get("tCOMd_Relation", {}))
-        link_proto = dict(session.prototypes.get("tCOMd_RelObjRel", {}))
+        def donor(table: str, key: str, primary_key: str) -> dict[str, Any]:
+            # Prefer the session's captured defaults. For sessions created before
+            # Relation tables were included in prototype capture, fall back to a
+            # live donor row in the destination MDB. Never mutate existing rows.
+            proto = dict(session.prototypes.get(table, {}) or {})
+            if not proto:
+                rows = data.get(key) or []
+                if rows:
+                    proto = dict(rows[0])
+                    proto.pop(primary_key, None)
+            for column in [name for name in proto if str(name).lower().startswith("sys_tmp")]:
+                proto.pop(column, None)
+            return proto
+
+        object_proto = donor("tCOMd_RelObj", "object_proto", "com_RelObjID")
+        relation_proto = donor("tCOMd_Relation", "relation_proto", "com_RelationID")
+        link_proto = donor("tCOMd_RelObjRel", "link_proto", "com_RelObjRelID")
         if not object_proto or not relation_proto or not link_proto:
             missing = [table for table, proto in (
                 ("tCOMd_RelObj", object_proto),
