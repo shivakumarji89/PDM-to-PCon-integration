@@ -636,6 +636,26 @@ def test_manual_base_length_edit_survives_project_reopen_and_maintenance_scope(t
     assert pdm.base_length_overrides["ABC100S"] == 5
 
 
+def test_development_manual_base_length_edit_is_project_data(tmp_path):
+    ctx = _adopt_context()
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.DEVELOPMENT
+    page.refresh()
+    page._group_check.setChecked(False)
+
+    row = next(
+        row for row in _article_row_indexes(page)
+        if page._table.item(row, 0).text() == "ABC100S"
+    )
+    page._table.item(row, 1).setText("5")
+
+    assert ctx.pdm_snapshot.manual_base_length_overrides["ABC100S"] == 5
+    path = ctx.project_service.save_project(tmp_path / "development-base-length.mkproj")
+    project = ctx.project_service.read_project(path)
+    assert project.pdm_snapshot.base_length_overrides["ABC100S"] == 5
+    assert project.pdm_snapshot.manual_base_length_overrides["ABC100S"] == 5
+
+
 def test_incomplete_range_warning_does_not_load_inactive_products():
     """The partial-range warning is informational: no automatic completion."""
     ctx = _adopt_context(blocked=True)
