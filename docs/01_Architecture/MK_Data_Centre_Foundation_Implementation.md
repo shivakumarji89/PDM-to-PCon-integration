@@ -37,7 +37,7 @@
 ## Deliberately not included
 
 - No changes to existing workflow navigation; the standalone administration window is opened from Tools.
-- No ApplicationContext or project/Snapshot integration.
+- No coupling to the active Workbench ApplicationContext, project, or Snapshot; the PDM batch loader creates a separate short-lived context solely to read selected series.
 - The Text Workflow action still scans the active Snapshot only; multi-series loading is launched from Data Centre > Refresh Centre.
 - No MDB export or PDM changes.
 - No translation generation, fuzzy matching, or automatic source replacement.
