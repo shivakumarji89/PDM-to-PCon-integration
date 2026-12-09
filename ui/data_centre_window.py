@@ -619,7 +619,9 @@ class OcdClassReviewDialog(QDialog):
                 mapping.addItem(category, category)
             current = entry.get("category", "Unclassified")
             mapping.setCurrentIndex(max(0, mapping.findData(current)))
-            mapping.setEnabled(current == "Unclassified")
+            mapping.setEnabled(
+                current == "Unclassified" or bool(entry.get("is_overridden", False))
+            )
             self.table.setCellWidget(row, 7, mapping)
             self.mapping_controls.append((entry, mapping))
         layout.addWidget(self.table, 1)
