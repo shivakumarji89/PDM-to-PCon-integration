@@ -174,7 +174,18 @@ class TextMasterScanService:
             matched_id, suggestions = None, []
             review_status = "pending"
             mapped_master = None
-            if existing is not None and existing["source_text"] == text:
+            existing_context = {}
+            if existing is not None:
+                try:
+                    existing_context = json.loads(existing.get("source_context_json") or "{}")
+                except (TypeError, ValueError):
+                    existing_context = {}
+            source_metadata_unchanged = existing_context == item["source_context"]
+            if (
+                existing is not None
+                and existing["source_text"] == text
+                and source_metadata_unchanged
+            ):
                 mapped_master = master_by_id.get(existing["master_text_id"])
             if (
                 mapped_master is not None
@@ -201,7 +212,9 @@ class TextMasterScanService:
                         "similarity": round(score, 4),
                     }]
                 review_status = "mapped"
-                if mode == "incremental":
+                if existing is not None and not source_metadata_unchanged:
+                    review_status = "pending"
+                if mode == "incremental" and source_metadata_unchanged:
                     unchanged_occurrence_ids.append(existing["source_occurrence_id"])
                     unchanged_source_count += 1
                     continue
@@ -215,7 +228,9 @@ class TextMasterScanService:
                 # while the Draft still represents the exact source wording.
                 classification, matched_id = "new_candidate", mapped_master.master_text_id
                 review_status = "draft_created"
-                if mode == "incremental":
+                if existing is not None and not source_metadata_unchanged:
+                    review_status = "pending"
+                if mode == "incremental" and source_metadata_unchanged:
                     unchanged_occurrence_ids.append(existing["source_occurrence_id"])
                     unchanged_source_count += 1
                     continue
