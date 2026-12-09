@@ -123,6 +123,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._module_placeholder)
         self._module_home.module_selected.connect(self._on_module_selected)
         self._module_home.pdm_changes_requested.connect(self._on_check_pdm_changes)
+        self._module_home.data_centre_requested.connect(self._on_open_data_centre)
         self._module_placeholder.back_button.clicked.connect(self._show_module_home)
 
         self._build_pages()
