@@ -108,6 +108,7 @@ class ProgressDialog(DialogTemplate):
             (reporter.product_changed, self._on_product),
             (reporter.step_changed, self._on_step),
             (reporter.progress_changed, self._on_progress),
+            (reporter.indeterminate_changed, self._on_indeterminate),
             (reporter.elapsed_changed, self._on_elapsed),
             (reporter.remaining_changed, self._on_remaining),
             (reporter.finished, self._on_reporter_finished),
@@ -137,6 +138,10 @@ class ProgressDialog(DialogTemplate):
     def _on_progress(self, percent: int) -> None:
         if self._from_bound_reporter():
             self.set_progress(percent)
+
+    def _on_indeterminate(self, busy: bool) -> None:
+        if self._from_bound_reporter():
+            self.set_indeterminate(busy)
 
     def _on_elapsed(self, seconds: int) -> None:
         if self._from_bound_reporter():
@@ -185,6 +190,7 @@ class ProgressDialog(DialogTemplate):
         self.set_family("-")
         self.set_product("-")
         self.set_step("-")
+        self.set_indeterminate(False)
         self.set_progress(0)
         self.set_elapsed(0)
         self.set_remaining(0)
@@ -210,6 +216,11 @@ class ProgressDialog(DialogTemplate):
 
     def set_step(self, text: str) -> None:
         self._progress_card.set_operation(text or "-")
+
+    def set_indeterminate(self, busy: bool) -> None:
+        """Show a busy bar and suppress the percentage when no total is known."""
+        self._progress_card.set_indeterminate(busy)
+        self._percent.setText("LIVE" if busy else "0%")
 
     def set_progress(self, percent: int) -> None:
         value = max(0, min(100, int(percent)))
@@ -239,6 +250,7 @@ class ProgressDialog(DialogTemplate):
         """Put the dialog into its terminal state, then auto-close it shortly
         after so the popup dismisses itself once the load completes."""
         self._finished = True
+        self.set_indeterminate(False)
         self.set_remaining(0)
         if success:
             self.set_progress(100)
