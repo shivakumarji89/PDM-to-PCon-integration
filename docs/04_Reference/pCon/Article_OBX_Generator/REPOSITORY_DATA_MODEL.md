@@ -69,7 +69,7 @@ Names are exactly the descriptor field names (Verified against `dalby`; identica
 | `propertytext`, `propvaluetext` (descriptor only) | `textnr`, `language`, `line_nr`, `line_fmt`, `text` | Property and value labels. |
 | `rounding` | `id`, `nr`, `min`, `max`, `type`, `precision`, `add_before`, `add_after` | Present but **not used** by the generator (see Limitations). |
 | `version` | `format_version`, `rel_coding`, `data_version`, `date_from`, `date_to`, `region`, `varcond_var`, `placeholder_on`, `tables`, `comment` | Read-only metadata; not interpreted. Dalby: `4.2;OCD_4;1.34.7;20200106;99991231;ANY;;0;<22 tables>;`. |
-| `articletaxes`, `artlongtext`, `classification`, `packaging`, `pricetext`, `propclasstext`, `prophinttext`, `taxscheme`, `usermessage` | — | Present; **not read**. |
+| `articletaxes`, `artlongtext`, `classification`, `packaging`, `pricetext`, `prophinttext`, `taxscheme`, `usermessage` | — | Present; **not read** by the Article OBX Generator. `propclasstext` is read by the Data Centre OCD Text Master adapter to classify property classes from linked English descriptions. |
 
 ### Relationship diagram
 
