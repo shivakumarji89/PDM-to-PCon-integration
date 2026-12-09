@@ -165,6 +165,9 @@ class _SeriesScanWorker(QRunnable):
                     type(loaded)(loaded.snapshots, loaded.issues, True), None
                 )
                 return
+            self.signals.progress.emit(
+                "Comparing loaded series against Text Master", len(self.groups), len(self.groups)
+            )
             scanner = TextMasterScanService(DataCentreDatabase())
             result = scanner.scan_snapshots(loaded.snapshots, mode=self.mode)
             auto_mapping_warning = ""
@@ -376,7 +379,12 @@ class MultiSeriesScanDialog(QDialog):
     def _on_scan_progress(self, name, current, total):
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(current)
-        self.status.setText(f"Loading series {current:,} of {total:,}: {name}")
+        if name == "Comparing loaded series against Text Master":
+            self.cancel_button.setEnabled(False)
+            self.cancel_button.setText("Working...")
+            self.status.setText("Comparing source text and applying exact approved matches...")
+        else:
+            self.status.setText(f"Loading series {current:,} of {total:,}: {name}")
 
     def _on_scan_finished(self, loaded, scan_result):
         self._scan_pending = False
