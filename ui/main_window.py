@@ -929,7 +929,7 @@ class MainWindow(QMainWindow):
         from ui.data_centre_window import DataCentreWindow
 
         try:
-            window = DataCentreWindow(self)
+            window = DataCentreWindow(self, context=self._context)
         except Exception as error:
             QMessageBox.critical(
                 self, "MK Data Centre",
