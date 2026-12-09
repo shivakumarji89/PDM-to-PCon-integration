@@ -175,7 +175,11 @@ class TextMdbExportService(BaseService):
                 )
                 if code:
                     source_name = self._key(f"{key}_{code}")
-                    target_name = f"{property_text_key}_{code}"
+                    class_value = class_values_by_id.get(value_id)
+                    target_name = (
+                        str(getattr(class_value, "text_block", "") or "").strip()
+                        or f"{property_text_key}_{code}"
+                    )
                     selected_names.add(("propvalue", source_name))
                     text_name_aliases[("propvalue", source_name)] = (
                         "propvalue", target_name
@@ -198,7 +202,15 @@ class TextMdbExportService(BaseService):
                 code = str(getattr(value, "code", "") or "").strip().replace("#", "")
                 if code:
                     source_name = self._key(f"{key}_{code}")
-                    target_name = f"{option_text_key}_{code}"
+                    class_value = next(
+                        (cv for cv in (getattr(assignment, "values", []) or [])
+                         if str(getattr(cv, "value_id", "") or "") == value_id),
+                        None,
+                    )
+                    target_name = (
+                        str(getattr(class_value, "text_block", "") or "").strip()
+                        or f"{option_text_key}_{code}"
+                    )
                     selected_names.add(("optionvalue", source_name))
                     text_name_aliases[("optionvalue", source_name)] = (
                         "optionvalue", target_name
@@ -607,7 +619,10 @@ class TextMdbExportService(BaseService):
                     code = normalize_value_code(raw_code)
                     if not code:
                         continue
-                    value_text_name = self._key(f"{text_block_name(source_name)}_{code}")
+                    value_text_name = self._key(
+                        str(getattr(source_value, "text_block", "") or "").strip()
+                        or f"{text_block_name(source_name)}_{code}"
+                    )
                     value_text_id = (
                         text_id_by_key.get(("propvalue", value_text_name))
                         or text_id_by_key.get(("optionvalue", value_text_name))
