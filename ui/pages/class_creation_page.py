@@ -660,10 +660,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         vh = self._attr_values.horizontalHeader()
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in (1, 2, 3):
+        for col in (1, 2, 3, 4):
             vh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        vh.resizeSection(3, 26)
+        vh.resizeSection(4, 26)
 
         value_toolbar = QWidget(self)
         value_layout = QHBoxLayout(value_toolbar)
@@ -1172,8 +1172,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     status_cell.setToolTip(
                         "\n".join(part for part in (status_cell.toolTip(), row_reason) if part))
 
+            text_block_item = QTableWidgetItem(
+                (getattr(cv, "text_block", "") or "").strip()
+                or (f"{getattr(cls_prop, 'text_block', '')}_{(sliced or '').strip()}" if cls_prop and (sliced or "").strip() else "")
+            )
+            text_block_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
+            text_block_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
+            self._attr_values.setItem(row, 2, text_block_item)
             self._attr_values.setItem(
-                row, 2, QTableWidgetItem(self._value_relation_object(prop, value))
+                row, 3, QTableWidgetItem(self._value_relation_object(prop, value))
             )
             width = max(0, int(getattr(cls_prop, "width", 0) or 0))
             status, status_ok = _attribute_value_status(
@@ -1186,7 +1193,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             status_item.setToolTip(status)
             status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._attr_values.setItem(row, 3, status_item)
+            self._attr_values.setItem(row, 4, status_item)
         self._attr_values.resizeRowsToContents()
         self._populating = False
 
@@ -1238,12 +1245,22 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._active_group_name = group_name or self._active_group_name
 
     def _on_attribute_value_changed(self, item: QTableWidgetItem) -> None:
-        if self._populating or item.column() != 1:
+        if self._populating or item.column() not in (1, 2):
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
         if not meta:
+            meta = self._attr_values.item(item.row(), 0).data(Qt.ItemDataRole.UserRole)
+        if not meta:
             return
         prop, value, cv, group_name = meta
+        if item.column() == 2:
+            if cv is None:
+                self._commit_property_inferred(value, group_name)
+                cv = self._class_value_for(str(prop.id), str(value.id), group_name)
+            if cv is not None:
+                cv.text_block = item.text().strip()
+                self._context.snapshot_manager.mark_modified()
+            return
         if is_genuine_order_code(value):
             # A genuine PDM Order Code is never overwritten from Class Creation.
             self._populate_visible_values(prop, group_name, None)
@@ -1380,10 +1397,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh = self._opt_values.horizontalHeader()
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in (1, 2, 3):
+        for col in (1, 2, 3, 4):
             vh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        vh.resizeSection(3, 26)
+        vh.resizeSection(4, 26)
 
         value_panel = QWidget(self)
         vl = QVBoxLayout(value_panel)
@@ -1459,10 +1476,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh = self._visual_values.horizontalHeader()
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in (1, 2, 3):
+        for col in (1, 2, 3, 4):
             vh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        vh.resizeSection(3, 26)
+        vh.resizeSection(4, 26)
 
         value_panel = QWidget(self)
         vl = QVBoxLayout(value_panel)
@@ -3592,18 +3609,25 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cv is not None and getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT:
                 sliced_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable)
             self._opt_values.setItem(row, 1, sliced_item)
-            self._opt_values.setItem(row, 2, QTableWidgetItem(self._value_relation_object(option, value)))
+            cv = next((v for v in (cls_prop.values if cls_prop else []) if str(getattr(v, "value_id", "")) == str(getattr(value, "id", ""))), None)
+            text_item = QTableWidgetItem(
+                (getattr(cv, "text_block", "") or "").strip()
+                or (f"{getattr(cls_prop, 'text_block', '')}_{(getattr(cv, 'code', '') or value.code or '').strip()}" if cls_prop else "")
+            )
+            text_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
+            self._opt_values.setItem(row, 2, text_item)
+            self._opt_values.setItem(row, 3, QTableWidgetItem(self._value_relation_object(option, value)))
             status = "Active" if (value.code or "").strip() else "Needs code"
             status_item = QTableWidgetItem()
             status_item.setIcon(_status_icon(bool((value.code or "").strip())))
             status_item.setToolTip(status)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._opt_values.setItem(row, 3, status_item)
+            self._opt_values.setItem(row, 4, status_item)
         self._opt_values.resizeRowsToContents()
         self._populating = False
 
     def _on_option_value_changed(self, item: QTableWidgetItem) -> None:
-        if self._populating or item.column() != 1:
+        if self._populating or item.column() not in (1, 2):
             return
         rows = self._opt_master.selectionModel().selectedRows()
         if not rows:
@@ -3620,7 +3644,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         cls_prop = next((a for a in (cls.properties if cls else []) if str(a.property_id) == str(option.id)), None)
         cv = next((v for v in (cls_prop.values if cls_prop else []) if str(getattr(v, "value_id", "")) == str(getattr(value, "id", ""))), None)
         if cv is not None:
-            cv.code = item.text().strip()
+            if item.column() == 1:
+                cv.code = item.text().strip()
+            else:
+                cv.text_block = item.text().strip()
             self._context.snapshot_manager.mark_modified()
             self._populate_visible_option_values(option, group_name)
 
@@ -3702,7 +3729,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self.refresh()
 
     def _on_visual_value_changed(self, item: QTableWidgetItem) -> None:
-        if self._populating or item.column() not in (0, 1):
+        if self._populating or item.column() not in (0, 1, 2):
             return
         rows = self._visual_master.selectionModel().selectedRows()
         if not rows:
@@ -3716,6 +3743,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if cls_prop is None or item.row() >= len(cls_prop.values):
             return
         cv = cls_prop.values[item.row()]
+        if item.column() == 2:
+            cv.text_block = item.text().strip()
+            self._context.snapshot_manager.mark_modified()
+            return
         if item.column() == 0:
             self._context.engineering_class_service.set_value_name(
                 self._context.active_snapshot, cls.id, definition.id, cv.code, item.text().strip()
@@ -3849,14 +3880,20 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_values.setItem(row, 0, QTableWidgetItem(cv.value or ""))
             self._visual_values.setItem(row, 1, QTableWidgetItem(cv.code or ""))
             relation = self._relation_object(definition.name)
-            self._visual_values.setItem(row, 2, QTableWidgetItem(
+            text_item = QTableWidgetItem(
+                (getattr(cv, "text_block", "") or "").strip()
+                or (f"{getattr(cls_prop, 'text_block', '')}_{(cv.code or '').strip()}" if cls_prop and (cv.code or "").strip() else "")
+            )
+            text_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
+            self._visual_values.setItem(row, 2, text_item)
+            self._visual_values.setItem(row, 3, QTableWidgetItem(
                 f"{relation}_{cv.code.strip()}" if (cv.code or "").strip() else ""
             ))
             status_item = QTableWidgetItem()
             status_item.setIcon(_status_icon(bool((cv.code or "").strip())))
             status_item.setToolTip("Active" if (cv.code or "").strip() else "Needs code")
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._visual_values.setItem(row, 3, status_item)
+            self._visual_values.setItem(row, 4, status_item)
         self._visual_values.resizeRowsToContents()
         self._populating = False
 
