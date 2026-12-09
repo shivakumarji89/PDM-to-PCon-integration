@@ -195,11 +195,20 @@ class TextMasterScanRepository:
                  stage["source_entity_id"], stage["source_field"], stage["source_text"], now, now,
                  json.dumps(stage.get("source_context", {}), ensure_ascii=False, sort_keys=True)),
             )
-            after = {"source_occurrence_id": occurrence_id, "master_text_id": master_text_id,
-                     "source_system": stage["source_system"], "series_id": stage["series_id"],
-                     "source_entity_type": stage["source_entity_type"],
-                     "source_entity_id": stage["source_entity_id"], "source_field": stage["source_field"],
-                     "source_text": stage["source_text"]}
+            after = {
+                "source_occurrence_id": occurrence_id,
+                "master_text_id": master_text_id,
+                "source_system": stage["source_system"],
+                "manufacturer": stage["manufacturer"],
+                "series_id": stage["series_id"],
+                "series_name": stage["series_name"],
+                "source_entity_type": stage["source_entity_type"],
+                "source_entity_id": stage["source_entity_id"],
+                "source_field": stage["source_field"],
+                "source_text": stage["source_text"],
+                "source_context": stage.get("source_context", {}),
+                "is_active": 1,
+            }
             _audit(connection, occurrence_id, "source_occurrence_mapped", None, after, actor,
                    entity_type="text_source_occurrence")
             return occurrence_id
