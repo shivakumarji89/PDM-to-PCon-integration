@@ -126,6 +126,11 @@ class TextMdbExportService(BaseService):
                         )
         blocks = self.context.engineering_text_service.ensure_text_blocks(snapshot)
         selected_names: set[tuple[str, str]] = set()
+        # Class Creation owns the target Text-block keys. EngineeringTextService
+        # derives source blocks from PDM names, so keep an explicit source->target
+        # map and rename only the selected copies for this export. This leaves the
+        # user's editable snapshot text blocks untouched.
+        text_name_aliases: dict[tuple[str, str], tuple[str, str]] = {}
         # Article descriptions are keyed by the base article code.
         for code in base_codes:
             selected_names.add(("artshort", self._key(code)))
@@ -140,7 +145,10 @@ class TextMdbExportService(BaseService):
                 continue
             key = text_block_name(assignment_property_names.get(str(prop_id), prop.name))
             property_text_key = assignment_text_names.get(str(prop_id), key)
-            selected_names.add(("property", self._key(property_text_key)))
+            selected_names.add(("property", self._key(key)))
+            text_name_aliases[("property", self._key(key))] = (
+                "property", self._key(property_text_key)
+            )
             for value in getattr(prop, "values", []) or []:
                 value_id = str(getattr(value, "id", "") or "")
                 allowed = scope.property_value_ids.get(str(prop_id))
@@ -149,14 +157,22 @@ class TextMdbExportService(BaseService):
                 code = (str(getattr(value, "code", "") or "").strip()
                         or str(value_code_map.get(value_id, "") or "")).replace("#", "")
                 if code:
-                    selected_names.add(("propvalue", self._key(f"{key}_{code}")))
+                    source_name = self._key(f"{key}_{code}")
+                    target_name = self._key(f"{property_text_key}_{code}")
+                    selected_names.add(("propvalue", source_name))
+                    text_name_aliases[("propvalue", source_name)] = (
+                        "propvalue", target_name
+                    )
         for option_id in scope.option_ids:
             option = option_by_id.get(str(option_id))
             if option is None:
                 continue
             key = text_block_name(assignment_property_names.get(str(option_id), option.name))
             option_text_key = assignment_text_names.get(str(option_id), key)
-            selected_names.add(("option", self._key(option_text_key)))
+            selected_names.add(("option", self._key(key)))
+            text_name_aliases[("option", self._key(key))] = (
+                "option", self._key(option_text_key)
+            )
             for value in getattr(option, "values", []) or []:
                 value_id = str(getattr(value, "id", "") or "")
                 allowed = scope.option_value_ids.get(str(option_id))
@@ -164,7 +180,12 @@ class TextMdbExportService(BaseService):
                     continue
                 code = str(getattr(value, "code", "") or "").strip().replace("#", "")
                 if code:
-                    selected_names.add(("optionvalue", self._key(f"{key}_{code}")))
+                    source_name = self._key(f"{key}_{code}")
+                    target_name = self._key(f"{option_text_key}_{code}")
+                    selected_names.add(("optionvalue", source_name))
+                    text_name_aliases[("optionvalue", source_name)] = (
+                        "optionvalue", target_name
+                    )
 
         # Match ArticleMdbExportService's price-base-first mapping for
         # article descriptions. EngineeringTextService's display keys use the
@@ -216,11 +237,29 @@ class TextMdbExportService(BaseService):
         } | {
             ("artlong", self._key(block.name)) for block in article_text_blocks
         }
-        chosen = [
-            b for b in blocks
-            if (self._key(b.type_code), self._key(b.name)) in selected_names
-            and (self._key(b.type_code), self._key(b.name)) not in article_text_keys
-        ] + article_text_blocks
+        chosen = []
+        alias_sources: dict[tuple[str, str], tuple[str, str]] = {}
+        for block in blocks:
+            source_key = (self._key(block.type_code), self._key(block.name))
+            if source_key not in selected_names or source_key in article_text_keys:
+                continue
+            target = text_name_aliases.get(source_key)
+            if target is None or target[1] == source_key[1]:
+                chosen.append(block)
+                continue
+            previous = alias_sources.get(target)
+            if previous is not None and previous != source_key:
+                return {"ok": False, "error": (
+                    f"Class Creation Text-block key collision: multiple source blocks "
+                    f"map to '{target[1]}'. Give these properties distinct Text-block keys."
+                )}
+            alias_sources[target] = source_key
+            import copy
+            alias = copy.copy(block)
+            alias.name = target[1]
+            alias.translations = dict(getattr(block, "translations", {}) or {})
+            chosen.append(alias)
+        chosen += article_text_blocks
         if not chosen:
             return {"ok": False, "error": "No Text blocks are related to the selected articles."}
 
