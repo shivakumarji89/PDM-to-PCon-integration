@@ -659,6 +659,9 @@ class DataCentreWindow(QDialog):
     def __init__(self, parent=None, context=None):
         super().__init__(parent)
         self.context = context
+        self._staging_page = 0
+        self._staging_page_size = 500
+        self._staging_run_id = None
         self.setWindowTitle("MK Data Centre")
         self.setMinimumSize(960, 640)
         self.resize(1160, 760)
@@ -841,6 +844,17 @@ class DataCentreWindow(QDialog):
         self.scan_staging.itemSelectionChanged.connect(self._update_scan_actions)
         layout.addWidget(self.scan_staging, 2)
 
+        staging_paging = QHBoxLayout()
+        self.staging_previous_button = QPushButton("Previous 500")
+        self.staging_previous_button.clicked.connect(self._previous_staging_page)
+        self.staging_page_label = QLabel("No staging rows")
+        self.staging_next_button = QPushButton("Next 500")
+        self.staging_next_button.clicked.connect(self._next_staging_page)
+        staging_paging.addWidget(self.staging_previous_button)
+        staging_paging.addWidget(self.staging_page_label, 1)
+        staging_paging.addWidget(self.staging_next_button)
+        layout.addLayout(staging_paging)
+
         actions = QHBoxLayout()
         self.apply_exact_button = QPushButton("Apply Exact Matches")
         self.map_suggestion_button = QPushButton("Map Selected Suggestion")
@@ -975,9 +989,36 @@ class DataCentreWindow(QDialog):
         item = self.scan_runs.item(rows[0].row(), 0)
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
+    def _previous_staging_page(self):
+        if self._staging_page > 0:
+            self._staging_page -= 1
+            self.refresh_staging()
+
+    def _next_staging_page(self):
+        self._staging_page += 1
+        self.refresh_staging()
+
     def refresh_staging(self):
         run_id = self._selected_run_id()
-        rows = self.scan_service.list_staging(run_id) if run_id else []
+        if run_id != self._staging_run_id:
+            self._staging_run_id = run_id
+            self._staging_page = 0
+        counts = self.scan_service.count_staging(run_id) if run_id else {"total": 0}
+        total = counts["total"]
+        offset = self._staging_page * self._staging_page_size
+        if total and offset >= total:
+            self._staging_page = max(0, (total - 1) // self._staging_page_size)
+            offset = self._staging_page * self._staging_page_size
+        rows = self.scan_service.list_staging(
+            run_id, limit=self._staging_page_size, offset=offset
+        ) if run_id else []
+        first = offset + 1 if rows else 0
+        last = offset + len(rows)
+        self.staging_page_label.setText(
+            f"Showing {first:,}-{last:,} of {total:,} staging rows (500 per page)"
+        )
+        self.staging_previous_button.setEnabled(self._staging_page > 0)
+        self.staging_next_button.setEnabled(last < total)
         self.scan_staging.setSortingEnabled(False)
         self.scan_staging.setRowCount(0)
         for stage in rows:
@@ -1016,25 +1057,20 @@ class DataCentreWindow(QDialog):
         if item is None:
             return None
         staging_id = item.data(Qt.ItemDataRole.UserRole)
-        run_id = self._selected_run_id()
-        return next(
-            (row for row in self.scan_service.list_staging(run_id) if row["staging_id"] == staging_id),
-            None,
-        ) if run_id else None
+        return self.scan_service.get_staging(staging_id)
 
     def _update_scan_actions(self):
         stage = self._selected_staging() if hasattr(self, "scan_staging") else None
         run_id = self._selected_run_id() if hasattr(self, "scan_runs") else None
-        pending = [
-            row for row in self.scan_service.list_staging(run_id)
-            if row["review_status"] == "pending"
-        ] if run_id else []
+        counts = self.scan_service.count_staging(run_id) if run_id else {
+            "pending": 0, "pending_exact": 0
+        }
         if hasattr(self, "review_classes_button"):
             self.review_classes_button.setEnabled(
                 bool(self._selected_run_scope().get("classification_report"))
             )
         if hasattr(self, "apply_exact_button"):
-            self.apply_exact_button.setEnabled(any(row["classification"] == "exact_match" for row in pending))
+            self.apply_exact_button.setEnabled(counts["pending_exact"] > 0)
             self.map_suggestion_button.setEnabled(
                 stage is not None and stage["review_status"] == "pending"
                 and stage["classification"] == "possible_standardisation"
