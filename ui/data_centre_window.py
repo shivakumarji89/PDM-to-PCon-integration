@@ -968,9 +968,14 @@ class DataCentreWindow(QDialog):
         stage = self._selected_staging()
         if stage is None:
             return
+        prompt = (
+            "Resolve this conflict by creating or reusing a Draft for the source wording?"
+            if stage["classification"] == "conflict"
+            else "Create or reuse a Draft Text Master entry for this exact category and English text?"
+        )
         answer = QMessageBox.question(
-            self, "Create Draft",
-            f"Create or reuse a Draft Text Master entry for this exact category and English text?\n\n{stage['source_text']}",
+            self, "Create / Reuse Draft",
+            f"{prompt}\n\n{stage['source_text']}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
