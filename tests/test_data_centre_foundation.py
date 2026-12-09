@@ -874,3 +874,22 @@ def test_schema_v2_migrates_to_v3_with_traceability_and_class_review_tables(tmp_
         assert migrated.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ocd_classification_overrides'"
         ).fetchone() is not None
+
+
+def test_refresh_staging_supports_pagination_and_comparison_progress(service):
+    scanner = TextMasterScanService(service.database)
+    progress = []
+    records = [
+        _source_record("Unique text {}".format(index), "P-PAGE-{}".format(index), series_id="SER-PAGE")
+        for index in range(5)
+    ]
+
+    result = scanner.scan(records, progress=lambda stage, current, total: progress.append((stage, current, total)))
+    counts = scanner.count_staging(result.refresh_run_id)
+    first_page = scanner.list_staging(result.refresh_run_id, limit=2, offset=0)
+    second_page = scanner.list_staging(result.refresh_run_id, limit=2, offset=2)
+
+    assert counts["total"] == 5
+    assert len(first_page) == len(second_page) == 2
+    assert first_page[0]["staging_id"] != second_page[0]["staging_id"]
+    assert progress[-1] == ("Comparing OCD text records against Text Master", 5, 5)
