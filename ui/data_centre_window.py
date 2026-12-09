@@ -410,7 +410,7 @@ class MultiSeriesScanDialog(QDialog):
         self.scan_button.setEnabled(bool(self._selected_groups()))
         if loaded.cancelled:
             self.status.setText(
-                f"Cancelled. Loaded {loaded.series_count:,} series; no refresh run was created."
+                f"Cancelled while processing {loaded.series_count:,} selected series; no refresh run was created."
             )
             return
         if loaded.issues:
