@@ -1,4 +1,5 @@
 """Isolated tests for the Data Centre SQLite foundation and Text Master domain."""
+import json
 import sqlite3
 import pytest
 from data_centre.domains.text_master import ConcurrencyError, DuplicateTextError, InvalidTextEntryError, TextCategory, TextMasterService, TextMasterStatus
