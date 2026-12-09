@@ -3603,26 +3603,49 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 break
 
     def _populate_visible_option_values(self, option, group_name=None) -> None:
+        """Render option values without repeatedly scanning the class values.
+
+        Fabric-colour options can contain thousands of values. The old per-row
+        linear lookup made selection quadratic and blocked the GUI. Resolve the
+        class assignment once, index its values once, and allocate rows once.
+        """
         self._populating = True
+        values = _by_display_order(list(getattr(option, "values", []) or []))
         self._opt_values.clearContents()
-        self._opt_values.setRowCount(0)
-        for value in _by_display_order(list(getattr(option, "values", []) or [])):
-            row = self._opt_values.rowCount()
-            self._opt_values.insertRow(row)
+        self._opt_values.setRowCount(len(values))
+
+        cls = self._options_class_for_group(group_name)
+        cls_prop = next(
+            (a for a in (cls.properties if cls else [])
+             if str(a.property_id) == str(option.id)),
+            None,
+        )
+        class_values_by_id = {
+            str(getattr(value, "value_id", "")): value
+            for value in (getattr(cls_prop, "values", []) or [])
+        }
+        option_text_block = (
+            str(getattr(cls_prop, "text_block", "") or "").strip()
+            or self._text_block(option.name)
+        )
+        editable = getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT
+
+        for row, value in enumerate(values):
+            cv = class_values_by_id.get(str(getattr(value, "id", "")))
             self._opt_values.setItem(row, 0, QTableWidgetItem(value.value or "-"))
-            sliced_item = QTableWidgetItem((value.code or "").strip())
-            sliced_item.setToolTip("Option value code. Edit the Class Creation code in Development.")
-            cls = self._options_class_for_group(group_name)
-            cls_prop = next((a for a in (cls.properties if cls else []) if str(a.property_id) == str(option.id)), None)
-            cv = next((v for v in (cls_prop.values if cls_prop else []) if str(getattr(v, "value_id", "")) == str(getattr(value, "id", ""))), None)
-            if cv is not None and getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT:
-                sliced_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable)
-            self._opt_values.setItem(row, 1, sliced_item)
-            cv = next((v for v in (cls_prop.values if cls_prop else []) if str(getattr(v, "value_id", "")) == str(getattr(value, "id", ""))), None)
-            option_text_block = (
-                str(getattr(cls_prop, "text_block", "") or "").strip()
-                or self._text_block(option.name)
+
+            sliced_item = QTableWidgetItem(
+                (getattr(cv, "code", "") or value.code or "").strip()
             )
+            sliced_item.setToolTip("Option value code. Edit the Class Creation code in Development.")
+            if cv is not None and editable:
+                sliced_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsEditable
+                )
+            self._opt_values.setItem(row, 1, sliced_item)
+
             option_value_code = (getattr(cv, "code", "") or value.code or "").strip()
             option_value_text_block = (
                 f"{option_text_block}_{option_value_code}" if option_value_code else ""
@@ -3632,14 +3655,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             text_item.setToolTip("Editable value Text-block key used by the Text MDB export.")
             self._opt_values.setItem(row, 2, text_item)
-            self._opt_values.setItem(row, 3, QTableWidgetItem(self._value_relation_object(option, value)))
+            self._opt_values.setItem(
+                row, 3, QTableWidgetItem(self._value_relation_object(option, value))
+            )
+
             status = "Active" if (value.code or "").strip() else "Needs code"
             status_item = QTableWidgetItem()
             status_item.setIcon(_status_icon(bool((value.code or "").strip())))
             status_item.setToolTip(status)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self._opt_values.setItem(row, 4, status_item)
-        self._opt_values.resizeRowsToContents()
+
         self._populating = False
 
     def _on_option_value_changed(self, item: QTableWidgetItem) -> None:
