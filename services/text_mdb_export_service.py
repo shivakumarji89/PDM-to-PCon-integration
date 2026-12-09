@@ -18,6 +18,7 @@ from typing import Any
 from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
 from models.text_block import TextBlock
+from models.property_value import normalize_value_code, raw_class_value_code
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
 from services.class_creation_selection_service import build_class_creation_scope
@@ -370,21 +371,13 @@ class TextMdbExportService(BaseService):
 
         # Link property and value text references through the selected
         # class/property natural keys; source IDs are not MDB surrogate IDs.
-        assignments_by_class: dict[str, dict[str, Any]] = {}
-        for article_id in selected:
-            for cls in classes_for_article(snapshot, classes, article_id, base_of=base_of):
-                bucket = assignments_by_class.setdefault(str(cls.name), {})
-                for assignment in getattr(cls, "properties", []) or []:
-                    source_id = str(getattr(assignment, "property_id", "") or "")
-                    if not source_id:
-                        continue
-                    previous = bucket.get(source_id)
-                    if previous is None:
-                        bucket[source_id] = assignment
-                    else:
-                        # Keep the first assignment's metadata; value text scope
-                        # comes from the unioned Article selection below.
-                        pass
+        # Use the same selected-article assignment union as Properties & Values.
+        # A class/property can be reached through several selected articles, and
+        # its ClassValue list must be unioned by value ID before text links resolve.
+        from services.properties_values_mdb_export_service import PropertiesValuesMdbExportService
+        assignments_by_class = PropertiesValuesMdbExportService._assignment_union(
+            snapshot, classes, selected, base_of=base_of
+        )
         class_id_by_name = {
             self._key(row.get("com_ClassName")): row.get("com_ClassID")
             for row in data["classes"]
@@ -447,18 +440,32 @@ class TextMdbExportService(BaseService):
                     property_updates.append({"op": "update", "table": "tCOMd_Property",
                                              "set": {"com_TextID": new_id},
                                              "where": {"com_PropertyID": mdb_prop.get("com_PropertyID")}})
+                # Properties & Values treats the selected ClassValue list as
+                # authoritative and gives a genuine PDM OrderCodeValue precedence
+                # over a stale ClassValue code. Resolve the Text link with exactly
+                # the same source/value identity and precedence.
+                source_values = list(getattr(assignment, "values", []) or [])
+                if not source_values:
+                    if source_id in prop_by_id:
+                        source_values = list(getattr(source_prop, "values", []) or []) or [
+                            value for value in (getattr(snapshot, "property_values", []) or [])
+                            if str(getattr(value, "property_id", "") or "") == source_id
+                        ]
+                    elif source_id in option_by_id:
+                        source_values = list(getattr(source_prop, "values", []) or []) or [
+                            value for value in (getattr(snapshot, "option_values", []) or [])
+                            if str(getattr(value, "option_id", "") or "") == source_id
+                        ]
+                pdm_by_id: dict[str, Any] = {}
                 if source_id in prop_by_id:
-                    source_values = list(getattr(source_prop, "values", []) or []) or [
+                    pdm_values = list(getattr(source_prop, "values", []) or []) + [
                         value for value in (getattr(snapshot, "property_values", []) or [])
                         if str(getattr(value, "property_id", "") or "") == source_id
                     ]
-                elif source_id in option_by_id:
-                    source_values = list(getattr(source_prop, "values", []) or []) or [
-                        value for value in (getattr(snapshot, "option_values", []) or [])
-                        if str(getattr(value, "option_id", "") or "") == source_id
-                    ]
-                else:
-                    source_values = list(getattr(assignment, "values", []) or [])
+                    pdm_by_id = {
+                        str(getattr(value, "id", "") or ""): value
+                        for value in reversed(pdm_values)
+                    }
                 seen_source_values: set[str] = set()
                 for source_value in source_values:
                     value_id = str(getattr(source_value, "value_id", "") or getattr(source_value, "id", "") or "")
@@ -472,7 +479,10 @@ class TextMdbExportService(BaseService):
                     )
                     if allowed is not None and value_id not in allowed:
                         continue
-                    code = str(getattr(source_value, "code", "") or value_code_map.get(value_id, "")).strip().replace("#", "")
+                    raw_code = raw_class_value_code(source_value, pdm_by_id)
+                    if not raw_code and value_id:
+                        raw_code = str(value_code_map.get(value_id, "") or "").strip()
+                    code = normalize_value_code(raw_code)
                     if not code:
                         continue
                     value_text_name = self._key(f"{text_block_name(source_name)}_{code}")
@@ -482,12 +492,21 @@ class TextMdbExportService(BaseService):
                     )
                     if value_text_id is None:
                         continue
-                    raw_code = str(getattr(source_value, "code", "") or value_code_map.get(value_id, "")).strip()
                     value_rows = self._value_rows(
                         values_by_property_code, mdb_prop.get("com_PropertyID"), raw_code, code)
-                    if len(value_rows) != 1:
+                    if not value_rows:
                         return {"ok": False, "error": (
-                            f"Properties & Values must be exported before Text for '{prop_name}={code}'."
+                            f"Text link target is missing for '{class_name}:{prop_name}={code}' "
+                            f"(source value ID {value_id}, MDB property ID {mdb_prop.get('com_PropertyID')}). "
+                            "Properties & Values did not create/reuse the matching value row, or its "
+                            "export code differs from the selected Class Creation value."
+                        )}
+                    if len(value_rows) > 1:
+                        return {"ok": False, "error": (
+                            f"Duplicate MDB value rows found for '{class_name}:{prop_name}={code}' "
+                            f"(MDB property ID {mdb_prop.get('com_PropertyID')}, "
+                            f"source value ID {value_id}, matches {len(value_rows)}). "
+                            "Resolve the duplicate rows before exporting Text."
                         )}
                     new_id, write = link_text(f"value {class_name}:{prop_name}={code}",
                                               value_rows[0].get("com_TextID"), value_text_id)
