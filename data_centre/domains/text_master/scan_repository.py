@@ -27,6 +27,14 @@ class TextMasterScanRepository:
                 ),
             ).fetchone()
 
+    def list_occurrences(self) -> list[dict]:
+        """Load the occurrence index once for an efficient batch scan."""
+        with self.database.read_connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM text_source_occurrences"
+            ).fetchall()
+            return [dict(row) for row in rows]
+
     def touch_occurrences(self, occurrence_ids: list[str]) -> None:
         """Update last-seen metadata for unchanged incremental-scan occurrences."""
         if not occurrence_ids:
