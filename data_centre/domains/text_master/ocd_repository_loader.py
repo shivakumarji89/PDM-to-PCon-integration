@@ -55,6 +55,7 @@ class OcdSeriesLoadResult:
     cancelled: bool = False
     series_count: int = 0
     classifications: tuple["OcdClassClassification", ...] = ()
+    classification_data_complete: bool = True
 
 
 @dataclass(frozen=True)
@@ -447,6 +448,11 @@ class OcdRepositoryTextSourceLoader:
             if text_id:
                 text_ids_by_class[class_id].add(text_id)
         class_texts = _english_texts(self._read_table(group.db_dir, "propclasstext"))
+        descriptions_complete = all(
+            text_id in class_texts
+            for text_ids in text_ids_by_class.values()
+            for text_id in text_ids
+        )
         property_counts = defaultdict(int)
         for row in self._read_table(group.db_dir, "property"):
             property_counts[str(row.get("prop_class") or "").strip()] += 1
@@ -473,7 +479,7 @@ class OcdRepositoryTextSourceLoader:
                 value_count=value_counts[class_id],
                 is_overridden=override is not None,
             ))
-        return result
+        return result, descriptions_complete
 
     def load_records(
         self,
@@ -490,6 +496,7 @@ class OcdRepositoryTextSourceLoader:
         records = []
         issues = []
         classifications = []
+        classification_data_complete = True
         active_db_dir = None
         for index, group in enumerate(selected, start=1):
             current_db_dir = str(group.db_dir.resolve())
@@ -501,13 +508,23 @@ class OcdRepositoryTextSourceLoader:
                 return OcdSeriesLoadResult(tuple(records), tuple(issues), True, len(selected))
             try:
                 self._validate_required_tables(group)
+                schemas = load_schemas(group.db_dir)
+                class_text_schema = schemas.get("propclasstext")
+                if (
+                    class_text_schema is None
+                    or not (group.db_dir / class_text_schema.file).is_file()
+                ):
+                    classification_data_complete = False
                 records.extend(self._records_for_series(group))
-                classifications.extend(self._classification_report_for_series(group))
+                class_report, descriptions_complete = self._classification_report_for_series(group)
+                classifications.extend(class_report)
+                classification_data_complete = classification_data_complete and descriptions_complete
             except Exception as error:
                 issues.append(OcdSeriesLoadIssue(group.series_id, group.series_name, str(error)))
             finally:
                 if progress is not None:
                     progress(group.series_name, index, len(selected))
         return OcdSeriesLoadResult(
-            tuple(records), tuple(issues), False, len(selected), tuple(classifications)
+            tuple(records), tuple(issues), False, len(selected), tuple(classifications),
+            classification_data_complete,
         )
