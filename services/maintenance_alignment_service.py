@@ -145,6 +145,16 @@ class MaintenanceAlignmentService(BaseService):
         if session.get("pdm_snapshot") is not pdm_snapshot:
             return 0  # nothing mapped: no scope, nothing to reduce
         lengths, unresolved = self.derived_base_lengths(pdm_snapshot, mdb_import_snapshot)
+        # Manual user edits are persisted independently from the released-MDB
+        # mapping. They must also drive member reductions, otherwise this
+        # second-stage reducer would put the MDB length back after the overlay
+        # correctly applied the saved manual value.
+        manual_overrides = getattr(pdm_snapshot, "manual_base_length_overrides", {}) or {}
+        if manual_overrides:
+            for article in pdm_snapshot.articles:
+                code = str(article.code or "").strip()
+                if code in manual_overrides:
+                    lengths[str(article.id)] = max(0, int(manual_overrides[code]))
         members = [
             member
             for family in pdm_snapshot.engineering.families
