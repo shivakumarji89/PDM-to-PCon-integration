@@ -129,6 +129,31 @@ def test_worker_progress_reaches_the_dialog_while_work_is_running(dialog):
     owner.deleteLater()
 
 
+def test_indeterminate_work_shows_live_without_a_fake_percentage_or_eta(dialog):
+    entered = threading.Event()
+    release = threading.Event()
+
+    def work(_emit):
+        run.reporter.set_indeterminate(True)
+        run.reporter.advance("Enumerating article configurations")
+        entered.set()
+        release.wait(5)
+        return "done"
+
+    owner = ProgressDialog()
+    run, outcome = _start(owner, dialog, work, total=5)
+    assert entered.wait(5)
+    _pump(lambda: dialog._percent.text() == "LIVE")
+    assert dialog._progress_card._bar.maximum() == 0
+    assert "ETA calculating" in dialog._timing_label.text()
+    assert dialog._progress_card._operation.text() == "Enumerating article configurations"
+    release.set()
+    _pump(lambda: outcome and dialog._finished)
+    assert _percent(dialog) == 100
+    assert dialog._progress_card._bar.maximum() == 100
+    owner.deleteLater()
+
+
 def test_success_reaches_a_consistent_terminal_state(dialog):
     owner = ProgressDialog()
     run, outcome = _start(owner, dialog, lambda _e: "done")
