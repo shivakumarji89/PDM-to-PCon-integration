@@ -76,7 +76,7 @@ def _world(class_code="N", pdm_code="", two_values=False, second_class_empty=Fal
         # currently selected Articles; PV export deliberately omits those rows.
         relation_value_ids.append("box:OTHER")
     rel = RelationObject(
-        name="B_CONTROL_BOX_A_N", relation_name="BA_CONTROL_BOX_A_N", type_code="1", domain="C", order=100,
+        name="B_ControlBoxA_N", relation_name="BA_ControlBoxA_N", type_code="1", domain="C", order=100,
         body="(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('F'))", value_ids=relation_value_ids)
     context = SimpleNamespace(
         mdb_service=db, mdb_export_session_service=sessions,
@@ -103,10 +103,10 @@ def test_class_only_code_binds_the_value_to_the_new_relation_object():
     service, db, session, snapshot = _world(class_code="N", pdm_code="")
     result = _export(service, session, snapshot)
     assert result["ok"], result
-    obj = next(o for o in db.data["objects"] if o["com_RelObjName"] == "B_CONTROL_BOX_A_N")
+    obj = next(o for o in db.data["objects"] if o["com_RelObjName"] == "B_ControlBoxA_N")
     assert db.data["values"][0]["com_RelObjID"] == obj["com_RelObjID"]
     assert db.data["properties"][0]["com_RelObjID"] is None  # Property row stays unlinked.
-    assert any(r["com_RelationName"] == "BA_CONTROL_BOX_A_N" for r in db.data["relations"])
+    assert any(r["com_RelationName"] == "BA_ControlBoxA_N" for r in db.data["relations"])
     assert any((l["com_RelObjTypeCode"], l["com_RelObjDomainCode"]) == ("1", "C") for l in db.data["links"])
 
 
@@ -135,7 +135,7 @@ def test_relation_preflight_skips_values_not_exported_for_this_class_or_selectio
     result = _export(service, session, snapshot)
 
     assert result["ok"], result
-    obj = next(o for o in db.data["objects"] if o["com_RelObjName"] == "B_CONTROL_BOX_A_N")
+    obj = next(o for o in db.data["objects"] if o["com_RelObjName"] == "B_ControlBoxA_N")
     # The value exists only under the class assignment that actually exports it.
     assert db.data["values"][0]["com_RelObjID"] == obj["com_RelObjID"]
     assert len(db.data["values"]) == 1
