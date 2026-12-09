@@ -61,11 +61,26 @@ class TextMasterScanRepository:
                 (run_id, mode, json.dumps(scope, ensure_ascii=False, sort_keys=True),
                  now, now, json.dumps(summary, sort_keys=True)),
             )
-            if unchanged_occurrence_ids:
-                connection.executemany(
+            for occurrence_id in unchanged_occurrence_ids or ():
+                row = connection.execute(
+                    "SELECT * FROM text_source_occurrences WHERE source_occurrence_id = ?",
+                    (occurrence_id,),
+                ).fetchone()
+                if row is None:
+                    continue
+                before = dict(row)
+                connection.execute(
                     "UPDATE text_source_occurrences SET last_seen_at = ?, is_active = 1 WHERE source_occurrence_id = ?",
-                    [(now, occurrence_id) for occurrence_id in unchanged_occurrence_ids],
+                    (now, occurrence_id),
                 )
+                if not before.get("is_active", 1):
+                    after = dict(before)
+                    after["last_seen_at"] = now
+                    after["is_active"] = 1
+                    _audit(
+                        connection, occurrence_id, "source_occurrence_reactivated",
+                        before, after, "OCD Refresh", entity_type="text_source_occurrence",
+                    )
             for occurrence_id in removed_occurrence_ids or ():
                 row = connection.execute(
                     "SELECT * FROM text_source_occurrences WHERE source_occurrence_id = ? AND is_active = 1",
