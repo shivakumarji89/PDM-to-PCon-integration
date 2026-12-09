@@ -297,13 +297,18 @@ class TextMasterScanRepository:
 
             # Reuse an existing Draft for this exact category/text pair instead
             # of attempting to create a duplicate Master Text ID.
-            existing_draft = connection.execute(
+            existing_entry = connection.execute(
                 """SELECT * FROM text_master_entries
-                   WHERE category = ? AND comparison_key = ? AND status = 'draft'""",
+                   WHERE category = ? AND comparison_key = ?""",
                 (stage["category"], stage["source_text"]),
             ).fetchone()
-            if existing_draft is not None:
-                master_id = existing_draft["master_text_id"]
+            if existing_entry is not None and existing_entry["status"] == "draft":
+                master_id = existing_entry["master_text_id"]
+            elif existing_entry is not None:
+                raise ValueError(
+                    "An approved or archived exact Text Master entry already exists; "
+                    "resolve this scan result by selecting that entry instead of creating a Draft."
+                )
             else:
                 master_id = str(uuid.uuid4())
                 now = _now()
@@ -329,7 +334,7 @@ class TextMasterScanRepository:
                 """SELECT * FROM text_scan_staging
                    WHERE refresh_run_id = ? AND category = ? AND source_text = ?
                      AND review_status = 'pending'
-                     AND classification IN ('new_candidate', 'possible_standardisation')
+                     AND classification IN ('new_candidate', 'possible_standardisation', 'conflict')
                    ORDER BY staging_id""",
                 (stage["refresh_run_id"], stage["category"], stage["source_text"]),
             ).fetchall()
