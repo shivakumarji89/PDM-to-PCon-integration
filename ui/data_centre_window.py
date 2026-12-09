@@ -971,6 +971,12 @@ class DataCentreWindow(QDialog):
                 stage["category"], stage["source_text"], stage["classification"],
                 suggestion_text, stage["review_status"], stage["series_name"] or stage["series_id"],
                 f"{stage['source_entity_type']} / {stage['source_entity_id']} / {stage['source_field']}",
+                "; ".join(
+                    "{} / {} / {}".format(
+                        ref.get("article_nr", ""), ref.get("prop_class", ""), ref.get("property_id", "")
+                    )
+                    for ref in stage.get("source_context", {}).get("references", [])[:5]
+                ),
             ]
             row = self.scan_staging.rowCount()
             self.scan_staging.insertRow(row)
@@ -978,6 +984,8 @@ class DataCentreWindow(QDialog):
                 item = QTableWidgetItem(str(value))
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, stage["staging_id"])
+                if column == 7:
+                    item.setToolTip(json.dumps(stage.get("source_context", {}), ensure_ascii=False, indent=2))
                 self.scan_staging.setItem(row, column, item)
         self.scan_staging.setSortingEnabled(True)
         self._update_scan_actions()
