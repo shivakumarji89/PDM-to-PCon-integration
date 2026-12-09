@@ -135,7 +135,7 @@ def test_excel_export_and_import_preserve_stable_ids(tmp_path, service):
     assert preview.can_commit
     assert preview.unchanged_count == 1
     result = service.commit_excel_import(preview)
-    assert result == {"created": 0, "updated": 0, "unchanged": 1}
+    assert result == {"created": 0, "updated": 0, "unchanged": 1, "backup_path": None}
     assert service.get(entry.master_text_id).master_text_id == entry.master_text_id
 
 
@@ -152,6 +152,12 @@ def test_excel_import_creates_new_drafts_and_audits_them(tmp_path, service):
     assert preview.can_commit and preview.new_count == 1
     result = service.commit_excel_import(preview)
     assert result["created"] == 1
+    assert result["backup_path"]
+    backup = sqlite3.connect(result["backup_path"])
+    try:
+        assert backup.execute("SELECT COUNT(*) FROM text_master_entries").fetchone()[0] == 0
+    finally:
+        backup.close()
     entry = service.find_approved_exact(TextCategory.PROPERTY_NAME, "Depth")
     assert entry is None
     created = service.list_entries(search="Depth")[0]
