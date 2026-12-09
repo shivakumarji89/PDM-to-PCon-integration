@@ -24,6 +24,7 @@
 - Schema version 2 adds persistent scan staging linked to refresh-run history.
 - A read-only Snapshot adapter extracts only English Property Name, Property Value, Option Name, and Option Value text blocks.
 - `scan_snapshots(...)` accepts multiple already-loaded product-series Snapshots and combines them into one refresh run against the same shared Text Master. The run records each series in its scope, and source occurrence identity retains series provenance.
+- Batch scanning preloads the master-entry and source-occurrence indexes once per run and caches repeated similarity comparisons, avoiding repeated SQLite connections/lookups for every source record across large multi-series selections.
 - Multi-series scanning rejects duplicate `(source system, series ID)` inputs in the same batch to prevent accidental duplicate ingestion.
 - The Refresh Centre can load the configured PDM product catalogue, group products by stable ProductRange/series ID, and let the user select multiple series for one scan.
 - The series selector includes an explicit Refresh PDM Catalogue action that bypasses the local catalogue cache and refreshes it from the configured PDM source.
