@@ -1385,9 +1385,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._opt_master.itemChanged.connect(self._on_option_master_changed)
 
         self._opt_values = QTableWidget(self)
-        self._opt_values.setColumnCount(5)
+        self._opt_values.setColumnCount(4)
         self._opt_values.setHorizontalHeaderLabels(
-            ["Value", "Sliced", "Text-block", "Relation Object", ""]
+            ["Value", "Sliced", "Text-block", "Relation Object"]
         )
         self._opt_values.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._opt_values.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1408,10 +1408,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh = self._opt_values.horizontalHeader()
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in (1, 2, 3, 4):
+        for col in (1, 2, 3):
             vh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        vh.resizeSection(4, 26)
 
         value_panel = QWidget(self)
         vl = QVBoxLayout(value_panel)
@@ -3632,7 +3631,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         for row, value in enumerate(values):
             cv = class_values_by_id.get(str(getattr(value, "id", "")))
-            self._opt_values.setItem(row, 0, QTableWidgetItem(value.value or "-"))
+            value_item = QTableWidgetItem(value.value or "-")
+            self._opt_values.setItem(row, 0, value_item)
 
             display_code = (value.code or "").strip().replace("#", "")
             sliced_item = QTableWidgetItem(display_code)
@@ -3660,12 +3660,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 row, 3, QTableWidgetItem(self._value_relation_object(option, value))
             )
 
+            # Match Attributes: show the status tick inline before the value name.
             status = "Active" if display_code else "Needs code"
-            status_item = QTableWidgetItem()
-            status_item.setIcon(_status_icon(bool(display_code)))
-            status_item.setToolTip(status)
-            status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._opt_values.setItem(row, 4, status_item)
+            value_item.setIcon(_status_icon(bool(display_code)))
+            value_item.setToolTip(
+                "\\n".join(part for part in (value_item.toolTip(), status) if part)
+            )
 
         self._populating = False
 
