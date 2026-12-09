@@ -518,9 +518,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             table.resizeColumnsToContents()
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 
-        # Keep the compact status column in the value tables.
+        # Attribute value status is displayed as an icon beside the value name.
+        # Other value tables retain their compact trailing status column.
         for table in tables[1:]:
-            if table is not None and table.columnCount() >= 4:
+            if table is None:
+                continue
+            if table is getattr(self, "_attr_values", None):
+                table.setColumnHidden(4, True)
+            elif table.columnCount() >= 4:
                 table.horizontalHeader().setSectionResizeMode(
                     3, QHeaderView.ResizeMode.Fixed
                 )
@@ -663,7 +668,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         for col in (1, 2, 3, 4):
             vh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         vh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        vh.resizeSection(4, 26)
+        self._attr_values.setColumnHidden(4, True)
 
         value_toolbar = QWidget(self)
         value_layout = QHBoxLayout(value_toolbar)
@@ -1188,12 +1193,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             if cv is not None and getattr(cv, "source", "pdm") != "pdm" and status_ok:
                 status = "Added"
-            status_item = QTableWidgetItem()
-            status_item.setIcon(_status_icon(status_ok))
-            status_item.setToolTip(status)
-            status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._attr_values.setItem(row, 4, status_item)
+            # Keep the existing PDM/Sliced completeness logic, but render its
+            # indicator inline before the value name instead of in a separate column.
+            value_item.setIcon(_status_icon(status_ok))
+            value_item.setToolTip(
+                "\n".join(part for part in (value_item.toolTip(), status) if part)
+            )
         self._attr_values.resizeRowsToContents()
         self._populating = False
 
