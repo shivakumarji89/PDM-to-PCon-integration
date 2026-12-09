@@ -768,7 +768,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             row = self._attr_master.rowCount()
             self._attr_master.insertRow(row)
-            label = prop.name or "-"
+            label = self._text_block(prop.name) or prop.name or "-"
             name_item = QTableWidgetItem(label)
             name_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
             name_item.setFlags(name_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -2428,7 +2428,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             node = QTreeWidgetItem(
                 parent,
                 [
-                    f"{prop.name or '-'} ({len(display_values)})",
+                    f"{self._text_block(prop.name) or prop.name or '-'} ({len(display_values)})",
                     "",
                     str(width),
                     "",  # Sliced
@@ -3219,13 +3219,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
     @staticmethod
     def _text_block(name: str) -> str:
-        """MDB Text-block from a property name: drop a trailing (variant) and
-        join capitalised words with '_' (e.g. 'Desk type (A)' -> 'Desk_Type')."""
-        base = (name or "").strip()
-        if base.endswith(")") and "(" in base:
-            base = base[:base.rfind("(")].strip()
-        words = base.replace("-", " ").replace("_", " ").split()
-        return "_".join(w[:1].upper() + w[1:] for w in words if w)
+        """Return the canonical MDB property/Text-block identifier."""
+        from services.engineering.engineering_text_service import text_block_name
+        return text_block_name(name)
 
     def _update_sliced(self, prop_node, prop) -> None:
         group_name = self._group_name_for_attr_item(prop_node)
