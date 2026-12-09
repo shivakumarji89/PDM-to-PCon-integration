@@ -103,5 +103,13 @@ class TextMasterService:
             raise InvalidTextEntryError(f"Text Master entry not found: {master_text_id}")
         return result
 
+    def statistics(self):
+        """Return live dashboard counts from the Text Master store."""
+        return self.repository.statistics()
+
+    def recent_audit_events(self, limit: int = 100):
+        """Return recent audited changes for the Data Centre history view."""
+        return self.repository.recent_audit_events(limit)
+
     def audit_history(self, master_text_id: str):
         return self.repository.audit_history(master_text_id)

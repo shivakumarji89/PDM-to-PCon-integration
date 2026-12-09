@@ -111,6 +111,33 @@ class TextMasterRepository:
             _audit(connection, master_text_id, f"status_changed_to_{status}", before, entry.to_dict(), actor)
             return entry
 
+    def statistics(self) -> dict:
+        """Return live Text Master counts for the Data Centre overview."""
+        with self.database.read_connection() as connection:
+            total = connection.execute("SELECT COUNT(*) FROM text_master_entries").fetchone()[0]
+            statuses = {row["status"]: row["count"] for row in connection.execute(
+                "SELECT status, COUNT(*) AS count FROM text_master_entries GROUP BY status"
+            )}
+            categories = {row["category"]: row["count"] for row in connection.execute(
+                "SELECT category, COUNT(*) AS count FROM text_master_entries GROUP BY category"
+            )}
+            occurrences = connection.execute("SELECT COUNT(*) FROM text_source_occurrences").fetchone()[0]
+        return {"total": int(total), "draft": int(statuses.get("draft", 0)),
+                "approved": int(statuses.get("approved", 0)), "archived": int(statuses.get("archived", 0)),
+                "occurrences": int(occurrences),
+                "categories": {key: int(value) for key, value in categories.items()}}
+
+    def recent_audit_events(self, limit: int = 100) -> list[dict]:
+        """Return the newest audit events across Data Centre domains."""
+        safe_limit = max(1, min(int(limit), 1000))
+        with self.database.read_connection() as connection:
+            rows = connection.execute(
+                "SELECT event_id, entity_type, entity_id, action, actor, created_at "
+                "FROM audit_events ORDER BY created_at DESC, event_id DESC LIMIT ?",
+                (safe_limit,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
     def audit_history(self, master_text_id: str) -> list[dict]:
         with self.database.read_connection() as connection:
             rows = connection.execute(

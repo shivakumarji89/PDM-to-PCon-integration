@@ -888,6 +888,11 @@ class MainWindow(QMainWindow):
         view_menu.addAction(reset_action)
 
         tools_menu = menu_bar.addMenu("&Tools")
+        data_centre_action = QAction("MK Data Centre...", self)
+        data_centre_action.setToolTip("Open the independent, persistent MK Data Centre.")
+        data_centre_action.triggered.connect(self._on_open_data_centre)
+        tools_menu.addAction(data_centre_action)
+        tools_menu.addSeparator()
         tools_menu.addAction(self._make_action("Options..."))
 
         settings_menu = menu_bar.addMenu("&Settings")
@@ -917,6 +922,13 @@ class MainWindow(QMainWindow):
 
         help_menu = menu_bar.addMenu("&Help")
         help_menu.addAction(self._make_action("About"))
+
+    def _on_open_data_centre(self) -> None:
+        """Open the independent Data Centre administration window."""
+        from ui.data_centre_window import DataCentreWindow
+
+        window = DataCentreWindow(self)
+        window.exec()
 
     # -- File menu (project save/open) ------------------------------------
     def _projects_dir(self):
