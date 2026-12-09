@@ -12,6 +12,7 @@ Read/derive + edit only - no database writes.
 """
 from __future__ import annotations
 
+import copy
 import re
 
 from models.property import Property
@@ -608,11 +609,31 @@ class EngineeringRelationService(BaseService):
         if MdbClassificationService.is_mdb_snapshot(snapshot):
             option_ids.update(MdbClassificationService.property_ids_for_type(snapshot, "Option"))
         known_ids = {str(getattr(option, "id", "")) for option in options}
-        options.extend(
-            prop for prop in (getattr(snapshot, "properties", []) or [])
-            if str(getattr(prop, "id", "")) in option_ids
-            and str(getattr(prop, "id", "")) not in known_ids
-        )
+        property_values_by_parent: dict[str, list] = {}
+        for value in (getattr(snapshot, "property_values", []) or []):
+            parent_id = str(getattr(value, "property_id", "") or "")
+            if parent_id:
+                property_values_by_parent.setdefault(parent_id, []).append(value)
+        for prop in (getattr(snapshot, "properties", []) or []):
+            prop_id = str(getattr(prop, "id", "") or "")
+            if prop_id not in option_ids or prop_id in known_ids:
+                continue
+            # In some PDM snapshots property definitions and their values are
+            # stored separately. The dependency tables reference those value IDs;
+            # include them on the option view so child-value lookup can resolve
+            # Fabric/Fabric-colour dependencies just like native options.
+            option_view = copy.copy(prop)
+            values_by_id = {
+                str(getattr(value, "id", "") or ""): value
+                for value in (getattr(prop, "values", []) or [])
+                if str(getattr(value, "id", "") or "")
+            }
+            for value in property_values_by_parent.get(prop_id, []):
+                value_id = str(getattr(value, "id", "") or "")
+                if value_id:
+                    values_by_id.setdefault(value_id, value)
+            option_view.values = list(values_by_id.values())
+            options.append(option_view)
         return sorted(
             options,
             key=lambda o: (o.display_order is None, o.display_order or 0, o.name or ""),
