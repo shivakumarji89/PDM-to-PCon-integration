@@ -149,7 +149,7 @@ class TextMdbExportService(BaseService):
             property_text_key = assignment_text_names.get(str(prop_id), key)
             selected_names.add(("property", self._key(key)))
             text_name_aliases[("property", self._key(key))] = (
-                "property", self._key(property_text_key)
+                "property", property_text_key
             )
             assignment = assignments_by_source_id.get(str(prop_id))
             class_values_by_id = {
@@ -175,7 +175,7 @@ class TextMdbExportService(BaseService):
                 )
                 if code:
                     source_name = self._key(f"{key}_{code}")
-                    target_name = self._key(f"{property_text_key}_{code}")
+                    target_name = f"{property_text_key}_{code}"
                     selected_names.add(("propvalue", source_name))
                     text_name_aliases[("propvalue", source_name)] = (
                         "propvalue", target_name
@@ -188,7 +188,7 @@ class TextMdbExportService(BaseService):
             option_text_key = assignment_text_names.get(str(option_id), key)
             selected_names.add(("option", self._key(key)))
             text_name_aliases[("option", self._key(key))] = (
-                "option", self._key(option_text_key)
+                "option", option_text_key
             )
             for value in getattr(option, "values", []) or []:
                 value_id = str(getattr(value, "id", "") or "")
@@ -198,7 +198,7 @@ class TextMdbExportService(BaseService):
                 code = str(getattr(value, "code", "") or "").strip().replace("#", "")
                 if code:
                     source_name = self._key(f"{key}_{code}")
-                    target_name = self._key(f"{option_text_key}_{code}")
+                    target_name = f"{option_text_key}_{code}"
                     selected_names.add(("optionvalue", source_name))
                     text_name_aliases[("optionvalue", source_name)] = (
                         "optionvalue", target_name
@@ -255,27 +255,39 @@ class TextMdbExportService(BaseService):
             ("artlong", self._key(block.name)) for block in article_text_blocks
         }
         chosen = []
+        blocks_by_key = {
+            (self._key(block.type_code), self._key(block.name)): block
+            for block in blocks
+        }
         alias_sources: dict[tuple[str, str], tuple[str, str]] = {}
         for block in blocks:
             source_key = (self._key(block.type_code), self._key(block.name))
             if source_key not in selected_names or source_key in article_text_keys:
                 continue
             target = text_name_aliases.get(source_key)
-            if target is None or target[1] == source_key[1]:
+            if target is None or self._key(target[1]) == source_key[1]:
                 chosen.append(block)
                 continue
-            previous = alias_sources.get(target)
+            target_key = (self._key(target[0]), self._key(target[1]))
+            previous = alias_sources.get(target_key)
             if previous is not None and previous != source_key:
                 return {"ok": False, "error": (
                     f"Class Creation Text-block key collision: multiple source blocks "
                     f"map to '{target[1]}'. Give these properties distinct Text-block keys."
                 )}
-            alias_sources[target] = source_key
-            import copy
-            alias = copy.copy(block)
-            alias.name = target[1]
-            alias.translations = dict(getattr(block, "translations", {}) or {})
-            chosen.append(alias)
+            alias_sources[target_key] = source_key
+            # Prefer a user-maintained block that already exists under the target
+            # Class Creation key. Otherwise carry all source translations to the
+            # renamed copy; never mutate the snapshot's original block.
+            existing_target = blocks_by_key.get(target_key)
+            if existing_target is not None:
+                chosen.append(existing_target)
+            else:
+                import copy
+                alias = copy.copy(block)
+                alias.name = target[1]
+                alias.translations = dict(getattr(block, "translations", {}) or {})
+                chosen.append(alias)
         # If Class Creation changed a value's effective code, the corresponding
         # value TextBlock may not exist under the new key yet. Create that target
         # from the selected source value description, without mutating the snapshot.
