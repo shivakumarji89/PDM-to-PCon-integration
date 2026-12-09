@@ -596,26 +596,44 @@ def test_scope_overlay_is_restored_and_never_persisted(tmp_path):
     assert ctx.pdm_snapshot.base_length_overrides == original
 
 
-def test_manual_base_length_edit_during_maintenance_scope_survives_project_save(tmp_path):
+def test_manual_base_length_edit_survives_project_reopen_and_maintenance_scope(tmp_path):
     ctx = _adopt_context()
     service = MaintenanceAlignmentService(ctx)
     assert service.prepare_pdm_scope(ctx.pdm_snapshot, ctx.mdb_import_snapshot) == 4
 
-    # Exercise the same set-apply path used by the editable Base Length cell.
+    # Exercise the actual editable Len-cell signal path, not only the service.
     page = _page(ArticlesPage, ctx)
-    article = next(a for a in ctx.pdm_snapshot.articles if a.code == "ABC100S")
-    page._apply_set({str(article.id)}, 5)
-    ctx.snapshot_manager.mark_modified()
+    page._group_check.setChecked(False)
+    row = next(
+        row for row in _article_row_indexes(page)
+        if page._table.item(row, 0).text() == "ABC100S"
+    )
+    page._table.item(row, 1).setText("5")
 
-    ctx.snapshot_manager.load_snapshot(ctx.pdm_snapshot)
+    assert ctx.pdm_snapshot.manual_base_length_overrides["ABC100S"] == 5
+    assert ctx.pdm_snapshot.base_length_overrides_original["ABC100S"] == 5
+
     path = ctx.project_service.save_project(tmp_path / "manual-base-length.mkproj")
-    project = ctx.project_service.read_project(path)
-    assert project.pdm_snapshot.base_length_overrides["ABC100S"] == 5
+    reopened = ApplicationContext()
+    reopened.project_service.load_project(path)
+    pdm = reopened.pdm_snapshot
+    assert pdm is not None
+    assert pdm.manual_base_length_overrides["ABC100S"] == 5
+    assert pdm.base_length_overrides["ABC100S"] == 5
 
-    # Leaving Maintenance restores the same user-edited value, not the old
-    # pre-scope value that was present before the manual change.
-    assert service.restore_pdm_scope() is True
-    assert ctx.pdm_snapshot.base_length_overrides["ABC100S"] == 5
+    # Rebuilding the transient MDB overlay must not replace the saved user edit.
+    reopened_service = MaintenanceAlignmentService(reopened)
+    reopened_service.prepare_pdm_scope(pdm, reopened.mdb_import_snapshot)
+    assert pdm.base_length_overrides["ABC100S"] == 5
+    member = next(
+        member for family in pdm.engineering.families for member in family.members
+        if str(member.article_id) == "p0"
+    )
+    assert member.reduced_article == "ABC10"
+
+    # Leaving Maintenance restores the same manual value.
+    assert reopened_service.restore_pdm_scope() is True
+    assert pdm.base_length_overrides["ABC100S"] == 5
 
 
 def test_incomplete_range_warning_does_not_load_inactive_products():
