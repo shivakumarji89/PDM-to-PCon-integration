@@ -623,7 +623,7 @@ def test_manual_base_length_edit_survives_project_reopen_and_maintenance_scope(t
 
     # Rebuilding the transient MDB overlay must not replace the saved user edit.
     reopened_service = MaintenanceAlignmentService(reopened)
-    reopened_service.prepare_pdm_scope(pdm, reopened.mdb_import_snapshot)
+    reopened_service.ensure_pdm_scope(pdm, reopened.mdb_import_snapshot)
     assert pdm.base_length_overrides["ABC100S"] == 5
     member = next(
         member for family in pdm.engineering.families for member in family.members
