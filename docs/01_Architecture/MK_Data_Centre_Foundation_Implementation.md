@@ -68,3 +68,32 @@ Then run the full existing suite:
     pytest -q
 
 The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, audit before/after detail, Excel export/import, pre-import backup creation, validation failures, OCD repository discovery and explicit catalogue refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+
+## OCD Class Coverage / Review
+
+- **Scope.** One reviewable row is one class within manufacturer + program + class ID (the same scope as the saved decision). The Series column lists every scanned series that uses the class; per-series counts are on the *Per-series coverage* tab. Total = Attribute + Option + Excluded + Unclassified over these rows.
+- **Table.** A model/proxy/delegate view (`ui/data_centre_window.py`). Rows live in the model, so sorting and filtering cannot detach a classification from its class; the drop-down editor is created only for the edited cell. Missing metadata shows `(unknown)` / `(no description)` with a tooltip; rows without manufacturer, program or class ID cannot be edited or saved.
+- **Editing.** Choose Attribute, Option or Excluded per row, or select many rows and use the bulk buttons. `Automatic` removes a saved decision. Unsaved edits are highlighted, counted on the Save button, and closing prompts Save / Discard / Cancel.
+- **Persistence.** `OcdClassificationRepository.apply_changes` stores all pending decisions in one transaction (all or nothing) and audits each with the previous and new row (`created`, `updated`, `cleared`). Unchanged and unrelated scopes are not written. No schema change (schema v3 unchanged).
+- **Reuse.** Every Full and Incremental scan loads the saved decisions; the decision wins over automatic rules. Reopening the dialog overlays current decisions on the stored run report. If a class's automatic result differs between series and no decision exists, it shows as Unclassified (flagged) until reviewed.
+- **Staging.** Only Attribute (Property Name/Value) and Option (Option Name/Value) classes are staged. Excluded and Unclassified classes are never staged. Saved decisions take effect on the next refresh; the scan completion message reports the unclassified class count.
+
+## Refresh reconciliation (schema v4)
+
+**Why repeated scans re-staged everything.** `text_source_occurrences` is the *mapping* table: a row exists only after a reviewer (or exact-match linking) maps a source record to Text Master. A scan never recorded what it had seen, so unreviewed text (for example 85 new candidates) looked brand-new on every Incremental Refresh, "Unchanged" stayed 0, and removals of not-yet-mapped text could not be detected.
+
+**Source ledger.** Migration 4 adds `text_source_observations` (one row per source occurrence key, active flag, text, category, lineage JSON, first/last seen, last changed, last run). It is written in the same transaction as the refresh run and staging rows, so a failed save leaves no partial result. Mappings, Text Master entries, overrides and audit history are untouched; a pre-ledger mapping is adopted as the baseline on its first scan.
+
+**Identity vs. mutable content.** Identity is source system + series + entity type + entity ID + field (hashed to the occurrence key). Text, category and lineage (`source_context`) are mutable content. For OCD the category is part of the entity ID (`property_name:P1` vs `option_name:P1`) because the same text ID can legitimately be both an Attribute and an Option. So a classification change that moves text between categories supersedes the old occurrence (deactivated, audited as `source_observation_reclassified`) and creates the occurrence for the new category, which is staged. Changes that keep the category (text or lineage) update the same occurrence in place.
+
+**Per-record outcome** (each scanned record is exactly one of): *new* (never seen), *changed* (text, category or lineage differs; audited with before/after), *recognised* (identical). *Reactivated* is a flag on a previously removed record that reappears (counted in new/changed/recognised as applicable). *Removed* = active records of a fully scanned series that are absent; they are deactivated, never deleted. Scans with input issues, `allow_removals: false` (incomplete class descriptions) or no series scope never remove.
+
+**Statistics.**
+- Scanned = New + Changed + Recognised.
+- Staged = rows actually written for review. Full Refresh stages every record (a complete review snapshot). Incremental stages new and changed records, plus recognised records whose Text Master outcome changed (for example an approved exact match now exists, or a mapped entry was edited).
+- Unchanged = recognised records skipped by an Incremental Refresh (not staged). It is 0 for Full Refresh; Recognised shows how many records were unchanged in either mode.
+- Removed = records deactivated this run. Input Issues = invalid records.
+
+**Review state.** An unmapped, unchanged record whose last candidate is still pending with the same outcome is not queued again; a rejected one stays rejected until its source changes. Exact matches are always re-queued so they can be linked. Approvals are never automatic. Older runs keep their historical staging rows (the schema has no "superseded" review status).
+
+**Fixed along the way.** The removal check compared an identity tuple with a hash-keyed dict, so with a series scope every active mapped occurrence in scope was deactivated at the end of each scan. It now compares occurrence keys.

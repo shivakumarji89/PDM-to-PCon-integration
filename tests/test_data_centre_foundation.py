@@ -18,11 +18,11 @@ def service(tmp_path):
 def test_store_is_created_and_migrated(service):
     assert service.database.path.is_file()
     with service.database.read_connection() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {
         "text_master_entries", "text_source_occurrences", "audit_events",
-        "refresh_runs", "text_scan_staging", "ocd_classification_overrides",
+        "refresh_runs", "text_scan_staging", "ocd_classification_overrides", "text_source_observations",
     } <= tables
 
 def test_create_draft_assigns_stable_id_and_audit_event(service):
@@ -335,7 +335,7 @@ def test_schema_v1_migrates_to_v3_with_backup(tmp_path):
     database = DataCentreDatabase(path)
     database.initialize()
     with database.read_connection() as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
         assert migrated.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='text_scan_staging'"
         ).fetchone() is not None
@@ -867,7 +867,7 @@ def test_schema_v2_migrates_to_v3_with_traceability_and_class_review_tables(tmp_
     database = DataCentreDatabase(path)
     database.initialize()
     with database.read_connection() as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
         occurrence_columns = {row["name"] for row in migrated.execute("PRAGMA table_info(text_source_occurrences)")}
         staging_columns = {row["name"] for row in migrated.execute("PRAGMA table_info(text_scan_staging)")}
         assert {"is_active", "source_context_json"} <= occurrence_columns

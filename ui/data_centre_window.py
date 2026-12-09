@@ -6,12 +6,16 @@ from dataclasses import asdict
 
 from threading import Event
 
-from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import (
+    QAbstractTableModel, QModelIndex, QObject, QRunnable, QSortFilterProxyModel, Qt,
+    QThreadPool, Signal,
+)
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog, QProgressBar,
+    QHeaderView, QStyledItemDelegate, QTableView,
 )
 
 from data_centre.domains.text_master import (
@@ -463,11 +467,19 @@ class MultiSeriesScanDialog(QDialog):
             f"Completed: {loaded.series_count:,} series, {scan_result.scanned_count:,} text records, "
             f"{scan_result.staged_count:,} staged."
         )
+        unclassified = len({
+            (item.manufacturer, item.program, item.class_id)
+            for item in loaded.classifications if item.category == "Unclassified"
+        })
         QMessageBox.information(
             self, "OCD Multi-Series Text Master Scan",
             f"Series loaded: {loaded.series_count:,}\n"
             f"Text records scanned: {scan_result.scanned_count:,}\n"
             f"Staged for review: {scan_result.staged_count:,}\n"
+            f"New source records: {scan_result.new_source_count:,}\n"
+            f"Changed source records: {scan_result.changed_source_count:,}\n"
+            f"Unchanged and recognised: {scan_result.recognised_source_count:,}\n"
+            f"Reactivated: {scan_result.reactivated_source_count:,}\n"
             f"Source occurrences removed: {scan_result.removed_source_count:,}\n"
             f"Exact approved matches found: {scan_result.exact_match_count:,}\n"
             f"Exact matches newly linked: {auto_mapped_count:,}\n"
@@ -475,6 +487,10 @@ class MultiSeriesScanDialog(QDialog):
             f"New candidates: {scan_result.new_candidate_count:,}\n"
             f"Conflicts: {scan_result.conflict_count:,}\n"
             f"Input issues: {len(scan_result.input_issues):,}\n"
+            + (
+                f"Unclassified OCD classes needing review: {unclassified:,} "
+                "(not staged; open Class Coverage / Review)\n" if unclassified else ""
+            )
             + (
                 "Class description data is missing or incomplete; existing source occurrences were preserved. "
                 "Run another refresh when PropClassText data is available.\n"
@@ -551,100 +567,346 @@ class MultiSeriesScanDialog(QDialog):
             self.reject()
 
 
+_CLASS_COLUMNS = (
+    "Manufacturer", "Program", "Series", "Class ID", "Description",
+    "Articles", "Properties / Values", "Classification",
+)
+_CLASSIFICATION_COLUMN = 7
+_CHOICES_ROLE = Qt.ItemDataRole.UserRole + 2
+_SORT_ROLE = Qt.ItemDataRole.UserRole + 1
+_AUTOMATIC = "Automatic"
+
+
+class _ClassReviewModel(QAbstractTableModel):
+    """One row per manufacturer + program + class ID, with pending (unsaved) edits.
+
+    Rows live in the model, never in cell widgets, so sorting and filtering through
+    the proxy cannot detach a classification from its class.
+    """
+
+    def __init__(self, rows, parent=None):
+        super().__init__(parent)
+        self._rows = [dict(row, pending=None) for row in rows]
+
+    # -- helpers -----------------------------------------------------------------
+    def row_data(self, row):
+        return self._rows[row]
+
+    @staticmethod
+    def _scope_complete(entry):
+        return bool(entry["manufacturer"] and entry["program"] and entry["class_id"])
+
+    @staticmethod
+    def effective(entry):
+        pending = entry["pending"]
+        if pending is None:
+            return entry["category"]
+        return entry["automatic"] if pending == _AUTOMATIC else pending
+
+    def counts(self):
+        counts = dict.fromkeys(("Attribute", "Option", "Excluded", "Unclassified"), 0)
+        for entry in self._rows:
+            counts[self.effective(entry)] += 1
+        return counts
+
+    def pending_changes(self):
+        changes = []
+        for entry in self._rows:
+            if entry["pending"] is None:
+                continue
+            category = None if entry["pending"] == _AUTOMATIC else entry["pending"]
+            changes.append((entry["manufacturer"], entry["program"], entry["class_id"], category))
+        return changes
+
+    def has_pending(self):
+        return any(entry["pending"] is not None for entry in self._rows)
+
+    def commit(self, overrides):
+        """Adopt the saved decisions after a successful save and drop pending edits."""
+        for row, entry in enumerate(self._rows):
+            key = (entry["manufacturer"], entry["program"], entry["class_id"])
+            entry["saved"] = overrides.get(key)
+            entry["category"] = entry["saved"] or entry["automatic"]
+            entry["conflict"] = entry["saved"] is None and entry["conflict"]
+            entry["pending"] = None
+        if self._rows:
+            self.dataChanged.emit(
+                self.index(0, 0), self.index(len(self._rows) - 1, len(_CLASS_COLUMNS) - 1)
+            )
+
+    def choose(self, row, choice):
+        """Record ``choice`` for one row; returns True when the row changed."""
+        entry = self._rows[row]
+        if not self._scope_complete(entry):
+            return False
+        if choice == _AUTOMATIC:
+            pending = _AUTOMATIC if entry["saved"] is not None else None
+        elif choice == entry["category"]:
+            pending = None
+        else:
+            pending = choice
+        if pending == entry["pending"]:
+            return False
+        entry["pending"] = pending
+        self.dataChanged.emit(self.index(row, 0), self.index(row, len(_CLASS_COLUMNS) - 1))
+        return True
+
+    # -- Qt model interface ------------------------------------------------------
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._rows)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(_CLASS_COLUMNS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return _CLASS_COLUMNS[section]
+        return None
+
+    def flags(self, index):
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        if index.column() == _CLASSIFICATION_COLUMN and self._scope_complete(self._rows[index.row()]):
+            flags |= Qt.ItemFlag.ItemIsEditable
+        return flags
+
+    def _display(self, entry, column):
+        unknown = "(unknown)"
+        if column == 0:
+            return entry["manufacturer"] or unknown
+        if column == 1:
+            return entry["program"] or unknown
+        if column == 2:
+            series = entry["series"]
+            if not series:
+                return unknown
+            return ", ".join(series) if len(series) <= 2 else "{}, {} +{} more".format(
+                series[0], series[1], len(series) - 2)
+        if column == 3:
+            return entry["class_id"] or unknown
+        if column == 4:
+            return "; ".join(entry["descriptions"]) or "(no description)"
+        if column == 5:
+            return f"{entry['article_count']:,}"
+        if column == 6:
+            return f"{entry['property_count']:,} / {entry['value_count']:,}"
+        category = self.effective(entry)
+        if entry["pending"] is not None:
+            return f"{category}  (unsaved)"
+        if entry["saved"] is not None:
+            return f"{category}  (manual)"
+        return category
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        entry = self._rows[index.row()]
+        column = index.column()
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self._display(entry, column)
+        if role == _SORT_ROLE:
+            if column == 5:
+                return entry["article_count"]
+            if column == 6:
+                return entry["property_count"] * 1_000_000 + entry["value_count"]
+            if column == _CLASSIFICATION_COLUMN:
+                return self.effective(entry)
+            return self._display(entry, column).casefold()
+        if role == Qt.ItemDataRole.EditRole and column == _CLASSIFICATION_COLUMN:
+            return self.effective(entry)
+        if role == _CHOICES_ROLE:
+            choices = ["Attribute", "Option", "Excluded"]
+            if entry["saved"] is not None or entry["pending"] == _AUTOMATIC:
+                choices.append(_AUTOMATIC)
+            return choices
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if column == 2 and entry["series"]:
+                return "\n".join(entry["series"])
+            if column == 4:
+                return "\n".join(entry["descriptions"]) or "No linked English class description."
+            if column in (0, 1, 2, 3) and entry["missing"]:
+                return "Missing source metadata: " + ", ".join(entry["missing"])
+            if column == _CLASSIFICATION_COLUMN:
+                if not self._scope_complete(entry):
+                    return "Cannot be saved: manufacturer, program and class ID are required."
+                notes = ["Automatic rule: " + entry["automatic"]]
+                if entry["conflict"]:
+                    notes.append("Series disagree on the automatic result; decide manually.")
+                if entry["saved"] is not None:
+                    notes.append("Saved manual decision: " + entry["saved"])
+                return "\n".join(notes)
+        if role == Qt.ItemDataRole.BackgroundRole:
+            if entry["pending"] is not None and column == _CLASSIFICATION_COLUMN:
+                return QBrush(QColor(66, 133, 244, 70))
+            if self.effective(entry) == "Unclassified" and column == _CLASSIFICATION_COLUMN:
+                return QBrush(QColor(255, 193, 7, 90))
+        if role == Qt.ItemDataRole.FontRole and entry["pending"] is not None:
+            font = QFont()
+            font.setBold(True)
+            return font
+        if role == Qt.ItemDataRole.TextAlignmentRole and column in (5, 6):
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        return None
+
+    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
+        if role != Qt.ItemDataRole.EditRole or index.column() != _CLASSIFICATION_COLUMN:
+            return False
+        return self.choose(index.row(), value)
+
+
+class _ClassReviewProxy(QSortFilterProxyModel):
+    """Text + category filter; sorts on typed values so counts sort numerically."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.text = ""
+        self.category = ""
+        self.setSortRole(_SORT_ROLE)
+        self.setSortCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+
+    def set_filters(self, text, category):
+        self.text = str(text or "").strip().casefold()
+        self.category = category or ""
+        self.invalidateFilter()
+
+    def filterAcceptsRow(self, source_row, parent):
+        model = self.sourceModel()
+        entry = model.row_data(source_row)
+        if self.category == "Changed":
+            if entry["pending"] is None:
+                return False
+        elif self.category and model.effective(entry) != self.category:
+            return False
+        if not self.text:
+            return True
+        haystack = " ".join(
+            str(model.index(source_row, column).data() or "")
+            for column in range(len(_CLASS_COLUMNS))
+        ).casefold()
+        return all(part in haystack for part in self.text.split())
+
+
+class _ClassificationDelegate(QStyledItemDelegate):
+    """Drop-down editor, created only for the row being edited."""
+
+    def createEditor(self, parent, option, index):
+        combo = QComboBox(parent)
+        for choice in index.data(_CHOICES_ROLE) or ():
+            combo.addItem(choice, choice)
+        combo.activated.connect(lambda _=0, c=combo: self._commit(c))
+        return combo
+
+    def _commit(self, combo):
+        self.commitData.emit(combo)
+        self.closeEditor.emit(combo)
+
+    def setEditorData(self, editor, index):
+        current = index.data(Qt.ItemDataRole.EditRole)
+        position = editor.findData(current)
+        editor.setCurrentIndex(position if position >= 0 else -1)
+
+    def setModelData(self, editor, model, index):
+        choice = editor.currentData()
+        if choice:
+            model.setData(index, choice, Qt.ItemDataRole.EditRole)
+
+
 class OcdClassReviewDialog(QDialog):
     """Coverage report and audited manual mapping for OCD property classes."""
 
     def __init__(self, database, report, parent=None):
         super().__init__(parent)
-        from data_centre.domains.text_master.ocd_classification import OcdClassificationRepository
+        from data_centre.domains.text_master.ocd_classification import (
+            OcdClassificationRepository, aggregate_class_report,
+        )
 
         self.database = database
         self.repository = OcdClassificationRepository(database)
+        self._aggregate = aggregate_class_report
         self.report = list(report or [])
         self.setWindowTitle("OCD Class Coverage and Review")
-        self.setMinimumSize(980, 560)
+        self.setMinimumSize(1040, 600)
         layout = QVBoxLayout(self)
 
-        counts = {key: 0 for key in ("Attribute", "Option", "Excluded", "Unclassified")}
-        for item in self.report:
-            counts[item.get("category", "Unclassified")] = counts.get(item.get("category", "Unclassified"), 0) + 1
-        summary = QLabel(
-            "Classes discovered: {total:,}   |   Attribute: {Attribute:,}   |   "
-            "Option: {Option:,}   |   Excluded: {Excluded:,}   |   Unclassified: {Unclassified:,}".format(
-                total=len(self.report), **counts
-            )
-        )
-        summary.setWordWrap(True)
-        layout.addWidget(summary)
-        by_series = {}
-        for entry in self.report:
-            key = "{} / {} / {}".format(
-                entry.get("manufacturer", ""), entry.get("program", ""), entry.get("series_name", "")
-            )
-            bucket = by_series.setdefault(key, {name: 0 for name in counts})
-            bucket[entry.get("category", "Unclassified")] += 1
-        series_items = sorted(by_series.items())
-        series_summary = [
-            "{}: A {} / O {} / Ex {} / U {}".format(
-                name, values["Attribute"], values["Option"],
-                values["Excluded"], values["Unclassified"],
-            )
-            for name, values in series_items[:10]
-        ]
-        if len(series_items) > 10:
-            series_summary.append("{} more series".format(len(series_items) - 10))
-        per_series = QLabel("Per-series coverage: " + "   |   ".join(series_summary))
-        per_series.setWordWrap(True)
-        per_series.setStyleSheet("font-size:11px;")
-        layout.addWidget(per_series)
+        self.summary = QLabel()
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
         note = QLabel(
             "Review Unclassified classes and choose Attribute, Option, or Excluded. "
-            "Saved decisions are scoped to manufacturer + program + class ID, audited, "
-            "and applied to future OCD refreshes."
+            "One row is one class within a manufacturer + program; the decision applies to "
+            "every series of that scope, is audited, and is used by future Full and "
+            "Incremental OCD refreshes. Re-run a refresh to restage text."
         )
         note.setWordWrap(True)
         note.setStyleSheet(f"color:{theme.MUTED};")
         layout.addWidget(note)
 
-        self.table = QTableWidget(0, 8, self)
-        self.table.setHorizontalHeaderLabels([
-            "Manufacturer", "Program", "Series", "Class ID", "Descriptions",
-            "Articles", "Properties / Values", "Classification",
-        ])
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.verticalHeader().setVisible(False)
-        standardize_table(self.table, settings_key="data_centre_ocd_class_review")
-        self.mapping_controls = []
-        for entry in self.report:
-            row = self.table.rowCount()
-            self.table.insertRow(row)
-            descriptions = "; ".join(entry.get("descriptions") or [])
-            values = [
-                entry.get("manufacturer", ""), entry.get("program", ""),
-                entry.get("series_name", ""), entry.get("class_id", ""),
-                descriptions, str(entry.get("article_count", 0)),
-                f"{entry.get('property_count', 0)} / {entry.get('value_count', 0)}",
-            ]
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(str(value))
-                if column == 3:
-                    cell.setData(Qt.ItemDataRole.UserRole, entry)
-                if column == 4:
-                    cell.setToolTip(descriptions or "No linked English class description.")
-                self.table.setItem(row, column, cell)
-            mapping = QComboBox(self.table)
-            for category in ("Attribute", "Option", "Excluded", "Unclassified"):
-                mapping.addItem(category, category)
-            current = entry.get("category", "Unclassified")
-            mapping.setCurrentIndex(max(0, mapping.findData(current)))
-            mapping.setEnabled(
-                current == "Unclassified" or bool(entry.get("is_overridden", False))
-            )
-            self.table.setCellWidget(row, 7, mapping)
-            self.mapping_controls.append((entry, mapping))
-        layout.addWidget(self.table, 1)
+        rows, per_series = self._aggregate(self.report, self.repository.list_overrides())
+        self.model = _ClassReviewModel(rows, self)
+        self.proxy = _ClassReviewProxy(self)
+        self.proxy.setSourceModel(self.model)
 
+        tabs = QTabWidget(self)
+        layout.addWidget(tabs, 1)
+
+        classes_page = QWidget()
+        page_layout = QVBoxLayout(classes_page)
+        page_layout.setContentsMargins(0, 8, 0, 0)
+        filters = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Filter by manufacturer, program, series, class or description")
+        self.search.setClearButtonEnabled(True)
+        self.category_filter = QComboBox()
+        for label, value in (
+            ("All classes", ""), ("Unclassified", "Unclassified"), ("Attribute", "Attribute"),
+            ("Option", "Option"), ("Excluded", "Excluded"), ("Unsaved changes", "Changed"),
+        ):
+            self.category_filter.addItem(label, value)
+        filters.addWidget(self.search, 1)
+        filters.addWidget(self.category_filter)
+        page_layout.addLayout(filters)
+
+        self.view = QTableView(self)
+        self.view.setModel(self.proxy)
+        self.view.setItemDelegateForColumn(_CLASSIFICATION_COLUMN, _ClassificationDelegate(self.view))
+        self.view.setEditTriggers(QAbstractItemView.EditTrigger.AllEditTriggers)
+        self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.view.setAlternatingRowColors(True)
+        self.view.setWordWrap(False)
+        self.view.setSortingEnabled(True)
+        self.view.verticalHeader().setVisible(False)
+        header = self.view.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setStretchLastSection(True)
+        for column, width in enumerate((110, 120, 150, 190, 300, 70, 130, 150)):
+            self.view.setColumnWidth(column, width)
+        page_layout.addWidget(self.view, 1)
+
+        bulk = QHBoxLayout()
+        bulk.addWidget(QLabel("Set selected classes to:"))
+        self.bulk_buttons = {}
+        for choice in ("Attribute", "Option", "Excluded", _AUTOMATIC):
+            button = QPushButton(choice)
+            button.clicked.connect(lambda _=False, c=choice: self.set_selected(c))
+            bulk.addWidget(button)
+            self.bulk_buttons[choice] = button
+        bulk.addStretch(1)
+        page_layout.addLayout(bulk)
+        tabs.addTab(classes_page, "Classes")
+
+        self.series_table = QTableWidget(0, 7, self)
+        self.series_table.setHorizontalHeaderLabels([
+            "Manufacturer", "Program", "Series", "Attribute", "Option", "Excluded", "Unclassified",
+        ])
+        self.series_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.series_table.verticalHeader().setVisible(False)
+        standardize_table(self.series_table, settings_key="data_centre_ocd_class_series")
+        tabs.addTab(self.series_table, "Per-series coverage")
+        self._fill_series_table(per_series)
+
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
         buttons = QHBoxLayout()
         self.save_button = QPushButton("Save Class Mappings")
         self.close_button = QPushButton("Close")
@@ -655,33 +917,117 @@ class OcdClassReviewDialog(QDialog):
         buttons.addWidget(self.close_button)
         layout.addLayout(buttons)
 
-    def save_mappings(self):
-        changed = 0
-        saved_keys = set()
-        try:
-            for entry, mapping in self.mapping_controls:
-                selected = mapping.currentData()
-                current = entry.get("category", "Unclassified")
-                key = (
-                    entry.get("manufacturer"), entry.get("program"), entry.get("class_id")
-                )
-                if selected == current or selected == "Unclassified" or key in saved_keys:
-                    continue
-                self.repository.save_override(
-                    entry.get("manufacturer"), entry.get("program"), entry.get("class_id"),
-                    selected, reason="Manual classification review",
-                    actor="Workbench User",
-                )
-                saved_keys.add(key)
-                changed += 1
-        except Exception as error:
-            QMessageBox.critical(self, "OCD Class Review", str(error))
-            return
-        QMessageBox.information(
-            self, "OCD Class Review",
-            f"Saved {changed:,} audited class mapping(s). These mappings will apply to future OCD scans.",
+        self.search.textChanged.connect(self._apply_filters)
+        self.category_filter.currentIndexChanged.connect(self._apply_filters)
+        self.model.dataChanged.connect(lambda *_: self._refresh_summary())
+        self.proxy.sort(0, Qt.SortOrder.AscendingOrder)
+        self.view.horizontalHeader().setSortIndicator(0, Qt.SortOrder.AscendingOrder)
+        self._refresh_summary()
+
+    # -- summary / filters -------------------------------------------------------
+    def _fill_series_table(self, per_series):
+        table = self.series_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        for (manufacturer, program, series), counts in sorted(
+            per_series.items(), key=lambda item: tuple(part.casefold() for part in item[0])
+        ):
+            row = table.rowCount()
+            table.insertRow(row)
+            values = [manufacturer or "(unknown)", program or "(unknown)", series or "(unknown)"]
+            for column, value in enumerate(values):
+                table.setItem(row, column, QTableWidgetItem(value))
+            for column, name in enumerate(("Attribute", "Option", "Excluded", "Unclassified"), start=3):
+                cell = QTableWidgetItem()
+                cell.setData(Qt.ItemDataRole.DisplayRole, counts[name])
+                cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, cell)
+        table.setSortingEnabled(True)
+
+    def _refresh_summary(self):
+        counts = self.model.counts()
+        total = self.model.rowCount()
+        self.summary.setText(
+            "Classes discovered: {:,}   |   Attribute: {:,}   |   Option: {:,}   |   "
+            "Excluded: {:,}   |   Unclassified: {:,}".format(
+                total, counts["Attribute"], counts["Option"], counts["Excluded"],
+                counts["Unclassified"],
+            )
         )
-        self.accept()
+        pending = len(self.model.pending_changes())
+        self.save_button.setEnabled(pending > 0)
+        self.save_button.setText(
+            f"Save Class Mappings ({pending:,})" if pending else "Save Class Mappings"
+        )
+
+    def _apply_filters(self, *_):
+        self.proxy.set_filters(self.search.text(), self.category_filter.currentData())
+
+    def set_selected(self, choice):
+        """Apply one choice to every selected class (selection is by source row)."""
+        rows = {
+            self.proxy.mapToSource(index).row()
+            for index in self.view.selectionModel().selectedRows()
+        }
+        changed = sum(1 for row in sorted(rows) if self.model.choose(row, choice))
+        self.status.setStyleSheet(f"color:{theme.MUTED};")
+        self.status.setText(
+            f"{changed:,} class(es) marked {choice}. Save Class Mappings to keep them."
+            if changed else "No selected class changed."
+        )
+
+    # -- persistence -------------------------------------------------------------
+    def save_mappings(self):
+        """Save all pending decisions atomically; returns True on success."""
+        changes = self.model.pending_changes()
+        if not changes:
+            self.status.setText("No unsaved classification changes.")
+            return True
+        try:
+            result = self.repository.apply_changes(
+                changes, reason="Manual classification review", actor="Workbench User"
+            )
+            overrides = self.repository.list_overrides()
+        except Exception as error:
+            self.status.setStyleSheet("color:#c0392b;")
+            self.status.setText(f"Nothing was saved: {error}")
+            QMessageBox.critical(self, "OCD Class Review", f"Nothing was saved.\n\n{error}")
+            return False
+        self.model.commit(overrides)
+        _rows, per_series = self._aggregate(self.report, overrides)
+        self._fill_series_table(per_series)
+        message = (
+            "Saved {created:,} new, {updated:,} changed and {cleared:,} reverted class "
+            "mapping(s). They apply to future OCD scans; re-run a refresh to restage text."
+        ).format(**result)
+        self.status.setStyleSheet("color:#2e7d32;")
+        self.status.setText(message)
+        QMessageBox.information(self, "OCD Class Review", message)
+        return True
+
+    def _confirm_discard(self):
+        if not self.model.has_pending():
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved class mappings",
+            "There are unsaved classification changes. Save them before closing?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return self.save_mappings()
+        return answer == QMessageBox.StandardButton.Discard
+
+    def reject(self):
+        if self._confirm_discard():
+            super().reject()
+
+    def closeEvent(self, event):
+        if self._confirm_discard():
+            event.accept()
+        else:
+            event.ignore()
 
 
 class DataCentreWindow(QDialog):

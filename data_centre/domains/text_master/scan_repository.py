@@ -35,6 +35,24 @@ class TextMasterScanRepository:
             ).fetchall()
             return [dict(row) for row in rows]
 
+    def list_observations(self) -> dict[str, dict]:
+        """Every source record seen by a previous scan, keyed by occurrence key."""
+        with self.database.read_connection() as connection:
+            rows = connection.execute("SELECT * FROM text_source_observations").fetchall()
+        return {row["source_occurrence_key"]: dict(row) for row in rows}
+
+    def latest_staging_by_key(self) -> dict[str, dict]:
+        """Most recent staging row per source occurrence (review state of the last scan)."""
+        with self.database.read_connection() as connection:
+            rows = connection.execute(
+                """SELECT source_occurrence_key, source_text, category, classification,
+                          matched_master_text_id, review_status
+                   FROM text_scan_staging
+                   WHERE rowid IN (SELECT MAX(rowid) FROM text_scan_staging
+                                   GROUP BY source_occurrence_key)"""
+            ).fetchall()
+        return {row["source_occurrence_key"]: dict(row) for row in rows}
+
     def touch_occurrences(self, occurrence_ids: list[str]) -> None:
         """Update last-seen metadata for unchanged incremental-scan occurrences."""
         if not occurrence_ids:
@@ -50,7 +68,16 @@ class TextMasterScanRepository:
         self, mode: str, scope: dict, staged_rows: list[dict], summary: dict,
         unchanged_occurrence_ids: list[str] | None = None,
         removed_occurrence_ids: list[str] | None = None,
+        observations: list[dict] | None = None,
+        removed_observation_keys: list[str] | None = None,
+        reclassified: dict[str, str] | None = None,
     ) -> str:
+        """Persist one run atomically: run row, staging, mappings and the source ledger.
+
+        Everything below happens in one transaction, so a failure leaves neither a
+        run record nor any occurrence/observation change behind.
+        """
+        reclassified = reclassified or {}
         run_id = str(uuid.uuid4())
         now = _now()
         with self.database.transaction() as connection:
@@ -97,6 +124,55 @@ class TextMasterScanRepository:
                 after["is_active"] = 0
                 _audit(connection, occurrence_id, "source_occurrence_missing_from_repository",
                        before, after, "Text Master Refresh", entity_type="text_source_occurrence")
+            for item in observations or ():
+                key = item["source_occurrence_key"]
+                params = dict(item["row"], key=key, now=now, run_id=run_id,
+                              changed=1 if item["kind"] in ("new", "changed") else 0)
+                connection.execute(
+                    """INSERT INTO text_source_observations
+                       (source_occurrence_key, source_system, manufacturer, series_id, series_name,
+                        source_entity_type, source_entity_id, source_field, category, source_text,
+                        source_context_json, is_active, first_seen_at, last_seen_at,
+                        last_changed_at, last_refresh_run_id)
+                       VALUES (:key, :source_system, :manufacturer, :series_id, :series_name,
+                               :source_entity_type, :source_entity_id, :source_field, :category,
+                               :source_text, :source_context_json, 1, :now, :now, :now, :run_id)
+                       ON CONFLICT(source_occurrence_key) DO UPDATE SET
+                           manufacturer = excluded.manufacturer, series_name = excluded.series_name,
+                           category = excluded.category, source_text = excluded.source_text,
+                           source_context_json = excluded.source_context_json,
+                           is_active = 1, last_seen_at = excluded.last_seen_at,
+                           last_refresh_run_id = excluded.last_refresh_run_id,
+                           last_changed_at = CASE WHEN :changed = 1
+                               THEN excluded.last_changed_at ELSE last_changed_at END""",
+                    params,
+                )
+                if item["kind"] == "changed" or item.get("reactivated"):
+                    action = ("source_observation_changed" if item["kind"] == "changed"
+                              else "source_observation_reactivated")
+                    _audit(connection, key, action, item.get("before"), item["after"],
+                           "Text Master Refresh", entity_type="text_source_observation")
+            for key in removed_observation_keys or ():
+                row = connection.execute(
+                    "SELECT * FROM text_source_observations "
+                    "WHERE source_occurrence_key = ? AND is_active = 1", (key,),
+                ).fetchone()
+                if row is None:
+                    continue
+                connection.execute(
+                    "UPDATE text_source_observations SET is_active = 0, last_changed_at = ?, "
+                    "last_refresh_run_id = ? WHERE source_occurrence_key = ?",
+                    (now, run_id, key),
+                )
+                after = dict(row)
+                after["is_active"] = 0
+                if key in reclassified:
+                    after["superseded_by_category"] = reclassified[key]
+                _audit(connection, key,
+                       "source_observation_reclassified" if key in reclassified
+                       else "source_observation_missing_from_repository",
+                       dict(row), after, "Text Master Refresh",
+                       entity_type="text_source_observation")
             for item in staged_rows:
                 connection.execute(
                     """INSERT INTO text_scan_staging

@@ -71,6 +71,9 @@ class OcdClassClassification:
     property_count: int = 0
     value_count: int = 0
     is_overridden: bool = False
+    # Category from the automatic rules alone (ignores any saved override), so the
+    # review dialog can offer "Automatic" and show what removing an override gives.
+    automatic_category: str = ""
 
 
 _ENGLISH_LANGUAGE_ORDER = ("en", "en-us", "en-gb", "en-uk")
@@ -466,18 +469,20 @@ class OcdRepositoryTextSourceLoader:
                 if text_id in class_texts
             }))
             override = self._override_for(group, class_id)
+            automatic = _class_category(class_id, descriptions)
             result.append(OcdClassClassification(
                 manufacturer=group.manufacturer,
                 program=group.program,
                 series_id=group.series_id,
                 series_name=group.series_name,
                 class_id=class_id,
-                category=override or _class_category(class_id, descriptions),
+                category=override or automatic,
                 descriptions=descriptions,
                 article_count=len(articles_by_class[class_id]),
                 property_count=property_counts[class_id],
                 value_count=value_counts[class_id],
                 is_overridden=override is not None,
+                automatic_category=automatic,
             ))
         return result, descriptions_complete
 

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -104,6 +104,26 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
             UNIQUE (manufacturer, program, class_id)
         )""",
         "CREATE INDEX idx_ocd_classification_scope ON ocd_classification_overrides(manufacturer, program)",
+    ),
+    4: (
+        # Scan-time ledger of every source record seen, independent of whether a
+        # reviewer has mapped it to Text Master yet. text_source_occurrences stays
+        # the mapping table; this table is what makes incremental scans idempotent
+        # and lets removals of not-yet-mapped text be detected.
+        """CREATE TABLE text_source_observations (
+            source_occurrence_key TEXT PRIMARY KEY,
+            source_system TEXT NOT NULL, manufacturer TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL, series_name TEXT NOT NULL DEFAULT '',
+            source_entity_type TEXT NOT NULL, source_entity_id TEXT NOT NULL,
+            source_field TEXT NOT NULL,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'property_value', 'option_name', 'option_value')),
+            source_text TEXT NOT NULL,
+            source_context_json TEXT NOT NULL DEFAULT '{}',
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, last_changed_at TEXT NOT NULL,
+            last_refresh_run_id TEXT
+        )""",
+        "CREATE INDEX idx_text_observations_scope ON text_source_observations(source_system, series_id, is_active)",
     ),
 }
 
