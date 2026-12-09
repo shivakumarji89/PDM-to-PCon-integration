@@ -374,3 +374,59 @@ def test_full_and_incremental_scans_preserve_approved_standardisation_mapping(se
     assert incremental.scanned_count == 1
     assert incremental.staged_count == 0
     assert incremental.unchanged_source_count == 1
+
+
+def _series_snapshot(series_id, text="Width"):
+    product_code = f"PRD-{series_id}"
+    return Snapshot(
+        id=f"SNAP-{series_id}",
+        metadata=SnapshotMetadata(source="PDM", product_code=product_code),
+        product=Product(
+            code=product_code, name=f"Product {series_id}",
+            series_id=series_id, range_name=f"Range {series_id}",
+        ),
+        text_blocks=[TextBlock(name="PROP.WIDTH", type_code="property", en=text)],
+    )
+
+
+def test_multi_series_scan_uses_one_shared_master_and_preserves_series_provenance(service):
+    master = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(master.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+
+    result = scanner.scan_snapshots([
+        _series_snapshot("SER-01"),
+        _series_snapshot("SER-02"),
+    ])
+
+    assert result.scanned_count == 2
+    assert result.staged_count == 2
+    assert result.exact_match_count == 2
+    assert scanner.apply_exact_matches(result.refresh_run_id) == 2
+    assert service.statistics()["occurrences"] == 2
+    assert len(service.list_entries(category=TextCategory.PROPERTY_NAME)) == 1
+
+    run = next(
+        item for item in scanner.list_runs()
+        if item["refresh_run_id"] == result.refresh_run_id
+    )
+    scope = json.loads(run["scope_json"])
+    assert scope["series_count"] == 2
+    assert {item["series_id"] for item in scope["series"]} == {"SER-01", "SER-02"}
+
+    with service.database.read_connection() as connection:
+        series_ids = {
+            row["series_id"]
+            for row in connection.execute(
+                "SELECT series_id FROM text_source_occurrences"
+            ).fetchall()
+        }
+    assert series_ids == {"SER-01", "SER-02"}
+
+
+def test_multi_series_scan_rejects_duplicate_series_in_same_batch(service):
+    scanner = TextMasterScanService(service.database)
+    snapshot = _series_snapshot("SER-01")
+    with pytest.raises(ValueError, match="Duplicate product series"):
+        scanner.scan_snapshots([snapshot, snapshot])
+    assert scanner.list_runs() == []
