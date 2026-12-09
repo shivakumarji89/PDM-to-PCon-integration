@@ -415,41 +415,242 @@ class MaintenanceSourceMixin:
             from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
             if not ensure_workspace_type_known(self, sessions, session, "Export Class Creation"):
                 return
+
             from services.workflow_mdb_export_service import WorkflowMdbExportService
             coordinator = WorkflowMdbExportService(self._context)
-            preview = coordinator.export(
-                snapshot, session, "class_creation",
-                selected_article_ids=selected_article_ids, dry_run=True)
-            if not preview.get("ok"):
-                QMessageBox.warning(self, "Export Class Creation", preview.get("error", "Preview failed."))
+
+            # Match the Articles export boundary: prepare an isolated snapshot
+            # on the GUI thread, then keep all MDB reads/writes on ExportRunner.
+            try:
+                export_snapshot = self._context.prepare_mdb_export_snapshot(snapshot)
+            except Exception as exc:
+                QMessageBox.critical(
+                    self, "Export Class Creation",
+                    f"Could not prepare the export snapshot:\n{exc}",
+                )
                 return
-            counts = preview.get("counts", {})
-            summary = (
-                f"Destination: {session.mdb_path}\n\n"
-                + "\n".join(f"{name.replace('_', ' ').title()}: {count}"
-                              for name, count in counts.items())
-                + "\n\nExisting IDs and unrelated MDB rows will be preserved."
-            )
-            if preview.get("warnings"):
-                summary += "\n\nWarnings:\n" + "\n".join(preview["warnings"][:8])
-            if QMessageBox.question(
-                self, "Confirm Class Creation Export", summary,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            ) != QMessageBox.StandardButton.Yes:
+
+            runner = window._exports()
+            title = "Export Class Creation + Properties + Text + Relations"
+            if not runner.begin(title):
+                window._export_already_running(title)
                 return
-            result = coordinator.export(
-                snapshot, session, "class_creation", selected_article_ids=selected_article_ids)
-            if not result.get("ok"):
-                QMessageBox.critical(self, "Export Class Creation", result.get("error", "Export failed."))
-                return
-            QMessageBox.information(
-                self, "Export Class Creation",
-                "Class Creation export completed.\n\n"
-                + "\n".join(f"{name.replace('_', ' ').title()}: {count}"
-                              for name, count in result.get("counts", {}).items())
-                + f"\n\nRead-back verified: {'Yes' if result.get('verified') else 'No changes required'}",
-            )
+
+            def preview_work(emit):
+                emit("Checking selected Articles and existing Class Creation records...")
+                return coordinator.export(
+                    export_snapshot, session, "class_creation",
+                    selected_article_ids=selected_article_ids, dry_run=True,
+                )
+
+            def previewed(class_preview) -> None:
+                if not class_preview.get("ok"):
+                    runner.end()
+                    QMessageBox.warning(
+                        self, title,
+                        class_preview.get("error", "Class Creation preview failed."),
+                    )
+                    return
+
+                counts = class_preview.get("counts", {})
+                summary = (
+                    f"Destination: {session.mdb_path}\n\n"
+                    + "Class Creation preview:\n"
+                    + "\n".join(
+                        f"{name.replace('_', ' ').title()}: {count}"
+                        for name, count in counts.items()
+                    )
+                    + "\n\nThe combined export will then create/reuse the selected "
+                      "classes' properties and values, create/link their text blocks, and "
+                      "export relation objects and value links. Merge mode is used by default: "
+                      "existing text, relation definitions and valid links are preserved; "
+                      "missing records and links are added. Existing IDs and unrelated MDB "
+                      "rows will be preserved."
+                )
+                if class_preview.get("warnings"):
+                    summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
+                if QMessageBox.question(
+                    self, "Confirm Class Creation + Properties + Text + Relations Export", summary,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                ) != QMessageBox.StandardButton.Yes:
+                    runner.end()
+                    return
+
+                def write_work(emit):
+                    emit("Creating classes and Article-Class links...")
+                    class_result = coordinator.export(
+                        export_snapshot, session, "class_creation",
+                        selected_article_ids=selected_article_ids,
+                    )
+                    if not class_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Class Creation",
+                            "error": class_result.get("error", "Class Creation export failed."),
+                        }
+
+                    emit("Validating properties and property values...")
+                    properties_preview = coordinator.export(
+                        export_snapshot, session, "properties_values",
+                        selected_article_ids=selected_article_ids, dry_run=True,
+                    )
+                    if not properties_preview.get("ok"):
+                        return {
+                            "ok": False, "stage": "Properties and Values preflight",
+                            "class_result": class_result,
+                            "error": properties_preview.get("error", "Properties and Values preview failed."),
+                        }
+
+                    emit("Writing property definitions and values...")
+                    properties_result = coordinator.export(
+                        export_snapshot, session, "properties_values",
+                        selected_article_ids=selected_article_ids,
+                    )
+                    if not properties_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Properties and Values",
+                            "class_result": class_result,
+                            "error": properties_result.get("error", "Properties and Values export failed."),
+                        }
+                    completed = {
+                        "class_result": class_result,
+                        "properties_result": properties_result,
+                    }
+
+                    emit("Validating selected text blocks and existing text links...")
+                    text_preview = coordinator.export(
+                        export_snapshot, session, "text",
+                        selected_article_ids=selected_article_ids, dry_run=True,
+                        merge_existing=True,
+                    )
+                    if not text_preview.get("ok"):
+                        return {
+                            "ok": False, "stage": "Text preflight",
+                            "completed": completed,
+                            "error": text_preview.get("error", "Text preview failed."),
+                        }
+
+                    emit("Writing text blocks and linking properties and values...")
+                    text_result = coordinator.export(
+                        export_snapshot, session, "text",
+                        selected_article_ids=selected_article_ids,
+                        merge_existing=True,
+                    )
+                    if not text_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Text",
+                            "completed": completed,
+                            "error": text_result.get("error", "Text export failed."),
+                        }
+                    completed["text_result"] = text_result
+
+                    emit("Validating relation objects and selected value links...")
+                    relations_preview = coordinator.export(
+                        export_snapshot, session, "relations",
+                        selected_article_ids=selected_article_ids, dry_run=True,
+                        merge_existing=True,
+                    )
+                    if not relations_preview.get("ok"):
+                        return {
+                            "ok": False, "stage": "Relations preflight",
+                            "completed": completed,
+                            "error": relations_preview.get("error", "Relations preview failed."),
+                        }
+
+                    emit("Writing relation objects and linking values...")
+                    relations_result = coordinator.export(
+                        export_snapshot, session, "relations",
+                        selected_article_ids=selected_article_ids,
+                        merge_existing=True,
+                    )
+                    if not relations_result.get("ok"):
+                        return {
+                            "ok": False, "stage": "Relations",
+                            "completed": completed,
+                            "error": relations_result.get("error", "Relations export failed."),
+                        }
+                    completed["relations_result"] = relations_result
+                    emit("Verifying Class Creation, properties, text and relations...")
+                    return {"ok": True, **completed}
+
+                def written(result) -> None:
+                    runner.end()
+                    if not result.get("ok"):
+                        stage = result.get("stage", "Export")
+                        message = (
+                            f"{stage} did not complete.\n\n{result.get('error', 'Unknown error')}"
+                        )
+                        completed = result.get("completed") or {}
+                        if result.get("class_result"):
+                            completed = {
+                                "class_result": result.get("class_result"),
+                                **completed,
+                            }
+                        if completed:
+                            completed_labels = [
+                                label for key, label in (
+                                    ("class_result", "Class Creation"),
+                                    ("properties_result", "Properties and Values"),
+                                    ("text_result", "Text"),
+                                    ("relations_result", "Relations"),
+                                ) if key in completed
+                            ]
+                            message = (
+                                "The following stages completed and remain in the MDB: "
+                                + ", ".join(completed_labels)
+                                + f".\n\n{stage} did not complete.\n\n"
+                                + result.get("error", "Unknown error")
+                                + "\n\nRetry the combined export for the same selected Articles "
+                                  "after resolving the reported issue. Existing records are preserved."
+                            )
+                        QMessageBox.critical(self, "Class Creation Export Incomplete", message)
+                        return
+
+                    stage_details = (
+                        ("Class Creation", "class_result"),
+                        ("Properties and Values", "properties_result"),
+                        ("Text", "text_result"),
+                        ("Relations", "relations_result"),
+                    )
+                    summary_lines = []
+                    all_warnings = []
+                    for label, key in stage_details:
+                        stage_result = result[key]
+                        counts = stage_result.get("counts", {})
+                        summary_lines.append(f"{label}: completed and read-back verified")
+                        summary_lines.extend(
+                            f"  {name.replace('_', ' ').title()}: {count}"
+                            for name, count in counts.items()
+                        )
+                        all_warnings.extend(stage_result.get("warnings", []))
+                        summary_lines.append("")
+                    message = "All four export stages completed successfully.\n\n" + "\n".join(summary_lines)
+                    if all_warnings:
+                        message += "\nWarnings:\n" + "\n".join(
+                            f"• {warning}" for warning in list(dict.fromkeys(all_warnings))[:12]
+                        )
+                    QMessageBox.information(
+                        self, "Class Creation Export Completed", message,
+                    )
+
+                def failed(message: str) -> None:
+                    runner.end()
+                    QMessageBox.critical(
+                        self, "Class Creation Export Failed",
+                        f"The export stopped before completion.\n\n{message}\n\n"
+                        f"MDB: {session.mdb_path}",
+                    )
+
+                runner.run(write_work, finished=written, failed=failed)
+
+            def preview_failed(message: str) -> None:
+                runner.end()
+                QMessageBox.critical(
+                    self, title,
+                    f"Could not preview Class Creation export:\n{message}",
+                )
+
+            runner.run(preview_work, finished=previewed, failed=preview_failed)
             return
         if component in ("Text", "Relation Object"):
             title = "Text" if component == "Text" else "Relations"

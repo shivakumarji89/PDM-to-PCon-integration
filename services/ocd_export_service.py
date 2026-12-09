@@ -24,6 +24,9 @@ from typing import Any
 
 from models.snapshot import Snapshot
 from services.base_service import BaseService
+from services.class_creation_preflight import (
+    PROPERTY_DEFAULTS, VALUE_DEFAULTS, check_class_names, explicit_defaults, required_digits,
+)
 from services.engineering.exported_value_codes import collect_value_bindings, scoped_value_resolver
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
 from services.engineering.engineering_text_service import text_block_name
@@ -192,6 +195,12 @@ class OcdExportService(BaseService):
             # Fail before copying the template: never guess which relation
             # object an Article/ArticleClass should carry.
             result.error = "Relation binding conflict: " + "; ".join(m for _, m in conflicts)
+            return result
+
+        # Class names are OFML identifiers (same rule as the incremental Class Creation export).
+        name_check = check_class_names([c.name for c in self._mdb_export_classes(snapshot)])
+        if not name_check.ok:
+            result.error = name_check.error_text()
             return result
 
         xocd = getattr(self.context, "xocd_export_service", None)
@@ -1057,22 +1066,9 @@ class OcdExportService(BaseService):
         The live Engineering classes are never mutated. Missing overrides default
         to True so existing projects export exactly as before.
         """
-        import copy
+        from services.class_export_selection import export_enabled_classes
 
-        overrides = getattr(snapshot, "mdb_export_property_overrides", None) or {}
-        if not overrides:
-            return list(snapshot.engineering.classes)
-
-        classes = []
-        for cls in snapshot.engineering.classes:
-            export_cls = copy.copy(cls)
-            export_cls.properties = [
-                assignment
-                for assignment in cls.properties
-                if bool(overrides.get(str(assignment.property_id), True))
-            ]
-            classes.append(export_cls)
-        return classes
+        return export_enabled_classes(snapshot, snapshot.engineering.classes)
 
     def _classes(
         self, classes: list, package_id: Any, proto: dict[str, Any]
@@ -1122,8 +1118,9 @@ class OcdExportService(BaseService):
                 text_id = self._property_text_id(
                     text_index, a.text_block or text_block_name(a.property_name)
                 )
-                width = digits.get(a.property_id, 0) or len(prop_key)
+                width = required_digits(declared=digits.get(a.property_id, 0), width=getattr(a, "width", 0))
                 rows.append(self._row(proto, {
+                    **explicit_defaults(proto, PROPERTY_DEFAULTS),
                     "com_PropertyID": pid, "com_ClassID": class_pk,
                     "com_PropName": prop_key, "com_PropTypeCode": (a.type or "C")[:1] or "C",
                     "com_PropScopeCode": scope, "com_PropPosition": 100 + position * 10,
@@ -1236,6 +1233,7 @@ class OcdExportService(BaseService):
                     text_id = text_index.get(("propvalue", f"{text_block_name(a.property_name)}_{code}")) \
                         or text_index.get(("optionvalue", f"{text_block_name(a.property_name)}_{code}"))
                     rows.append(self._row(proto, {
+                        **explicit_defaults(proto, VALUE_DEFAULTS),
                         "com_ValueID": vid, "com_PropertyID": prop_pk,
                         "com_PropValPosition": 100 + position * 10,
                         "com_PropValOpCodeFrom": "EQ", "com_PropValueFrom": code,

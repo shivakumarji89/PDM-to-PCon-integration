@@ -992,6 +992,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "config_value_codes": snapshot.config_value_codes,
         "config_ignore_overrides": snapshot.config_ignore_overrides,
         "mdb_export_property_overrides": snapshot.mdb_export_property_overrides,
+        "workflow_state": snapshot.workflow_state,
         "prog_info_rows": snapshot.prog_info_rows,
         "material_manufacturer_code": snapshot.material_manufacturer_code,
         "material_package_code": snapshot.material_package_code,
@@ -1012,6 +1013,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "product_order_code_format": snapshot.product_order_code_format,
         "ignored_ranges": snapshot.ignored_ranges,
         "import_compare_history": snapshot.import_compare_history,
+        "import_compare_configuration_sets": snapshot.import_compare_configuration_sets,
         "exclusion_delta": (
             _exclusion_delta_to_dict(snapshot, snapshot.exclusion_baseline)
             if snapshot.exclusion_baseline else None
@@ -1157,6 +1159,11 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
             str(k): bool(v)
             for k, v in (data.get("mdb_export_property_overrides") or {}).items()
         },
+        workflow_state={
+            str(workflow): dict(state or {})
+            for workflow, state in (data.get("workflow_state") or {}).items()
+            if isinstance(state, dict)
+        },
         prog_info_rows=[
             {
                 "type": str(row.get("type") or ""),
@@ -1208,6 +1215,10 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         ignored_ranges=[str(v) for v in (data.get("ignored_ranges") or [])],
         import_compare_history=[dict(e) for e in (data.get("import_compare_history") or [])
                                 if isinstance(e, dict)],
+        import_compare_configuration_sets=[
+            dict(e) for e in (data.get("import_compare_configuration_sets") or [])
+            if isinstance(e, dict)
+        ],
         engineering=(
             engineering_from_dict(engineering_data)
             if engineering_data is not None

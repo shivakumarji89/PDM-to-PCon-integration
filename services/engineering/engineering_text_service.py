@@ -10,6 +10,7 @@ from __future__ import annotations
 from models.article import Article
 from models.snapshot import Snapshot
 from models.text_block import TextBlock
+from models.property_value import normalize_value_code
 from services.base_service import BaseService
 
 # Legacy/default language order. Repository MDB imports extend this from the
@@ -125,9 +126,9 @@ class EngineeringTextService(BaseService):
             add("property", prop_key, prop.name)
             codes = resolved.get(str(prop.id), {})
             for value in prop.values:
-                code = (
+                code = normalize_value_code(
                     (value.code or "").strip() or codes.get(str(value.id), "")
-                ).replace("#", "")
+                )
                 if code:
                     add("propvalue", f"{prop_key}_{code}", value.value)
 
@@ -136,7 +137,7 @@ class EngineeringTextService(BaseService):
             opt_key = text_block_name(option.name)
             add("option", opt_key, option.name)
             for value in getattr(option, "values", []):
-                code = (value.code or "").strip().replace("#", "")
+                code = normalize_value_code(value.code)
                 if code:
                     add("optionvalue", f"{opt_key}_{code}", value.value)
 

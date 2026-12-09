@@ -11,6 +11,7 @@ empty Excel cell never changes anything.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from models.import_compare import (
     CODE_DIFF, DESC_DIFF, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, PDM_ONLY_PROPERTY, CompareRow,
@@ -150,8 +151,25 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
                         description=f"{label}: add '{r.xl_desc}' as {code} in {cls.name}", **common)
                 continue
             cur = by_id.get(r.value_id)
+            if cur is None and r.status == CODE_DIFF and r.value_id:
+                # The PDM value is valid, but this class does not carry it yet.
+                # Add the PDM-backed value using the Excel code; retain the PDM name.
+                new_code = (r.xl_code or "").strip()
+                if not new_code:
+                    add(action="info", description=f"{label}: '{r.pdm_desc}' has no Excel code",
+                        blocked="An empty Excel code cannot be applied.", **common)
+                elif new_code in by_code:
+                    add(action="info", description=f"{label}: add '{r.pdm_desc}' as {new_code}",
+                        blocked=f"Code {new_code} is already used by '{by_code[new_code][1]}' in {cls.name}.",
+                        **common)
+                else:
+                    add(action="add_value", value_id=r.value_id, code=new_code, value=r.pdm_desc or r.xl_desc,
+                        default_checked=True,
+                        description=f"{label}: add missing PDM value '{r.pdm_desc or r.xl_desc}' as {new_code} in {cls.name}",
+                        **common)
+                continue
             cur_code = cur[0] if cur else (r.pdm_code if r.pdm_code in by_code else "")
-            if not cur_code or cur_code not in by_code:
+            if cur is None and (not cur_code or cur_code not in by_code):
                 add(action="info", description=f"{label}: '{r.pdm_desc}' ({r.pdm_code}) differs from Excel",
                     blocked=f"The value is not in class {cls.name}.", **common)
                 continue
@@ -160,41 +178,67 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
                     is_difference=True, default_checked=overwrite,
                     description=f"{label} [{cur_code}]: rename '{by_code[cur_code][1]}' -> '{r.xl_desc}' in {cls.name}",
                     **common)
-            else:
-                new = r.xl_code.strip()
-                clash = new in by_code and new != cur_code
-                add(action="set_value_code", old_code=cur_code, code=new, value=r.xl_desc,
-                    is_difference=True, default_checked=overwrite and not clash,
-                    description=f"{label} '{by_code[cur_code][1]}': change order code {cur_code} -> {new} in {cls.name}"
+
+            # Description differences take precedence in the comparison status, but a
+            # row can also carry a real code difference. Plan that independently so a
+            # Merge can safely fill a blank Class Creation code without renaming data.
+            new = (r.xl_code or "").strip()
+            current_code = (cur[0] if cur else cur_code) or ""
+            if new and new != current_code:
+                clash = new in by_code and new != current_code
+                add(action="set_value_code", old_code=current_code, value_id=r.value_id,
+                    code=new, value=r.xl_desc, is_difference=True,
+                    default_checked=(overwrite or mode == MERGE) and not clash,
+                    description=f"{label} '{by_code.get(current_code, (None, r.class_desc or r.pdm_desc))[1]}': "
+                    f"change order code {current_code or '(blank)'} -> {new} in {cls.name}"
                     " (changes how article codes decode)",
                     blocked=f"Code {new} is already used by another value in {cls.name}." if clash else "",
                     **common)
     return plan
 
 
-def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_ids: set[int]) -> ApplyResult:
+def apply_changes(
+    snapshot,
+    class_service,
+    plan: list[PlannedChange],
+    approved_ids: set[int],
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> ApplyResult:
     """Apply only the approved, unblocked changes. Re-checks each against the live class state.
 
     Order Code resolution is re-validated here against the live snapshot: a property PDM resolves
     by Order Code is populated from PDM and is never changed from an Excel sheet."""
     result = ApplyResult()
-    order_code_ids = order_code_property_ids(resolve_properties(snapshot))
     ordered = sorted((c for c in plan if c.id in approved_ids and not c.blocked and c.action != "info"),
                      key=lambda c: 0 if c.action == "add_property" else 1)
-    for c in ordered:
+    total = len(ordered)
+    if on_progress:
+        on_progress(0, total, "Preparing Class Creation updates...")
+    order_code_ids = order_code_property_ids(resolve_properties(snapshot))
+    if on_progress:
+        on_progress(0, total, "Applying approved changes...")
+    for index, c in enumerate(ordered, start=1):
         a = None
         cls = next((k for k in snapshot.engineering.classes if k.id == c.class_id), None)
         if cls is None:
             result.skipped.append((c.description, "class no longer exists"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if class_naming.class_kind(cls.name) in _NON_ATTRIBUTE_KINDS:
             result.skipped.append((c.description, "Option/Visual classes are not changed"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if not _is_attribute_property(snapshot, c.property_id):
             result.skipped.append((c.description, "not an Attribute property"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if str(c.property_id) in order_code_ids:
             result.skipped.append((c.description, "resolved by Order Code - populated from PDM"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         a = _assignment(cls, c.property_id)
         if c.action == "add_property":
@@ -203,27 +247,52 @@ def apply_changes(snapshot, class_service, plan: list[PlannedChange], approved_i
             else:
                 class_service.assign_property(snapshot, c.class_id, c.property_id, c.property_name)
                 result.applied.append(c.description)
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         if a is None:
             result.skipped.append((c.description, "property not in class"))
+            if on_progress:
+                on_progress(index, total, c.description)
             continue
         codes = {v.code: v for v in a.values}
         if c.action == "add_value":
             if c.code in codes or any(norm(v.value) == norm(c.value) for v in a.values):
                 result.skipped.append((c.description, "value or code already present"))
             else:
-                class_service.add_value(snapshot, c.class_id, c.property_id, c.code, c.value, source="manual")
+                class_service.add_value(
+                    snapshot, c.class_id, c.property_id, c.code, c.value,
+                    source="comparison", value_id=c.value_id,
+                )
                 result.applied.append(c.description)
         elif c.action == "set_value_name":
             if c.old_code in codes and class_service.set_value_name(
                     snapshot, c.class_id, c.property_id, c.old_code, c.value):
+                codes[c.old_code].source = "comparison"
                 result.applied.append(c.description)
             else:
                 result.skipped.append((c.description, "value no longer in class"))
         elif c.action == "set_value_code":
-            if c.old_code in codes and class_service.set_value_code(
-                    snapshot, c.class_id, c.property_id, c.old_code, c.code):
+            if c.value_id:
+                updated = class_service.set_value_code_by_value_id(
+                    snapshot, c.class_id, c.property_id, c.value_id, c.code)
+            else:
+                updated = c.old_code in codes and class_service.set_value_code(
+                    snapshot, c.class_id, c.property_id, c.old_code, c.code)
+            if updated:
+                target = next(
+                    (v for v in a.values
+                     if (c.value_id and str(v.value_id) == str(c.value_id))
+                     or (not c.value_id and v.code == c.code)),
+                    None,
+                )
+                if target is not None:
+                    target.source = "comparison"
                 result.applied.append(c.description)
             else:
                 result.skipped.append((c.description, "value missing or new code already in use"))
+        if on_progress:
+            on_progress(index, total, c.description)
+    if on_progress:
+        on_progress(total, total, "Finishing Class Creation updates...")
     return result

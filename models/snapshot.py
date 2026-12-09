@@ -152,6 +152,11 @@ class Snapshot:
     # services/import_compare/history.py. Never touches PDM source data.
     import_compare_history: list[dict] = field(default_factory=list)
 
+    # Independently pasted Product Owner configuration sets, grouped by Base Article.
+    # Each set preserves its own raw clipboard text and parsed grid; analysis never
+    # combines rows from separate sets implicitly.
+    import_compare_configuration_sets: list[dict] = field(default_factory=list)
+
     # Derived article-set table (property/option structure per article group).
     # Materialised from the product links above; feeds relation creation.
     article_sets: list[ArticleSet] = field(default_factory=list)
@@ -197,6 +202,10 @@ class Snapshot:
     # (True = keep in base / metatype, False = force slice). Absent uses the
     # automatic suggestion (redundant duplicates ignored). Persisted; user wins.
     config_ignore_overrides: dict[str, bool] = field(default_factory=dict)
+
+    # Per-workflow UI state that must survive project save/reopen (stable source IDs only).
+    # Workflow pages own their namespaced keys; transient widget objects never belong here.
+    workflow_state: dict[str, dict] = field(default_factory=dict)
 
     # User selection for MDB export: property id -> export? (True = include).
     # Absent defaults to included so existing projects remain unchanged.

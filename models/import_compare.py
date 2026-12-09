@@ -91,6 +91,8 @@ class CompareRow:
     value_id: str = ""
     is_option: bool = False
     xl_row: int = 0
+    class_desc: str = ""  # Description stored in the selected Class Creation Attribute class.
+    class_code: str = ""  # Code stored in the selected Class Creation Attribute class.
 
 
 @dataclass
@@ -103,6 +105,7 @@ class PlannedChange:
     property_id: str = ""
     property_name: str = ""
     old_code: str = ""
+    value_id: str = ""
     code: str = ""
     value: str = ""
     is_difference: bool = False    # changes existing data (vs. adding missing data)

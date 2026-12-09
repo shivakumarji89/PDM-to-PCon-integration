@@ -496,7 +496,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             self._apply_filter()
             self._select_relation(rel)
 
-    def _on_type_changed(self) -> None:
+    def _on_type_changed(self, _index: int = -1) -> None:
         if self._current is None:
             return
         rel = self._current
@@ -507,7 +507,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             self._apply_filter()
             self._select_relation(rel)
 
-    def _on_domain_changed(self) -> None:
+    def _on_domain_changed(self, _index: int = -1) -> None:
         if self._current is None:
             return
         rel = self._current

@@ -67,7 +67,7 @@ from core.modules import WorkbenchModule
 from services.engineering.engineering_reduction_service import (
     collapse_duplicate_values,
 )
-from models.property_value import display_value_code, is_genuine_order_code
+from models.property_value import class_creation_code_status, display_value_code, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
@@ -117,6 +117,28 @@ _TYPE_OPTIONS = [
 
 # Usage dropdown options for properties (MDB Usage column).
 _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
+
+
+def _attribute_value_status(
+    description: str, sliced_code: str, pdm_code: str = "", width: int = 0,
+) -> tuple[str, bool]:
+    """Return the value's presence status and its completion tick state.
+
+    The tick means a value has a usable description and sliced code. Width
+    mismatches remain visible in the tooltip, but do not turn an existing
+    value/code into a missing-value cross.
+    """
+    if not str(description or "").strip():
+        return "Missing value description.", False
+    code = str(sliced_code or "").strip()
+    if not code:
+        return "Needs Sliced code", False
+    expected_width = max(0, int(width or 0))
+    if expected_width and len(code) != expected_width:
+        return f"Invalid width: property={expected_width}, code={len(code)}", True
+    if code != str(pdm_code or "").strip():
+        return "Corrected", True
+    return "PDM", True
 
 
 def _status_icon(ok: bool) -> QIcon:
@@ -777,55 +799,68 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if getattr(value, "value_id", "")
             }
             decoded_for_property = resolved_config_codes.get(str(prop.id), {})
+            comparison_managed = any(
+                str(getattr(value, "source", "") or "") == "comparison"
+                for value in (getattr(cls_prop, "values", []) or [])
+            )
             missing_code_values = []
             inferred_code_values = []
             for pdm_value in property_values:
                 value_id = str(getattr(pdm_value, "id", "") or "")
                 class_value = class_value_by_id.get(value_id)
-                effective_code = display_value_code(
+                code_status = class_creation_code_status(
                     pdm_value, class_value, decoded_for_property.get(value_id, "")
-                ).strip()
-                if not effective_code:
+                )
+                if code_status == "missing":
                     missing_code_values.append(pdm_value)
-                elif (
-                    not is_genuine_order_code(pdm_value)
-                    and not (getattr(class_value, "code", "") or "").strip()
-                    and bool(decoded_for_property.get(value_id, "").strip())
-                ):
+                elif code_status == "inferred":
                     inferred_code_values.append(pdm_value)
 
-            # The status belongs on the property name, so users can scan the
-            # left-hand list without inspecting each value row.
-            if missing_values:
-                status_color = "#c62828"
+            if comparison_managed:
+                # Import & Compare switches this property to binary completeness:
+                # black when every PDM value is represented with a code, red otherwise.
+                missing_comparison_values = [
+                    value for value in property_values
+                    if not (
+                        (class_value := class_value_by_id.get(
+                            str(getattr(value, "id", "") or "")
+                        ))
+                        and (getattr(class_value, "code", "") or "").strip()
+                    )
+                ]
+                incomplete = bool(missing_values or missing_comparison_values)
+                status_color = "#c62828" if incomplete else None
                 status_text = (
-                    "Missing PDM values in Class Creation: "
+                    "Missing Class Creation values/codes: "
                     + ", ".join(
                         getattr(value, "value", "") or "(unnamed)"
-                        for value in missing_values
+                        for value in list(missing_values) + missing_comparison_values
                     )
-                )
-            elif missing_code_values:
-                status_color = "#e07800"
-                status_text = (
-                    "Missing code for: "
-                    + ", ".join(
-                        getattr(value, "value", "") or "(unnamed)"
-                        for value in missing_code_values
-                    )
-                )
-            elif inferred_code_values:
-                status_color = "#1565c0"
-                status_text = (
-                    "Inferred code for: "
-                    + ", ".join(
-                        getattr(value, "value", "") or "(unnamed)"
-                        for value in inferred_code_values
-                    )
-                )
+                ) if incomplete else ""
             else:
-                status_color = None
-                status_text = ""
+                # Raw PDM: black = direct, blue = inferred, orange = unresolved.
+                missing_items = list(missing_values) + missing_code_values
+                if missing_items:
+                    status_color = "#e07800"
+                    status_text = (
+                        "Missing values/codes: "
+                        + ", ".join(
+                            getattr(value, "value", "") or "(unnamed)"
+                            for value in missing_items
+                        )
+                    )
+                elif inferred_code_values:
+                    status_color = "#1565c0"
+                    status_text = (
+                        "Configuration-inferred code for: "
+                        + ", ".join(
+                            getattr(value, "value", "") or "(unnamed)"
+                            for value in inferred_code_values
+                        )
+                    )
+                else:
+                    status_color = None
+                    status_text = ""
 
             if status_color:
                 name_item.setForeground(QBrush(QColor(status_color)))
@@ -887,14 +922,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             relation = self._prop_relation_object(prop)
             self._attr_master.setItem(row, 4, QTableWidgetItem(relation))
-            if missing_values:
+            if comparison_managed:
+                color = status_color or ""
                 for column in range(self._attr_master.columnCount()):
                     cell = self._attr_master.item(row, column)
                     if cell is not None:
-                        cell.setForeground(QBrush(QColor("#c62828")))
+                        cell.setForeground(QBrush(QColor(color)) if color else QBrush())
                     widget = self._attr_master.cellWidget(row, column)
                     if isinstance(widget, QComboBox):
-                        widget.setStyleSheet("QComboBox { color: #c62828; }")
+                        widget.setStyleSheet(
+                            "QComboBox { color: " + color + "; }" if color else ""
+                        )
 
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
@@ -910,6 +948,30 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._selected_attr_value = None
         self._populating = False
         self._on_attribute_master_selected()
+
+    def _rebuild_attribute_views(self) -> None:
+        """Rebuild the Attribute tree AND the master/value tables derived from it.
+
+        The tables hold references to tree items and render their status colours from them, so
+        rebuilding the tree alone left them stale (and pointing at deleted items). The master
+        selection is restored when its property is still listed."""
+        selected = getattr(self, "_selected_attr_prop", None)
+        group = getattr(self, "_selected_attr_group", None)
+        self._populating = True
+        try:
+            self._populate_attributes()
+            self._populate_attribute_tables()
+        finally:
+            self._populating = False
+        if selected is None:
+            return
+        for row in range(self._attr_master.rowCount()):
+            item = self._attr_master.item(row, 0)
+            meta = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            if meta and str(meta[0].id) == str(selected.id) and (meta[1] or None) == (group or None):
+                self._attr_master.selectRow(row)
+                self._on_attribute_master_selected()
+                break
 
     def _mdb_export_state_for_property(self, prop_id: str) -> bool:
         overrides = getattr(
@@ -1046,6 +1108,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     article_values, product_values, linked_products)
                 for carried_id in {c for c in carried if isinstance(c, str)}:
                     linked_by_value.setdefault(carried_id, []).append(article_codes[str(article.id)])
+        value_comparison_managed = any(
+            str(getattr(v, "source", "") or "") == "comparison"
+            for v in (getattr(cls_prop, "values", []) or [])
+        )
         for value in _by_display_order(displayed):
             cv = class_values.get(str(getattr(value, "id", "")))
             pdm_code = (getattr(value, "code", "") or "").strip()
@@ -1073,19 +1139,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 and bool(decoded.get(str(getattr(value, "id", "")), "").strip())
                 and not bool((getattr(cv, "code", "") if cv is not None else "").strip())
             )
-            missing_description = not (getattr(value, "value", "") or "").strip()
-            if missing_description:
-                row_color = "#c62828"
-                row_reason = "Missing value description."
-            elif not sliced.strip():
-                row_color = "#e07800"
-                row_reason = "Missing sliced code."
-            elif inferred_code:
-                row_color = "#1565c0"
-                row_reason = "Code inferred from product configuration; it is not stored in PDM."
-            else:
-                row_color = None
-                row_reason = ""
+            row_color, row_reason = self._value_status_colour(
+                value_comparison_managed, value, cv, decoded.get(str(getattr(value, "id", "")), "")
+            )
 
             sliced_item = QTableWidgetItem(sliced)
             sliced_item.setData(Qt.ItemDataRole.UserRole, (prop, value, cv, group_name))
@@ -1100,21 +1156,22 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "change the pre-dot slice vocabulary. No Add Value action is required."
             )
             self._attr_values.setItem(row, 1, sliced_item)
+            if row_color:
+                # Same status colour as the property tree's value row (black when None).
+                for status_cell in (value_item, sliced_item):
+                    status_cell.setForeground(QBrush(QColor(row_color)))
+                    status_cell.setToolTip(
+                        "\n".join(part for part in (status_cell.toolTip(), row_reason) if part))
 
             self._attr_values.setItem(
                 row, 2, QTableWidgetItem(self._value_relation_object(prop, value))
             )
             width = max(0, int(getattr(cls_prop, "width", 0) or 0))
-            status = "PDM"
-            if cv is not None and getattr(cv, "source", "pdm") != "pdm":
+            status, status_ok = _attribute_value_status(
+                getattr(value, "value", ""), sliced, pdm_code, width
+            )
+            if cv is not None and getattr(cv, "source", "pdm") != "pdm" and status_ok:
                 status = "Added"
-            elif not sliced:
-                status = "Needs Sliced code"
-            elif width > 0 and len(sliced) != width:
-                status = f"Invalid width: property={width}, code={len(sliced)}"
-            elif sliced_item.text() != pdm_code:
-                status = "Corrected"
-            status_ok = status not in ("Needs Sliced code",) and not status.startswith("Invalid width")
             status_item = QTableWidgetItem()
             status_item.setIcon(_status_icon(status_ok))
             status_item.setToolTip(status)
@@ -1436,6 +1493,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         """
         if self._begin_refresh():
             return
+        # The base-article groups are identical for every call inside one refresh; compute
+        # them once (see EngineeringClassService.base_groups_memo). The memo dies with the refresh.
+        with self._context.engineering_class_service.base_groups_memo(self._context.active_snapshot):
+            self._refresh_impl()
+
+    def _refresh_impl(self) -> None:
         self._populating = True
         category = self._category_label()
         snap = self._context.active_snapshot
@@ -1466,6 +1529,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             # creation and no Development article-set synchronisation.
             service.ensure_classes_for_basis(snap, category)
             self._sync_development_article_sets()
+            # Article-set materialisation changes base identities: nothing memoised before it
+            # may be reused.
+            service.invalidate_base_groups_memo()
+            # The sync can rename/merge bases (e.g. a trailing "." or a base-length change), so the
+            # groups resolved below may have no class yet and would be skipped until the next
+            # refresh. Class creation is idempotent: run it again for the post-sync groups.
+            service.ensure_classes_for_basis(snap, category)
 
         self._active_article_scope = self._selected_article_scope()
         groups = service.resolve_class_groups(snap, category) if snap else []
@@ -1656,7 +1726,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "The imported MDB baseline is read-only. Switch to the PDM view to import.",
             )
             return
-        ImportCompareDialog(self._context, on_applied=self.refresh, parent=self).exec()
+        ImportCompareDialog(self._context, on_applied=self._on_import_compare_applied, parent=self).exec()
+
+    def _on_import_compare_applied(self) -> None:
+        """Refresh Class Creation and persist a successful Import & Compare apply."""
+        self.refresh()
+        window = self.window()
+        save_project = getattr(window, "_on_file_save", None)
+        if callable(save_project):
+            # Existing projects are overwritten in place; first apply prompts for
+            # the .mkproj destination through the normal Save Project workflow.
+            save_project()
 
     def _manage_mdb_classifications(self) -> None:
         """Edit imported MDB class purposes from inside Class Creation."""
@@ -2318,7 +2398,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             node.setIcon(_COL_NAME, self._dependency_icon(dependent))
             # Config-code diagnostics: tint + explain any property the decoder
             # flagged (unresolved / mixed-width), with the suggested fix on hover.
-            prop_findings = getattr(self, "_prop_findings", {}).get(str(prop.id), [])
+            comparison_managed = any(
+                str(getattr(value, "source", "") or "") == "comparison"
+                for value in (getattr(cls_prop, "values", []) or [])
+            )
+            prop_findings = (
+                [] if comparison_managed
+                else getattr(self, "_prop_findings", {}).get(str(prop.id), [])
+            )
             if prop_findings:
                 node.setToolTip(_COL_NAME, "\n".join(
                     f"\u26a0 {f.message}\n   \u2192 {f.suggestion}" for f in prop_findings
@@ -2354,15 +2441,52 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             missing_values = self._missing_pdm_values(
                 prop, group_name, prop_values
             )
-            if missing_values:
-                labels = [
-                    getattr(value, "value", "") or "(unnamed)"
-                    for value in missing_values
+            if comparison_managed:
+                class_values_by_id = {
+                    str(getattr(value, "value_id", "")): value
+                    for value in (getattr(cls_prop, "values", []) or [])
+                    if getattr(value, "value_id", "")
+                }
+                missing_comparison_values = [
+                    value for value in prop_values
+                    if not (
+                        (class_value := class_values_by_id.get(
+                            str(getattr(value, "id", "") or "")
+                        ))
+                        and (getattr(class_value, "code", "") or "").strip()
+                    )
                 ]
-                self._set_attribute_row_status(
-                    node, "#c62828",
-                    "Missing from this Class Creation property: " + ", ".join(labels),
-                )
+                if missing_values or missing_comparison_values:
+                    labels = [
+                        getattr(value, "value", "") or "(unnamed)"
+                        for value in list(missing_values) + missing_comparison_values
+                    ]
+                    self._set_attribute_row_status(
+                        node, "#c62828",
+                        "Missing from this Class Creation property: " + ", ".join(labels),
+                    )
+                else:
+                    self._set_attribute_row_status(node, None)
+            else:
+                missing_code_values = []
+                inferred_code_values = []
+                for pdm_value in prop_values:
+                    value_id = str(getattr(pdm_value, "id", "") or "")
+                    code_status = class_creation_code_status(
+                        pdm_value,
+                        class_values_by_id.get(value_id),
+                        decoded.get(value_id, ""),
+                    )
+                    if code_status == "missing":
+                        missing_code_values.append(pdm_value)
+                    elif code_status == "inferred":
+                        inferred_code_values.append(pdm_value)
+                if missing_values or missing_code_values:
+                    node.setForeground(_COL_NAME, QBrush(QColor("#e07800")))
+                elif inferred_code_values:
+                    node.setForeground(_COL_NAME, QBrush(QColor("#1565c0")))
+                else:
+                    node.setForeground(_COL_NAME, QBrush())
             node.setData(_COL_NAME, Qt.ItemDataRole.UserRole, (_KIND_PROP, prop))
             if group_name:
                 node.setData(_COL_NAME, Qt.ItemDataRole.UserRole + 2, group_name)
@@ -2488,19 +2612,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     | Qt.ItemFlag.ItemIsSelectable
                 )
                 if inferred:
-                    # Inferred code is visually distinct from an authored PDM code.
-                    item.setText(_COL_CODE, inferred)
-                    self._set_attribute_row_status(
-                        item, "#1565c0",
-                        "Code inferred from the product code; it is not stored in PDM.",
-                    )
-                elif not display_value_code(value, class_value, decoded.get(str(value.id), "")).strip():
-                    self._set_attribute_row_status(
-                        item, "#e07800",
-                        "Missing code: no PDM Order Code, class code, or inferred code is available.",
-                    )
-                if not (getattr(value, "value", "") or "").strip():
-                    self._set_attribute_row_status(item, "#c62828", "Missing value description.")
+                    # The code shown follows the effective precedence (a stored class code,
+                    # e.g. one applied by Import & Compare, wins over the decoded one).
+                    item.setText(_COL_CODE, (
+                        display_value_code(value, class_value, inferred) or inferred))
+                row_colour, row_reason = self._value_status_colour(
+                    comparison_managed, value, class_value, decoded.get(str(value.id), ""))
+                if row_colour:
+                    self._set_attribute_row_status(item, row_colour, row_reason)
                 development = (
                     getattr(self.window(), "_active_module", None)
                     == WorkbenchModule.DEVELOPMENT
@@ -2542,10 +2661,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         )
                     )
                     self._attr_tree.setItemWidget(item, _COL_CODE, combo)
-                    if inferred:
-                        combo.setStyleSheet("QComboBox { color: #1565c0; }")
-                    elif not display_value_code(value, class_value, decoded.get(str(value.id), "")).strip():
-                        combo.setStyleSheet("QComboBox { color: #e07800; }")
+                    if row_colour:
+                        combo.setStyleSheet("QComboBox { color: " + row_colour + "; }")
                     # Grow the row so the combo (and its selected code) is fully
                     # visible instead of being vertically clipped.
                     item.setSizeHint(_COL_CODE, combo.sizeHint())
@@ -2824,6 +2941,26 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._sync_development_article_sets()
             self.refresh()
 
+    @staticmethod
+    def _value_status_colour(comparison_managed: bool, value, class_value, decoded_code: str):
+        """(colour, reason) of one value row - the single rule for tree and value table.
+
+        Import & Compare-managed property: black when the value has a stored Class Creation code,
+        red when it does not; never the raw PDM blue/orange. Raw PDM: black = genuine/stored,
+        blue = inferred by slicing, orange = missing. A missing description is red in both."""
+        if not (getattr(value, "value", "") or "").strip():
+            return "#c62828", "Missing value description."
+        if comparison_managed:
+            if (getattr(class_value, "code", "") or "").strip():
+                return None, ""
+            return "#c62828", "Missing from this Class Creation property."
+        status = class_creation_code_status(value, class_value, decoded_code)
+        if status == "inferred":
+            return "#1565c0", "Code inferred from the product code; it is not stored in PDM."
+        if status == "missing":
+            return "#e07800", "Missing code: no PDM Order Code, class code, or inferred code is available."
+        return None, ""
+
     def _set_attribute_row_status(self, item, color: str | None, tooltip: str = "") -> None:
         """Apply a status colour to all text cells in an Attribute tree row."""
         brush = QBrush(QColor(color)) if color else QBrush()
@@ -2927,9 +3064,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # The add row is already rendered under the property. Select it and
         # start editing the value name immediately; the user then enters the
         # pre-dot code in the adjacent Code cell.
-        self._populating = True
-        self._populate_attributes()
-        self._populating = False
+        self._rebuild_attribute_views()
 
         for i in range(self._attr_tree.topLevelItemCount()):
             top = self._attr_tree.topLevelItem(i)
@@ -3140,18 +3275,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return f"B_{pascal}"
 
     def _prop_relation_object(self, prop) -> str:
-        """Relation object(s) actually bound to the attribute's values; blank
-        when the attribute is generic (none of its values gets a relation).
-        Several distinct objects show the first plus a ``+N`` count."""
-        names = getattr(self, "_relation_names", None) or {}
-        distinct = list(dict.fromkeys(
-            names[str(getattr(v, "id", ""))]
-            for v in getattr(prop, "values", [])
-            if str(getattr(v, "id", "")) in names
-        ))
-        if not distinct:
-            return ""
-        return distinct[0] if len(distinct) == 1 else f"{distinct[0]} +{len(distinct) - 1}"
+        """Property rows are intentionally not wired to Relation Objects.
+
+        Relations are displayed only on their individual value rows.
+        """
+        return ""
 
     def _value_relation_object(self, prop, value) -> str:
         """Relation object bound to the value (the one exported to
@@ -3187,9 +3315,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
                 self._sync_development_article_sets()
                 self._context.snapshot_manager.mark_modified()
-            self._populating = True
-            self._populate_attributes()
-            self._populating = False
+            self._rebuild_attribute_views()
         elif kind == _KIND_PROP and column == _COL_TEXTBLOCK:
             cls = self._attribute_class_for_group(self._group_name_for_attr_item(item))
             cls_prop = next(
@@ -3203,9 +3329,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             # property's inferred codes, so it becomes cleanly, fully coded.
             if is_genuine_order_code(obj):
                 # Never overwrite a genuine PDM Order Code; restore the display.
-                self._populating = True
-                self._populate_attributes()
-                self._populating = False
+                self._rebuild_attribute_views()
                 return
             new_code = item.text(1).strip()
             group_name = self._group_name_for_attr_item(item)
@@ -3233,9 +3357,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if prop is not None:
                 self._user_edited_props.add(str(prop.id))
             self._context.snapshot_manager.mark_modified()
-            self._populating = True
-            self._populate_attributes()
-            self._populating = False
+            self._rebuild_attribute_views()
 
     def _commit_property_inferred(self, value, group_name: str | None = None) -> None:
         """Persist inferred configuration codes into the engineering class,
@@ -4104,9 +4226,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 return
             self._context.snapshot_manager.mark_modified()
             self._sync_development_article_sets()
-            self._populating = True
-            self._populate_attributes()
-            self._populating = False
+            self._rebuild_attribute_views()
             return
 
         if kind == _KIND_OPTION:

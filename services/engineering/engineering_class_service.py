@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -626,10 +627,65 @@ class EngineeringClassService(BaseService):
             result[group.name] = cells
         return result
 
+    # -- refresh-scoped memo of the base-article groups ----------------------------------
+    # Computing the groups resolves every base identity and builds one scope per base (~25 ms on
+    # a 21k-article load). One Class Creation refresh asks for them hundreds of times (per tree
+    # row via ``token_for_group``/``base_basis_error``, per ``resolve_class_groups``). The memo
+    # lives ONLY inside ``base_groups_memo`` (one refresh), is keyed to that snapshot object and
+    # must be cleared by whoever mutates base inputs inside the scope; it never outlives it, so
+    # no later edit/import/snapshot swap can ever see stale groups.
+    _base_groups_memo: dict | None = None
+    _base_groups_memo_depth: int = 0
+    _base_groups_memo_snapshot_id: int | None = None
+
+    @contextmanager
+    def base_groups_memo(self, snapshot: Snapshot | None):
+        """Memoise :meth:`base_basis_groups` for ``snapshot`` for the duration of the block."""
+        exporter = getattr(self.context, "xocd_export_service", None)
+        hold = getattr(exporter, "hold_identity_memo", None)
+        if self._base_groups_memo_depth == 0:
+            self._base_groups_memo = {}
+            self._base_groups_memo_snapshot_id = id(snapshot)
+        self._base_groups_memo_depth += 1
+        if hold is not None:
+            hold(snapshot)
+        try:
+            yield
+        finally:
+            if hold is not None:
+                exporter.release_identity_memo()
+            self._base_groups_memo_depth -= 1
+            if self._base_groups_memo_depth == 0:
+                self._base_groups_memo = None
+                self._base_groups_memo_snapshot_id = None
+
+    def invalidate_base_groups_memo(self) -> None:
+        """Drop memoised groups after base inputs (article sets, reductions, links) changed."""
+        if self._base_groups_memo is not None:
+            self._base_groups_memo.clear()
+        invalidate = getattr(getattr(self.context, "xocd_export_service", None),
+                             "invalidate_identity_memo", None)
+        if invalidate is not None:
+            invalidate()
+
     def base_basis_groups(self, snapshot: Snapshot) -> list[ClassGroup]:
         """The base-article groups for Class Creation's ``base_article`` basis. Raises
         ``ValueError`` when they cannot be told apart (no per-article links, or base codes
         that collide case-insensitively)."""
+        memo = self._base_groups_memo
+        if memo is not None and self._base_groups_memo_snapshot_id == id(snapshot):
+            if "groups" not in memo:
+                try:
+                    memo["groups"] = self._compute_base_basis_groups(snapshot)
+                except Exception as exc:  # replayed identically on every later call
+                    memo["groups"] = exc
+            cached = memo["groups"]
+            if isinstance(cached, Exception):
+                raise cached
+            return list(cached)
+        return self._compute_base_basis_groups(snapshot)
+
+    def _compute_base_basis_groups(self, snapshot: Snapshot) -> list[ClassGroup]:
         groups = self.base_article_groups(snapshot)
         clashes = class_naming.casefold_collisions([g.name for g in groups])
         if clashes:
@@ -1815,6 +1871,7 @@ class EngineeringClassService(BaseService):
         code: str,
         value: str = "",
         source: str = "manual",
+        value_id: str = "",
     ) -> ClassValue | None:
         """Add or update a value on a class property (upsert by ``code``)."""
         assignment = self._assignment(snapshot, class_id, property_id)
@@ -1827,9 +1884,36 @@ class EngineeringClassService(BaseService):
         if existing is not None:
             existing.value = value
             return existing
-        cv = ClassValue(code=code, value=value, source=source)
+        cv = ClassValue(value_id=str(value_id or ""), code=code, value=value, source=source)
         assignment.values.append(cv)
         return cv
+
+    def set_value_code_by_value_id(
+        self,
+        snapshot: Snapshot | None,
+        class_id: str | None,
+        property_id: str,
+        value_id: str,
+        new_code: str,
+    ) -> bool:
+        """Set the code on the class value linked to a PDM value ID.
+
+        Unlike the legacy code-based setter, this also handles an existing class
+        value whose current code is blank and avoids ambiguity between blank codes.
+        """
+        assignment = self._assignment(snapshot, class_id, property_id)
+        if assignment is None or not value_id:
+            return False
+        target = next(
+            (v for v in assignment.values if str(v.value_id) == str(value_id)), None
+        )
+        new_code = (new_code or "").strip()
+        if target is None or not new_code:
+            return False
+        if any(v is not target and v.code == new_code for v in assignment.values):
+            return False
+        target.code = new_code
+        return True
 
     def set_value_name(
         self,

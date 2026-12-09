@@ -29,7 +29,7 @@ class ClassValue:
     value_id: str = ""   # linked PDM PropertyValue id when sourced from PDM
     code: str = ""       # the pre-dot code removed from the article
     value: str = ""      # the value name/meaning
-    source: str = "pdm"  # "pdm" (seeded from PDM) | "manual" (gap-fill)
+    source: str = "pdm"  # "pdm" | "manual" | "comparison" (applied from Import & Compare)
 
 
 @dataclass

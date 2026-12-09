@@ -2,6 +2,7 @@
 DependentOptionValues (value-bound 1/C preconditions, MDB conventions)."""
 
 import unittest
+from types import SimpleNamespace
 
 from models.option import Option
 from models.option_value import OptionValue
@@ -58,6 +59,26 @@ def _opt(oid, name, codes, order=1):
 def _pre(snapshot):
     service, _ = _service()
     return [r for r in service.build_relation_objects(snapshot) if r.name.startswith("B_")]
+
+
+class PropertyRelationUnwiringTests(unittest.TestCase):
+    def test_legacy_property_relation_assignment_is_cleared_but_value_relations_remain(self):
+        prop = _prop("size", "Size", ["800", "1000"])
+        assignment = SimpleNamespace(property_id="size", relation_object="A_Code_Size")
+        snap = Snapshot(properties=[prop])
+        snap.engineering.classes = [SimpleNamespace(properties=[assignment])]
+        value_relation = RelationObject(
+            name="B_Size_800", type_code="1", domain="C",
+            value_ids=["size:800"], rel_obj_id="90", relation_id="900",
+        )
+        snap.relation_objects = [value_relation]
+        service, _ = _service()
+
+        relations = service.rebuild_relation_objects(snap)
+
+        self.assertEqual(assignment.relation_object, "")
+        self.assertIn(value_relation, relations)
+        self.assertEqual(value_relation.value_ids, ["size:800"])
 
 
 class AttributeToOptionTests(unittest.TestCase):

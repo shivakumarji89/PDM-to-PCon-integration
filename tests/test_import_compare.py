@@ -133,15 +133,129 @@ def test_compare_statuses_description_and_code_independent():
     assert [r for r in rows if r.status == PDM_ONLY_VALUE] == []   # Grey was paired by code
 
 
+def test_manual_property_and_value_mappings_override_automatic_matching():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet("NV100\tPaint\t\t\tIvory\tI\t"))
+    feature = sheet.features[0]
+    value = feature.values[0]
+    ids = {a for a, b in ENTRIES if b == "NV100"}
+    pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, "NV100"))
+
+    rows = comparer.compare_sheet(
+        sheet, pdm,
+        property_mappings={str(feature.row): "P1"},
+        value_mappings={f"{feature.row}:{value.row}": "V1"},
+    )
+
+    prop_row = next(r for r in rows if r.kind == "property")
+    value_row = next(r for r in rows if r.kind == "value" and r.xl_desc == "Ivory")
+    assert prop_row.property_id == "P1"
+    assert prop_row.pdm_desc == "Colour"
+    assert value_row.value_id == "V1"
+    assert value_row.pdm_desc == "White"
+    assert value_row.status == DESC_DIFF
+
+
+def test_manual_add_as_new_value_keeps_value_as_excel_only():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet("NV100\tColour\t\tCOL\tRed\tR\t"))
+    feature = sheet.features[0]
+    value = feature.values[0]
+    ids = {a for a, b in ENTRIES if b == "NV100"}
+    pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, "NV100"))
+
+    rows = comparer.compare_sheet(
+        sheet, pdm, value_mappings={f"{feature.row}:{value.row}": "__new__"})
+    value_row = next(r for r in rows if r.kind == "value" and r.xl_desc == "Red")
+    assert value_row.status == EXCEL_ONLY_VALUE
+    assert value_row.property_id == "P1"
+
+
+def test_value_name_match_ignores_spacing_and_punctuation_before_code_comparison():
+    snap = _snapshot()
+    rows = _compare(
+        snap,
+        "NV100\tColour\t\t\tB-lack\tBLK\t",
+    )
+    row = next(r for r in rows if r.kind == "value" and r.xl_desc == "B-lack")
+    assert row.pdm_desc == "Black"
+    assert row.pdm_code == "B"
+    assert row.status == CODE_DIFF
+
+
+def test_value_name_match_handles_one_clear_typo_and_keeps_code_difference_visible():
+    snap = _snapshot()
+    # PDM value "Anti-crush control box" vs Excel "Anit-Crush Control Box".
+    prop = snap.properties[0]
+    prop.name = "Control Box"
+    prop.values = [
+        type(prop.values[0])(id="CB1", property_id=prop.id,
+                             value="Anti-crush control box", code="AC"),
+    ]
+    snap.property_values = list(prop.values)
+    sheet = parse_sheet(_sheet("NV100\tControl Box\t\t\tAnit-Crush Control Box\tAX\t"))
+    rows = comparer.compare_sheet(sheet, [
+        matcher.PdmProperty(prop.id, prop.name, prop.code, False, prop.values)
+    ])
+    row = next(r for r in rows if r.kind == "value")
+    assert row.pdm_desc == "Anti-crush control box"
+    assert row.pdm_code == "AC"
+    assert row.status == CODE_DIFF
+
+
+def test_manual_leave_unmatched_value_does_not_auto_match_by_code():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet("NV100\tColour\t\tCOL\tWhite\tW\t"))
+    feature = sheet.features[0]
+    value = feature.values[0]
+    ids = {a for a, b in ENTRIES if b == "NV100"}
+    pdm = matcher.pdm_properties_for_scope(snap, matcher.base_scope(snap, ids, "NV100"))
+    rows = comparer.compare_sheet(
+        sheet, pdm, value_mappings={f"{feature.row}:{value.row}": "__skip__"})
+    value_row = next(r for r in rows if r.kind == "value" and r.xl_desc == "White")
+    assert value_row.status == EXCEL_ONLY_VALUE
+    assert not value_row.value_id
+
+
+def test_duplicate_manual_property_assignment_is_not_reused_for_multiple_excel_properties():
+    snap = _snapshot()
+    sheet = parse_sheet(_sheet(
+        "NV100\tColour\tColour\tCOL\tWhite\tW\t",
+        "NV100\tWidth\tWidth\tWID\t1200\t12\t",
+    ))
+    first, second = sheet.features
+    pdm = [
+        matcher.PdmProperty("P1", "Colour", "COL", False, snap.properties[0].values),
+        matcher.PdmProperty("P2", "Width", "WID", False, snap.properties[1].values),
+    ]
+    rows = comparer.compare_sheet(
+        sheet, pdm,
+        property_mappings={str(first.row): "P1", str(second.row): "P1"},
+    )
+    property_rows = [row for row in rows if row.kind == "property"]
+    assert property_rows[0].property_id == "P1"
+    assert property_rows[1].status == AMBIGUOUS
+    assert property_rows[1].property_id == ""
+
+
 def test_blank_excel_code_is_not_a_difference_or_deletion():
     rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\t\t")
     assert _status(rows, "value", "White") == CODE_BLANK
 
 
-def test_ambiguous_when_description_and_code_point_to_different_values():
+def test_matching_value_name_takes_precedence_and_reports_code_difference():
     rows = _compare(_snapshot(), "NV100\tColour\t\t\tWhite\tB\t")
+    assert _status(rows, "value", "White") == CODE_DIFF
+
+
+def test_duplicate_matching_value_names_remain_ambiguous():
+    snap = _snapshot()
+    snap.properties[0].values.append(
+        PropertyValue(id="V1_DUP", property_id="P1", value="White", code="W2"))
+    sheet = parse_sheet(_sheet("NV100\tColour\t\t\tWhite\tW\t"))
+    pdm = [matcher.PdmProperty("P1", "Colour", "COL", False, snap.properties[0].values)]
+    rows = comparer.compare_sheet(sheet, pdm)
     assert _status(rows, "value", "White") == AMBIGUOUS
-    assert comparer.needs_review(rows, parse_sheet(_sheet("NV100\tColour\t\t\tWhite\tB\t")))
 
 
 # -- plan / apply -----------------------------------------------------------
@@ -164,7 +278,7 @@ def test_merge_ticks_additions_only_overwrite_ticks_differences():
     lines = ("NV100\tColour\t\t\tRed\tR\t", "\t\t\t\tBlack\tBK\t")
     merge = {c.action: c for c in _plan(_snapshot(), applier.MERGE, *lines) if c.action != "info"}
     over = {c.action: c for c in _plan(_snapshot(), applier.OVERWRITE, *lines) if c.action != "info"}
-    assert merge["add_value"].default_checked and not merge["set_value_code"].default_checked
+    assert merge["add_value"].default_checked and merge["set_value_code"].default_checked
     assert over["add_value"].default_checked and over["set_value_code"].default_checked
 
 
@@ -180,12 +294,95 @@ def test_apply_only_approved_changes_and_no_removal():
     assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
 
 
+def test_apply_reports_progress_for_each_approved_change():
+    snap = _snapshot()
+    plan = _plan(snap, applier.OVERWRITE, "NV100\\tColour\\t\\t\\tRed\\tR\\t", "\\t\\t\\t\\tBlack\\tBK\\t")
+    approved = {change.id for change in plan if change.default_checked}
+    updates = []
+
+    result = applier.apply_changes(
+        snap, EngineeringClassService(None), plan, approved,
+        on_progress=lambda current, total, description: updates.append(
+            (current, total, description)))
+
+    assert len(result.applied) == len(approved)
+    assert updates[0][0] == 0
+    assert updates[-1][0] == len(approved)
+    assert all(total == len(approved) for _current, total, _description in updates)
+
+
 def test_apply_code_and_name_changes_when_approved():
     snap = _snapshot()
     plan = _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tBlack\tBK\t", "\t\t\t\tGrae\tG\t")
     ids = {c.id for c in plan if c.default_checked}
     applier.apply_changes(snap, EngineeringClassService(None), plan, ids)
     assert {v.code: v.value for v in _assign(snap).values} == {"W": "White", "BK": "Black", "G": "Grae"}
+
+
+def test_merge_updates_blank_class_value_code_by_pdm_value_id():
+    snap = _snapshot()
+    _assign(snap).values[1].code = ""
+    plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tBlack\tBK\t")
+    change = next(c for c in plan if c.action == "set_value_code")
+    assert change.value_id == "V2" and change.default_checked and not change.blocked
+
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, {change.id})
+
+    assert result.applied == [change.description]
+    assert {v.value_id: v.code for v in _assign(snap).values}["V2"] == "BK"
+    assert next(v for v in _assign(snap).values if v.value_id == "V2").source == "comparison"
+    assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
+
+
+def test_merge_fills_blank_code_even_when_description_also_differs():
+    snap = _snapshot()
+    _assign(snap).values[1].code = ""
+
+    # Excel's description differs from PDM, while its code identifies the PDM value.
+    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tJet Black\\tBK\\t")
+    rename = next(c for c in plan if c.action == "set_value_name")
+    fill_code = next(c for c in plan if c.action == "set_value_code")
+
+    assert not rename.default_checked
+    assert fill_code.value_id == "V2" and fill_code.default_checked and not fill_code.blocked
+
+    result = applier.apply_changes(
+        snap, EngineeringClassService(None), plan, {fill_code.id})
+
+    value = next(v for v in _assign(snap).values if v.value_id == "V2")
+    assert value.value == "Black"  # Merge fills the missing code, not the differing description.
+    assert value.code == "BK"
+    assert value.source == "comparison"
+    assert result.applied == [fill_code.description]
+
+
+def test_overwrite_applies_description_and_code_differences_together():
+    snap = _snapshot()
+    _assign(snap).values[1].code = ""
+
+    plan = _plan(snap, applier.OVERWRITE, "NV100\\tColour\\t\\t\\tJet Black\\tBK\\t")
+    approved = {c.id for c in plan if c.default_checked}
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, approved)
+
+    value = next(v for v in _assign(snap).values if v.value_id == "V2")
+    assert value.value == "Jet Black"
+    assert value.code == "BK"
+    assert len(result.applied) == 2
+
+
+def test_merge_adds_pdm_value_missing_from_class_with_excel_code():
+    snap = _snapshot()
+    _assign(snap).values = [v for v in _assign(snap).values if v.value_id != "V2"]
+    plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tBlack\tBK\t")
+    change = next(c for c in plan if c.action == "add_value")
+    assert change.value_id == "V2" and change.code == "BK" and change.default_checked
+
+    result = applier.apply_changes(snap, EngineeringClassService(None), plan, {change.id})
+
+    added = next(v for v in _assign(snap).values if v.value_id == "V2")
+    assert added.code == "BK" and added.value == "Black" and added.source == "comparison"
+    assert result.applied == [change.description]
+    assert [v.code for v in snap.properties[0].values] == ["W", "B", "G"]
 
 
 def test_code_collision_is_blocked_and_duplicates_not_added():

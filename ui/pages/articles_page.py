@@ -940,7 +940,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._snapshot_key = key
             self._base_len_by_member.clear()
             self._active_family_id = None
-            self._export_selected_article_ids.clear()
+            article_state = (
+                getattr(snapshot, "workflow_state", {}).get("articles", {})
+                if snapshot is not None else {}
+            )
+            valid_ids = {
+                str(article.id) for article in (getattr(snapshot, "articles", []) or [])
+                if getattr(article, "id", None) is not None
+            }
+            self._export_selected_article_ids = {
+                str(value) for value in article_state.get("export_selected_article_ids", [])
+                if str(value) in valid_ids
+            }
         self._mdb_mapping = self._maintenance_mapping()
         self._load_odb_metadata()
         self._rows = self._collect_rows()
@@ -1820,6 +1831,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         for member_id in removed_member_ids:
             self._base_len_by_member.pop(member_id, None)
         self._export_selected_article_ids.difference_update(targets)
+        self._persist_export_selection()
         self._invalidate_validation(snapshot)
         self._validation = None
         self._auto_reduced_signature = object()
@@ -2272,6 +2284,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._export_selected_article_ids.difference_update(visible_ids)
         self._sync_export_row_checkboxes()
         self._update_export_header_state()
+        self._persist_export_selection()
 
     def _sync_export_row_checkboxes(self) -> None:
         self._populating = True
@@ -2291,6 +2304,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     item.setCheckState(state)
         finally:
             self._populating = False
+
+    def _persist_export_selection(self) -> None:
+        """Store Article Export checkboxes in the project snapshot."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            return
+        state = snapshot.workflow_state.setdefault("articles", {})
+        state["export_selected_article_ids"] = sorted(self._export_selected_article_ids)
+        self._context.snapshot_manager.mark_modified()
 
     def selected_export_article_ids(self) -> set[str]:
         return set(self._export_selected_article_ids)
@@ -2496,6 +2518,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_selected_article_ids.update(ids)
         self._sync_export_row_checkboxes()
         self._update_export_header_state()
+        self._persist_export_selection()
 
     def _make_english_description_item(self, base: str) -> QTableWidgetItem:
         """Return the editable English artshort value keyed by the resolved Base Article."""
@@ -2547,6 +2570,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._export_selected_article_ids.difference_update(ids)
             self._sync_export_row_checkboxes()
             self._update_export_header_state()
+            self._persist_export_selection()
             return
         if column == _COL_LEN:
             self._on_base_length_cell_changed(item)
@@ -2581,10 +2605,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if self._context.engineering_text_service.set_language(
                 block, "en", value
             ):
-                if getattr(self.window(), "_active_module", None) == WorkbenchModule.MAINTENANCE:
-                    self._context.snapshot_manager.mark_modified()
+                self._context.snapshot_manager.mark_modified()
             return
-        if column not in (_COL_RELATION, _COL_SCHEME):
+        if column not in (_COL_SHORT, _COL_LONG, _COL_RELATION, _COL_SCHEME):
             return
         source = self._table.item(item.row(), _COL_SOURCE)
         record = source.data(Qt.ItemDataRole.UserRole) if source else None
@@ -2605,12 +2628,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             else:
                 changed = service.set_code_scheme(member, text) or changed
 
-        # Maintenance edits are persisted through the PDM snapshot's normal
-        # dirty-state/save path. Keep Development's existing lifecycle unchanged.
+        # Article workflow edits belong to the project snapshot in every module.
         if changed:
             self._invalidate_validation()
-            if getattr(self.window(), "_active_module", None) == WorkbenchModule.MAINTENANCE:
-                self._context.snapshot_manager.mark_modified()
+            self._context.snapshot_manager.mark_modified()
 
     def _on_base_length_cell_changed(self, item: QTableWidgetItem) -> None:
         """Apply an edited base length to the current article or base group."""

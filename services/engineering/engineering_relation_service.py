@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 from models.property import Property
+from models.property_value import normalize_value_code
 from models.relation_object import RelationObject
 from models.snapshot import Snapshot
 from services.base_service import BaseService
@@ -99,6 +100,12 @@ class EngineeringRelationService(BaseService):
             if not prop_name:
                 continue
             prop_decoded = decoded.get(str(prop.id), {})
+            # Clear legacy property-level Relation Object assignments from
+            # snapshots created before value-only wiring was adopted.
+            for cls in getattr(snapshot.engineering, "classes", []) or []:
+                for assignment in getattr(cls, "properties", []) or []:
+                    if str(getattr(assignment, "property_id", "")) == str(prop.id or ""):
+                        assignment.relation_object = ""
             values = self._ordered_values(prop.values)
 
             # Action: only value->code mappings where the code differs from the
@@ -107,9 +114,9 @@ class EngineeringRelationService(BaseService):
             action_lines: list[str] = []
             for value in values:
                 token = self._config_token(value)
-                code = ((value.code or "").strip() or prop_decoded.get(
+                code = normalize_value_code((value.code or "").strip() or prop_decoded.get(
                     str(value.id), ""
-                )).replace("#", "")
+                ))
                 if code and code != token:
                     rhs = token if self._is_numeric(value) else f"'{token}'"
                     action_lines.append(
@@ -125,26 +132,8 @@ class EngineeringRelationService(BaseService):
                     property_id=str(prop.id or ""),
                 ))
 
-            # Property-level com_RelObjID is owned by the property relation,
-            # not by a value-level precondition.  In the canonical model this is
-            # the action relation (A_Code_<Property>).  B_<Property>_<Value>
-            # relations are bound through tCOMd_PropValue instead.
-            relation_name = next(
-                (
-                    relation.name
-                    for relation in relations
-                    if str(getattr(relation, "property_id", "")) == str(prop.id or "")
-                    and not str(getattr(relation, "value_id", "") or "")
-                    and str(getattr(relation, "type_code", "")) == "3"
-                ),
-                "",
-            )
-            if relation_name:
-                for cls in getattr(snapshot.engineering, "classes", []) or []:
-                    for assignment in getattr(cls, "properties", []) or []:
-                        if str(getattr(assignment, "property_id", "")) == str(prop.id or ""):
-                            assignment.relation_object = relation_name
-
+            # Relation Objects are no longer wired to Property rows.
+            # Value-level preconditions remain bound to their individual values.
         # Option values carry the bulk of the configurable choice relations (e.g.
         # fabrics), authored identically to property value preconditions.
         for rel in self._dependency_preconditions(
@@ -360,7 +349,7 @@ class EngineeringRelationService(BaseService):
                 return ""
             code = ((found[1].code or "").strip()
                     or decoded.get(prop_id, {}).get(value_id, "") or "")
-            return code.replace("#", "").strip()
+            return normalize_value_code(code)
 
         def token(prop_id: str, value_id: str) -> str:
             """Exported code of a value; "" when unknown or ambiguous across classes."""
@@ -618,8 +607,7 @@ class EngineeringRelationService(BaseService):
         if text.isdigit():
             return text
         code = (value.code or "").strip() or (decoded_code or "").strip()
-        # '#' marks a deprecated non-standard fabric flag; drop only that char.
-        return code.replace("#", "")
+        return normalize_value_code(code)
 
     @staticmethod
     def _is_numeric(value) -> bool:

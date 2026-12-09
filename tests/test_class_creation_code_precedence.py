@@ -17,12 +17,13 @@ from core.modules import WorkbenchModule
 from models.engineering_class import ClassValue
 from models.property import Property
 from models.property_value import (
-    CODE_SOURCE_MASK, CODE_SOURCE_ORDER_CODE, PropertyValue, display_value_code,
-    is_genuine_order_code,
+    CODE_SOURCE_MASK, CODE_SOURCE_ORDER_CODE, PropertyValue, class_creation_code_status,
+    display_value_code, display_value_code_source, is_genuine_order_code,
 )
 from test_maintenance_snapshot_consistency import _context
 from ui.pages.class_creation_page import (
     _COL_CODE, _COL_NAME, _KIND_PROP, _KIND_PROP_VALUE, ClassCreationPage,
+    _attribute_value_status,
 )
 
 
@@ -53,6 +54,44 @@ def test_mask_derived_code_is_not_genuine_and_keeps_current_precedence():
     assert display_value_code(mask, _cv("")) == "MK"          # then the PDM (mask) code
     assert display_value_code(mask, None, "dec") == "MK"
 
+
+@pytest.mark.parametrize(
+    "value,class_value,decoded,expected",
+    [
+        (_v("1", "08", CODE_SOURCE_ORDER_CODE), _cv("ZZ"), "D", "order_code"),
+        (_v("1", "MK", CODE_SOURCE_MASK), _cv("QQ"), "D", "class_value"),
+        (_v("1", "MK", CODE_SOURCE_MASK), _cv(""), "D", "pdm_value"),
+        (_v("1", "", ""), _cv(""), "D", "configuration"),
+        (_v("1", "", ""), _cv(""), "", "missing"),
+    ],
+)
+def test_display_code_source_tracks_the_actual_precedence(value, class_value, decoded, expected):
+    assert display_value_code_source(value, class_value, decoded) == expected
+
+
+@pytest.mark.parametrize(
+    "value,class_value,decoded,expected",
+    [
+        (_v("1", "08", CODE_SOURCE_ORDER_CODE), _cv(""), "D", "resolved"),
+        (_v("1", "", ""), _cv("08"), "D", "resolved"),
+        (_v("1", "", ""), _cv(""), "D", "inferred"),
+        (_v("1", "", ""), _cv(""), "", "missing"),
+        (_v("1", "MK", CODE_SOURCE_MASK), _cv(""), "D", "missing"),
+    ],
+)
+def test_property_colour_status_has_only_resolved_inferred_and_missing_states(value, class_value, decoded, expected):
+    assert class_creation_code_status(value, class_value, decoded) == expected
+
+
+def test_merge_or_overwrite_accepted_class_code_returns_property_to_resolved_state():
+    value = _v("1", "", "")
+    assignment_value = _cv("08")
+    assert class_creation_code_status(value, assignment_value, "D") == "resolved"
+
+def test_existing_code_source_prevents_false_inferred_status_even_when_decoder_has_code():
+    mask = _v("1", "MK", CODE_SOURCE_MASK)
+    assert display_value_code(mask, _cv(""), "D") == "MK"
+    assert display_value_code_source(mask, _cv(""), "D") == "pdm_value"
 
 def test_no_pdm_code_keeps_current_precedence():
     bare = _v("1", "", "")
@@ -254,3 +293,22 @@ def test_non_genuine_values_remain_editable_through_the_handlers():
     item.setText("ED")                    # itemChanged is wired to the real handler
     cv = next(cv for a in cls.properties for cv in a.values if cv.value_id == "m1")
     assert cv.code == "ED" and mask.code == "MK"                    # class edited, PDM value untouched
+
+
+
+@pytest.mark.parametrize(
+    "description,code,width,expected_status,expected_tick",
+    [
+        ("None", "N", 2, "Invalid width: property=2, code=1", True),
+        ("Access cutout", "A", 2, "Invalid width: property=2, code=1", True),
+        ("Flash gap no access", "FN", 2, "PDM", True),
+        ("Missing code", "", 1, "Needs Sliced code", False),
+        ("", "X", 1, "Missing value description.", False),
+    ],
+)
+def test_value_status_ticks_populated_values_even_when_width_needs_review(
+    description, code, width, expected_status, expected_tick,
+):
+    status, tick = _attribute_value_status(description, code, "", width)
+    assert status == expected_status
+    assert tick is expected_tick

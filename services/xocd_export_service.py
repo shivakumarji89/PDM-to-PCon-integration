@@ -28,6 +28,7 @@ from typing import Any
 
 from core.export_readiness import relation_object_key, resolve_entity_bindings
 from services.engineering.exported_value_codes import collect_value_bindings, scoped_value_resolver
+from models.property_value import normalize_value_code
 from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
@@ -314,9 +315,9 @@ class XocdExportService(BaseService):
         flat: dict[str, str] = {}
         for pv in snapshot.property_values:
             code = ((pv.code or "").strip() or resolved.get(str(pv.property_id), {}).get(str(pv.id), ""))
-            flat[str(pv.id)] = code.replace("#", "")
+            flat[str(pv.id)] = normalize_value_code(code)
         for ov in snapshot.option_values:
-            flat[str(ov.id)] = (ov.code or "").strip().replace("#", "")
+            flat[str(ov.id)] = normalize_value_code(ov.code)
         return flat
 
     @staticmethod
@@ -355,10 +356,47 @@ class XocdExportService(BaseService):
 
     # -- Structural table builders --------------------------------------
 
+    # Refresh-scoped memo (see ``EngineeringClassService.base_groups_memo``): resolving the identities
+    # of a large load costs ~0.1 s and one Class Creation refresh asks for them once per group.
+    # Only live between ``hold_identity_memo`` enter/exit, for one snapshot object.
+    _identity_memo: dict | None = None
+    _identity_memo_depth: int = 0
+    _identity_memo_snapshot_id: int | None = None
+
+    def hold_identity_memo(self, snapshot) -> None:
+        if self._identity_memo_depth == 0:
+            self._identity_memo = {}
+            self._identity_memo_snapshot_id = id(snapshot)
+        self._identity_memo_depth += 1
+
+    def release_identity_memo(self) -> None:
+        self._identity_memo_depth = max(0, self._identity_memo_depth - 1)
+        if self._identity_memo_depth == 0:
+            self._identity_memo = None
+            self._identity_memo_snapshot_id = None
+
+    def invalidate_identity_memo(self) -> None:
+        if self._identity_memo is not None:
+            self._identity_memo.clear()
+
     def resolve_base_identities(self, snapshot: Snapshot):
         """The canonical base-article identity map (see ``base_identity``): ``reduced_article``,
         then ``base_length_overrides``, then the price base. The single base rule shared by the
         Articles page, the Class workflow and the full-series and incremental exports."""
+        memo = self._identity_memo
+        if memo is not None and self._identity_memo_snapshot_id == id(snapshot):
+            if "identities" not in memo:
+                try:
+                    memo["identities"] = self._resolve_base_identities(snapshot)
+                except Exception as exc:  # replayed identically while the memo lives
+                    memo["identities"] = exc
+            cached = memo["identities"]
+            if isinstance(cached, Exception):
+                raise cached
+            return cached
+        return self._resolve_base_identities(snapshot)
+
+    def _resolve_base_identities(self, snapshot: Snapshot):
         from services.engineering.base_identity import BaseIdentityConflict, resolve_base_identities
 
         identities = resolve_base_identities(snapshot, self._price_base_of(snapshot))
@@ -613,17 +651,8 @@ class XocdExportService(BaseService):
             for bound_value_id in value_ids:
                 if bound_value_id:
                     value_relobj[str(bound_value_id)] = rel_id
-            # Match the direct-MDB exporter: a value-bound relation belongs on
-            # PropValue, while a property-bound action belongs on Property.
-            property_ids = [
-                str(value) for value in (getattr(rel, "property_ids", []) or [])
-                if str(value)
-            ]
-            property_id = str(getattr(rel, "property_id", "") or "")
-            if not value_ids and property_id and property_id not in property_ids:
-                property_ids.append(property_id)
-            for bound_property_id in property_ids:
-                property_relobj.setdefault(bound_property_id, rel_id)
+            # Deliberately do not populate property_relobj. Relation Objects
+            # are linked to PropValue rows only; Property rows remain unlinked.
         if entity_bindings is not None:
             articles, article_classes, conflicts = resolve_entity_bindings(relation_objects)
             entity_bindings["article"] = {

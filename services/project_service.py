@@ -143,7 +143,11 @@ class ProjectService(BaseService):
         if not isinstance(document, dict) or document.get("format") != PROJECT_FORMAT:
             raise ValueError(f"Not a {PROJECT_SUFFIX} project file: {source}")
 
-        legacy_snapshot = snapshot_from_dict(document.get("snapshot") or {})
+        # The legacy ``snapshot`` key duplicates the active snapshot in v2 files; parse it only
+        # when it is genuinely needed (v1 files, or a v2 file with no source-specific snapshot).
+        def legacy_snapshot_loader():
+            return snapshot_from_dict(document.get("snapshot") or {})
+
         is_v2 = int(document.get("version", 1) or 1) >= 2
         if is_v2:
             pdm_data = document.get("pdm_snapshot")
@@ -159,9 +163,10 @@ class ProjectService(BaseService):
                 source_name = "pdm"
             active_snapshot = (
                 mdb_import_snapshot if source_name == "mdb_import" else pdm_snapshot
-            ) or legacy_snapshot
+            ) or legacy_snapshot_loader()
         else:
             # v1 projects held only one snapshot, historically treated as PDM.
+            legacy_snapshot = legacy_snapshot_loader()
             pdm_snapshot = legacy_snapshot
             mdb_import_snapshot = None
             mdb_export_snapshot = None

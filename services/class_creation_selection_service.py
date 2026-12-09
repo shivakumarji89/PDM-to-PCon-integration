@@ -179,10 +179,11 @@ def build_class_creation_scope(
             property_id = str(getattr(attribute, "id", "") or "")
             if not property_id:
                 continue
-            property_ids.add(property_id)
             values = list(getattr(attribute, "values", []) or [])
             # Non-empty carrier lists are the evidence that this ArticleSet has
-            # article-level membership for this property.
+            # article-level membership for this property. When that evidence exists,
+            # the property itself belongs to this base only if at least one value
+            # is carried by one of the selected articles.
             if any(getattr(value, "article_ids", None) for value in values):
                 article_set_scoped_properties.add(property_id)
                 scoped = article_set_property_coverage.setdefault(property_id, set())
@@ -191,6 +192,16 @@ def build_class_creation_scope(
                     carriers = {str(a) for a in (getattr(value, "article_ids", []) or [])}
                     if value_id and selected_in_set.intersection(carriers):
                         scoped.add(value_id)
+                if scoped:
+                    property_ids.add(property_id)
+            elif values:
+                # Legacy/unscoped ArticleSet property: it lists a value menu but no
+                # per-article carriers, so membership evidence is genuinely unavailable
+                # and the existing fallback is kept.
+                property_ids.add(property_id)
+            # else: the set lists the property with NO values at all. That is an empty
+            # entry, not membership: it must not add the property to this selection
+            # (direct article links / explicit coverage decide).
         for option in getattr(article_set, "options", []) or []:
             option_id = str(getattr(option, "id", "") or "")
             if not option_id:
@@ -207,7 +218,17 @@ def build_class_creation_scope(
                         scoped.add(value_id)
 
     for property_id in article_set_scoped_properties:
-        property_value_ids[property_id] = article_set_property_coverage.get(property_id, set())
+        covered_values = article_set_property_coverage.get(property_id, set())
+        # Direct article/product links may already have added this property above.
+        # Explicit ArticleSet carrier membership is authoritative, so remove a
+        # product-menu-only property (and its value entry) when none of its values
+        # belongs to the selection.
+        if covered_values:
+            property_value_ids[property_id] = covered_values
+            property_ids.add(property_id)
+        else:
+            property_value_ids.pop(property_id, None)
+            property_ids.discard(property_id)
     for option_id in article_set_scoped_options:
         option_value_ids[option_id] = article_set_option_coverage.get(option_id, set())
 

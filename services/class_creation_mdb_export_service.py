@@ -16,7 +16,8 @@ from models.mdb_export_session import MdbExportSession
 from models.snapshot import Snapshot
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
-from services.class_creation_selection_service import classes_for_article
+from services.class_creation_preflight import check_class_names, existing_scheme_tokens, scheme_tokens
+from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.relation_link_policy import is_attached
 
 
@@ -34,13 +35,19 @@ class ClassCreationMdbExportService(BaseService):
         except (TypeError, ValueError):
             return 0
 
+    @staticmethod
+    def _no_status(table: str, session: MdbExportSession) -> dict[str, Any]:
+        """New rows carry no ProductStudio transaction status, whatever the prototype row had.
+
+        Only set when the prototype has the column (the prototype is simply the first row of the table)."""
+        return {"com_StatusInfoID": None} if "com_StatusInfoID" in session.prototypes.get(table, {}) else {}
+
     @classmethod
     def _next_id(cls, rows: list[dict[str, Any]], column: str) -> int:
         return max((cls._int(row.get(column)) for row in rows), default=0) + 1
 
     # -- CodeScheme planning: in place, or clone-on-write when a scheme is shared ---------------------
 
-    _TOKEN = re.compile(r"[A-Za-z0-9_]+:[A-Za-z0-9_]+")
     _CLONE_SUFFIX = re.compile(r"_CS[0-9a-f]{8}$")
     SCHEME_NAME_LIMIT = 30  # tCOMd_CodeScheme.com_CodeSchemeName length
 
@@ -58,7 +65,7 @@ class ClassCreationMdbExportService(BaseService):
         """``existing_body`` verbatim plus the missing ``class:property`` tokens, appended in the usual
         ``TOKEN, ,TOKEN`` form. Nothing already present is rewritten or reordered."""
         existing = str(existing_body or "")
-        present = cls._TOKEN.findall(existing)
+        present = existing_scheme_tokens(existing)
         missing = [t for t in dict.fromkeys(desired_tokens) if t not in present]
         parts = existing.split(",") if existing.strip() else ["@"] * prefix_len
         if not missing:
@@ -147,7 +154,10 @@ class ClassCreationMdbExportService(BaseService):
                 )
                 if not desired_rows:
                     return {"error": f"Could not build the Development CodeScheme mapping for '{base_code}'."}
-                tokens.extend(self._TOKEN.findall(str(desired_rows[0].get("com_CodeSchemeBody") or "")))
+                try:
+                    tokens.extend(scheme_tokens(str(desired_rows[0].get("com_CodeSchemeBody") or "")))
+                except ValueError as exc:
+                    return {"error": f"CodeScheme for '{base_code}' cannot be generated: {exc}"}
             existing_body = str(source.get("com_CodeSchemeBody") or "")
             prefix_len = self._leading_at(existing_body) or len(bases[0])
             too_long = [b for b in bases if existing_body.strip() and len(b) != prefix_len]
@@ -195,6 +205,8 @@ class ClassCreationMdbExportService(BaseService):
                                       "com_PackageID") and not str(k).startswith("sys_tmp")}
                 row = {"com_CodeSchemeID": clone_id, **(carry or proto),
                        "com_CodeSchemeName": name, "com_CodeSchemeBody": body, "com_PackageID": package_id}
+                if "com_StatusInfoID" in row:
+                    row["com_StatusInfoID"] = None  # a new row carries no transaction status of its source
                 created[name_key] = row
                 clone_inserts.append({"op": "insert", "table": "tCOMd_CodeScheme", "rows": [row]})
             notes.append(
@@ -330,6 +342,10 @@ class ClassCreationMdbExportService(BaseService):
         if not all_selected_class_names:
             return {"ok": False, "error": "No Class Creation classes are related to the selected article(s)."}
 
+        preflight = check_class_names(all_selected_class_names)
+        if not preflight.ok:
+            return {"ok": False, "dry_run": dry_run, "error": preflight.error_text(), **preflight.as_dict()}
+
         try:
             data = db.read_tables(session.mdb_path, {
                 "package": (
@@ -385,7 +401,7 @@ class ClassCreationMdbExportService(BaseService):
 
         class_ids: dict[str, int] = {}
         class_inserts: list[dict[str, Any]] = []
-        warnings: list[str] = []
+        warnings: list[str] = list(preflight.warnings)
         next_class_id = self._next_id(data["classes"], "com_ClassID")
         for name in all_selected_class_names:
             matches = existing_by_name.get(self._key(name), [])
@@ -404,6 +420,7 @@ class ClassCreationMdbExportService(BaseService):
                         **session.prototypes.get("tCOMd_Class", {}),
                         "com_ClassName": name,
                         "com_PackageID": package_id,
+                        **self._no_status("tCOMd_Class", session),
                     }],
                 })
                 next_class_id += 1
@@ -502,6 +519,7 @@ class ClassCreationMdbExportService(BaseService):
                             "com_ArticleClassOrder": order,
                             "com_RelObjID": None,
                             "com_TextID": None,
+                            **self._no_status("tCOMd_ArticleClass", session),
                         }],
                     })
                     existing_links.add(key)

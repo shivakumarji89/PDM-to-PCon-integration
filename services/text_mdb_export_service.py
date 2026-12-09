@@ -20,7 +20,8 @@ from models.snapshot import Snapshot
 from models.text_block import TextBlock
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
-from services.class_creation_selection_service import build_class_creation_scope, classes_for_article
+from services.class_creation_selection_service import build_class_creation_scope
+from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.engineering.engineering_text_service import text_block_name
 from services.ocd_export_service import _TEXT_TYPE_OCD
 from services.relation_link_policy import decide as decide_link
@@ -62,6 +63,7 @@ class TextMdbExportService(BaseService):
         self, snapshot: Snapshot, session: MdbExportSession,
         selected_article_ids: set[str] | None = None, dry_run: bool = False,
         replace_existing_text: bool = False,
+        merge_existing: bool = False,
     ) -> dict[str, Any]:
         """``replace_existing_text=True`` is the separate, explicit authorization to overwrite existing
         populated text in an attached workspace; the normal export buttons never pass it."""
@@ -70,7 +72,7 @@ class TextMdbExportService(BaseService):
         legacy = legacy_session_error(session)
         if legacy:
             return {"ok": False, "error": legacy, "legacy_session": True}
-        attached = is_attached(session)
+        attached = is_attached(session) or bool(merge_existing)
         conflicts: list[dict[str, Any]] = []
         selected = {str(v) for v in (selected_article_ids or set()) if str(v)}
         if not selected:
@@ -221,15 +223,49 @@ class TextMdbExportService(BaseService):
         if not chosen:
             return {"ok": False, "error": "No Text blocks are related to the selected articles."}
 
+        # A donor row is optional. Inspect the actual Access schema rather than
+        # guessing language columns (some ProductStudio MDBs also contain Italian).
         proto = dict(session.prototypes.get("tCOMd_Text", {}))
-        if not proto:
-            return {"ok": False, "error": "The session is missing the tCOMd_Text template prototype."}
-        language_columns = {
-            str(col)[len("com_Text_1_"):].strip().lower(): str(col)
-            for col in proto if str(col).lower().startswith("com_text_1_")
+        schema_reader = getattr(db, "read_schema", None)
+        if callable(schema_reader):
+            try:
+                schema = schema_reader(session.mdb_path)
+                text_schema_columns = {
+                    str(column.get("COLUMN_NAME") or "").strip()
+                    for column in schema.get("columns", [])
+                    if str(column.get("TABLE_NAME") or "").strip().lower() == "tcomd_text"
+                    and str(column.get("COLUMN_NAME") or "").strip()
+                }
+            except Exception as exc:
+                return {"ok": False, "error": (
+                    f"Could not inspect the tCOMd_Text schema: {exc}. No MDB changes were made."
+                )}
+        else:
+            text_schema_columns = set(proto)
+        required_text_columns = {
+            "com_TextID", "com_TextName", "com_TextTypeCode", "com_PackageID"
         }
-        if not language_columns:
-            return {"ok": False, "error": "The session MDB has no supported tCOMd_Text language columns."}
+        missing_text_columns = required_text_columns - text_schema_columns
+        if missing_text_columns:
+            return {"ok": False, "error": (
+                "The destination tCOMd_Text schema is missing required columns: "
+                + ", ".join(sorted(missing_text_columns))
+                + ". No MDB changes were made."
+            )}
+        language_columns = {
+            str(column)[len("com_Text_1_"):].strip().lower(): str(column)
+            for column in text_schema_columns
+            if str(column).lower().startswith("com_text_1_")
+            and str(column)[len("com_Text_1_"):].strip()
+        }
+        if not any(language.endswith("_en") or language == "en" for language in language_columns):
+            return {"ok": False, "error": (
+                "The destination tCOMd_Text schema has no English language column. "
+                "No MDB changes were made."
+            )}
+        # Only populate language columns actually present in the target MDB.
+        for column in language_columns.values():
+            proto.setdefault(column, "")
         text_columns = [
             "com_TextID", "com_TextName", "com_TextTypeCode", "com_PackageID",
             *dict.fromkeys(language_columns.values()),
@@ -500,7 +536,8 @@ class TextMdbExportService(BaseService):
         result = {"ok": True, "dry_run": dry_run, "mdb_path": session.mdb_path,
                   "counts": counts, "operations": len(plan),
                   "conflicts": conflicts, "warnings": warnings,
-                  "attached": attached, "replace_existing_text": bool(replace_existing_text)}
+                  "attached": attached, "merge_existing": bool(merge_existing),
+                  "replace_existing_text": bool(replace_existing_text)}
         if not getattr(session, "attached_flag_known", True):
             result["warnings"].insert(0, (
                 "This session was saved before attached-workspace tracking existed; it is treated as "

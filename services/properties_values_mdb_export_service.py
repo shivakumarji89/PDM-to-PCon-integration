@@ -11,14 +11,16 @@ from pathlib import Path
 from typing import Any
 
 from models.mdb_export_session import MdbExportSession
-from models.property_value import class_value_code
+from models.property_value import normalize_value_code, raw_class_value_code
 from models.snapshot import Snapshot
 from services.relation_link_policy import legacy_session_error
 from services.base_service import BaseService
-from services.class_creation_selection_service import (
-    build_class_creation_scope,
-    classes_for_article,
+from services.class_creation_preflight import (
+    NAME_LIMIT, PROPERTY_DEFAULTS, VALUE_DEFAULTS, PreflightResult, check_value_codes, explicit_defaults,
+    required_digits,
 )
+from services.class_creation_selection_service import build_class_creation_scope
+from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.engineering.engineering_text_service import text_block_name
 
 
@@ -168,7 +170,7 @@ class PropertiesValuesMdbExportService(BaseService):
                 "classes": "SELECT com_ClassID, com_ClassName, com_PackageID FROM tCOMd_Class",
                 "articles": "SELECT com_ArticleID, com_ArticleCode, com_PackageID FROM tCOMd_Article",
                 "properties": (
-                    "SELECT com_PropertyID, com_ClassID, com_PropName "
+                    "SELECT com_PropertyID, com_ClassID, com_PropName, com_PropDigits "
                     "FROM tCOMd_Property"
                 ),
                 "values": (
@@ -237,10 +239,21 @@ class PropertiesValuesMdbExportService(BaseService):
         option_by_id = {str(o.id): o for o in (getattr(snapshot, "options", []) or []) if getattr(o, "id", None) is not None}
         code_map = xocd._value_code_map(snapshot)
         value_digits = xocd._value_lengths(snapshot)
+        # Empty prototype rows are valid for category templates that carry the
+        # table schema but no sample product properties/values. As in the full
+        # OCD exporter, all workflow-owned columns are written explicitly below
+        # and database defaults apply to any remaining columns. Do not require
+        # donor rows in tCOMd_Property or tCOMd_PropValue.
         property_proto = dict(session.prototypes.get("tCOMd_Property", {}))
         value_proto = dict(session.prototypes.get("tCOMd_PropValue", {}))
-        if not property_proto or not value_proto:
-            return {"ok": False, "error": "The session is missing tCOMd_Property or tCOMd_PropValue template prototypes."}
+
+        preflight = PreflightResult()
+        existing_digits = {
+            str(row.get("com_PropertyID")): self._int(row.get("com_PropDigits"))
+            for row in package_properties if row.get("com_PropDigits") is not None
+        }
+        property_defaults = explicit_defaults(property_proto, PROPERTY_DEFAULTS)
+        value_defaults = explicit_defaults(value_proto, VALUE_DEFAULTS)
 
         for class_name, by_property in assignments_by_class.items():
             class_matches = class_by_name.get(self._key(class_name), [])
@@ -265,51 +278,17 @@ class PropertiesValuesMdbExportService(BaseService):
                 if not prop_name:
                     warnings.append(f"Skipped property '{source_name}' because its normalized name is empty.")
                     continue
+                label = f"{class_name}.{prop_name}"
+                if len(prop_name) > NAME_LIMIT:
+                    preflight.blocking.append(f"{label}: property name is longer than {NAME_LIMIT} characters.")
+                    continue
+                usage = str(getattr(assignment, "usage", "") or "")
+                ptype = (str(getattr(assignment, "type", "") or
+                             getattr(source_prop, "data_type", "") or "C").strip().upper()[:1] or "C")
+                scope_code = "RG" if usage.lower().startswith("g") else "C"
+                is_text = ptype == "T"
                 natural_key = (str(class_id), self._key(prop_name))
                 existing_property_id = property_ids.get(natural_key)
-                if existing_property_id is None:
-                    property_id = next_property_id
-                    next_property_id += 1
-                    usage = str(getattr(assignment, "usage", "") or "")
-                    ptype = (str(getattr(assignment, "type", "") or
-                                 getattr(source_prop, "data_type", "") or "C").strip().upper()[:1] or "C")
-                    text_matches = (
-                        text_by_key.get(("property", self._key(text_name)), [])
-                        or text_by_key.get(("option", self._key(text_name)), [])
-                    )
-                    text_id = text_matches[0] if len(text_matches) == 1 else None
-                    relation_name = str(getattr(assignment, "relation_object", "") or "")
-                    relation_matches = relobj_by_name.get(self._key(relation_name), []) if relation_name else []
-                    relobj_id = relation_matches[0] if len(relation_matches) == 1 else None
-                    if relation_name and len(relation_matches) > 1:
-                        warnings.append(f"Relation Object '{relation_name}' is ambiguous; property link left empty.")
-                    # com_PropInfoPicPrefix is a REQUIRED text column in the real OCD schema: it must be a
-                    # string (empty when no @PropInfoPicPrefix applies), never NULL - exactly what the full
-                    # export writes, including for properties that originate from an option.
-                    try:
-                        prop_info_prefix = self.context.material_picking_service.prop_info_pic_prefix(
-                            snapshot, source_name, str(getattr(source_prop, "code", "") or "")
-                        )
-                    except Exception:
-                        prop_info_prefix = ""
-                    prop_info_prefix = "" if prop_info_prefix is None else str(prop_info_prefix)
-                    property_inserts.append({
-                        "op": "insert", "table": "tCOMd_Property", "rows": [{
-                            "com_PropertyID": property_id, **property_proto,
-                            "com_ClassID": class_id, "com_PropName": prop_name,
-                            "com_PropTypeCode": ptype,
-                            "com_PropScopeCode": "RG" if usage.lower().startswith("g") else "C",
-                            "com_PropPosition": 100 + max(0, self._int(getattr(assignment, "placement", 0))) * 10,
-                            "com_TextID": text_id, "com_RelObjID": relobj_id,
-                            "com_HintTextID": None,
-                            "com_PropDigits": value_digits.get(source_id, 0) or max(1, len(prop_name)),
-                            "com_PropDecDigits": 0,
-                            "com_PropInfoPicPrefix": prop_info_prefix,
-                        }]})
-                    property_ids[natural_key] = property_id
-                else:
-                    property_id = existing_property_id
-                    properties_reused += 1
 
                 # ClassValue is the authoritative code->value list for this
                 # assignment. Scope it to values carried by selected articles.
@@ -341,8 +320,6 @@ class PropertiesValuesMdbExportService(BaseService):
                         value for value in class_values
                         if str(getattr(value, "value_id", "") or "") in allowed_ids
                     ]
-                seen_codes: set[str] = set()
-                position = 0
                 # Genuine PDM Order Codes (found by the existing value id) win over a stale class code.
                 pdm_by_id: dict[str, Any] = {}
                 if source_prop is not None:
@@ -351,14 +328,109 @@ class PropertiesValuesMdbExportService(BaseService):
                         if str(getattr(v, "property_id", "") or "") == source_id
                     ]
                     pdm_by_id = {str(getattr(v, "id", "")): v for v in reversed(pdm_values)}
-                for value in class_values:
-                    code = class_value_code(value, pdm_by_id)
-                    value_id = str(getattr(value, "value_id", "") or "")
-                    if not code and value_id:
-                        code = str(code_map.get(value_id, "") or "").strip()
-                    if not code or self._key(code) in seen_codes:
-                        continue
-                    seen_codes.add(self._key(code))
+
+                codes: list[str] = []
+                seen_raw: dict[str, str] = {}
+                skipped_without_code = 0
+                if is_text:
+                    # Text properties take free input: no discrete value list is ever written.
+                    if class_values:
+                        preflight.info.append(f"{label}: text property - its {len(class_values)} value(s) are not exported.")
+                else:
+                    for value in class_values:
+                        value_id = str(getattr(value, "value_id", "") or "")
+                        raw = raw_class_value_code(value, pdm_by_id)
+                        if not raw and value_id:
+                            raw = str(code_map.get(value_id, "") or "").strip()
+                        code = normalize_value_code(raw)
+                        if not code:
+                            skipped_without_code += 1
+                            continue
+                        key = self._key(code)
+                        if key in seen_raw:
+                            if seen_raw[key] != raw:
+                                preflight.blocking.append(
+                                    f"{label}: value codes '{seen_raw[key]}' and '{raw}' both export as '{code}' "
+                                    "(they differ only by '#' or case)."
+                                )
+                            continue
+                        seen_raw[key] = raw
+                        codes.append(code)
+                preflight.merge(check_value_codes(label, codes, text_type=is_text))
+                if skipped_without_code:
+                    preflight.warnings.append(f"{label}: {skipped_without_code} value(s) have no code and are not exported.")
+
+                # Match the full Generate MDB and XOCD exporters: retain every in-scope
+                # property definition, but write only value rows with valid codes. A
+                # configuration property with no coded values is not a reason to abort
+                # unrelated properties in this selected Class Creation export.
+                if not codes and not is_text:
+                    already_has_values = existing_property_id is not None and any(
+                        k[0] == str(existing_property_id) for k in value_keys
+                    )
+                    if scope_code == "C":
+                        if not already_has_values:
+                            preflight.warnings.append(
+                                f"{label}: configuration property has no exportable values; "
+                                "the property definition is retained and no value rows are added."
+                            )
+                    else:
+                        preflight.info.append(f"{label}: graphic property exported without values.")
+
+                digits = required_digits(
+                    declared=value_digits.get(source_id, 0), width=getattr(assignment, "width", 0), codes=codes,
+                )
+                if existing_property_id is None:
+                    property_id = next_property_id
+                    next_property_id += 1
+                    text_matches = (
+                        text_by_key.get(("property", self._key(text_name)), [])
+                        or text_by_key.get(("option", self._key(text_name)), [])
+                    )
+                    text_id = text_matches[0] if len(text_matches) == 1 else None
+                    relation_name = str(getattr(assignment, "relation_object", "") or "")
+                    relation_matches = relobj_by_name.get(self._key(relation_name), []) if relation_name else []
+                    relobj_id = relation_matches[0] if len(relation_matches) == 1 else None
+                    if relation_name and len(relation_matches) > 1:
+                        warnings.append(f"Relation Object '{relation_name}' is ambiguous; property link left empty.")
+                    # com_PropInfoPicPrefix is a REQUIRED text column in the real OCD schema: it must be a
+                    # string (empty when no @PropInfoPicPrefix applies), never NULL - exactly what the full
+                    # export writes, including for properties that originate from an option.
+                    try:
+                        prop_info_prefix = self.context.material_picking_service.prop_info_pic_prefix(
+                            snapshot, source_name, str(getattr(source_prop, "code", "") or "")
+                        )
+                    except Exception:
+                        prop_info_prefix = ""
+                    prop_info_prefix = "" if prop_info_prefix is None else str(prop_info_prefix)
+                    property_inserts.append({
+                        "op": "insert", "table": "tCOMd_Property", "rows": [{
+                            "com_PropertyID": property_id, **property_proto, **property_defaults,
+                            "com_ClassID": class_id, "com_PropName": prop_name,
+                            "com_PropTypeCode": ptype,
+                            "com_PropScopeCode": scope_code,
+                            "com_PropPosition": 100 + max(0, self._int(getattr(assignment, "placement", 0))) * 10,
+                            "com_TextID": text_id, "com_RelObjID": relobj_id,
+                            "com_HintTextID": None,
+                            "com_PropDigits": digits,
+                            "com_PropDecDigits": 0,
+                            "com_PropInfoPicPrefix": prop_info_prefix,
+                        }]})
+                    property_ids[natural_key] = property_id
+                    existing_digits[str(property_id)] = digits
+                else:
+                    property_id = existing_property_id
+                    properties_reused += 1
+                    current_digits = existing_digits.get(str(property_id))
+                    longest = max((len(c) for c in codes), default=0)
+                    if current_digits is not None and longest > current_digits:
+                        preflight.blocking.append(
+                            f"{label}: the MDB property allows {current_digits} digit(s) but value code(s) of up to "
+                            f"{longest} are being exported; this export never alters existing properties."
+                        )
+
+                position = 0
+                for code in codes:
                     key = (str(property_id), self._key(code))
                     if key not in value_keys:
                         value_text_name = f"{text_block_name(source_name)}_{code}"
@@ -369,7 +441,7 @@ class PropertiesValuesMdbExportService(BaseService):
                         text_id = value_text_matches[0] if len(value_text_matches) == 1 else None
                         value_inserts.append({
                             "op": "insert", "table": "tCOMd_PropValue", "rows": [{
-                                "com_ValueID": next_value_id, **value_proto,
+                                "com_ValueID": next_value_id, **value_proto, **value_defaults,
                                 "com_PropertyID": property_id,
                                 "com_PropValPosition": 100 + position * 10,
                                 "com_PropValOpCodeFrom": "EQ",
@@ -381,6 +453,10 @@ class PropertiesValuesMdbExportService(BaseService):
                         value_keys.add(key)
                         next_value_id += 1
                     position += 1
+
+        if not preflight.ok:
+            return {"ok": False, "dry_run": dry_run, "error": preflight.error_text(), **preflight.as_dict()}
+        warnings = list(dict.fromkeys([*warnings, *preflight.warnings]))
 
         plan = property_inserts + value_inserts
         counts = {
