@@ -104,7 +104,19 @@ class TextMasterScanService:
         scored = []
         needle = source_text.casefold()
         for entry in candidates:
-            score = SequenceMatcher(None, needle, entry.english_text.casefold()).ratio()
+            candidate = entry.english_text.casefold()
+            if not candidate:
+                continue
+            # A length-ratio upper bound avoids expensive sequence comparisons
+            # for candidates that cannot possibly reach the configured score.
+            if min(len(needle), len(candidate)) / max(len(needle), len(candidate)) < self.similarity_threshold:
+                continue
+            matcher = SequenceMatcher(None, needle, candidate, autojunk=True)
+            if matcher.real_quick_ratio() < self.similarity_threshold:
+                continue
+            if matcher.quick_ratio() < self.similarity_threshold:
+                continue
+            score = matcher.ratio()
             if score >= self.similarity_threshold:
                 scored.append({
                     "master_text_id": entry.master_text_id,
@@ -285,7 +297,7 @@ class TextMasterScanService:
             selected_series.add(single_series)
         source_system = str((scope or {}).get("source_system") or "").strip()
         removed_occurrence_ids = []
-        if selected_series and source_system:
+        if selected_series and source_system and not issues:
             for identity, occurrence in existing_by_identity.items():
                 if (
                     identity[0] == source_system
