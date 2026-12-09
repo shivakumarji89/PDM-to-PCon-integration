@@ -596,6 +596,28 @@ def test_scope_overlay_is_restored_and_never_persisted(tmp_path):
     assert ctx.pdm_snapshot.base_length_overrides == original
 
 
+def test_manual_base_length_edit_during_maintenance_scope_survives_project_save(tmp_path):
+    ctx = _adopt_context()
+    service = MaintenanceAlignmentService(ctx)
+    assert service.prepare_pdm_scope(ctx.pdm_snapshot, ctx.mdb_import_snapshot) == 4
+
+    # The live map contains MDB-derived values, while the serializer writes
+    # the original map. A deliberate user edit must update the persisted map.
+    code = "ABC100S"
+    ctx.pdm_snapshot.base_length_overrides[code] = 5
+    assert service.record_manual_base_length_override(ctx.pdm_snapshot, code, 5)
+
+    ctx.snapshot_manager.load_snapshot(ctx.pdm_snapshot)
+    path = ctx.project_service.save_project(tmp_path / "manual-base-length.mkproj")
+    import json
+    document = json.loads(path.read_text(encoding="utf-8"))
+    saved = document["pdm_snapshot"]["base_length_overrides"]
+    assert saved[code] == 5
+
+    assert service.restore_pdm_scope() is True
+    assert ctx.pdm_snapshot.base_length_overrides[code] == 5
+
+
 def test_incomplete_range_warning_does_not_load_inactive_products():
     """The partial-range warning is informational: no automatic completion."""
     ctx = _adopt_context(blocked=True)
