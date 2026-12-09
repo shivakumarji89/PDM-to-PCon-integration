@@ -27,6 +27,7 @@
 - Batch scanning preloads the master-entry and source-occurrence indexes once per run and caches repeated similarity comparisons, avoiding repeated SQLite connections/lookups for every source record across large multi-series selections.
 - Multi-series scanning rejects duplicate `(source system, series ID)` inputs in the same batch to prevent accidental duplicate ingestion.
 - The Refresh Centre can load the configured PDM product catalogue, group products by stable ProductRange/series ID, and let the user select multiple series for one scan.
+- Refresh history displays the scanned scope, and each staging row exposes the source entity type, entity ID, and field so reviewers can trace a candidate or conflict to its source occurrence.
 - The series selector includes an explicit Refresh PDM Catalogue action that bypasses the local catalogue cache and refreshes it from the configured PDM source.
 - Multi-series scans expose both Full Refresh and Incremental Refresh modes; Full Refresh is the default, while Incremental Refresh uses the source-occurrence mapping/change-detection rules in the scan service.
 - Selected series are loaded through the existing PDM family loader in a separate `ApplicationContext`; the active Workbench Snapshot and project are not used or replaced.
@@ -60,4 +61,4 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures, PDM catalogue loading and explicit cache refresh, multi-series selection, Full/Incremental mode selection, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures, PDM catalogue loading and explicit cache refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
