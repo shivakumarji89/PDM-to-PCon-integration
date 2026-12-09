@@ -132,31 +132,42 @@ class ExportCompletionDialog(QDialog):
             section_layout.addWidget(body)
             sections.addWidget(section)
 
-        sections.addStretch(1)
-        scroll.setWidget(scroll_content)
-        root.addWidget(scroll, 1)
-
         unique_warnings = list(dict.fromkeys(str(w) for w in all_warnings))
         if unique_warnings:
-            warning_toggle = QToolButton(self)
+            warning_section = QWidget(scroll_content)
+            warning_layout = QVBoxLayout(warning_section)
+            warning_layout.setContentsMargins(0, 0, 0, 0)
+            warning_layout.setSpacing(2)
+            warning_toggle = QToolButton(warning_section)
             warning_toggle.setText(f"⚠  Warnings ({len(unique_warnings)})")
             warning_toggle.setCheckable(True)
             warning_toggle.setChecked(False)
             warning_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             warning_toggle.setArrowType(Qt.ArrowType.RightArrow)
-            warning_toggle.setStyleSheet("QToolButton { text-align: left; color: #9a6700; padding: 5px; }")
-            warning_details = QLabel("\n".join(f"• {warning}" for warning in unique_warnings), self)
+            warning_toggle.setStyleSheet(
+                "QToolButton { text-align: left; color: #9a6700; padding: 7px 5px; }"
+            )
+            warning_details = QLabel(
+                "\\n".join(f"• {warning}" for warning in unique_warnings), warning_section
+            )
             warning_details.setWordWrap(True)
             warning_details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             warning_details.setVisible(False)
             warning_toggle.toggled.connect(
                 lambda checked: (
-                    warning_toggle.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow),
+                    warning_toggle.setArrowType(
+                        Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
+                    ),
                     warning_details.setVisible(checked),
                 )
             )
-            root.addWidget(warning_toggle)
-            root.addWidget(warning_details)
+            warning_layout.addWidget(warning_toggle)
+            warning_layout.addWidget(warning_details)
+            sections.addWidget(warning_section)
+
+        sections.addStretch(1)
+        scroll.setWidget(scroll_content)
+        root.addWidget(scroll, 1)
 
         footer = QHBoxLayout()
         footer.addStretch(1)
