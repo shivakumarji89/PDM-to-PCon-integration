@@ -636,17 +636,22 @@ class OcdClassReviewDialog(QDialog):
 
     def save_mappings(self):
         changed = 0
+        saved_keys = set()
         try:
             for entry, mapping in self.mapping_controls:
                 selected = mapping.currentData()
                 current = entry.get("category", "Unclassified")
-                if selected == current or selected == "Unclassified":
+                key = (
+                    entry.get("manufacturer"), entry.get("program"), entry.get("class_id")
+                )
+                if selected == current or selected == "Unclassified" or key in saved_keys:
                     continue
                 self.repository.save_override(
                     entry.get("manufacturer"), entry.get("program"), entry.get("class_id"),
                     selected, reason="Manual classification review",
                     actor="Workbench User",
                 )
+                saved_keys.add(key)
                 changed += 1
         except Exception as error:
             QMessageBox.critical(self, "OCD Class Review", str(error))
