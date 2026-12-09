@@ -110,6 +110,10 @@ class Snapshot:
     # user override, else CAD Maintenance). Empty by default (no effect); when
     # populated it wins over the reduction/PDM length in the base article split.
     base_length_overrides: dict[str, int] = field(default_factory=dict)
+    # Explicit base-length edits made by the user in the Articles workflow.
+    # Unlike the temporary Maintenance MDB overlay, these are durable project
+    # decisions and must win when the Maintenance scope is rebuilt after reopen.
+    manual_base_length_overrides: dict[str, int] = field(default_factory=dict)
     # Runtime only (never serialized, ignored by ==): while a Maintenance scope
     # overlays MDB-derived lengths onto ``base_length_overrides``, the pre-scope
     # values are kept here. Serialization writes these instead of the overlay,
