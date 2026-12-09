@@ -134,11 +134,12 @@ class _SeriesCatalogWorker(QRunnable):
 
 
 class _SeriesScanWorker(QRunnable):
-    def __init__(self, config, groups, cancel_event, signals):
+    def __init__(self, config, groups, cancel_event, mode, signals):
         super().__init__()
         self.config = config
         self.groups = list(groups)
         self.cancel_event = cancel_event
+        self.mode = mode
         self.signals = signals
 
     def run(self):
@@ -162,7 +163,7 @@ class _SeriesScanWorker(QRunnable):
                 )
                 return
             result = TextMasterScanService(DataCentreDatabase()).scan_snapshots(
-                loaded.snapshots, mode="full"
+                loaded.snapshots, mode=self.mode
             )
             self.signals.finished.emit(loaded, result)
         except Exception as error:
@@ -212,6 +213,18 @@ class MultiSeriesScanDialog(QDialog):
         filters.addWidget(self.select_visible)
         filters.addWidget(self.clear_selection)
         layout.addLayout(filters)
+
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Refresh mode:", self))
+        self.scan_mode = QComboBox(self)
+        self.scan_mode.addItem("Full refresh", "full")
+        self.scan_mode.addItem("Incremental refresh", "incremental")
+        self.scan_mode.setToolTip(
+            "Full refresh stages the complete selected scope. Incremental refresh skips unchanged mapped source occurrences."
+        )
+        mode_row.addWidget(self.scan_mode)
+        mode_row.addStretch(1)
+        layout.addLayout(mode_row)
 
         self.table = QTableWidget(0, 4, self)
         self.table.setHorizontalHeaderLabels(["Select", "Series", "Series ID", "Products"])
@@ -306,6 +319,7 @@ class MultiSeriesScanDialog(QDialog):
             return
         self.cancel_event = Event()
         self._scan_pending = True
+        self.scan_mode.setEnabled(False)
         self.scan_button.setEnabled(False)
         self.select_visible.setEnabled(False)
         self.clear_selection.setEnabled(False)
@@ -315,7 +329,9 @@ class MultiSeriesScanDialog(QDialog):
         self.progress_bar.setRange(0, len(selected))
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(True)
-        self.scan_worker = _SeriesScanWorker(self.config, selected, self.cancel_event, self.signals)
+        self.scan_worker = _SeriesScanWorker(
+            self.config, selected, self.cancel_event, self.scan_mode.currentData(), self.signals
+        )
         self.pool.start(self.scan_worker)
 
     def _on_scan_progress(self, name, current, total):
@@ -326,6 +342,7 @@ class MultiSeriesScanDialog(QDialog):
     def _on_scan_finished(self, loaded, scan_result):
         self._scan_pending = False
         self.scan_worker = None
+        self.scan_mode.setEnabled(True)
         self.progress_bar.setVisible(False)
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
@@ -380,6 +397,7 @@ class MultiSeriesScanDialog(QDialog):
         self._catalog_pending = False
         self._scan_pending = False
         self.scan_worker = None
+        self.scan_mode.setEnabled(True)
         self.progress_bar.setVisible(False)
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
