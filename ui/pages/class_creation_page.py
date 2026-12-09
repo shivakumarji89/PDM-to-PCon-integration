@@ -3634,9 +3634,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             cv = class_values_by_id.get(str(getattr(value, "id", "")))
             self._opt_values.setItem(row, 0, QTableWidgetItem(value.value or "-"))
 
-            sliced_item = QTableWidgetItem(
-                (getattr(cv, "code", "") or value.code or "").strip()
-            )
+            sliced_item = QTableWidgetItem((value.code or "").strip())
             sliced_item.setToolTip("Option value code. Edit the Class Creation code in Development.")
             if cv is not None and editable:
                 sliced_item.setFlags(
