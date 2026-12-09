@@ -119,15 +119,18 @@ class _SeriesWorkerSignals(QObject):
 
 
 class _SeriesCatalogWorker(QRunnable):
-    def __init__(self, config, signals):
+    def __init__(self, config, signals, force_refresh=False):
         super().__init__()
         self.config = config
         self.signals = signals
+        self.force_refresh = force_refresh
 
     def run(self):
         try:
             from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
-            groups = PdmSeriesTextSourceLoader(self.config).list_series()
+            groups = PdmSeriesTextSourceLoader(self.config).list_series(
+                force_refresh=self.force_refresh
+            )
             self.signals.catalog_loaded.emit(groups)
         except Exception as error:
             self.signals.failed.emit(str(error))
@@ -212,6 +215,11 @@ class MultiSeriesScanDialog(QDialog):
         self.clear_selection.clicked.connect(lambda: self._set_visible_checked(False))
         filters.addWidget(self.select_visible)
         filters.addWidget(self.clear_selection)
+        self.reload_catalog = QPushButton("Refresh PDM Catalogue")
+        self.reload_catalog.setToolTip("Query the configured PDM catalogue and refresh its local cache.")
+        self.reload_catalog.clicked.connect(self._reload_catalog)
+        self.reload_catalog.setEnabled(False)
+        filters.addWidget(self.reload_catalog)
         layout.addLayout(filters)
 
         mode_row = QHBoxLayout()
@@ -261,9 +269,31 @@ class MultiSeriesScanDialog(QDialog):
         self.pool.start(self.catalog_worker)
         self.scan_worker = None
 
+    def _reload_catalog(self):
+        if self._catalog_pending or self._scan_pending:
+            return
+        self._catalog_pending = True
+        self.table.setEnabled(False)
+        self.search.setEnabled(False)
+        self.select_visible.setEnabled(False)
+        self.clear_selection.setEnabled(False)
+        self.reload_catalog.setEnabled(False)
+        self.cancel_button.setEnabled(False)
+        self.scan_button.setEnabled(False)
+        self.status.setText("Refreshing the PDM product-series catalogue...")
+        self.catalog_worker = _SeriesCatalogWorker(
+            self.config, self.signals, force_refresh=True
+        )
+        self.pool.start(self.catalog_worker)
+
     def _on_catalog_loaded(self, groups):
         self._catalog_pending = False
         self.cancel_button.setEnabled(True)
+        self.table.setEnabled(True)
+        self.search.setEnabled(True)
+        self.select_visible.setEnabled(True)
+        self.clear_selection.setEnabled(True)
+        self.reload_catalog.setEnabled(True)
         self.groups = list(groups)
         self.table.blockSignals(True)
         self.table.setRowCount(0)
@@ -325,6 +355,8 @@ class MultiSeriesScanDialog(QDialog):
         self.clear_selection.setEnabled(False)
         self.table.setEnabled(False)
         self.cancel_button.setText("Cancel")
+        self.search.setEnabled(False)
+        self.reload_catalog.setEnabled(False)
         self.status.setText(f"Preparing to load {len(selected):,} selected series...")
         self.progress_bar.setRange(0, len(selected))
         self.progress_bar.setValue(0)
@@ -345,8 +377,10 @@ class MultiSeriesScanDialog(QDialog):
         self.scan_mode.setEnabled(True)
         self.progress_bar.setVisible(False)
         self.table.setEnabled(True)
+        self.search.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
+        self.reload_catalog.setEnabled(True)
         self.cancel_button.setEnabled(True)
         self.cancel_button.setText("Close")
         self.scan_button.setEnabled(bool(self._selected_groups()))
@@ -400,8 +434,10 @@ class MultiSeriesScanDialog(QDialog):
         self.scan_mode.setEnabled(True)
         self.progress_bar.setVisible(False)
         self.table.setEnabled(True)
+        self.search.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
+        self.reload_catalog.setEnabled(True)
         self.cancel_button.setEnabled(True)
         self.cancel_button.setText("Close")
         self.scan_button.setEnabled(bool(self._selected_groups()))
