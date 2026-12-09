@@ -460,22 +460,46 @@ class MaintenanceSourceMixin:
                         f"{name.replace('_', ' ').title()}: {count}"
                         for name, count in counts.items()
                     )
-                    + "\n\nThe combined export will then create/reuse the selected "
-                      "classes' properties and values, create/link their text blocks, and "
-                      "export relation objects and value links. Merge mode is used by default: "
-                      "existing text, relation definitions and valid links are preserved; "
-                      "missing records and links are added. Existing IDs and unrelated MDB "
-                      "rows will be preserved."
+                    + "\n\nThe combined export creates/reuses the selected classes, "
+                      "adds missing properties and values, creates/links text blocks, and "
+                      "exports relation objects and value links. Existing IDs and unrelated "
+                      "MDB rows are preserved."
                 )
                 if class_preview.get("warnings"):
                     summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
-                if QMessageBox.question(
-                    self, "Confirm Class Creation + Properties + Text + Relations Export", summary,
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                ) != QMessageBox.StandardButton.Yes:
-                    runner.end()
-                    return
+
+                # Only selected-scope class matches indicate that Class Creation
+                # records already exist for this export. A fresh scope proceeds
+                # directly after the read-only preview; unrelated package data
+                # must not force a merge/overwrite decision.
+                existing_class_count = int(counts.get("classes_reused", 0) or 0)
+                if existing_class_count:
+                    from PySide6.QtWidgets import QMessageBox
+                    choice = QMessageBox(self)
+                    choice.setWindowTitle("Existing Class Creation Data")
+                    choice.setIcon(QMessageBox.Icon.Question)
+                    choice.setText(
+                        f"{existing_class_count} selected class record(s) already exist in the MDB."
+                    )
+                    choice.setInformativeText(
+                        "Merge Missing adds missing records and preserves existing data. "
+                        "Overwrite is not available yet because the Class Creation and "
+                        "Properties & Values exporters do not support safe replacement of "
+                        "existing linked records."
+                    )
+                    overwrite_button = choice.addButton(
+                        "Overwrite (not available)", QMessageBox.ButtonRole.DestructiveRole
+                    )
+                    overwrite_button.setEnabled(False)
+                    merge_button = choice.addButton(
+                        "Merge Missing", QMessageBox.ButtonRole.AcceptRole
+                    )
+                    choice.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+                    choice.setDefaultButton(merge_button)
+                    choice.exec()
+                    if choice.clickedButton() is not merge_button:
+                        runner.end()
+                        return
 
                 def write_work(emit):
                     emit("Creating classes and Article-Class links...")
