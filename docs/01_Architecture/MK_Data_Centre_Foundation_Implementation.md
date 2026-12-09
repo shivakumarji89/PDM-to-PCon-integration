@@ -33,6 +33,8 @@
 - One explicit Create / Reuse Draft decision maps all identical pending category/text occurrences in the same refresh run to one Master Text ID across series. Later scans detect and offer an existing exact Draft for reuse; unchanged incremental Draft mappings are skipped.
 - Scan classification supports exact approved match, new candidate, possible standardisation suggestion, and conflict; similarity is suggestion-only.
 - Incremental scans skip unchanged approved or Draft source mappings while updating last-seen metadata; full scans re-stage the complete scope and preserve existing approved standardisation and Draft mappings.
+- Incremental last-seen updates are committed in the same SQLite transaction as the refresh run and its staging rows, so a failed run save cannot leave partial scan metadata behind.
+- A source occurrence linked to a Draft is treated as unchanged only while the Draft's English text still exactly matches the source wording; editing that Draft causes the next scan to stage a conflict for review.
 - Review actions support exact mapping, explicit standardisation approval, Draft creation/reuse, conflict resolution, and rejection. One explicit mapping decision is propagated to identical pending source text in the same refresh run. Source Snapshot data is never edited by scan or review.
 
 ## Deliberately not included
