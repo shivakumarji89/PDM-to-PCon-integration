@@ -130,7 +130,7 @@ class TextMasterRepository:
             categories = {row["category"]: row["count"] for row in connection.execute(
                 "SELECT category, COUNT(*) AS count FROM text_master_entries GROUP BY category"
             )}
-            occurrences = connection.execute("SELECT COUNT(*) FROM text_source_occurrences").fetchone()[0]
+            occurrences = connection.execute("SELECT COUNT(*) FROM text_source_occurrences WHERE is_active = 1").fetchone()[0]
         return {"total": int(total), "draft": int(statuses.get("draft", 0)),
                 "approved": int(statuses.get("approved", 0)), "archived": int(statuses.get("archived", 0)),
                 "occurrences": int(occurrences),
