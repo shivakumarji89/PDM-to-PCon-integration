@@ -562,15 +562,17 @@ class OcdClassReviewDialog(QDialog):
             key = "{} / {}".format(entry.get("manufacturer", ""), entry.get("series_name", ""))
             bucket = by_series.setdefault(key, {name: 0 for name in counts})
             bucket[entry.get("category", "Unclassified")] += 1
-        per_series = QLabel(
-            "Per-series coverage: " + "   |   ".join(
-                "{}: A {} / O {} / Ex {} / U {}".format(
-                    name, values["Attribute"], values["Option"],
-                    values["Excluded"], values["Unclassified"],
-                )
-                for name, values in sorted(by_series.items())
+        series_items = sorted(by_series.items())
+        series_summary = [
+            "{}: A {} / O {} / Ex {} / U {}".format(
+                name, values["Attribute"], values["Option"],
+                values["Excluded"], values["Unclassified"],
             )
-        )
+            for name, values in series_items[:10]
+        ]
+        if len(series_items) > 10:
+            series_summary.append("{} more series".format(len(series_items) - 10))
+        per_series = QLabel("Per-series coverage: " + "   |   ".join(series_summary))
         per_series.setWordWrap(True)
         per_series.setStyleSheet("font-size:11px;")
         layout.addWidget(per_series)
