@@ -232,6 +232,23 @@ def build_class_creation_scope(
     for option_id in article_set_scoped_options:
         option_value_ids[option_id] = article_set_option_coverage.get(option_id, set())
 
+    # Some PDM sources store Finish/Fabric-style options in the Properties
+    # collection. The engineering class assignment kind is authoritative for
+    # whether those source IDs participate in the Option scope.
+    option_assignment_ids = {
+        str(getattr(assignment, "property_id", "") or "")
+        for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
+        if class_kind(getattr(engineering_class, "name", "")) == OPTION
+        for assignment in (getattr(engineering_class, "properties", []) or [])
+        if str(getattr(assignment, "property_id", "") or "")
+    }
+    for source_id in option_assignment_ids.intersection(property_ids):
+        option_ids.add(source_id)
+        carried = property_value_ids.pop(source_id, set())
+        if carried:
+            option_value_ids[source_id] = set(carried)
+        property_ids.discard(source_id)
+
     group_names: set[str] = set()
     if _uses_base_basis(snapshot):
         if base_of is None:
