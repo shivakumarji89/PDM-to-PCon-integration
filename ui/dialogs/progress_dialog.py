@@ -97,6 +97,7 @@ class ProgressDialog(DialogTemplate):
         for signal, slot in self._links(reporter):
             signal.connect(slot)
         self.cancel_requested.connect(reporter.request_cancel)
+        self.set_indeterminate(bool(getattr(reporter, "is_indeterminate", False)))
 
     def _links(self, reporter):
         # Reporter-facing slots, not the public setters: signals a worker queued
