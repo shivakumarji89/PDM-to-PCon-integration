@@ -606,32 +606,9 @@ class MaintenanceSourceMixin:
                         QMessageBox.critical(self, "Class Creation Export Incomplete", message)
                         return
 
-                    stage_details = (
-                        ("Class Creation", "class_result"),
-                        ("Properties and Values", "properties_result"),
-                        ("Text", "text_result"),
-                        ("Relations", "relations_result"),
-                    )
-                    summary_lines = []
-                    all_warnings = []
-                    for label, key in stage_details:
-                        stage_result = result[key]
-                        counts = stage_result.get("counts", {})
-                        summary_lines.append(f"{label}: completed and read-back verified")
-                        summary_lines.extend(
-                            f"  {name.replace('_', ' ').title()}: {count}"
-                            for name, count in counts.items()
-                        )
-                        all_warnings.extend(stage_result.get("warnings", []))
-                        summary_lines.append("")
-                    message = "All four export stages completed successfully.\n\n" + "\n".join(summary_lines)
-                    if all_warnings:
-                        message += "\nWarnings:\n" + "\n".join(
-                            f"• {warning}" for warning in list(dict.fromkeys(all_warnings))[:12]
-                        )
-                    QMessageBox.information(
-                        self, "Class Creation Export Completed", message,
-                    )
+                    from ui.dialogs.export_completion_dialog import ExportCompletionDialog
+
+                    ExportCompletionDialog(result, self).exec()
 
                 def failed(message: str) -> None:
                     runner.end()
