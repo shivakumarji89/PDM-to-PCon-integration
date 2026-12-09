@@ -3505,7 +3505,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             row = self._opt_master.rowCount()
             self._opt_master.insertRow(row)
-            item = QTableWidgetItem(option.name or "-")
+            # Match the Attribute table: show the canonical MDB identifier here,\n            # while retaining the original option.name for source/English text.\n            item = QTableWidgetItem(self._text_block(option.name) or option.name or "-")
             item.setData(Qt.ItemDataRole.UserRole, (option, group_name))
             item.setToolTip(
                 "Select this option to edit its values."
