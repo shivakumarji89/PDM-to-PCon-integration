@@ -81,8 +81,17 @@ def _class_category(class_id: str, descriptions: Iterable[str]) -> str:
     ]
 
     # Text-control classes are not Property/Option Name or Value content.
-    excluded_tokens = {"short", "long"}
-    if name_tokens & excluded_tokens or any(tokens & excluded_tokens for tokens in description_tokens):
+    def is_text_control(tokens: set[str]) -> bool:
+        compact = "".join(sorted(tokens))
+        return (
+            {"short", "text"} <= tokens
+            or {"long", "text"} <= tokens
+            or "shorttext" in tokens
+            or "longtext" in tokens
+            or compact in {"shorttext", "longtext"}
+        )
+
+    if is_text_control(name_tokens) or any(is_text_control(tokens) for tokens in description_tokens):
         return "Excluded"
 
     kind = class_naming.class_kind(class_id)
