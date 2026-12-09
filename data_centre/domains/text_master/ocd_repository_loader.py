@@ -337,6 +337,7 @@ class OcdRepositoryTextSourceLoader:
                         source_context_by_text[("value", text_id)].append({
                             "program": group.program, "article_nr": article_id,
                             "prop_class": class_id, "property_id": key[1],
+                            "textnr": text_id,
                         })
 
         def source_context(kind, text_id):
@@ -392,7 +393,7 @@ class OcdRepositoryTextSourceLoader:
                         source_system="OCD",
                         series_id=group.series_id,
                         source_entity_type="ocd_propvaluetext",
-                        source_entity_id=text_id,
+                        source_entity_id=f"{text_category.value}:{text_id}",
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
