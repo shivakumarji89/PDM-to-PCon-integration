@@ -127,8 +127,8 @@ class _SeriesCatalogWorker(QRunnable):
 
     def run(self):
         try:
-            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
-            groups = PdmSeriesTextSourceLoader(self.config).list_series(
+            from data_centre.domains.text_master.ocd_repository_loader import OcdRepositoryTextSourceLoader
+            groups = OcdRepositoryTextSourceLoader(self.config).list_series(
                 force_refresh=self.force_refresh
             )
             self.signals.catalog_loaded.emit(groups)
@@ -147,29 +147,38 @@ class _SeriesScanWorker(QRunnable):
 
     def run(self):
         try:
-            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            from data_centre.domains.text_master.ocd_repository_loader import OcdRepositoryTextSourceLoader
             from data_centre.domains.text_master import TextMasterScanService
             from data_centre.storage.database import DataCentreDatabase
 
-            loader = PdmSeriesTextSourceLoader(self.config)
-            loaded = loader.load_snapshots(
+            loader = OcdRepositoryTextSourceLoader(self.config)
+            loaded = loader.load_records(
                 self.groups,
                 progress=lambda name, current, total: self.signals.progress.emit(name, current, total),
                 cancel_event=self.cancel_event,
             )
-            if loaded.cancelled or loaded.issues or not loaded.snapshots:
+            if loaded.cancelled or loaded.issues or not loaded.records:
                 self.signals.finished.emit(loaded, None)
                 return
             if self.cancel_event.is_set():
                 self.signals.finished.emit(
-                    type(loaded)(loaded.snapshots, loaded.issues, True), None
+                    type(loaded)(loaded.records, loaded.issues, True, loaded.series_count), None
                 )
                 return
             self.signals.progress.emit(
-                "Comparing loaded series against Text Master", len(self.groups), len(self.groups)
+                "Comparing OCD text records against Text Master", len(self.groups), len(self.groups)
             )
             scanner = TextMasterScanService(DataCentreDatabase())
-            result = scanner.scan_snapshots(loaded.snapshots, mode=self.mode)
+            result = scanner.scan(loaded.records, mode=self.mode, scope={
+                "source_system": "OCD",
+                "series": [{
+                    "series_id": group.series_id,
+                    "series_name": group.series_name,
+                    "manufacturer": group.manufacturer,
+                    "program": group.program,
+                    "article_count": group.article_count,
+                } for group in self.groups],
+            })
             auto_mapping_warning = ""
             try:
                 auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
@@ -184,7 +193,7 @@ class _SeriesScanWorker(QRunnable):
 
 
 class MultiSeriesScanDialog(QDialog):
-    """Select PDM ProductRanges and scan them as one complete Text Master run."""
+    """Select OCD repository series and scan them as one Text Master refresh."""
 
     def __init__(self, config, parent=None):
         super().__init__(parent)
@@ -200,15 +209,15 @@ class MultiSeriesScanDialog(QDialog):
         self.signals.finished.connect(self._on_scan_finished)
         self.signals.failed.connect(self._on_failed)
 
-        self.setWindowTitle("Scan PDM Product Series")
+        self.setWindowTitle("Scan OCD Repository Series")
         self.setMinimumSize(820, 600)
         self.resize(980, 700)
         layout = QVBoxLayout(self)
 
         intro = QLabel(
-            "Select one or more ProductRanges. Each selected range is loaded in an isolated "
-            "PDM context, then all English text is compared in one shared Text Master refresh. "
-            "The active Workbench project and Snapshot are not used or changed."
+            "Select one or more series from the configured OCD repositories. The generator's existing "
+            "repository discovery and CSV reader load their English property text. The active "
+            "Workbench project, Snapshot, and source CSV files are not changed."
         )
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color:{theme.MUTED};")
@@ -225,8 +234,8 @@ class MultiSeriesScanDialog(QDialog):
         self.clear_selection.clicked.connect(lambda: self._set_visible_checked(False))
         filters.addWidget(self.select_visible)
         filters.addWidget(self.clear_selection)
-        self.reload_catalog = QPushButton("Refresh PDM Catalogue")
-        self.reload_catalog.setToolTip("Query the configured PDM catalogue and refresh its local cache.")
+        self.reload_catalog = QPushButton("Refresh OCD Catalogue")
+        self.reload_catalog.setToolTip("Rescan the configured OCD repository workspaces.")
         self.reload_catalog.clicked.connect(self._reload_catalog)
         self.reload_catalog.setEnabled(False)
         filters.addWidget(self.reload_catalog)
@@ -245,7 +254,7 @@ class MultiSeriesScanDialog(QDialog):
         layout.addLayout(mode_row)
 
         self.table = QTableWidget(0, 4, self)
-        self.table.setHorizontalHeaderLabels(["Select", "Series", "Series ID", "Products"])
+        self.table.setHorizontalHeaderLabels(["Select", "Series", "Series ID", "Articles"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
@@ -253,7 +262,7 @@ class MultiSeriesScanDialog(QDialog):
         self.table.itemChanged.connect(self._update_selection_count)
         layout.addWidget(self.table, 1)
 
-        self.status = QLabel("Loading PDM product-series catalogue...")
+        self.status = QLabel("Discovering OCD repository series...")
         self.status.setWordWrap(True)
         self.status.setStyleSheet(f"color:{theme.MUTED};")
         layout.addWidget(self.status)
@@ -290,7 +299,7 @@ class MultiSeriesScanDialog(QDialog):
         self.reload_catalog.setEnabled(False)
         self.cancel_button.setEnabled(False)
         self.scan_button.setEnabled(False)
-        self.status.setText("Refreshing the PDM product-series catalogue...")
+        self.status.setText("Refreshing the OCD repository catalogue...")
         self.catalog_worker = _SeriesCatalogWorker(
             self.config, self.signals, force_refresh=True
         )
@@ -317,10 +326,10 @@ class MultiSeriesScanDialog(QDialog):
             self.table.setItem(row, 0, check)
             self.table.setItem(row, 1, QTableWidgetItem(group.series_name))
             self.table.setItem(row, 2, QTableWidgetItem(group.series_id))
-            self.table.setItem(row, 3, QTableWidgetItem(str(len(group.products))))
+            self.table.setItem(row, 3, QTableWidgetItem(str(group.article_count)))
         self.table.blockSignals(False)
         self.status.setText(
-            f"Loaded {len(self.groups):,} product series from the configured PDM catalogue. Select the series to include."
+            f"Discovered {len(self.groups):,} series in the configured OCD repositories. Select the series to include."
         )
         self._update_selection_count()
 
@@ -379,7 +388,7 @@ class MultiSeriesScanDialog(QDialog):
     def _on_scan_progress(self, name, current, total):
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(current)
-        if name == "Comparing loaded series against Text Master":
+        if name == "Comparing OCD text records against Text Master":
             self.cancel_button.setEnabled(False)
             self.cancel_button.setText("Working...")
             self.status.setText("Comparing source text and applying exact approved matches...")
@@ -401,7 +410,7 @@ class MultiSeriesScanDialog(QDialog):
         self.scan_button.setEnabled(bool(self._selected_groups()))
         if loaded.cancelled:
             self.status.setText(
-                f"Cancelled. Loaded {len(loaded.snapshots):,} series; no refresh run was created."
+                f"Cancelled. Loaded {loaded.series_count:,} series; no refresh run was created."
             )
             return
         if loaded.issues:
@@ -415,7 +424,7 @@ class MultiSeriesScanDialog(QDialog):
                 f"{len(loaded.issues):,} series failed to load. No refresh run was created; the batch was not partially scanned."
             )
             QMessageBox.warning(
-                self, "PDM Series Load Incomplete",
+                self, "OCD Series Load Incomplete",
                 "Every selected series must load successfully before the combined scan is committed. "
                 "No partial refresh run was created.\n\n" + details,
             )
@@ -432,12 +441,12 @@ class MultiSeriesScanDialog(QDialog):
                 "Review pending exact matches in Refresh Centre.\n\n" + auto_mapping_warning,
             )
         self.status.setText(
-            f"Completed: {len(loaded.snapshots):,} series, {scan_result.scanned_count:,} text records, "
+            f"Completed: {loaded.series_count:,} series, {scan_result.scanned_count:,} text records, "
             f"{scan_result.staged_count:,} staged."
         )
         QMessageBox.information(
-            self, "Multi-Series Text Master Scan",
-            f"Series loaded: {len(loaded.snapshots):,}\n"
+            self, "OCD Multi-Series Text Master Scan",
+            f"Series loaded: {loaded.series_count:,}\n"
             f"Text records scanned: {scan_result.scanned_count:,}\n"
             f"Staged for review: {scan_result.staged_count:,}\n"
             f"Exact approved matches found: {scan_result.exact_match_count:,}\n"
@@ -446,7 +455,7 @@ class MultiSeriesScanDialog(QDialog):
             f"New candidates: {scan_result.new_candidate_count:,}\n"
             f"Conflicts: {scan_result.conflict_count:,}\n"
             f"Input issues: {len(scan_result.input_issues):,}\n\n"
-            "No source PDM data or active Workbench Snapshot was changed.",
+            "No source OCD CSV data or active Workbench Snapshot was changed.",
         )
         self.accept()
 
@@ -468,13 +477,13 @@ class MultiSeriesScanDialog(QDialog):
         self.scan_button.setEnabled(bool(self._selected_groups()))
         if catalogue_failed:
             self.status.setText(
-                "PDM catalogue refresh failed. "
+                "OCD catalogue refresh failed. "
                 + ("The previous catalogue is still available." if had_catalogue else "No catalogue was loaded.")
             )
-            title = "PDM Catalogue"
+            title = "OCD Repository Catalogue"
         else:
             self.status.setText("The scan operation failed. No partial refresh run was committed.")
-            title = "Multi-Series Text Master Scan"
+            title = "OCD Multi-Series Text Master Scan"
         QMessageBox.critical(self, title, message)
 
     def reject(self):
@@ -659,7 +668,7 @@ class DataCentreWindow(QDialog):
         layout.addWidget(note)
 
         series_actions = QHBoxLayout()
-        self.multi_series_scan_button = QPushButton("Scan Product Series...")
+        self.multi_series_scan_button = QPushButton("Scan OCD Series...")
         self.multi_series_scan_button.setEnabled(self.context is not None)
         self.multi_series_scan_button.setToolTip(
             "Select multiple PDM ProductRanges and scan them into one shared Text Master refresh."
@@ -1023,8 +1032,8 @@ class DataCentreWindow(QDialog):
     def scan_product_series(self):
         if self.context is None:
             QMessageBox.information(
-                self, "Scan Product Series",
-                "Open MK Data Centre from the Workbench Tools menu to use the configured PDM catalogue.",
+                self, "Scan OCD Series",
+                "Open MK Data Centre from the Workbench Tools menu to use the configured OCD repositories.",
             )
             return
         dialog = MultiSeriesScanDialog(self.context.config, self)
