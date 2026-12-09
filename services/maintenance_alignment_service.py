@@ -64,7 +64,13 @@ class MaintenanceAlignmentService(BaseService):
             )
 
         applied = self.apply_released_mdb_base_lengths(pdm_snapshot, mdb_import_snapshot)
-        if applied:
+        has_manual_overrides = bool(
+            getattr(pdm_snapshot, "manual_base_length_overrides", {}) or {}
+        )
+        if applied or has_manual_overrides:
+            # Keep a scope even when a saved manual length happens to equal the
+            # current MDB value (or has no MDB match). ensure_pdm_scope still
+            # needs the session to apply and track that explicit user boundary.
             self.context.engineering_reduction_service.materialize_article_sets(pdm_snapshot)
         elif new_scope:
             pdm_snapshot.base_length_overrides_original = None
