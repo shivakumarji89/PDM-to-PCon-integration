@@ -77,6 +77,7 @@ def _repository(tmp_path):
         ["P1", "en", "1", "", "Overall"],
         ["P1", "de", "1", "", "Breite"],
         ["P2", "de", "1", "", "Höhe"],
+        ["P3", "en", "1", "", "Frame"],
         ["P4", "en", "1", "", "Polished Trim"],
         ["P5", "en", "1", "", "Upholstery Finish"],
         ["P6", "en", "1", "", "Short label"],
