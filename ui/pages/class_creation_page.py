@@ -633,9 +633,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         self._attr_values = QTableWidget(self)
         self._attr_values.setObjectName("classAttributeValuesTable")
-        self._attr_values.setColumnCount(4)
+        self._attr_values.setColumnCount(5)
         self._attr_values.setHorizontalHeaderLabels(
-            ["Value", "Sliced", "Relation Object", ""]
+            ["Value", "Sliced", "Text-block", "Relation Object", ""]
         )
         self._attr_values.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._attr_values.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1374,9 +1374,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._opt_master.itemChanged.connect(self._on_option_master_changed)
 
         self._opt_values = QTableWidget(self)
-        self._opt_values.setColumnCount(4)
+        self._opt_values.setColumnCount(5)
         self._opt_values.setHorizontalHeaderLabels(
-            ["Value", "Sliced", "Relation Object", ""]
+            ["Value", "Sliced", "Text-block", "Relation Object", ""]
         )
         self._opt_values.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._opt_values.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1453,9 +1453,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._visual_master.itemDoubleClicked.connect(self._on_visual_master_double_clicked)
 
         self._visual_values = QTableWidget(self)
-        self._visual_values.setColumnCount(4)
+        self._visual_values.setColumnCount(5)
         self._visual_values.setHorizontalHeaderLabels(
-            ["Value", "Sliced", "Relation Object", ""]
+            ["Value", "Sliced", "Text-block", "Relation Object", ""]
         )
         self._visual_values.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._visual_values.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
