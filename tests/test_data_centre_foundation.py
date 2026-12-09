@@ -692,3 +692,32 @@ def test_pdm_series_loader_can_force_refresh_the_catalogue_cache():
     assert loader.pdm_service.force_refresh_values == [True]
     assert len(groups) == 1
     assert groups[0].series_id == "SER-REFRESH"
+
+def test_bulk_exact_match_application_does_not_silently_resolve_conflicts(service):
+    standard = service.create_draft(TextCategory.PROPERTY_NAME, "Overall Width")
+    service.approve(standard.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+
+    original = scanner.scan([
+        _source_record("Width", "P-130", series_id="SER-130"),
+    ])
+    original_stage = scanner.list_staging(original.refresh_run_id)[0]
+    scanner.approve_standardisation(original_stage["staging_id"], standard.master_text_id)
+
+    exact = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(exact.master_text_id, 1)
+
+    refreshed = scanner.scan([
+        _source_record("Width", "P-130", series_id="SER-130"),
+        _source_record("Width", "P-131", series_id="SER-131"),
+    ])
+    before = scanner.list_staging(refreshed.refresh_run_id)
+    assert sorted(row["classification"] for row in before) == ["conflict", "exact_match"]
+
+    assert scanner.apply_exact_matches(refreshed.refresh_run_id) == 1
+
+    after = scanner.list_staging(refreshed.refresh_run_id)
+    conflict = next(row for row in after if row["classification"] == "conflict")
+    exact_match = next(row for row in after if row["classification"] == "exact_match")
+    assert conflict["review_status"] == "pending"
+    assert exact_match["review_status"] == "mapped"
