@@ -33,7 +33,7 @@
 - Selected series are loaded through a new read-only OCD source adapter that reuses `OcdCsvLoader`, descriptor-defined schemas, and the repository `db` directory discovery. No PDM connection or active Workbench Snapshot is involved.
 - English property names and values are extracted by joining the selected series' `ocd_article` → `ocd_propertyclass` → `ocd_property` / `ocd_propertyvalue` records to `ocd_propertytext.csv` and `ocd_propvaluetext.csv`. Only referenced text IDs and English language variants are included; multi-line text is joined in line order. Source CSV files are read-only.
 - OCD stores Attribute and Option definitions in the shared `ocd_property` / `ocd_propertyvalue` tables. The loader classifies the owning property class using explicit standard class suffixes and class-name tokens first, then linked English `PropClassText` descriptions. `Features` maps to Attribute; `Option` and finish/finishes/finishing classes map to Option, including manufacturer-specific finish class names. Short Text, Long Text, Visual, and Miscellaneous classes are excluded. Unknown or conflicting classes remain Unclassified and are not imported automatically. The per-series classification report shows discovered class counts by Attribute, Option, Excluded, and Unclassified. Reviewers can map an Unclassified class to Attribute, Option, or Excluded; overrides are scoped to manufacturer + program + class ID, audited, and applied to future OCD scans.
-- The multi-series OCD loader reports progress, supports cancellation between series, and refuses to create a partial refresh run if any selected series fails to load.
+- The multi-series OCD loader reports progress during series loading and Text Master comparison, supports cancellation between series, validates required source CSVs, and refuses to create a partial refresh run if any selected series fails to load.
 - Source lineage is stored as structured context on staging rows and mapped occurrences. OCD records retain the associated program, article number, property class, property ID, and text ID; multiple article references for a shared text ID are preserved.
 - Full and Incremental OCD refreshes compare the complete loaded selected-series scope. Previously mapped occurrences no longer present are marked inactive (not deleted), audited, and excluded from active occurrence counts. If an occurrence returns, it is reactivated. Incomplete scans with input issues do not mark existing occurrences as removed.
 - A change to the article/class/property references for an otherwise unchanged text ID is detected during Incremental Refresh and staged for re-linking so the stored lineage stays current.
@@ -48,7 +48,7 @@
 
 ## Deliberately not included
 
-- No changes to existing workflow navigation; the standalone administration window is opened from Tools.
+- The standalone administration window remains available from Tools, and the home status strip also provides a Data Centre dashboard shortcut.
 - No coupling to the active Workbench project or Snapshot; the OCD repository loader reads configured repository files directly and does not create a PDM context.
 - The Text Workflow action still scans the active Snapshot only; multi-series loading is launched from Data Centre > Refresh Centre.
 - No MDB export or PDM changes.
