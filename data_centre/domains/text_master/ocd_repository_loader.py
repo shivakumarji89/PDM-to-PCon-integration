@@ -326,7 +326,7 @@ class OcdRepositoryTextSourceLoader:
                 if category in {"Attribute", "Option"}:
                     property_text_ids_by_category[category].add(text_id)
                     for article_id in sorted(article_ids_by_class.get(class_id, ())):
-                        source_context_by_text[("property", text_id)].append({
+                        source_context_by_text[("property", category, text_id)].append({
                             "program": group.program, "article_nr": article_id,
                             "prop_class": class_id, "property_id": key[1],
                             "textnr": text_id,
@@ -342,20 +342,20 @@ class OcdRepositoryTextSourceLoader:
                 if category in {"Attribute", "Option"}:
                     value_text_ids_by_category[category].add(text_id)
                     for article_id in sorted(article_ids_by_class.get(class_id, ())):
-                        source_context_by_text[("value", text_id)].append({
+                        source_context_by_text[("value", category, text_id)].append({
                             "program": group.program, "article_nr": article_id,
                             "prop_class": class_id, "property_id": key[1],
                             "textnr": text_id,
                         })
 
-        def source_context(kind, text_id):
+        def source_context(kind, class_category, text_id):
             references = {
                 (
                     item.get("program", ""), item.get("article_nr", ""),
                     item.get("prop_class", ""), item.get("property_id", ""),
                     item.get("textnr", ""),
                 )
-                for item in source_context_by_text[(kind, text_id)]
+                for item in source_context_by_text[(kind, class_category, text_id)]
             }
             return {"references": [
                 {
@@ -386,7 +386,7 @@ class OcdRepositoryTextSourceLoader:
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
-                        source_context=source_context("property", text_id),
+                        source_context=source_context("property", class_category, text_id),
                     ))
         for class_category, text_category in (
             ("Attribute", TextCategory.PROPERTY_VALUE),
@@ -405,7 +405,7 @@ class OcdRepositoryTextSourceLoader:
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
-                        source_context=source_context("value", text_id),
+                        source_context=source_context("value", class_category, text_id),
                     ))
         return records
 
