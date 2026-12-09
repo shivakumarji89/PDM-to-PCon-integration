@@ -31,6 +31,7 @@ def make_snapshot():
         article_class_ids={"a1": ["c1"], "a2": ["c2"], "a3": ["c2"]},
         article_code_scheme_ids={"a1": "s1", "a2": "s2", "a3": "s2"},
         base_length_overrides={"BASE-1": 4, "BASE-2": 4},
+        manual_base_length_overrides={"BASE-1": 3, "BASE-2": 4},
         scope_reduced_articles={"m1": ("BASE", ""), "m2": ("BASE", ""), "m3": ("BASE", "")},
         engineering=Engineering(families=[family]),
         article_sets=[
@@ -70,6 +71,7 @@ def test_remove_multiple_articles_and_article_scoped_data():
     assert set(snapshot.article_class_ids) == {"a3"}
     assert set(snapshot.article_code_scheme_ids) == {"a3"}
     assert snapshot.base_length_overrides == {"BASE-2": 4}
+    assert snapshot.manual_base_length_overrides == {"BASE-2": 4}
     assert snapshot.scope_reduced_articles == {"m3": ("BASE", "")}
     assert snapshot.article_sets[0].article_ids == ["a3"]
     assert [v.article_ids for v in snapshot.article_sets[0].properties[0].values] == [["a3"]]
