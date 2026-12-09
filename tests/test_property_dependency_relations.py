@@ -84,9 +84,9 @@ class PropertyDependencyTests(unittest.TestCase):
     def test_fixed_desk_enables_control_box_n(self):
         rels = _by_name(_snapshot([_desk_rows()]))
 
-        rel = rels["B_CONTROL_BOX_A_N"]
-        self.assertEqual(rel.relation_name, "BA_CONTROL_BOX_A_N")
-        self.assertEqual(rel.body, "(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('F'))")
+        rel = rels["B_ControlBoxA_N"]
+        self.assertEqual(rel.relation_name, "BA_ControlBoxA_N")
+        self.assertEqual(rel.body, "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
         self.assertEqual((rel.type_code, rel.domain, rel.order), ("1", "C", 100))
         self.assertEqual(rel.value_ids, ["box:N"])
         self.assertEqual((rel.value_id, rel.property_id, rel.property_ids), ("", "", []))
@@ -94,15 +94,15 @@ class PropertyDependencyTests(unittest.TestCase):
     def test_complementary_values_share_one_object(self):
         rels = _by_name(_snapshot([_desk_rows()]))
 
-        rel = rels["B_CONTROL_BOX_A_A_X"]
-        self.assertEqual(rel.body, "(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('D', 'S'))")
+        rel = rels["B_ControlBoxA_A_X"]
+        self.assertEqual(rel.body, "(SPECIFIED DeskType_A) AND (DeskType_A IN ('D', 'S'))")
         self.assertEqual(rel.value_ids, ["box:A", "box:X"])
 
     def test_equivalent_later_property_depends_on_earliest_parent_only(self):
         rels = _by_name(_snapshot([_desk_rows()]))
 
-        self.assertEqual(rels["B_CONTROL_SWITCH_A_N"].body,
-                         "(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('F'))")
+        self.assertEqual(rels["B_ControlSwitchA_N"].body,
+                         "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
         # The parent itself is never restricted by a later property.
         self.assertFalse([n for n in rels if n.startswith("B_DESK_TYPE")])
 
@@ -119,7 +119,7 @@ class PropertyDependencyTests(unittest.TestCase):
 
         rels = _by_name(_snapshot([_desk_rows(), other]))
 
-        self.assertNotIn("B_CONTROL_BOX_A_N", rels)
+        self.assertNotIn("B_ControlBoxA_N", rels)
 
     def test_value_without_parent_in_another_set_is_not_restricted(self):
         props = _props()
@@ -128,7 +128,7 @@ class PropertyDependencyTests(unittest.TestCase):
                       [p for p in props if p.id != "desk"])
         snapshot = Snapshot(properties=props, article_sets=[first, second])
 
-        self.assertNotIn("B_CONTROL_BOX_A_N", _by_name(snapshot))
+        self.assertNotIn("B_ControlBoxA_N", _by_name(snapshot))
 
     def test_multiple_parent_conditions_are_anded(self):
         # Bracket exists only for Desk S AND Width 14.
@@ -153,28 +153,28 @@ class PropertyDependencyTests(unittest.TestCase):
         rels = _by_name(snapshot)
 
         self.assertEqual(rels["B_MANUAL"].value_ids, ["box:N"])
-        self.assertNotIn("B_CONTROL_BOX_A_N", rels)
+        self.assertNotIn("B_ControlBoxA_N", rels)
 
     def test_existing_identical_relation_is_reused_not_duplicated(self):
         snapshot = _snapshot([_desk_rows()])
         snapshot.relation_objects = [RelationObject(
-            name="B_CONTROL_BOX_A_N", type_code="1", domain="C", rel_obj_id="7240",
-            body="(SPECIFIED Desk_Type_A)  AND (Desk_Type_A IN ('F'))")]
+            name="B_ControlBoxA_N", type_code="1", domain="C", rel_obj_id="7240",
+            body="(SPECIFIED DeskType_A)  AND (DeskType_A IN ('F'))")]
 
         rels = _service().build_relation_objects(snapshot)
 
-        self.assertEqual([r.name for r in rels].count("B_CONTROL_BOX_A_N"), 1)
-        self.assertEqual(next(r for r in rels if r.name == "B_CONTROL_BOX_A_N").value_ids, ["box:N"])
+        self.assertEqual([r.name for r in rels].count("B_ControlBoxA_N"), 1)
+        self.assertEqual(next(r for r in rels if r.name == "B_ControlBoxA_N").value_ids, ["box:N"])
 
     def test_same_name_different_body_gets_a_unique_name(self):
         snapshot = _snapshot([_desk_rows()])
         snapshot.relation_objects = [RelationObject(
-            name="B_CONTROL_BOX_A_N", type_code="1", domain="C", rel_obj_id="1", body="1=2")]
+            name="B_ControlBoxA_N", type_code="1", domain="C", rel_obj_id="1", body="1=2")]
 
         rels = _by_name(snapshot)
 
-        self.assertEqual(rels["B_CONTROL_BOX_A_N"].body, "1=2")
-        self.assertEqual(rels["B_CONTROL_BOX_A_N_2"].value_ids, ["box:N"])
+        self.assertEqual(rels["B_ControlBoxA_N"].body, "1=2")
+        self.assertEqual(rels["B_ControlBoxA_N_2"].value_ids, ["box:N"])
 
     def test_relation_object_column_names_the_dependent_value(self):
         service = _service()
@@ -182,7 +182,7 @@ class PropertyDependencyTests(unittest.TestCase):
 
         names = service.relation_names_by_value(snapshot)
 
-        self.assertEqual(names["box:N"], "B_CONTROL_BOX_A_N")
+        self.assertEqual(names["box:N"], "B_ControlBoxA_N")
         self.assertNotIn("desk:F", names)
         service.ensure_relation_objects(snapshot)
         self.assertEqual(service.relation_names_by_value(snapshot), names)
@@ -213,10 +213,10 @@ class PropertyDependencyTests(unittest.TestCase):
         objects, relations, links, _props, value_bindings = OcdExportService(ctx)._relations(
             snapshot, 1, protos)
 
-        obj = next(o for o in objects if o["com_RelObjName"] == "B_CONTROL_BOX_A_N")
+        obj = next(o for o in objects if o["com_RelObjName"] == "B_ControlBoxA_N")
         self.assertEqual(value_bindings["box:N"], obj["com_RelObjID"])
-        rel = next(r for r in relations if r["com_RelationName"] == "BA_CONTROL_BOX_A_N")
-        self.assertEqual(rel["com_RelationBody"], "(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('F'))")
+        rel = next(r for r in relations if r["com_RelationName"] == "BA_ControlBoxA_N")
+        self.assertEqual(rel["com_RelationBody"], "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
         link = next(l for l in links if l["com_RelationID"] == rel["com_RelationID"])
         self.assertEqual((link["com_RelObjTypeCode"], link["com_RelObjDomainCode"],
                           link["com_RelationOrder"]), ("1", "C", 100))
@@ -252,9 +252,9 @@ class ClassCreationCodeTests(unittest.TestCase):
         # the PDM value text doubles as the Class Creation code ("D", "F", "N", ...)
         rels = _by_name(snapshot)
 
-        self.assertEqual(rels["B_CONTROL_BOX_A_N"].body,
-                         "(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('F'))")
-        self.assertEqual(rels["B_CONTROL_BOX_A_N"].value_ids, ["box:N"])
+        self.assertEqual(rels["B_ControlBoxA_N"].body,
+                         "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
+        self.assertEqual(rels["B_ControlBoxA_N"].value_ids, ["box:N"])
 
     def test_uncoded_values_without_class_codes_generate_nothing(self):
         snapshot = _snapshot([_desk_rows()])
@@ -277,8 +277,8 @@ class ClassCreationCodeTests(unittest.TestCase):
         snapshot = _uncoded_snapshot_with_classes(
             lambda n, pid, v: v.value, property_name={(0, "desk"): "Desk Kind"})
 
-        self.assertEqual(_by_name(snapshot)["B_CONTROL_BOX_A_N"].body,
-                         "(SPECIFIED Desk_Kind) AND (Desk_Kind IN ('F'))")
+        self.assertEqual(_by_name(snapshot)["B_ControlBoxA_N"].body,
+                         "(SPECIFIED DeskKind) AND (DeskKind IN ('F'))")
 
     def test_classes_that_rename_a_property_differently_are_skipped(self):
         snapshot = _uncoded_snapshot_with_classes(
