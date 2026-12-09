@@ -1011,6 +1011,10 @@ class DataCentreWindow(QDialog):
             row for row in self.scan_service.list_staging(run_id)
             if row["review_status"] == "pending"
         ] if run_id else []
+        if hasattr(self, "review_classes_button"):
+            self.review_classes_button.setEnabled(
+                bool(self._selected_run_scope().get("classification_report"))
+            )
         if hasattr(self, "apply_exact_button"):
             self.apply_exact_button.setEnabled(any(row["classification"] == "exact_match" for row in pending))
             self.map_suggestion_button.setEnabled(
@@ -1029,6 +1033,29 @@ class DataCentreWindow(QDialog):
                 }
             )
             self.reject_scan_button.setEnabled(stage is not None and stage["review_status"] == "pending")
+
+    def _selected_run_scope(self):
+        run_id = self._selected_run_id() if hasattr(self, "scan_runs") else None
+        if not run_id:
+            return {}
+        for run in self.scan_service.list_runs(1000):
+            if run["refresh_run_id"] == run_id:
+                try:
+                    return json.loads(run["scope_json"] or "{}")
+                except (TypeError, ValueError):
+                    return {}
+        return {}
+
+    def review_classification_report(self):
+        report = self._selected_run_scope().get("classification_report", [])
+        if not report:
+            QMessageBox.information(
+                self, "OCD Class Coverage",
+                "Select an OCD repository refresh run that contains a classification report.",
+            )
+            return
+        dialog = OcdClassReviewDialog(self.service.database, report, self)
+        dialog.exec()
 
     def apply_exact_matches(self):
         run_id = self._selected_run_id()
