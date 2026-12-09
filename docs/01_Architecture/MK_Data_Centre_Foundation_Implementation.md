@@ -26,6 +26,7 @@
 - `scan_snapshots(...)` accepts multiple already-loaded product-series Snapshots and combines them into one refresh run against the same shared Text Master. The run records each series in its scope, and source occurrence identity retains series provenance.
 - Multi-series scanning rejects duplicate `(source system, series ID)` inputs in the same batch to prevent accidental duplicate ingestion.
 - The Refresh Centre can load the configured PDM product catalogue, group products by stable ProductRange/series ID, and let the user select multiple series for one scan.
+- Multi-series scans expose both Full Refresh and Incremental Refresh modes; Full Refresh is the default, while Incremental Refresh uses the source-occurrence mapping/change-detection rules in the scan service.
 - Selected series are loaded through the existing PDM family loader in a separate `ApplicationContext`; the active Workbench Snapshot and project are not used or replaced.
 - English text blocks are derived from each loaded series using the existing `EngineeringTextService`, then combined into one shared Text Master refresh run.
 - The multi-series loader reports progress, supports cancellation between series, and refuses to create a partial refresh run if any selected series fails to load.
@@ -55,4 +56,4 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures, PDM catalogue loading, multi-series selection, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures, PDM catalogue loading, multi-series selection, Full/Incremental mode selection, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
