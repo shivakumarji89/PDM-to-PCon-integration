@@ -19,7 +19,10 @@ def test_store_is_created_and_migrated(service):
     with service.database.read_connection() as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"text_master_entries", "text_source_occurrences", "audit_events", "refresh_runs", "text_scan_staging"} <= tables
+    assert {
+        "text_master_entries", "text_source_occurrences", "audit_events",
+        "refresh_runs", "text_scan_staging", "ocd_classification_overrides",
+    } <= tables
 
 def test_create_draft_assigns_stable_id_and_audit_event(service):
     entry = service.create_draft(TextCategory.PROPERTY_NAME, "  Width  ", actor="tester")
