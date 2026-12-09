@@ -17,6 +17,8 @@ from services.ocd_engine.catalogue import OcdCatalogueService
 from services.ocd_engine.csv_loader import OcdCsvLoader
 from services.ocd_engine.workspace_catalogue import WorkspaceCatalogueService
 from data_centre.domains.text_master.models import TextCategory
+from services.engineering import class_naming
+from services.mdb_classification_service import MdbClassificationService
 from data_centre.domains.text_master.scanning import TextSourceRecord
 
 
@@ -155,12 +157,40 @@ class OcdRepositoryTextSourceLoader:
             return []
 
         classes = self.csv_loader.read_table(group.db_dir, "propertyclass")
-        class_ids = {
-            str(row.get("prop_class") or "").strip()
-            for row in classes
+        selected_classes = [
+            row for row in classes
             if str(row.get("article_nr") or "").strip() in article_ids
             and str(row.get("prop_class") or "").strip()
-        }
+        ]
+        class_ids = {str(row.get("prop_class") or "").strip() for row in selected_classes}
+        class_text_ids_by_class = defaultdict(set)
+        for row in selected_classes:
+            class_id = str(row.get("prop_class") or "").strip()
+            text_id = str(row.get("textnr") or "").strip()
+            if class_id and text_id:
+                class_text_ids_by_class[class_id].add(text_id)
+        class_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propclasstext"))
+        class_categories = {}
+        for class_id in class_ids:
+            kind = class_naming.class_kind(class_id)
+            if kind == class_naming.ATTRIBUTE:
+                category = "Attribute"
+            elif kind == class_naming.OPTION:
+                category = "Option"
+            elif kind == class_naming.VISUAL:
+                category = "Misc"
+            else:
+                descriptions = [
+                    class_texts[text_id]
+                    for text_id in sorted(class_text_ids_by_class.get(class_id, ()))
+                    if text_id in class_texts
+                ]
+                category = next(
+                    (value for value in (MdbClassificationService.suggest_from_description(item)
+                                         for item in descriptions) if value != "Misc"),
+                    MdbClassificationService.suggest(class_id),
+                )
+            class_categories[class_id] = category
         properties = self.csv_loader.read_table(group.db_dir, "property")
         property_pairs = {
             (
@@ -171,57 +201,65 @@ class OcdRepositoryTextSourceLoader:
             if str(row.get("prop_class") or "").strip() in class_ids
             and str(row.get("property") or "").strip()
         }
-        property_text_ids = {
-            str(row.get("prop_textnr") or "").strip()
-            for row in properties
-            if (
-                str(row.get("prop_class") or "").strip(),
-                str(row.get("property") or "").strip(),
-            ) in property_pairs
-            and str(row.get("prop_textnr") or "").strip()
-        }
+        property_text_ids_by_category = defaultdict(set)
+        for row in properties:
+            class_id = str(row.get("prop_class") or "").strip()
+            key = (class_id, str(row.get("property") or "").strip())
+            text_id = str(row.get("prop_textnr") or "").strip()
+            if key in property_pairs and text_id:
+                category = class_categories.get(class_id, "Misc")
+                if category in {"Attribute", "Option"}:
+                    property_text_ids_by_category[category].add(text_id)
         values = self.csv_loader.read_table(group.db_dir, "propertyvalue")
-        value_text_ids = {
-            str(row.get("pval_textnr") or "").strip()
-            for row in values
-            if (
-                str(row.get("prop_class") or "").strip(),
-                str(row.get("property") or "").strip(),
-            ) in property_pairs
-            and str(row.get("pval_textnr") or "").strip()
-        }
+        value_text_ids_by_category = defaultdict(set)
+        for row in values:
+            class_id = str(row.get("prop_class") or "").strip()
+            key = (class_id, str(row.get("property") or "").strip())
+            text_id = str(row.get("pval_textnr") or "").strip()
+            if key in property_pairs and text_id:
+                category = class_categories.get(class_id, "Misc")
+                if category in {"Attribute", "Option"}:
+                    value_text_ids_by_category[category].add(text_id)
 
         property_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propertytext"))
         value_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propvaluetext"))
         records = []
-        for text_id in sorted(property_text_ids):
-            text = property_texts.get(text_id)
-            if text:
-                records.append(TextSourceRecord(
-                    category=TextCategory.PROPERTY_NAME,
-                    source_text=text,
-                    source_system="OCD",
-                    series_id=group.series_id,
-                    source_entity_type="ocd_propertytext",
-                    source_entity_id=text_id,
-                    source_field="en",
-                    manufacturer=group.manufacturer,
-                    series_name=group.series_name,
-                ))
-        for text_id in sorted(value_text_ids):
-            text = value_texts.get(text_id)
-            if text:
-                records.append(TextSourceRecord(
-                    category=TextCategory.PROPERTY_VALUE,
-                    source_text=text,
-                    source_system="OCD",
-                    series_id=group.series_id,
-                    source_entity_type="ocd_propvaluetext",
-                    source_entity_id=text_id,
-                    source_field="en",
-                    manufacturer=group.manufacturer,
-                    series_name=group.series_name,
-                ))
+        for class_category, text_category in (
+            ("Attribute", TextCategory.PROPERTY_NAME),
+            ("Option", TextCategory.OPTION_NAME),
+        ):
+            for text_id in sorted(property_text_ids_by_category[class_category]):
+                text = property_texts.get(text_id)
+                if text:
+                    records.append(TextSourceRecord(
+                        category=text_category,
+                        source_text=text,
+                        source_system="OCD",
+                        series_id=group.series_id,
+                        source_entity_type="ocd_propertytext",
+                        source_entity_id=text_id,
+                        source_field="en",
+                        manufacturer=group.manufacturer,
+                        series_name=group.series_name,
+                    ))
+        for class_category, text_category in (
+            ("Attribute", TextCategory.PROPERTY_VALUE),
+            ("Option", TextCategory.OPTION_VALUE),
+        ):
+            for text_id in sorted(value_text_ids_by_category[class_category]):
+                text = value_texts.get(text_id)
+                if text:
+                    records.append(TextSourceRecord(
+                        category=text_category,
+                        source_text=text,
+                        source_system="OCD",
+                        series_id=group.series_id,
+                        source_entity_type="ocd_propvaluetext",
+                        source_entity_id=text_id,
+                        source_field="en",
+                        manufacturer=group.manufacturer,
+                        series_name=group.series_name,
+                    ))
         return records
 
     def load_records(
