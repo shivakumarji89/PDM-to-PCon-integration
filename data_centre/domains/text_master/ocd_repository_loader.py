@@ -1,8 +1,9 @@
 """Read English Text Master source records from configured OCD repositories.
 
 The Article OBX Generator's repository discovery and OCD CSV reader are reused.
-OCD stores option/finish definitions in the same property/propertyvalue tables;
-this loader deliberately does not guess which property classes are options.
+OCD stores attributes and options in shared property/propertyvalue tables; the
+owning class is classified from explicit class tokens or its linked English
+PropClassText description. Ambiguous and Misc classes are excluded.
 """
 from __future__ import annotations
 
@@ -180,16 +181,17 @@ class OcdRepositoryTextSourceLoader:
             elif kind == class_naming.VISUAL:
                 category = "Misc"
             else:
-                descriptions = [
-                    class_texts[text_id]
-                    for text_id in sorted(class_text_ids_by_class.get(class_id, ()))
-                    if text_id in class_texts
-                ]
-                category = next(
-                    (value for value in (MdbClassificationService.suggest_from_description(item)
-                                         for item in descriptions) if value != "Misc"),
-                    MdbClassificationService.suggest(class_id),
-                )
+                name_suggestion = MdbClassificationService.suggest(class_id)
+                if name_suggestion in {"Attribute", "Option"}:
+                    category = name_suggestion
+                else:
+                    descriptions = {
+                        MdbClassificationService.suggest_from_description(class_texts[text_id])
+                        for text_id in class_text_ids_by_class.get(class_id, ())
+                        if text_id in class_texts
+                    }
+                    # Conflicting class descriptions are not resolved by row order.
+                    category = next(iter(descriptions)) if len(descriptions) == 1 else "Misc"
             class_categories[class_id] = category
         properties = self.csv_loader.read_table(group.db_dir, "property")
         property_pairs = {
