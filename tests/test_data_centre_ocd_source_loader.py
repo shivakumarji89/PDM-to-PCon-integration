@@ -85,3 +85,17 @@ def test_ocd_loader_extracts_referenced_english_property_text_for_selected_serie
     assert all(record.series_id == "HM:range:AERON" for record in records)
     assert {record.source_entity_id for record in records} == {"P1", "V1"}
     assert {record.source_system for record in records} == {"OCD"}
+
+
+def test_ocd_loader_discovers_series_from_configured_repository_workspace(tmp_path):
+    _repository(tmp_path)
+    config = AppConfig(hm_repository_workspace=str(tmp_path), knoll_repository_workspace="")
+
+    groups = OcdRepositoryTextSourceLoader(config).list_series()
+
+    assert [(group.series_name, group.article_count) for group in groups] == [
+        ("AERON", 1),
+        ("OTHER", 1),
+    ]
+    assert all(group.program == "range" for group in groups)
+    assert all(group.manufacturer == "HM" for group in groups)
