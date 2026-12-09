@@ -189,6 +189,9 @@ class TextMasterExchangeService:
         if not preview.can_commit:
             raise ValueError("Import preview contains validation issues or no importable rows.")
         created = updated = unchanged = 0
+        backup_path = None
+        if preview.new_count or preview.update_count:
+            backup_path = self.database.create_backup("pre-import")
         from data_centre.domains.text_master.repository import _audit, _now
         with self.database.transaction() as connection:
             for item in preview.rows:
@@ -242,4 +245,9 @@ class TextMasterExchangeService:
                     _audit(connection, item.master_text_id, "english_text_updated_by_excel_import",
                            before, dict(after_row), actor)
                     updated += 1
-        return {"created": created, "updated": updated, "unchanged": unchanged}
+        return {
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged,
+            "backup_path": str(backup_path) if backup_path is not None else None,
+        }
