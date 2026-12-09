@@ -237,6 +237,47 @@ class TextMasterScanService:
         records, scope = records_from_snapshot(snapshot)
         return self.scan(records, mode=mode, scope=scope)
 
+    def scan_snapshots(self, snapshots: Iterable, *, mode: str = "full") -> TextScanResult:
+        """Scan several product-series Snapshots into one shared Text Master run.
+
+        Each Snapshot is read through the same read-only adapter used by
+        ``scan_snapshot``. A single run records the complete series scope, while
+        source occurrence identity remains series-aware. Repeating a series in
+        one batch is rejected so accidental duplicate inputs cannot inflate
+        counts or create misleading staging rows.
+        """
+        from data_centre.domains.text_master.snapshot_adapter import records_from_snapshot
+
+        snapshot_list = list(snapshots)
+        if not snapshot_list:
+            raise ValueError("At least one loaded product-series Snapshot is required.")
+
+        combined_records = []
+        series_scopes = []
+        seen_series = set()
+        for index, snapshot in enumerate(snapshot_list, start=1):
+            records, scope = records_from_snapshot(snapshot)
+            source_system = str(scope.get("source_system") or "").strip()
+            series_id = str(scope.get("series_id") or "").strip()
+            if not source_system or not series_id:
+                raise ValueError(
+                    f"Snapshot {index} does not have a reliable source-system and series ID."
+                )
+            identity = (source_system, series_id)
+            if identity in seen_series:
+                raise ValueError(
+                    f"Duplicate product series in this batch: {source_system} / {series_id}."
+                )
+            seen_series.add(identity)
+            series_scopes.append(scope)
+            combined_records.extend(records)
+
+        scope = {
+            "series_count": len(series_scopes),
+            "series": series_scopes,
+        }
+        return self.scan(combined_records, mode=mode, scope=scope)
+
     def list_runs(self, limit: int = 100):
         return self.staging.list_runs(limit)
 
