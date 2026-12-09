@@ -469,7 +469,7 @@ class OcdArticleGenerator:
             currency = ""
             calculator = None
         dataset = self.dataset
-        outcome = GenerationOutcome()
+        outcome = GenerationOutcome(selected_articles=tuple(article_numbers))
         seen: dict[str, tuple] = {}        # final article -> price key of the configuration that produced it
         priced_by_key: dict[tuple, PriceResult] = {}
         conflicting: set[str] = set()
@@ -639,6 +639,7 @@ class OcdArticleGenerator:
             outcome.pruned += engine.stats.pruned
             if engine.stats.truncated:
                 outcome.truncated = True
+                outcome.truncated_articles.append(article_number)
                 outcome.warnings.append(f"{article_number}: {engine.stats.reason}; the result is incomplete.")
             if reporter is not None:
                 reporter.advance(
