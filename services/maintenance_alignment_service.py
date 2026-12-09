@@ -75,29 +75,39 @@ class MaintenanceAlignmentService(BaseService):
     def record_manual_base_length_override(
         self, snapshot, article_code: str, value: int | None
     ) -> bool:
-        """Persist an explicit user edit made while the Maintenance overlay is active.
+        """Persist an explicit user edit independently from the Maintenance overlay.
 
-        The live override map may contain temporary MDB-derived values. The
-        serializer intentionally writes the pre-scope map instead, so a manual
-        edit must also update that persisted baseline and the scope session.
+        base_length_overrides is temporarily replaced by released-MDB lengths
+        while Maintenance is active. Keep explicit user decisions in their own
+        serialized map so they survive Save/Open and are reapplied after the
+        transient MDB overlay is rebuilt.
         """
         code = str(article_code or "").strip()
         if snapshot is None or not code:
             return False
-        original = getattr(snapshot, "base_length_overrides_original", None)
-        if original is None:
-            return False
 
-        updated = dict(original)
+        manual = dict(getattr(snapshot, "manual_base_length_overrides", {}) or {})
         if value is None:
-            updated.pop(code, None)
+            manual.pop(code, None)
         else:
-            updated[code] = max(0, int(value))
-        snapshot.base_length_overrides_original = updated
+            manual[code] = max(0, int(value))
+        snapshot.manual_base_length_overrides = manual
 
-        session = self.context.workflow_session(self._SESSION)
-        if session.get("pdm_snapshot") is snapshot:
-            session["original_overrides"] = dict(updated)
+        # Keep the durable/base view in sync as well. While a Maintenance scope
+        # is active, the serializer writes this baseline rather than the live
+        # MDB overlay, and restore_pdm_scope returns to the same user decision.
+        original = getattr(snapshot, "base_length_overrides_original", None)
+        if original is not None:
+            updated = dict(original)
+            if value is None:
+                updated.pop(code, None)
+            else:
+                updated[code] = max(0, int(value))
+            snapshot.base_length_overrides_original = updated
+
+            session = self.context.workflow_session(self._SESSION)
+            if session.get("pdm_snapshot") is snapshot:
+                session["original_overrides"] = dict(updated)
         return True
 
     def restore_pdm_scope(self) -> bool:
@@ -239,6 +249,24 @@ class MaintenanceAlignmentService(BaseService):
                 continue
             code = str(article.code or "").strip()
             length = len(str(mdb_article.code).strip())
+            if overrides.get(code) != length:
+                overrides[code] = length
+                applied += 1
+
+        # Explicit user edits are durable project decisions. Apply them after
+        # released-MDB defaults so reopening Maintenance cannot silently replace
+        # a manually chosen length with the MDB-derived boundary.
+        manual_overrides = getattr(pdm_snapshot, "manual_base_length_overrides", {}) or {}
+        article_codes = {
+            str(article.code or "").strip()
+            for article in pdm_snapshot.articles
+            if str(article.code or "").strip()
+        }
+        for code, value in manual_overrides.items():
+            code = str(code or "").strip()
+            if code not in article_codes or value is None:
+                continue
+            length = max(0, int(value))
             if overrides.get(code) != length:
                 overrides[code] = length
                 applied += 1
