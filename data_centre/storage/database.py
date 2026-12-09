@@ -155,6 +155,25 @@ class DataCentreDatabase:
             target.close()
         return backup_path
 
+    def create_backup(self, reason: str = "backup") -> Path:
+        """Create a consistent SQLite backup before a bulk data operation."""
+        self.initialize()
+        safe_reason = "".join(
+            character for character in str(reason).lower()
+            if character.isalnum() or character in "-_"
+        ) or "backup"
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = self.path.with_name(
+            f"{self.path.name}.{safe_reason}-{stamp}.bak"
+        )
+        with self.read_connection() as source:
+            target = sqlite3.connect(backup_path)
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+        return backup_path
+
     @contextmanager
     def transaction(self, immediate: bool = True) -> Iterator[sqlite3.Connection]:
         """Yield a connection inside an atomic transaction; rollback on any error."""
