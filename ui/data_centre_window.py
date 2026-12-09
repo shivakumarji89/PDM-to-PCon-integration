@@ -165,10 +165,10 @@ class _SeriesScanWorker(QRunnable):
                     type(loaded)(loaded.snapshots, loaded.issues, True), None
                 )
                 return
-            result = TextMasterScanService(DataCentreDatabase()).scan_snapshots(
-                loaded.snapshots, mode=self.mode
-            )
-            self.signals.finished.emit(loaded, result)
+            scanner = TextMasterScanService(DataCentreDatabase())
+            result = scanner.scan_snapshots(loaded.snapshots, mode=self.mode)
+            auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
+            self.signals.finished.emit(loaded, (result, auto_mapped_count))
         except Exception as error:
             self.signals.failed.emit(str(error))
 
@@ -409,6 +409,7 @@ class MultiSeriesScanDialog(QDialog):
             self.status.setText("No series were loaded; no refresh run was created.")
             return
 
+        scan_result, auto_mapped_count = scan_result
         self.status.setText(
             f"Completed: {len(loaded.snapshots):,} series, {scan_result.scanned_count:,} text records, "
             f"{scan_result.staged_count:,} staged."
@@ -418,7 +419,8 @@ class MultiSeriesScanDialog(QDialog):
             f"Series loaded: {len(loaded.snapshots):,}\n"
             f"Text records scanned: {scan_result.scanned_count:,}\n"
             f"Staged for review: {scan_result.staged_count:,}\n"
-            f"Exact approved matches: {scan_result.exact_match_count:,}\n"
+            f"Exact approved matches found: {scan_result.exact_match_count:,}\n"
+            f"Exact matches newly linked: {auto_mapped_count:,}\n"
             f"Possible standardisation suggestions: {scan_result.standardisation_suggestion_count:,}\n"
             f"New candidates: {scan_result.new_candidate_count:,}\n"
             f"Conflicts: {scan_result.conflict_count:,}\n"
