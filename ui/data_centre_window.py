@@ -454,6 +454,7 @@ class MultiSeriesScanDialog(QDialog):
             f"Series loaded: {loaded.series_count:,}\n"
             f"Text records scanned: {scan_result.scanned_count:,}\n"
             f"Staged for review: {scan_result.staged_count:,}\n"
+            f"Source occurrences removed: {scan_result.removed_source_count:,}\n"
             f"Exact approved matches found: {scan_result.exact_match_count:,}\n"
             f"Exact matches newly linked: {auto_mapped_count:,}\n"
             f"Possible standardisation suggestions: {scan_result.standardisation_suggestion_count:,}\n"
@@ -556,6 +557,23 @@ class OcdClassReviewDialog(QDialog):
         )
         summary.setWordWrap(True)
         layout.addWidget(summary)
+        by_series = {}
+        for entry in self.report:
+            key = "{} / {}".format(entry.get("manufacturer", ""), entry.get("series_name", ""))
+            bucket = by_series.setdefault(key, {name: 0 for name in counts})
+            bucket[entry.get("category", "Unclassified")] += 1
+        per_series = QLabel(
+            "Per-series coverage: " + "   |   ".join(
+                "{}: A {} / O {} / Ex {} / U {}".format(
+                    name, values["Attribute"], values["Option"],
+                    values["Excluded"], values["Unclassified"],
+                )
+                for name, values in sorted(by_series.items())
+            )
+        )
+        per_series.setWordWrap(True)
+        per_series.setStyleSheet("font-size:11px;")
+        layout.addWidget(per_series)
         note = QLabel(
             "Review Unclassified classes and choose Attribute, Option, or Excluded. "
             "Saved decisions are scoped to manufacturer + program + class ID, audited, "
@@ -597,7 +615,7 @@ class OcdClassReviewDialog(QDialog):
                 mapping.addItem(category, category)
             current = entry.get("category", "Unclassified")
             mapping.setCurrentIndex(max(0, mapping.findData(current)))
-            mapping.setEnabled(current == "Unclassified" or current in OcdClassificationRepository.ALLOWED)
+            mapping.setEnabled(current == "Unclassified")
             self.table.setCellWidget(row, 7, mapping)
             self.mapping_controls.append((entry, mapping))
         layout.addWidget(self.table, 1)
