@@ -381,9 +381,14 @@ class TextMdbExportService(BaseService):
                 "The destination tCOMd_Text schema has no English language column. "
                 "No MDB changes were made."
             )}
-        # Only populate language columns actually present in the target MDB.
+        # Language columns are optional on insert. Access rejects "" for fields
+        # configured with AllowZeroLength=False, so do not inherit blank language
+        # values from a donor prototype or manufacture empty strings. The insert
+        # below adds only non-empty translations; omitted language fields remain
+        # NULL/default in the MDB. Existing rows are still updated only for
+        # non-empty incoming translations.
         for column in language_columns.values():
-            proto.setdefault(column, "")
+            proto.pop(column, None)
         text_columns = [
             "com_TextID", "com_TextName", "com_TextTypeCode", "com_PackageID",
             *dict.fromkeys(language_columns.values()),
