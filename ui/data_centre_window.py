@@ -479,19 +479,29 @@ class MultiSeriesScanDialog(QDialog):
 
     def reject(self):
         if self._catalog_pending or self._scan_pending:
-            self.cancel_event.set()
-            self.status.setText(
-                "Cancellation requested. The active catalogue or series operation must return before this window can close."
-            )
+            if self._scan_pending and not self.cancel_button.isEnabled():
+                self.status.setText(
+                    "Text Master comparison is in progress and cannot be cancelled safely. Wait for it to finish."
+                )
+            else:
+                self.cancel_event.set()
+                self.status.setText(
+                    "Cancellation requested. The active catalogue or series load must return before this window can close."
+                )
             return
         super().reject()
 
     def closeEvent(self, event):
         if self._catalog_pending or self._scan_pending:
-            self.cancel_event.set()
-            self.status.setText(
-                "Cancellation requested. The active operation must return before this window can close."
-            )
+            if self._scan_pending and not self.cancel_button.isEnabled():
+                self.status.setText(
+                    "Text Master comparison is in progress and cannot be cancelled safely. Wait for it to finish."
+                )
+            else:
+                self.cancel_event.set()
+                self.status.setText(
+                    "Cancellation requested. The active catalogue or series load must return before this window can close."
+                )
             event.ignore()
             return
         super().closeEvent(event)
