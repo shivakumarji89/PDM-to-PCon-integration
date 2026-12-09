@@ -559,7 +559,9 @@ class OcdClassReviewDialog(QDialog):
         layout.addWidget(summary)
         by_series = {}
         for entry in self.report:
-            key = "{} / {}".format(entry.get("manufacturer", ""), entry.get("series_name", ""))
+            key = "{} / {} / {}".format(
+                entry.get("manufacturer", ""), entry.get("program", ""), entry.get("series_name", "")
+            )
             bucket = by_series.setdefault(key, {name: 0 for name in counts})
             bucket[entry.get("category", "Unclassified")] += 1
         series_items = sorted(by_series.items())
