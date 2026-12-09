@@ -370,6 +370,31 @@ def test_dialog_lists_properties_under_attribute_option_and_visual_groups_that_c
     assert dialog.groups["Attribute"].isHidden() and not dialog.groups["Option"].isHidden()
 
 
+def test_multi_article_dialog_groups_properties_by_article_and_links_repeated_properties():
+    a = _description("A", {"Colour": ["R", "G"], "Arm": ["Y"]})
+    b = _description("B", {"Colour": ["R", "B"], "Width": ["800", "1000"]})
+    merged = merge_descriptions([a, b])
+    dialog = PropertyVariationDialog(merged, ["A", "B"])
+
+    assert list(dialog.article_groups) == ["A", "B"]
+    assert dialog.article_groups["A"].text(0) == "A  ·  2 properties"
+    assert dialog.article_groups["B"].text(0) == "B  ·  2 properties"
+    group_a = dialog.groups[("A", "Visual / Misc")]
+    group_b = dialog.groups[("B", "Visual / Misc")]
+    assert [group_a.child(i).text(0) for i in range(group_a.childCount())] == ["Colour", "Arm"]
+    assert [group_b.child(i).text(0) for i in range(group_b.childCount())] == [
+        "Colour  ·  configured under A", "Width"]
+    assert "Available values for B: R, B" in group_b.child(0).toolTip(0)
+
+    # A property shared by articles has one rule/control; the other article shows a reference.
+    assert len(dialog.rows) == 3
+    colour = _row(dialog, "Colour")
+    _set_mode(colour, MODE_VARY)
+    assert len(dialog.choices()) == 3
+    assert dialog.choices()["C:Colour"].vary
+    assert "3 properties | 1 Vary | 2 Shared | 0 Match" == dialog.summary.text()
+
+
 def test_dialog_defaults_attribute_to_vary_and_other_groups_to_shared(mt):
     dialog = _dialog(mt, ["MT1"])
     assert all(dialog.mode_of(r) == MODE_VARY for r in dialog.rows if r.group == "Attribute")
