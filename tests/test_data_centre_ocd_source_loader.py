@@ -22,6 +22,8 @@ def _descriptor(db: Path):
     lines.extend(f"field\t{i}\t{name}\tchar\t80\tdelim ;" for i, name in enumerate(fields))
     lines.extend(["table\t2\tocd_propvaluetext.csv", "fields\t5"])
     lines.extend(f"field\t{i}\t{name}\tchar\t80\tdelim ;" for i, name in enumerate(fields))
+    lines.extend(["table\t3\tocd_propclasstext.csv", "fields\t5"])
+    lines.extend(f"field\t{i}\t{name}\tchar\t80\tdelim ;" for i, name in enumerate(fields))
     (db / "pdata.ocd_text.inp_descr").write_text("\n".join(lines) + "\n", encoding="latin-1")
 
 
@@ -36,15 +38,23 @@ def _repository(tmp_path):
     ])
     _write(db / "ocd_propertyclass.csv", [
         ["A1", "1", "CLASS_A", "C1", "0"],
+        ["A1", "2", "CLASS_OPT", "C3", "0"],
         ["A2", "1", "CLASS_B", "C2", "0"],
     ])
     _write(db / "ocd_property.csv", [
         ["CLASS_A", "WIDTH", "1", "P1", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
+        ["CLASS_OPT", "FRAME", "1", "P3", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
         ["CLASS_B", "HEIGHT", "1", "P2", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
     ])
     _write(db / "ocd_propertyvalue.csv", [
         ["CLASS_A", "WIDTH", "1", "V1", "", "1", "0", "EQ", "W", "", "", "0", "20200101", "99991231"],
+        ["CLASS_OPT", "FRAME", "1", "V3", "", "1", "0", "EQ", "F", "", "", "0", "20200101", "99991231"],
         ["CLASS_B", "HEIGHT", "1", "V2", "", "1", "0", "EQ", "H", "", "", "0", "20200101", "99991231"],
+    ])
+    _write(db / "ocd_propclasstext.csv", [
+        ["C1", "en", "1", "", "Features"],
+        ["C2", "en", "1", "", "Finishes"],
+        ["C3", "en", "1", "", "Option"],
     ])
     _write(db / "ocd_propertytext.csv", [
         ["P1", "en", "2", "", "Width"],
@@ -56,6 +66,7 @@ def _repository(tmp_path):
     _write(db / "ocd_propvaluetext.csv", [
         ["V1", "en", "1", "", "Wide"],
         ["V2", "en", "1", "", "Tall"],
+        ["V3", "en", "1", "", "Graphite"],
     ])
     return db
 
@@ -80,10 +91,10 @@ def test_ocd_loader_extracts_referenced_english_property_text_for_selected_serie
 
     assert by_category[TextCategory.PROPERTY_NAME] == ["Overall Width"]
     assert by_category[TextCategory.PROPERTY_VALUE] == ["Wide"]
-    assert by_category[TextCategory.OPTION_NAME] == []
-    assert by_category[TextCategory.OPTION_VALUE] == []
+    assert by_category[TextCategory.OPTION_NAME] == ["Frame"]
+    assert by_category[TextCategory.OPTION_VALUE] == ["Graphite"]
     assert all(record.series_id == "HM:range:AERON" for record in records)
-    assert {record.source_entity_id for record in records} == {"P1", "V1"}
+    assert {record.source_entity_id for record in records} == {"P1", "P3", "V1", "V3"}
     assert {record.source_system for record in records} == {"OCD"}
 
 
