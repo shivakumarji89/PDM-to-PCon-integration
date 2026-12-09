@@ -654,9 +654,10 @@ class DataCentreWindow(QDialog):
         runs_label = QLabel("Refresh Runs")
         runs_label.setFont(theme.font("section_header"))
         layout.addWidget(runs_label)
-        self.scan_runs = QTableWidget(0, 8)
+        self.scan_runs = QTableWidget(0, 9)
         self.scan_runs.setHorizontalHeaderLabels([
-            "Run ID", "Mode", "Status", "Started (UTC)", "Scanned", "Staged", "Unchanged", "Input Issues"
+            "Run ID", "Mode", "Status", "Started (UTC)", "Scanned", "Staged",
+            "Unchanged", "Input Issues", "Scope"
         ])
         self.scan_runs.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.scan_runs.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -669,9 +670,10 @@ class DataCentreWindow(QDialog):
         staging_label = QLabel("Scan Review Staging")
         staging_label.setFont(theme.font("section_header"))
         layout.addWidget(staging_label)
-        self.scan_staging = QTableWidget(0, 6)
+        self.scan_staging = QTableWidget(0, 7)
         self.scan_staging.setHorizontalHeaderLabels([
-            "Category", "Source English", "Classification", "Suggestions", "Review Status", "Series"
+            "Category", "Source English", "Classification", "Suggestions",
+            "Review Status", "Series", "Source Item"
         ])
         self.scan_staging.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.scan_staging.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -764,6 +766,23 @@ class DataCentreWindow(QDialog):
         self.scan_runs.setRowCount(0)
         for run in runs:
             summary = json.loads(run["summary_json"] or "{}")
+            scope = json.loads(run["scope_json"] or "{}")
+            series = scope.get("series")
+            if isinstance(series, list):
+                series_names = [
+                    item.get("series_name") or item.get("series_id") or "Unknown series"
+                    for item in series
+                ]
+                scope_label = f"{len(series_names)} series: " + ", ".join(series_names[:3])
+                if len(series_names) > 3:
+                    scope_label += f" and {len(series_names) - 3} more"
+            else:
+                scope_label = (
+                    scope.get("series_name")
+                    or scope.get("series_id")
+                    or scope.get("source_system")
+                    or "—"
+                )
             row = self.scan_runs.rowCount()
             self.scan_runs.insertRow(row)
             values = [
@@ -773,11 +792,14 @@ class DataCentreWindow(QDialog):
                 str(summary.get("staged_count", 0)),
                 str(summary.get("unchanged_source_count", 0)),
                 str(summary.get("input_issue_count", 0)),
+                scope_label,
             ]
             for column, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, run["refresh_run_id"])
+                if column == 8:
+                    item.setToolTip(scope_label)
                 self.scan_runs.setItem(row, column, item)
         self.scan_runs.setSortingEnabled(True)
         self.scan_runs.sortItems(3, Qt.SortOrder.DescendingOrder)
@@ -806,6 +828,7 @@ class DataCentreWindow(QDialog):
             values = [
                 stage["category"], stage["source_text"], stage["classification"],
                 suggestion_text, stage["review_status"], stage["series_name"] or stage["series_id"],
+                f"{stage['source_entity_type']} / {stage['source_entity_id']} / {stage['source_field']}",
             ]
             row = self.scan_staging.rowCount()
             self.scan_staging.insertRow(row)
