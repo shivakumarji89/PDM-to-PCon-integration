@@ -92,11 +92,7 @@ class TextMasterScanService:
         }, None
 
     def _suggestions(self, category, source_text, approved_cache):
-        if category.value not in approved_cache:
-            approved_cache[category.value] = self.master.list_entries(
-                category=category.value, status=TextMasterStatus.APPROVED.value
-            )
-        candidates = approved_cache[category.value]
+        candidates = approved_cache.get(category.value, ())
         scored = []
         needle = source_text.casefold()
         for entry in candidates:
@@ -132,19 +128,46 @@ class TextMasterScanService:
             seen_identity[key] = signature
             prepared.append(item)
 
-        approved_cache, staged_rows = {}, []
+        # Build in-memory indexes once. A multi-series scan can contain tens of
+        # thousands of source records; opening several SQLite connections per
+        # record would make the scan needlessly slow.
+        master_entries = self.master.list_entries()
+        master_by_id = {entry.master_text_id: entry for entry in master_entries}
+        master_by_key = {
+            (entry.category.value, entry.english_text): entry
+            for entry in master_entries
+        }
+        approved_by_key = {
+            (entry.category.value, entry.english_text): entry
+            for entry in master_entries
+            if entry.status is TextMasterStatus.APPROVED
+        }
+        approved_cache = {category.value: [] for category in TextCategory}
+        for entry in master_entries:
+            if entry.status is TextMasterStatus.APPROVED:
+                approved_cache[entry.category.value].append(entry)
+
+        existing_by_identity = {
+            (
+                row["source_system"], row["series_id"], row["source_entity_type"],
+                row["source_entity_id"], row["source_field"],
+            ): row
+            for row in self.staging.list_occurrences()
+        }
+        suggestion_cache = {}
+        staged_rows = []
         unchanged_source_count = 0
         unchanged_occurrence_ids = []
         counts = {"exact_match": 0, "new_candidate": 0, "possible_standardisation": 0, "conflict": 0}
         for item in prepared:
             record, category, text = item["record"], item["category"], item["source_text"]
-            existing = self.staging.find_occurrence(record)
-            exact = self.master.find_approved_exact(category.value, text)
+            existing = existing_by_identity.get(item["identity"])
+            exact = approved_by_key.get((category.value, text))
             matched_id, suggestions = None, []
             review_status = "pending"
             mapped_master = None
             if existing is not None and existing["source_text"] == text:
-                mapped_master = self.master.get(existing["master_text_id"])
+                mapped_master = master_by_id.get(existing["master_text_id"])
             if (
                 mapped_master is not None
                 and mapped_master.category is category
@@ -196,7 +219,7 @@ class TextMasterScanService:
             elif existing is not None:
                 classification, matched_id = "conflict", existing["master_text_id"]
             else:
-                non_approved = self.master.find_by_category_text(category.value, text)
+                non_approved = master_by_key.get((category.value, text))
                 if non_approved is not None and non_approved.status is TextMasterStatus.DRAFT:
                     # Reuse is still a human decision: expose the existing Draft
                     # as a candidate rather than silently mapping the occurrence.
@@ -210,7 +233,12 @@ class TextMasterScanService:
                 elif non_approved is not None:
                     classification, matched_id = "conflict", non_approved.master_text_id
                 else:
-                    suggestions = self._suggestions(category, text, approved_cache)
+                    suggestion_key = (category.value, text)
+                    if suggestion_key not in suggestion_cache:
+                        suggestion_cache[suggestion_key] = self._suggestions(
+                            category, text, approved_cache
+                        )
+                    suggestions = suggestion_cache[suggestion_key]
                     classification = "possible_standardisation" if suggestions else "new_candidate"
             counts[classification] += 1
             staged_rows.append({
