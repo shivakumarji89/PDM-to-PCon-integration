@@ -1439,6 +1439,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "the MDB export uses; set the length to confirm it."
             )
 
+    def _persist_base_length_edit(self, snapshot, article_code: str, value: int | None) -> None:
+        """Keep explicit edits when the Maintenance PDM overlay is active."""
+        from services.maintenance_alignment_service import MaintenanceAlignmentService
+
+        MaintenanceAlignmentService(self._context).record_manual_base_length_override(
+            snapshot, article_code, value
+        )
+
     def _applied_length(self, member) -> int | None:
         """A member's applied base length: the in-memory override, else the
         persisted ``reduced_article`` length; ``None`` when not applied."""
@@ -1486,6 +1494,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 # the user's manual boundary without changing property/value
                 # relationships or the Ignore decision.
                 snapshot.base_length_overrides[code] = effective_value
+                self._persist_base_length_edit(snapshot, code, effective_value)
             article_service.set_selected(article, True)
             if is_development:
                 base = code.split(".", 1)[0][:effective_value]
@@ -1765,6 +1774,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if member_id:
                 self._base_len_by_member[member_id] = length
             snapshot.base_length_overrides[code] = length
+            self._persist_base_length_edit(snapshot, code, length)
             if (getattr(member, "reduced_article", "") or "") != base:
                 member_service.set_reduced_article(member, base)
                 changed = True
@@ -1792,6 +1802,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             code = str(getattr(article, "code", "") or "")
             if code:
                 snapshot.base_length_overrides.pop(code, None)
+                self._persist_base_length_edit(snapshot, code, None)
             if not is_development:
                 if getattr(member, "reduced_article", ""):
                     member_service.set_reduced_article(member, "")
@@ -2475,6 +2486,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if member_id:
                 self._base_len_by_member[member_id] = length
             snapshot.base_length_overrides[code] = length
+            self._persist_base_length_edit(snapshot, code, length)
             if (getattr(member, "reduced_article", "") or "") != base:
                 member_service.set_reduced_article(member, base)
                 changed = True
@@ -2683,6 +2695,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 code = str(getattr(article, "code", "") or "")
                 if code:
                     snapshot.base_length_overrides.pop(code, None)
+                    self._persist_base_length_edit(snapshot, code, None)
             if not is_development:
                 member_service.set_reduced_article(member, "")
         if is_development and snapshot is not None:
