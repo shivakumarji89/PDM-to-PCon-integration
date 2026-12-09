@@ -85,6 +85,26 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         "CREATE INDEX idx_text_scan_run_classification ON text_scan_staging(refresh_run_id, classification, review_status)",
         "CREATE INDEX idx_text_scan_occurrence ON text_scan_staging(source_occurrence_key)",
     ),
+    3: (
+        "ALTER TABLE text_source_occurrences ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))",
+        "ALTER TABLE text_source_occurrences ADD COLUMN source_context_json TEXT NOT NULL DEFAULT '{}'",
+        "ALTER TABLE text_scan_staging ADD COLUMN source_context_json TEXT NOT NULL DEFAULT '{}'",
+        "CREATE INDEX idx_text_occurrences_scope_active ON text_source_occurrences(source_system, series_id, is_active)",
+        """CREATE TABLE ocd_classification_overrides (
+            override_id TEXT PRIMARY KEY,
+            manufacturer TEXT NOT NULL,
+            program TEXT NOT NULL,
+            class_id TEXT NOT NULL,
+            category TEXT NOT NULL CHECK (category IN ('Attribute', 'Option', 'Excluded')),
+            reason TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            updated_by TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+            UNIQUE (manufacturer, program, class_id)
+        )""",
+        "CREATE INDEX idx_ocd_classification_scope ON ocd_classification_overrides(manufacturer, program)",
+    ),
 }
 
 class UnsupportedSchemaVersionError(RuntimeError):
