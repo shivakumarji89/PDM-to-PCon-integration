@@ -363,3 +363,22 @@ def test_canonical_mdb_property_names_keep_distinct_parenthetical_variants():
     assert text_block_name("Fabric type") == "FabricType"
     assert text_block_name("Fabric type (Secondary)") == "FabricTypeSecondary"
     assert text_block_name("Top_Material") == "TopMaterial"
+
+
+def test_class_creation_property_column_uses_export_name_and_english_text_stays_readable():
+    _ctx, snap, page, _cls = _page_with_values()
+    page._populate_attribute_tables()
+
+    displayed = [
+        page._attr_master.item(row, 0).text()
+        for row in range(page._attr_master.rowCount())
+        if page._attr_master.item(row, 0) is not None
+    ]
+    assert "PropPG" in displayed
+
+    blocks = _ctx.engineering_text_service.build_text_blocks(snap)
+    property_block = next(
+        block for block in blocks
+        if block.type_code == "property" and block.name == "PropPG"
+    )
+    assert property_block.en == "Prop PG"
