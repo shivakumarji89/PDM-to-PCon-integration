@@ -1,0 +1,155 @@
+"""SQLite lifecycle, schema migrations, transactions, and migration backups."""
+from __future__ import annotations
+import os
+import sqlite3
+import sys
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator
+
+SCHEMA_VERSION = 1
+
+def default_data_centre_path() -> Path:
+    """Return a per-user data path, deliberately outside the project workspace."""
+    if os.name == "nt":
+        root = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        base = Path(root) if root else Path.home() / "AppData" / "Local"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "MK Product Workbench" / "Data Centre" / "mk_data_centre.sqlite3"
+
+_MIGRATIONS: dict[int, tuple[str, ...]] = {
+    1: (
+        """CREATE TABLE text_master_entries (
+            master_text_id TEXT PRIMARY KEY,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'property_value', 'option_name', 'option_value')),
+            english_text TEXT NOT NULL CHECK (length(trim(english_text)) > 0),
+            comparison_key TEXT NOT NULL CHECK (length(comparison_key) > 0),
+            status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'archived')),
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            created_by TEXT NOT NULL, updated_by TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+            UNIQUE (category, comparison_key)
+        )""",
+        """CREATE TABLE text_source_occurrences (
+            source_occurrence_id TEXT PRIMARY KEY,
+            master_text_id TEXT NOT NULL REFERENCES text_master_entries(master_text_id) ON DELETE RESTRICT,
+            source_system TEXT NOT NULL, manufacturer TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL, series_name TEXT NOT NULL DEFAULT '',
+            source_entity_type TEXT NOT NULL, source_entity_id TEXT NOT NULL,
+            source_field TEXT NOT NULL, source_text TEXT NOT NULL,
+            first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
+            UNIQUE (source_system, series_id, source_entity_type, source_entity_id, source_field)
+        )""",
+        "CREATE INDEX idx_text_master_category_status ON text_master_entries(category, status)",
+        "CREATE INDEX idx_text_master_comparison ON text_master_entries(category, comparison_key)",
+        "CREATE INDEX idx_text_occurrences_master ON text_source_occurrences(master_text_id)",
+        """CREATE TABLE audit_events (
+            event_id TEXT PRIMARY KEY, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+            action TEXT NOT NULL, before_json TEXT, after_json TEXT,
+            actor TEXT NOT NULL, created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX idx_audit_entity ON audit_events(entity_type, entity_id, created_at)",
+        """CREATE TABLE refresh_runs (
+            refresh_run_id TEXT PRIMARY KEY, domain TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK (mode IN ('full', 'incremental', 'import')),
+            scope_json TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('planned', 'running', 'completed', 'failed', 'cancelled')),
+            started_at TEXT NOT NULL, completed_at TEXT, summary_json TEXT
+        )""",
+    ),
+}
+
+class UnsupportedSchemaVersionError(RuntimeError):
+    """Raised when a database was created by a newer application version."""
+
+class DataCentreDatabase:
+    """Owns a dedicated SQLite file; it never uses a project or Snapshot path."""
+    def __init__(self, path: str | os.PathLike | None = None, timeout: float = 5.0):
+        self.path = Path(path) if path is not None else default_data_centre_path()
+        self.timeout = timeout
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.path, timeout=self.timeout, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(f"PRAGMA busy_timeout = {max(1, int(self.timeout * 1000))}")
+        return connection
+
+    def initialize(self) -> None:
+        """Create the store and apply forward migrations, backing up before upgrades."""
+        existed = self.path.is_file()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        connection = self._connect()
+        try:
+            version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if version > SCHEMA_VERSION:
+                raise UnsupportedSchemaVersionError(
+                    f"Data Centre database schema {version} is newer than supported schema {SCHEMA_VERSION}."
+                )
+            if version < SCHEMA_VERSION and existed and self._has_user_tables(connection):
+                self._create_backup(connection)
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                if version > SCHEMA_VERSION:
+                    raise UnsupportedSchemaVersionError(
+                        f"Data Centre database schema {version} is newer than supported schema {SCHEMA_VERSION}."
+                    )
+                while version < SCHEMA_VERSION:
+                    next_version = version + 1
+                    for statement in _MIGRATIONS[next_version]:
+                        connection.execute(statement)
+                    connection.execute(f"PRAGMA user_version = {next_version}")
+                    version = next_version
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _has_user_tables(connection: sqlite3.Connection) -> bool:
+        row = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1"
+        ).fetchone()
+        return row is not None
+
+    def _create_backup(self, source: sqlite3.Connection) -> Path:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = self.path.with_name(f"{self.path.name}.pre-migration-{stamp}.bak")
+        target = sqlite3.connect(backup_path)
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+        return backup_path
+
+    @contextmanager
+    def transaction(self, immediate: bool = True) -> Iterator[sqlite3.Connection]:
+        """Yield a connection inside an atomic transaction; rollback on any error."""
+        self.initialize()
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    @contextmanager
+    def read_connection(self) -> Iterator[sqlite3.Connection]:
+        """Yield a short-lived read connection after ensuring the schema exists."""
+        self.initialize()
+        connection = self._connect()
+        try:
+            yield connection
+        finally:
+            connection.close()
