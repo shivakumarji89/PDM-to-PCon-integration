@@ -236,6 +236,11 @@ class ProgressReporter(QObject):
     def request_cancel(self) -> None:
         self.cancellation_token.request_cancel()
 
+    @property
+    def is_indeterminate(self) -> bool:
+        """Whether this operation has no known total workload."""
+        return self._indeterminate
+
     def is_cancelled(self) -> bool:
         return self.cancellation_token.is_cancelled()
 
