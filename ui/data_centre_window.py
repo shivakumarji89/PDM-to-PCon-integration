@@ -243,6 +243,7 @@ class MultiSeriesScanDialog(QDialog):
 
         self.catalog_worker = _SeriesCatalogWorker(config, self.signals)
         self.pool.start(self.catalog_worker)
+        self.scan_worker = None
 
     def _on_catalog_loaded(self, groups):
         self._catalog_pending = False
@@ -308,14 +309,15 @@ class MultiSeriesScanDialog(QDialog):
         self.table.setEnabled(False)
         self.cancel_button.setText("Cancel")
         self.status.setText(f"Preparing to load {len(selected):,} selected series...")
-        worker = _SeriesScanWorker(self.config, selected, self.cancel_event, self.signals)
-        self.pool.start(worker)
+        self.scan_worker = _SeriesScanWorker(self.config, selected, self.cancel_event, self.signals)
+        self.pool.start(self.scan_worker)
 
     def _on_scan_progress(self, name, current, total):
         self.status.setText(f"Loading series {current:,} of {total:,}: {name}")
 
     def _on_scan_finished(self, loaded, scan_result):
         self._scan_pending = False
+        self.scan_worker = None
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
@@ -541,7 +543,7 @@ class DataCentreWindow(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(12, 12, 12, 12)
         note = QLabel(
-            "Review read-only scans launched from a product Text workflow. Exact matches can be mapped; "
+            "Review read-only scans launched from the Text workflow or the multi-series PDM scanner. Exact matches can be mapped; "
             "similar wording always requires an explicit decision."
         )
         note.setWordWrap(True)
