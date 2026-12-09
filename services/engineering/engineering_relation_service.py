@@ -20,6 +20,7 @@ from models.relation_object import RelationObject
 from models.snapshot import Snapshot
 from services.mdb_classification_service import MdbClassificationService
 from services.base_service import BaseService
+from services.engineering.class_naming import OPTION, class_kind
 from services.engineering.engineering_text_service import text_block_name
 from services.engineering.exported_value_codes import (
     class_property_names, class_value_codes, distinct_codes,
@@ -593,16 +594,25 @@ class EngineeringRelationService(BaseService):
         deriving value-bound relation objects.
         """
         options = list(getattr(snapshot, "options", []) or [])
+        # Some imports keep option-like entities (e.g. Fabric colour) in the
+        # properties collection. Class Creation's OPTION class assignment is
+        # authoritative even when the snapshot is not an MDB-classified import.
+        option_ids = set()
+        for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or []):
+            if class_kind(getattr(engineering_class, "name", "")) == OPTION:
+                option_ids.update(
+                    str(getattr(assignment, "property_id", "") or "")
+                    for assignment in (getattr(engineering_class, "properties", []) or [])
+                    if str(getattr(assignment, "property_id", "") or "")
+                )
         if MdbClassificationService.is_mdb_snapshot(snapshot):
-            option_ids = MdbClassificationService.property_ids_for_type(
-                snapshot, "Option"
-            )
-            known_ids = {str(getattr(option, "id", "")) for option in options}
-            options.extend(
-                prop for prop in (getattr(snapshot, "properties", []) or [])
-                if str(getattr(prop, "id", "")) in option_ids
-                and str(getattr(prop, "id", "")) not in known_ids
-            )
+            option_ids.update(MdbClassificationService.property_ids_for_type(snapshot, "Option"))
+        known_ids = {str(getattr(option, "id", "")) for option in options}
+        options.extend(
+            prop for prop in (getattr(snapshot, "properties", []) or [])
+            if str(getattr(prop, "id", "")) in option_ids
+            and str(getattr(prop, "id", "")) not in known_ids
+        )
         return sorted(
             options,
             key=lambda o: (o.display_order is None, o.display_order or 0, o.name or ""),
