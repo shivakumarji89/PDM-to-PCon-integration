@@ -19,7 +19,7 @@
 - A standalone Data Centre window is available from Tools; it does not depend on a project or Snapshot.
 - Overview metrics and category bars are calculated from live database queries.
 - Text Master administration supports search, category/status filters, create, edit, approve, archive, and audit history.
-- Excel export preserves Master Text IDs. Import provides a validation preview and a single atomic commit; new entries are Draft and imported status values cannot approve entries.
+- Excel export preserves Master Text IDs. Import provides a validation preview and a single atomic commit; new entries are Draft and imported status values cannot approve entries. A consistent SQLite backup is created before any import that will create or update entries, and the backup path is shown after success.
 - Import validates IDs, categories, duplicate text, formulas, and changed/archived records; conflicts block the whole import.
 - Schema version 2 adds persistent scan staging linked to refresh-run history.
 - A read-only Snapshot adapter extracts only English Property Name, Property Value, Option Name, and Option Value text blocks.
@@ -61,4 +61,4 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures, PDM catalogue loading and explicit cache refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, pre-import backup creation, validation failures, PDM catalogue loading and explicit cache refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
