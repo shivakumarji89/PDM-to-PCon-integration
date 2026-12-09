@@ -258,7 +258,7 @@ class MultiSeriesScanDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
-        standardize_table(self.table, settings_key="data_centre_pdm_series")
+        standardize_table(self.table, settings_key="data_centre_ocd_series")
         self.table.itemChanged.connect(self._update_selection_count)
         layout.addWidget(self.table, 1)
 
@@ -324,7 +324,7 @@ class MultiSeriesScanDialog(QDialog):
             check.setCheckState(Qt.CheckState.Unchecked)
             check.setData(Qt.ItemDataRole.UserRole, index)
             self.table.setItem(row, 0, check)
-            self.table.setItem(row, 1, QTableWidgetItem(group.series_name))
+            self.table.setItem(row, 1, QTableWidgetItem(group.display_name))
             self.table.setItem(row, 2, QTableWidgetItem(group.series_id))
             self.table.setItem(row, 3, QTableWidgetItem(str(group.article_count)))
         self.table.blockSignals(False)
@@ -430,7 +430,7 @@ class MultiSeriesScanDialog(QDialog):
             )
             return
         if scan_result is None:
-            self.status.setText("No series were loaded; no refresh run was created.")
+            self.status.setText("No English property text records were found in the selected OCD series; no refresh run was created.")
             return
 
         scan_result, auto_mapped_count, auto_mapping_warning = scan_result
