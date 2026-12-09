@@ -237,7 +237,7 @@ class MultiSeriesScanDialog(QDialog):
         self.select_visible = QPushButton("Select Visible")
         self.clear_selection = QPushButton("Clear Selection")
         self.select_visible.clicked.connect(lambda: self._set_visible_checked(True))
-        self.clear_selection.clicked.connect(lambda: self._set_visible_checked(False))
+        self.clear_selection.clicked.connect(lambda: self._set_visible_checked(False, visible_only=False))
         filters.addWidget(self.select_visible)
         filters.addWidget(self.clear_selection)
         self.reload_catalog = QPushButton("Refresh OCD Catalogue")
@@ -319,21 +319,34 @@ class MultiSeriesScanDialog(QDialog):
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
         self.reload_catalog.setEnabled(True)
+        previously_selected = {group.series_id for group in self._selected_groups()}
         self.groups = list(groups)
         self.table.blockSignals(True)
+        # standardize_table() enables sorting. Inserting cells while sorting is on re-sorts the
+        # row after the first setItem(), so later cells land in other rows and show blank.
+        self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
+        unknown = "(unknown)"
         for index, group in enumerate(self.groups):
             row = self.table.rowCount()
             self.table.insertRow(row)
             check = QTableWidgetItem()
             check.setFlags((check.flags() | Qt.ItemFlag.ItemIsUserCheckable) & ~Qt.ItemFlag.ItemIsEditable)
-            check.setCheckState(Qt.CheckState.Unchecked)
+            check.setCheckState(
+                Qt.CheckState.Checked if group.series_id in previously_selected else Qt.CheckState.Unchecked
+            )
             check.setData(Qt.ItemDataRole.UserRole, index)
             self.table.setItem(row, 0, check)
-            self.table.setItem(row, 1, QTableWidgetItem(group.display_name))
-            self.table.setItem(row, 2, QTableWidgetItem(group.series_id))
-            self.table.setItem(row, 3, QTableWidgetItem(str(group.article_count)))
+            name = (group.series_name or "").strip() or unknown
+            label = f"{name} · {group.manufacturer or unknown} / {group.program or unknown}"
+            self.table.setItem(row, 1, QTableWidgetItem(label))
+            self.table.setItem(row, 2, QTableWidgetItem((group.series_id or "").strip() or unknown))
+            count_item = QTableWidgetItem()
+            count_item.setData(Qt.ItemDataRole.DisplayRole, int(group.article_count or 0))
+            self.table.setItem(row, 3, count_item)
+        self.table.setSortingEnabled(True)
         self.table.blockSignals(False)
+        self._apply_filter(self.search.text())
         self.status.setText(
             f"Discovered {len(self.groups):,} series in the configured OCD repositories. Select the series to include."
         )
@@ -346,11 +359,11 @@ class MultiSeriesScanDialog(QDialog):
             series_id = self.table.item(row, 2).text().casefold()
             self.table.setRowHidden(row, bool(query and query not in name and query not in series_id))
 
-    def _set_visible_checked(self, checked):
+    def _set_visible_checked(self, checked, visible_only=True):
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
         self.table.blockSignals(True)
         for row in range(self.table.rowCount()):
-            if not self.table.isRowHidden(row):
+            if not visible_only or not self.table.isRowHidden(row):
                 self.table.item(row, 0).setCheckState(state)
         self.table.blockSignals(False)
         self._update_selection_count()
