@@ -128,7 +128,8 @@ def _class_category(class_id: str, descriptions: Iterable[str]) -> str:
         if suggestion in {"Attribute", "Option"}:
             description_suggestions.add(suggestion)
         folded = description.casefold()
-        if folded in {"misc", "miscellaneous", "visual", "graphic"}:
+        tokens = set(_CLASS_TOKEN_SPLIT.split(folded))
+        if tokens & {"misc", "miscellaneous", "visual", "graphic"}:
             description_suggestions.add("Excluded")
 
     # Finishes are selectable product choices, not miscellaneous text. If the
