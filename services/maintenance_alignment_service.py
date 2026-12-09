@@ -64,8 +64,15 @@ class MaintenanceAlignmentService(BaseService):
             )
 
         applied = self.apply_released_mdb_base_lengths(pdm_snapshot, mdb_import_snapshot)
-        has_manual_overrides = bool(
-            getattr(pdm_snapshot, "manual_base_length_overrides", {}) or {}
+        manual_overrides = getattr(pdm_snapshot, "manual_base_length_overrides", {}) or {}
+        active_codes = {
+            str(article.code or "").strip()
+            for article in pdm_snapshot.articles
+            if str(article.code or "").strip()
+        }
+        has_manual_overrides = any(
+            str(code or "").strip() in active_codes
+            for code in manual_overrides
         )
         if applied or has_manual_overrides:
             # Keep a scope even when a saved manual length happens to equal the
