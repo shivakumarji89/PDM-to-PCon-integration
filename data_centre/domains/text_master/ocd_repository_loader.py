@@ -106,11 +106,6 @@ def _class_category(class_id: str, descriptions: Iterable[str]) -> str:
     if name_suggestion in {"Attribute", "Option"}:
         return name_suggestion
 
-    # Finishes are selectable product choices, not miscellaneous text.
-    finish_tokens = {"finish", "finishes", "finishing"}
-    if name_tokens & finish_tokens or any(tokens & finish_tokens for tokens in description_tokens):
-        return "Option"
-
     description_suggestions = set()
     for description in description_values:
         suggestion = MdbClassificationService.suggest_from_description(description)
@@ -119,11 +114,19 @@ def _class_category(class_id: str, descriptions: Iterable[str]) -> str:
         folded = description.casefold()
         if folded in {"misc", "visual", "graphic"}:
             description_suggestions.add("Excluded")
+
+    # Finishes are selectable product choices, not miscellaneous text. If the
+    # same class has contradictory Attribute/Excluded descriptions, do not guess.
+    finish_tokens = {"finish", "finishes", "finishing"}
+    is_finish = bool(
+        name_tokens & finish_tokens
+        or any(tokens & finish_tokens for tokens in description_tokens)
+    )
+    if is_finish:
+        return "Option" if description_suggestions <= {"Option"} else "Unclassified"
+
     if len(description_suggestions) == 1:
-        suggestion = next(iter(description_suggestions))
-        return suggestion
-    if len(description_suggestions) > 1:
-        return "Unclassified"
+        return next(iter(description_suggestions))
     return "Unclassified"
 
 
