@@ -254,8 +254,8 @@ def main() -> int:
     print("OK: property row Usage dropdown writes Configuration/Graphic")
 
     # 15) Text-block (column 6) auto-derived from the property name; edit persists.
-    assert ClassCreationPage._text_block("Desk type (A)") == "Desk_Type"
-    assert ClassCreationPage._text_block("Number of Fabrics") == "Number_Of_Fabrics"
+    assert ClassCreationPage._text_block("Desk type (A)") == "DeskType"
+    assert ClassCreationPage._text_block("Number of Fabrics") == "NumberOfFabrics"
     prop_node = attr_prop()
     assert prop_node.text(6) == "Colour", prop_node.text(6)
     prop_node.setText(6, "Colour_Block")
