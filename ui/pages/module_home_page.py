@@ -500,6 +500,7 @@ class ModuleHomePage(QWidget):
 
     module_selected = Signal(object)
     pdm_changes_requested = Signal()
+    data_centre_requested = Signal()
 
     def __init__(self, context=None, parent: QWidget | None = None) -> None:
         # Backward compatibility with the former ModuleHomePage(parent) call.
@@ -600,12 +601,24 @@ class ModuleHomePage(QWidget):
         pdm_group_layout.addWidget(self._pdm_controls)
         self._mdb_status = _StatusItem("doc", "MDB Snapshot", "Not loaded")
         self._application_status = _StatusItem("gear", "Application", "Ready")
+        self._data_centre_status = _StatusItem(
+            "database", "Data Centre", "Open dashboard",
+            icon_size=22, font_size=11, show_value=True,
+        )
+        self._data_centre_status.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._data_centre_status.setToolTip(
+            "Open the independent MK Data Centre dashboard."
+        )
+        self._data_centre_status.clicked.connect(
+            lambda _label: self.data_centre_requested.emit()
+        )
         self._status_strip = strip
         strip.set_items((
             self._active_repository_group,
             self._pdm_group,
             self._mdb_status,
             self._application_status,
+            self._data_centre_status,
         ))
         root.addWidget(strip)
 
