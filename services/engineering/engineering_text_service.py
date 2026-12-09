@@ -12,6 +12,7 @@ from models.snapshot import Snapshot
 from models.text_block import TextBlock
 from models.property_value import normalize_value_code
 from services.base_service import BaseService
+from services.engineering.class_naming import OPTION, class_kind
 
 # Legacy/default language order. Repository MDB imports extend this from the
 # actual ``tCOMd_Text`` columns present in the source.
@@ -124,16 +125,26 @@ class EngineeringTextService(BaseService):
         # ``<Property>_<code>`` (e.g. ``LegStyle_T``), using the value's own
         # order code or, for configuration values, the resolved code.
         resolved = self.context.engineering_class_service.resolve_config_codes(snapshot)
+        option_source_ids = {
+            str(getattr(assignment, "property_id", "") or "")
+            for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
+            if class_kind(getattr(engineering_class, "name", "")) == OPTION
+            for assignment in (getattr(engineering_class, "properties", []) or [])
+            if str(getattr(assignment, "property_id", "") or "")
+        }
         for prop in snapshot.properties:
             prop_key = text_block_name(prop.name)
-            add("property", prop_key, prop.name)
+            is_option = str(prop.id) in option_source_ids
+            parent_type = "option" if is_option else "property"
+            value_type = "optionvalue" if is_option else "propvalue"
+            add(parent_type, prop_key, prop.name)
             codes = resolved.get(str(prop.id), {})
             for value in prop.values:
                 code = normalize_value_code(
                     (value.code or "").strip() or codes.get(str(value.id), "")
                 )
                 if code:
-                    add("propvalue", f"{prop_key}_{code}", value.value)
+                    add(value_type, f"{prop_key}_{code}", value.value)
 
         # Option + option-value text (options carry their own order codes).
         for option in snapshot.options:
