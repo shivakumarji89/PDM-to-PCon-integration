@@ -201,3 +201,32 @@ def test_finish_tokens_take_precedence_over_attribute_name_suffix_but_not_confli
     assert _class_category("CUSTOM_FINISH", ["Finishes"]) == "Option"
     assert _class_category("CUSTOM_FINISH", ["Features"]) == "Unclassified"
     assert _class_category("CUSTOM_FINISH", ["Miscellaneous"]) == "Unclassified"
+
+
+def test_shared_text_id_used_by_attribute_and_option_keeps_separate_occurrence_identity(tmp_path):
+    db = _repository(tmp_path)
+    with (db / "ocd_propertyclass.csv").open("a", encoding="latin-1") as handle:
+        handle.write("A1;8;CLASS_SHARED_OPTION;C9;0\n")
+    with (db / "ocd_property.csv").open("a", encoding="latin-1") as handle:
+        handle.write("CLASS_SHARED_OPTION;SHARED;1;P1;;1;0;0;1;0;0;0;C;;\n")
+    with (db / "ocd_propclasstext.csv").open("a", encoding="latin-1") as handle:
+        handle.write("C9;en;1;;Option\n")
+
+    loader = OcdRepositoryTextSourceLoader(AppConfig())
+    series = OcdRepositorySeries(
+        series_id="HM:range:AERON", series_name="AERON",
+        manufacturer="HM", program="range", db_dir=db, article_count=1,
+    )
+    records = loader._records_for_series(series)
+    attribute = next(
+        item for item in records
+        if item.source_entity_id == "property_name:P1"
+    )
+    option = next(
+        item for item in records
+        if item.source_entity_id == "option_name:P1"
+    )
+
+    assert attribute.source_text == option.source_text == "Overall Width"
+    assert {ref["prop_class"] for ref in attribute.source_context["references"]} == {"CLASS_A"}
+    assert {ref["prop_class"] for ref in option.source_context["references"]} == {"CLASS_SHARED_OPTION"}
