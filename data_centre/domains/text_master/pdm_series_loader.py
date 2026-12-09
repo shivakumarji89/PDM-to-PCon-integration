@@ -89,10 +89,12 @@ class PdmSeriesTextSourceLoader:
     ) -> PdmSeriesLoadResult:
         """Load each selected ProductRange and derive its English text blocks.
 
-        A failed series is reported independently; successful series remain
-        eligible for one combined scan. Cancellation is checked between series
-        because the existing PDM family loader does not expose cooperative
-        cancellation to callers outside its worker token.
+        A failed series is reported independently and successful Snapshots
+        are returned for diagnostics. The Data Centre caller decides whether
+        the batch is complete enough to scan; its UI requires every selected
+        series to load before creating a combined refresh run. Cancellation is
+        checked between series because the existing PDM family loader does not
+        expose cooperative cancellation to callers outside its worker token.
         """
         selected = list(groups)
         snapshots = []
