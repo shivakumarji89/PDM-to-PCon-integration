@@ -338,6 +338,22 @@ class OcdRepositoryTextSourceLoader:
                             "prop_class": class_id, "property_id": key[1],
                         })
 
+        def source_context(kind, text_id):
+            references = {
+                (
+                    item.get("program", ""), item.get("article_nr", ""),
+                    item.get("prop_class", ""), item.get("property_id", ""),
+                )
+                for item in source_context_by_text[(kind, text_id)]
+            }
+            return {"references": [
+                {
+                    "program": program, "article_nr": article_id,
+                    "prop_class": class_id, "property_id": property_id,
+                }
+                for program, article_id, class_id, property_id in sorted(references)
+            ]}
+
         property_texts = _english_texts(self._read_table(group.db_dir, "propertytext"))
         value_texts = _english_texts(self._read_table(group.db_dir, "propvaluetext"))
         records = []
@@ -358,7 +374,7 @@ class OcdRepositoryTextSourceLoader:
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
-                        source_context={"references": source_context_by_text[("property", text_id)]},
+                        source_context=source_context("property", text_id),
                     ))
         for class_category, text_category in (
             ("Attribute", TextCategory.PROPERTY_VALUE),
@@ -377,7 +393,7 @@ class OcdRepositoryTextSourceLoader:
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
-                        source_context={"references": source_context_by_text[("value", text_id)]},
+                        source_context=source_context("value", text_id),
                     ))
         return records
 
