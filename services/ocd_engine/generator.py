@@ -163,6 +163,8 @@ class GenerationOutcome:
     price_evaluations: int = 0        # distinct price keys looked up in the price table
     price_reused: int = 0             # SKUs priced from an earlier lookup with the same price key
     configurations: int = 0           # complete configurations the engine produced (before validation/dedup)
+    selected_articles: tuple[str, ...] = ()
+    truncated_articles: list[str] = field(default_factory=list)
     inert_properties: tuple[str, ...] = ()   # read-only properties enumerated with one value only
     #: price-relation work: configurations finalised, relations actually executed, and the result-cache counters
     price_relation_stats: dict[str, int] = field(default_factory=dict)
