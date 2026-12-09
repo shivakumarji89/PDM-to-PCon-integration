@@ -77,7 +77,7 @@ def _world(class_code="N", pdm_code="", two_values=False, second_class_empty=Fal
         relation_value_ids.append("box:OTHER")
     rel = RelationObject(
         name="B_ControlBoxA_N", relation_name="BA_ControlBoxA_N", type_code="1", domain="C", order=100,
-        body="(SPECIFIED Desk_Type_A) AND (Desk_Type_A IN ('F'))", value_ids=relation_value_ids)
+        body="(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))", value_ids=relation_value_ids)
     context = SimpleNamespace(
         mdb_service=db, mdb_export_session_service=sessions,
         xocd_export_service=SimpleNamespace(
