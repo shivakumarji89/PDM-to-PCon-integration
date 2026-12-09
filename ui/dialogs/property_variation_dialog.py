@@ -143,15 +143,21 @@ class PropertyVariationDialog(QDialog):
         self._group_members: dict[object, list[MergedProperty]] = {}
         self._primary_article: dict[str, str] = {}
         self._reference_items: list[QTreeWidgetItem] = []
+        self._empty_items: list[QTreeWidgetItem] = []
         if len(self._articles) > 1:
             for article in self._articles:
                 article_props = [p for p in self._properties if article in p.articles]
-                if not article_props:
-                    continue
                 article_node = self._make_group_node(self.tree, article,
                                                      f"{article}  ·  {len(article_props)} properties",
                                                      article=True)
                 self.article_groups[article] = article_node
+                if not article_props:
+                    empty = QTreeWidgetItem(article_node, ["No selectable properties for this article"])
+                    empty.setSizeHint(0, QSize(0, _ROW_H))
+                    empty.setForeground(0, QBrush(QColor(theme.INK_SOFT)))
+                    self._empty_items.append(empty)
+                    article_node.setExpanded(True)
+                    continue
                 for group in GROUPS:
                     members = [p for p in article_props if p.group == group]
                     if not members:
@@ -364,6 +370,8 @@ class PropertyVariationDialog(QDialog):
         for item in self._reference_items:
             item.setHidden(bool(needle) and needle not in item.text(0).casefold()
                            and needle not in item.toolTip(0).casefold())
+        for item in self._empty_items:
+            item.setHidden(bool(needle) and needle not in item.text(0).casefold())
         for top in self.groups.values():
             top.setHidden(all(top.child(i).isHidden() for i in range(top.childCount())))
         for top in self.article_groups.values():
