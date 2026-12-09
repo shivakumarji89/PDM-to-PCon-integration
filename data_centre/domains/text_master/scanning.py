@@ -227,7 +227,6 @@ class TextMasterScanService:
                 "classification": classification, "matched_master_text_id": matched_id,
                 "suggestions": suggestions, "review_status": review_status,
             })
-        self.staging.touch_occurrences(unchanged_occurrence_ids)
         summary = {
             "scanned_count": len(prepared),
             "staged_count": len(staged_rows),
@@ -242,7 +241,10 @@ class TextMasterScanService:
                 for issue in issues
             ],
         }
-        run_id = self.staging.save_scan(mode, scope or {}, staged_rows, summary)
+        run_id = self.staging.save_scan(
+            mode, scope or {}, staged_rows, summary,
+            unchanged_occurrence_ids=unchanged_occurrence_ids,
+        )
         return TextScanResult(
             refresh_run_id=run_id,
             scanned_count=len(prepared),
