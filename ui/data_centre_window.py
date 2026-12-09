@@ -1096,9 +1096,14 @@ class DataCentreWindow(QDialog):
             QMessageBox.critical(self, "Text Master Import", f"No changes were committed.\n\n{error}")
             return
         self.refresh_all()
+        backup_note = (
+            f"\nBackup: {result['backup_path']}"
+            if result.get("backup_path") else "\nNo backup was needed because the workbook contained no changes."
+        )
         QMessageBox.information(
             self, "Text Master Import",
-            f"Import completed.\nCreated: {result['created']}\nUpdated: {result['updated']}\nUnchanged: {result['unchanged']}",
+            f"Import completed.\nCreated: {result['created']}\nUpdated: {result['updated']}\nUnchanged: {result['unchanged']}"
+            + backup_note,
         )
 
     def add_entry(self):
