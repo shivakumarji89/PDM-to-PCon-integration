@@ -243,9 +243,11 @@ class MaintenanceAlignmentService(BaseService):
     def apply_released_mdb_base_lengths(cls, pdm_snapshot, mdb_import_snapshot) -> int:
         """Set ``base_length_overrides[code] = len(released MDB base code)``.
 
-        The MDB length wins over the PDM ``article_prefix_length`` and over any
-        earlier override. Articles without a single released base are left
-        unchanged here and reported UNRESOLVED by :meth:`align`.
+        The MDB length wins over the PDM ``article_prefix_length`` and earlier
+        non-manual overrides. Explicit user edits in
+        ``manual_base_length_overrides`` are applied last and take precedence.
+        Articles without a single released base remain unchanged unless the
+        user has explicitly supplied a manual length.
         """
         if pdm_snapshot is None or mdb_import_snapshot is None:
             return 0
