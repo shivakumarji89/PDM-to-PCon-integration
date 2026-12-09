@@ -256,9 +256,11 @@ class RelationMdbExportService(BaseService):
         for row in package_relations:
             relation_by_name.setdefault(self._key(row.get("com_RelationName")), []).append(row)
 
-        # Relation tables carry category/manufacturer-specific defaults beyond
-        # the relationship columns populated below. Unlike Text, do not invent
-        # these fields when the session has no donor row.
+        # Use captured defaults when available, otherwise use a live donor
+        # row. Some valid repositories have empty Relation tables, so there
+        # may be no donor row at all. In that case the exporter writes only
+        # the explicit identity/link fields below and lets MDB schema defaults
+        # apply; it must not block preflight merely because a table is empty.
         def donor(table: str, key: str, primary_key: str) -> dict[str, Any]:
             # Prefer the session's captured defaults. For sessions created before
             # Relation tables were included in prototype capture, fall back to a
@@ -276,17 +278,9 @@ class RelationMdbExportService(BaseService):
         object_proto = donor("tCOMd_RelObj", "object_proto", "com_RelObjID")
         relation_proto = donor("tCOMd_Relation", "relation_proto", "com_RelationID")
         link_proto = donor("tCOMd_RelObjRel", "link_proto", "com_RelObjRelID")
-        if not object_proto or not relation_proto or not link_proto:
-            missing = [table for table, proto in (
-                ("tCOMd_RelObj", object_proto),
-                ("tCOMd_Relation", relation_proto),
-                ("tCOMd_RelObjRel", link_proto),
-            ) if not proto]
-            return {"ok": False, "error": (
-                "The session is missing Relation table donor defaults for: "
-                + ", ".join(missing)
-                + ". No MDB changes were made."
-            )}
+        # Empty prototype dictionaries are valid when the destination table
+        # has no rows and the session predates Relation prototype capture.
+        # Insert payloads below provide the required Relation identity columns.
         merge_warnings: list[str] = []
 
         next_obj = max(self._next_id(data["objects"], "com_RelObjID"), self._int((data.get("object_max") or [{}])[0].get("max_id")) + 1)
