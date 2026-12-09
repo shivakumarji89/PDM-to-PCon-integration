@@ -175,6 +175,7 @@ class _SeriesScanWorker(QRunnable):
             scanner = TextMasterScanService(database)
             result = scanner.scan(loaded.records, mode=self.mode, scope={
                 "source_system": "OCD",
+                "allow_removals": loaded.classification_data_complete,
                 "classification_report": [asdict(item) for item in loaded.classifications],
                 "series": [{
                     "series_id": group.series_id,
@@ -460,8 +461,13 @@ class MultiSeriesScanDialog(QDialog):
             f"Possible standardisation suggestions: {scan_result.standardisation_suggestion_count:,}\n"
             f"New candidates: {scan_result.new_candidate_count:,}\n"
             f"Conflicts: {scan_result.conflict_count:,}\n"
-            f"Input issues: {len(scan_result.input_issues):,}\n\n"
-            "No source OCD CSV data or active Workbench Snapshot was changed.",
+            f"Input issues: {len(scan_result.input_issues):,}\n"
+            + (
+                "Class description data is missing or incomplete; existing source occurrences were preserved. "
+                "Run another refresh when PropClassText data is available.\n"
+                if not loaded.classification_data_complete else ""
+            )
+            + "\nNo source OCD CSV data or active Workbench Snapshot was changed.",
         )
         self.accept()
 
