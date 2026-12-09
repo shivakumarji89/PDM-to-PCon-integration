@@ -127,12 +127,13 @@ class ProgressReporter(QObject):
             self._display = self._committed
         if step_text:
             self.step_changed.emit(step_text)
-        self.progress_changed.emit(min(int(self._display * 100), 99))
+        if not self._indeterminate:
+            self.progress_changed.emit(min(int(self._display * 100), 99))
         elapsed = time.perf_counter() - self._start_time
         self._last_sec = int(elapsed)
         self.elapsed_changed.emit(self._last_sec)
         self.remaining_changed.emit(
-            self._estimate_remaining(elapsed, self._committed)
+            0 if self._indeterminate else self._estimate_remaining(elapsed, self._committed)
         )
 
     def set_indeterminate(self, busy: bool = True) -> None:
