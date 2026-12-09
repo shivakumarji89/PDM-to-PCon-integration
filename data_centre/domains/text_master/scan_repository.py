@@ -38,7 +38,10 @@ class TextMasterScanRepository:
                 [(now, occurrence_id) for occurrence_id in occurrence_ids],
             )
 
-    def save_scan(self, mode: str, scope: dict, staged_rows: list[dict], summary: dict) -> str:
+    def save_scan(
+        self, mode: str, scope: dict, staged_rows: list[dict], summary: dict,
+        unchanged_occurrence_ids: list[str] | None = None,
+    ) -> str:
         run_id = str(uuid.uuid4())
         now = _now()
         with self.database.transaction() as connection:
@@ -49,6 +52,11 @@ class TextMasterScanRepository:
                 (run_id, mode, json.dumps(scope, ensure_ascii=False, sort_keys=True),
                  now, now, json.dumps(summary, sort_keys=True)),
             )
+            if unchanged_occurrence_ids:
+                connection.executemany(
+                    "UPDATE text_source_occurrences SET last_seen_at = ? WHERE source_occurrence_id = ?",
+                    [(now, occurrence_id) for occurrence_id in unchanged_occurrence_ids],
+                )
             for item in staged_rows:
                 connection.execute(
                     """INSERT INTO text_scan_staging
