@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog, QProgressBar,
 )
 
 from data_centre.domains.text_master import (
@@ -226,6 +226,9 @@ class MultiSeriesScanDialog(QDialog):
         self.status.setWordWrap(True)
         self.status.setStyleSheet(f"color:{theme.MUTED};")
         layout.addWidget(self.status)
+        self.progress_bar = QProgressBar(self)
+        self.progress_bar.setVisible(False)
+        layout.addWidget(self.progress_bar)
         self.selection_count = QLabel("0 series selected")
         layout.addWidget(self.selection_count)
 
@@ -309,15 +312,21 @@ class MultiSeriesScanDialog(QDialog):
         self.table.setEnabled(False)
         self.cancel_button.setText("Cancel")
         self.status.setText(f"Preparing to load {len(selected):,} selected series...")
+        self.progress_bar.setRange(0, len(selected))
+        self.progress_bar.setValue(0)
+        self.progress_bar.setVisible(True)
         self.scan_worker = _SeriesScanWorker(self.config, selected, self.cancel_event, self.signals)
         self.pool.start(self.scan_worker)
 
     def _on_scan_progress(self, name, current, total):
+        self.progress_bar.setRange(0, total)
+        self.progress_bar.setValue(current)
         self.status.setText(f"Loading series {current:,} of {total:,}: {name}")
 
     def _on_scan_finished(self, loaded, scan_result):
         self._scan_pending = False
         self.scan_worker = None
+        self.progress_bar.setVisible(False)
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
@@ -371,6 +380,7 @@ class MultiSeriesScanDialog(QDialog):
         self._catalog_pending = False
         self._scan_pending = False
         self.scan_worker = None
+        self.progress_bar.setVisible(False)
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
