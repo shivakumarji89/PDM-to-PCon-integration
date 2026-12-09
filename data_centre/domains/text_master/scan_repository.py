@@ -18,8 +18,13 @@ class TextMasterScanRepository:
                 """SELECT * FROM text_source_occurrences
                    WHERE source_system = ? AND series_id = ? AND source_entity_type = ?
                      AND source_entity_id = ? AND source_field = ?""",
-                (record.source_system, record.series_id, record.source_entity_type,
-                 record.source_entity_id, record.source_field),
+                tuple(
+                    value.strip()
+                    for value in (
+                        record.source_system, record.series_id, record.source_entity_type,
+                        record.source_entity_id, record.source_field,
+                    )
+                ),
             ).fetchone()
 
     def touch_occurrences(self, occurrence_ids: list[str]) -> None:
