@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from core.cancellation import CancellationToken, OperationCancelled, cancellation_scope
+import services.ocd_engine.generator as generator_module
 from services.ocd_engine.generator import (
     MODE_DEFAULT, MODE_FIXED, GenerationError, OcdArticleGenerator, PropertyRule,
 )
@@ -106,6 +107,17 @@ def test_duplicate_final_numbers_are_removed_and_counted(generator):
     assert outcome.duplicates == 2
     both = generator.generate(["CHAIR1", "CHAIR1"], currency="EUR", price_date=DATE)
     assert finals(both) == CHAIR1_FINALS and both.duplicates == 3      # a repeated base article adds nothing
+
+
+def test_generation_outcome_tracks_selected_and_truncated_articles(generator, monkeypatch):
+    monkeypatch.setattr(generator_module, "MAX_NODES", 1)
+    outcome = generator.generate(["CHAIR1", "SIDE1"])
+
+    assert outcome.selected_articles == ("CHAIR1", "SIDE1")
+    assert outcome.truncated_articles == ["CHAIR1", "SIDE1"]
+    assert outcome.truncated
+    assert all(f"{article}: node limit 1 reached" in warning for article, warning in
+               zip(outcome.truncated_articles, [w for w in outcome.warnings if "node limit" in w]))
 
 
 def test_there_is_no_sku_cap_every_valid_sku_is_generated(generator):
