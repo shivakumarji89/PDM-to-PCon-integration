@@ -30,6 +30,7 @@ class ClassValue:
     code: str = ""       # the pre-dot code removed from the article
     value: str = ""      # the value name/meaning
     source: str = "pdm"  # "pdm" | "manual" | "comparison" (applied from Import & Compare)
+    text_block: str = ""  # Editable MDB Text-block key for this individual value.
 
 
 @dataclass
