@@ -79,7 +79,7 @@ class TextMasterScanRepository:
                     after["is_active"] = 1
                     _audit(
                         connection, occurrence_id, "source_occurrence_reactivated",
-                        before, after, "OCD Refresh", entity_type="text_source_occurrence",
+                        before, after, "Text Master Refresh", entity_type="text_source_occurrence",
                     )
             for occurrence_id in removed_occurrence_ids or ():
                 row = connection.execute(
@@ -96,7 +96,7 @@ class TextMasterScanRepository:
                 after = dict(before)
                 after["is_active"] = 0
                 _audit(connection, occurrence_id, "source_occurrence_missing_from_repository",
-                       before, after, "OCD Refresh", entity_type="text_source_occurrence")
+                       before, after, "Text Master Refresh", entity_type="text_source_occurrence")
             for item in staged_rows:
                 connection.execute(
                     """INSERT INTO text_scan_staging
