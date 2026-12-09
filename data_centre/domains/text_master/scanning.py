@@ -178,9 +178,10 @@ class TextMasterScanService:
                 mapped_master is not None
                 and mapped_master.category is category
                 and mapped_master.status is TextMasterStatus.DRAFT
+                and mapped_master.english_text == text
             ):
-                # A source already explicitly linked to a Draft remains linked;
-                # it is not a fresh candidate and does not need remapping.
+                # Preserve an explicitly approved source-to-Draft mapping only
+                # while the Draft still represents the exact source wording.
                 classification, matched_id = "new_candidate", mapped_master.master_text_id
                 review_status = "draft_created"
                 if mode == "incremental":
