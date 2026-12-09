@@ -161,7 +161,7 @@ class _SeriesScanWorker(QRunnable):
                 progress=lambda name, current, total: self.signals.progress.emit(name, current, total),
                 cancel_event=self.cancel_event,
             )
-            if loaded.cancelled or loaded.issues or not loaded.records:
+            if loaded.cancelled or loaded.issues:
                 self.signals.finished.emit(loaded, None)
                 return
             if self.cancel_event.is_set():
