@@ -251,3 +251,19 @@ def test_missing_required_ocd_text_table_is_reported_as_incomplete_series(tmp_pa
     assert loaded.records == ()
     assert len(loaded.issues) == 1
     assert "propvaluetext" in loaded.issues[0].message
+
+
+def test_missing_optional_class_description_table_allows_standard_rules_but_disables_removal_reconciliation(tmp_path):
+    db = _repository(tmp_path)
+    (db / "ocd_propclasstext.csv").unlink()
+    loader = OcdRepositoryTextSourceLoader(AppConfig())
+    series = OcdRepositorySeries(
+        series_id="HM:range:AERON", series_name="AERON",
+        manufacturer="HM", program="range", db_dir=db, article_count=1,
+    )
+
+    loaded = loader.load_records([series])
+
+    assert not loaded.issues
+    assert loaded.classification_data_complete is False
+    assert any(item.source_text == "Upholstery Finish" for item in loaded.records)
