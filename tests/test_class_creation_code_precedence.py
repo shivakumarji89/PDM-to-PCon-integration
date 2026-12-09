@@ -223,6 +223,39 @@ def test_tree_and_table_show_pdm_code_for_existing_stale_blank_and_matching_clas
     assert {"g1", "g2", "g3", "m1", "n1"} <= set(stored)
 
 
+def test_value_text_block_defaults_to_property_key_plus_effective_sliced_code():
+    _ctx, snap, page, cls = _page_with_values()
+    _set_existing_class_codes(cls)
+    prop = _prop(snap, "PG")
+
+    page._populate_visible_values(prop, None, None)
+
+    actual = {}
+    for row in range(page._attr_values.rowCount()):
+        value = page._attr_values.item(row, 0).data(Qt.ItemDataRole.UserRole)[1]
+        actual[str(value.id)] = page._attr_values.item(row, 2).text()
+    assert actual == {
+        "g1": "Prop_PG_08",
+        "g2": "Prop_PG_06",
+        "g3": "Prop_PG_04",
+    }
+
+
+def test_explicit_value_text_block_override_is_preserved_in_visible_table():
+    _ctx, snap, page, cls = _page_with_values()
+    _set_existing_class_codes(cls)
+    assignment = next(a for a in cls.properties if a.property_id == "PG")
+    next(v for v in assignment.values if v.value_id == "g1").text_block = "Custom_Value_Key"
+
+    page._populate_visible_values(_prop(snap, "PG"), None, None)
+
+    row = next(
+        row for row in range(page._attr_values.rowCount())
+        if page._attr_values.item(row, 0).data(Qt.ItemDataRole.UserRole)[1].id == "g1"
+    )
+    assert page._attr_values.item(row, 2).text() == "Custom_Value_Key"
+
+
 def test_newly_created_class_assignments_show_pdm_codes():
     ctx, snap, page, cls = _page_with_values()
     snap.engineering.classes.clear()
