@@ -134,3 +134,54 @@ def test_ocd_loader_discovers_series_from_configured_repository_workspace(tmp_pa
     ]
     assert all(group.program == "range" for group in groups)
     assert all(group.manufacturer == "HM" for group in groups)
+
+
+def test_ocd_loader_preserves_article_class_property_lineage_and_class_coverage(tmp_path):
+    db = _repository(tmp_path)
+    loader = OcdRepositoryTextSourceLoader(AppConfig())
+    series = OcdRepositorySeries(
+        series_id="HM:range:AERON", series_name="AERON",
+        manufacturer="HM", program="range", db_dir=db, article_count=1,
+    )
+
+    loaded = loader.load_records([series])
+
+    assert not loaded.issues
+    assert loaded.classifications
+    by_class = {item.class_id: item for item in loaded.classifications}
+    assert by_class["CLASS_A"].category == "Attribute"
+    assert by_class["CLASS_FINISH"].category == "Option"
+    assert by_class["CLASS_SHORT"].category == "Excluded"
+    assert by_class["CLASS_LONG"].category == "Excluded"
+    assert by_class["CLASS_MISC"].category == "Excluded"
+    width = next(
+        item for item in loaded.records
+        if item.category is TextCategory.PROPERTY_NAME
+    )
+    assert width.source_context["references"] == [{
+        "program": "range", "article_nr": "A1",
+        "prop_class": "CLASS_A", "property_id": "WIDTH",
+    }]
+
+
+def test_ocd_loader_applies_manufacturer_program_scoped_class_override(tmp_path):
+    db = _repository(tmp_path)
+    loader = OcdRepositoryTextSourceLoader(
+        AppConfig(),
+        class_overrides={("HM", "range", "CLASS_A"): "Option"},
+    )
+    series = OcdRepositorySeries(
+        series_id="HM:range:AERON", series_name="AERON",
+        manufacturer="HM", program="range", db_dir=db, article_count=1,
+    )
+
+    records = loader._records_for_series(series)
+
+    assert any(
+        item.category is TextCategory.OPTION_NAME and item.source_text == "Overall Width"
+        for item in records
+    )
+    assert not any(
+        item.category is TextCategory.PROPERTY_NAME and item.source_text == "Overall Width"
+        for item in records
+    )
