@@ -641,3 +641,31 @@ def test_incremental_scan_flags_a_draft_mapping_after_its_english_text_changes(s
     assert incremental.unchanged_source_count == 0
     assert staged[0]["classification"] == "conflict"
     assert staged[0]["review_status"] == "pending"
+
+def test_incremental_last_seen_update_rolls_back_when_refresh_run_cannot_be_saved(service, monkeypatch):
+    master = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(master.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    record = _source_record("Width", "P-120", series_id="SER-120")
+    first = scanner.scan([record])
+    scanner.apply_exact_matches(first.refresh_run_id)
+
+    with service.database.read_connection() as connection:
+        before = connection.execute(
+            "SELECT last_seen_at FROM text_source_occurrences WHERE series_id = ?",
+            ("SER-120",),
+        ).fetchone()["last_seen_at"]
+
+    def fail_save(*args, **kwargs):
+        raise RuntimeError("simulated refresh-run persistence failure")
+
+    monkeypatch.setattr(scanner.staging, "save_scan", fail_save)
+    with pytest.raises(RuntimeError, match="simulated refresh-run persistence failure"):
+        scanner.scan([record], mode="incremental")
+
+    with service.database.read_connection() as connection:
+        after = connection.execute(
+            "SELECT last_seen_at FROM text_source_occurrences WHERE series_id = ?",
+            ("SER-120",),
+        ).fetchone()["last_seen_at"]
+    assert after == before
