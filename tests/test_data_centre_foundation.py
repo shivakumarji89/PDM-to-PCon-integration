@@ -669,3 +669,26 @@ def test_incremental_last_seen_update_rolls_back_when_refresh_run_cannot_be_save
             ("SER-120",),
         ).fetchone()["last_seen_at"]
     assert after == before
+
+def test_pdm_series_loader_can_force_refresh_the_catalogue_cache():
+    class FakePdm:
+        def __init__(self):
+            self.force_refresh_values = []
+
+        def get_cached_products(self, force_refresh=False):
+            self.force_refresh_values.append(force_refresh)
+            return [
+                Product(
+                    id="P-REFRESH", code="PR", name="Refresh Product",
+                    series_id="SER-REFRESH", range_name="Refresh Range",
+                )
+            ]
+
+    loader = object.__new__(PdmSeriesTextSourceLoader)
+    loader.pdm_service = FakePdm()
+
+    groups = loader.list_series(force_refresh=True)
+
+    assert loader.pdm_service.force_refresh_values == [True]
+    assert len(groups) == 1
+    assert groups[0].series_id == "SER-REFRESH"
