@@ -384,8 +384,14 @@ class TextMasterScanService:
             series_scopes.append(scope)
             combined_records.extend(records)
 
+        source_systems = {
+            str(item.get("source_system") or "").strip()
+            for item in series_scopes
+            if str(item.get("source_system") or "").strip()
+        }
         scope = {
             "series_count": len(series_scopes),
+            "source_system": next(iter(source_systems)) if len(source_systems) == 1 else "",
             "series": series_scopes,
         }
         return self.scan(combined_records, mode=mode, scope=scope)
