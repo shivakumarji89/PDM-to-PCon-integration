@@ -228,6 +228,54 @@ class TextMasterScanRepository:
                 raise ValueError("No pending source occurrence was available to map.")
             return updated_selected
 
+    def apply_exact_matches(self, refresh_run_id: str, actor: str) -> int:
+        """Atomically map every pending exact-match occurrence in one refresh run."""
+        with self.database.transaction() as connection:
+            rows = connection.execute(
+                """SELECT * FROM text_scan_staging
+                   WHERE refresh_run_id = ? AND classification = 'exact_match'
+                     AND review_status = 'pending'
+                   ORDER BY staging_id""",
+                (refresh_run_id,),
+            ).fetchall()
+
+            validated = []
+            for row in rows:
+                stage = dict(row)
+                target = connection.execute(
+                    "SELECT * FROM text_master_entries WHERE master_text_id = ?",
+                    (stage["matched_master_text_id"],),
+                ).fetchone()
+                if target is None:
+                    raise ValueError(
+                        f"Approved Text Master entry not found for exact match: {stage['matched_master_text_id']}"
+                    )
+                if target["category"] != stage["category"]:
+                    raise ValueError("An exact-match target belongs to a different Text Master category.")
+                if target["status"] != "approved":
+                    raise ValueError("An exact-match target is no longer approved.")
+                validated.append(stage)
+
+            for stage in validated:
+                self._upsert_occurrence(
+                    connection, stage, stage["matched_master_text_id"], actor
+                )
+                connection.execute(
+                    """UPDATE text_scan_staging
+                       SET review_status = 'mapped'
+                       WHERE staging_id = ? AND review_status = 'pending'""",
+                    (stage["staging_id"],),
+                )
+                after_row = connection.execute(
+                    "SELECT * FROM text_scan_staging WHERE staging_id = ?",
+                    (stage["staging_id"],),
+                ).fetchone()
+                _audit(
+                    connection, stage["staging_id"], "scan_result_mapped",
+                    stage, dict(after_row), actor, entity_type="text_scan_staging",
+                )
+            return len(validated)
+
     def create_draft_from_stage(self, staging_id: str, actor: str) -> str:
         with self.database.transaction() as connection:
             row = connection.execute(
