@@ -2,6 +2,7 @@
 from __future__ import annotations
 from data_centre.domains.text_master.models import TextCategory, TextMasterStatus
 from data_centre.domains.text_master.repository import TextMasterRepository
+from data_centre.domains.text_master.exchange import TextMasterExchangeService
 
 class InvalidTextEntryError(ValueError):
     pass
@@ -16,6 +17,7 @@ class TextMasterService:
         self.database = database
         self.database.initialize()
         self.repository = TextMasterRepository(database)
+        self.exchange = TextMasterExchangeService(database)
 
     @staticmethod
     def _category(value) -> TextCategory:
@@ -102,6 +104,18 @@ class TextMasterService:
         if result is None:
             raise InvalidTextEntryError(f"Text Master entry not found: {master_text_id}")
         return result
+
+    def export_excel(self, path):
+        """Export all Text Master entries with their stable IDs."""
+        return self.exchange.export_excel(path)
+
+    def preview_excel_import(self, path):
+        """Validate an Excel workbook without changing the Data Centre."""
+        return self.exchange.preview_import(path)
+
+    def commit_excel_import(self, preview, actor: str = "Excel Import"):
+        """Atomically apply a previously reviewed import preview."""
+        return self.exchange.commit_import(preview, actor)
 
     def statistics(self):
         """Return live dashboard counts from the Text Master store."""

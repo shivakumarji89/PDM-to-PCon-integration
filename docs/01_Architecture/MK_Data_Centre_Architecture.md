@@ -36,7 +36,7 @@ Each approved master entry receives a stable, immutable Master Text ID. Store th
 
 Exact-match auto-fill must use the appropriate category and exact English text after safe normalisation (at minimum trim surrounding whitespace; do not silently rewrite punctuation, case, units, or wording). Similar wording is a suggestion only and requires human approval. Do not merge entries merely because their text looks similar.
 
-Translations, when introduced, are associated with the stable Master Text ID and language code, not copied as independent per-series master records. A change to approved English must flag existing translations for review; it must not silently overwrite them.
+Translations, when introduced, are associated with the stable Master Text ID and language code, not copied as independent per-series master records. A change to approved English must flag existing translations for review; it must not silently overwrite them. Editing approved English also returns the entry to Draft until the revised canonical text is approved again.
 
 ## 4. Scan, compare, stage, apply
 

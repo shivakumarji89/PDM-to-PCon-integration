@@ -90,6 +90,8 @@ class DataCentreDatabase:
                 raise UnsupportedSchemaVersionError(
                     f"Data Centre database schema {version} is newer than supported schema {SCHEMA_VERSION}."
                 )
+            if version == SCHEMA_VERSION:
+                return
             if version < SCHEMA_VERSION and existed and self._has_user_tables(connection):
                 self._create_backup(connection)
             connection.execute("BEGIN IMMEDIATE")

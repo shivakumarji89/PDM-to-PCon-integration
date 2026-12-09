@@ -925,9 +925,18 @@ class MainWindow(QMainWindow):
 
     def _on_open_data_centre(self) -> None:
         """Open the independent Data Centre administration window."""
+        from PySide6.QtWidgets import QMessageBox
         from ui.data_centre_window import DataCentreWindow
 
-        window = DataCentreWindow(self)
+        try:
+            window = DataCentreWindow(self)
+        except Exception as error:
+            QMessageBox.critical(
+                self, "MK Data Centre",
+                "The Data Centre could not be opened. Your project and Snapshot data were not changed.\n\n"
+                f"{error}",
+            )
+            return
         window.exec()
 
     # -- File menu (project save/open) ------------------------------------
@@ -1165,7 +1174,7 @@ class MainWindow(QMainWindow):
                     "The project and its MDB export session were restored, but the linked MDB "
                     "file is not available at its saved location. No new MDB will be created "
                     "automatically, to avoid losing or overwriting existing work. Restore the "
-                    "file to this path before continuing:\\n\\n" + mdb_path,
+                    "file to this path before continuing:\n\n" + mdb_path,
                 )
         self._finish_project_open()
 

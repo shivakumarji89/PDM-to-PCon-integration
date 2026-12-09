@@ -1,7 +1,7 @@
 # MK Data Centre — Foundation Implementation
 
 **Increment:** 1 — isolated persistence foundation  
-**Status:** Initial implementation
+**Status:** Initial implementation — administration and Excel exchange added
 
 ## Delivered scope
 
@@ -15,14 +15,21 @@
 - Category-aware uniqueness and conservative exact comparison: only surrounding whitespace is trimmed.
 - Exact lookup is restricted to approved entries and never performs fuzzy matching.
 - Optimistic revision checks prevent stale edits from silently overwriting newer changes.
+- Editing approved English text returns the entry to Draft so it must be approved again.
+- A standalone Data Centre window is available from Tools; it does not depend on a project or Snapshot.
+- Overview metrics and category bars are calculated from live database queries.
+- Text Master administration supports search, category/status filters, create, edit, approve, archive, and audit history.
+- Excel export preserves Master Text IDs. Import provides a validation preview and a single atomic commit; new entries are Draft and imported status values cannot approve entries.
+- Import validates IDs, categories, duplicate text, formulas, and changed/archived records; conflicts block the whole import.
 
 ## Deliberately not included
 
-- No UI or navigation changes.
+- No changes to existing workflow navigation; the standalone administration window is opened from Tools.
 - No ApplicationContext or project/Snapshot integration.
 - No Text Workflow changes or source-series scanning.
 - No MDB export or PDM changes.
 - No translation generation, fuzzy matching, or automatic source replacement.
+- No source-series scanner or Text Workflow integration in this increment.
 
 ## Verification
 
@@ -34,4 +41,4 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, Excel export/import, validation failures) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.

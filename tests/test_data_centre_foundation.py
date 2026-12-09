@@ -99,3 +99,105 @@ def test_list_filters_category_status_and_text(service):
     assert [x.master_text_id for x in service.list_entries(category=TextCategory.PROPERTY_NAME)] == [a.master_text_id]
     assert [x.master_text_id for x in service.list_entries(status=TextMasterStatus.APPROVED)] == [a.master_text_id]
     assert [x.master_text_id for x in service.list_entries(search="Option")] == [b.master_text_id]
+
+
+def test_editing_approved_english_returns_entry_to_draft_for_reapproval(service):
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    approved = service.approve(entry.master_text_id, 1)
+    updated = service.update_english_text(entry.master_text_id, "Surface Finish", approved.revision)
+    assert updated.status is TextMasterStatus.DRAFT
+    assert updated.revision == 3
+    assert service.find_approved_exact(TextCategory.PROPERTY_NAME, "Surface Finish") is None
+
+
+def test_statistics_are_derived_from_stored_entries(service):
+    draft = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    approved = service.create_draft(TextCategory.OPTION_NAME, "Castor")
+    service.approve(approved.master_text_id, 1)
+    stats = service.statistics()
+    assert stats["total"] == 2
+    assert stats["draft"] == 1 and stats["approved"] == 1 and stats["archived"] == 0
+    assert stats["categories"] == {"property_name": 1, "option_name": 1}
+    assert stats["occurrences"] == 0
+
+
+def test_excel_export_and_import_preserve_stable_ids(tmp_path, service):
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    path = tmp_path / "text-master.xlsx"
+    service.export_excel(path)
+    preview = service.preview_excel_import(path)
+    assert preview.can_commit
+    assert preview.unchanged_count == 1
+    result = service.commit_excel_import(preview)
+    assert result == {"created": 0, "updated": 0, "unchanged": 1}
+    assert service.get(entry.master_text_id).master_text_id == entry.master_text_id
+
+
+def test_excel_import_creates_new_drafts_and_audits_them(tmp_path, service):
+    from openpyxl import Workbook
+    path = tmp_path / "new-entries.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Text Master"
+    sheet.append(["Master Text ID", "Category", "English Text", "Status", "Revision"])
+    sheet.append(["", "Property Name", "Depth", "approved", 1])
+    workbook.save(path)
+    preview = service.preview_excel_import(path)
+    assert preview.can_commit and preview.new_count == 1
+    result = service.commit_excel_import(preview)
+    assert result["created"] == 1
+    entry = service.find_approved_exact(TextCategory.PROPERTY_NAME, "Depth")
+    assert entry is None
+    created = service.list_entries(search="Depth")[0]
+    assert created.status is TextMasterStatus.DRAFT
+    assert service.audit_history(created.master_text_id)[0]["action"] == "created_by_excel_import"
+
+
+def test_excel_import_rejects_duplicate_category_text_without_partial_commit(tmp_path, service):
+    from openpyxl import Workbook
+    path = tmp_path / "duplicates.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Master Text ID", "Category", "English Text"])
+    sheet.append(["", "Property Name", "Height"])
+    sheet.append(["", "Property Name", "Height"])
+    workbook.save(path)
+    preview = service.preview_excel_import(path)
+    assert not preview.can_commit and preview.issues
+    with pytest.raises(ValueError):
+        service.commit_excel_import(preview)
+    assert service.list_entries() == []
+
+
+def test_excel_import_update_to_approved_entry_requires_reapproval(tmp_path, service):
+    from openpyxl import Workbook
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    approved = service.approve(entry.master_text_id, 1)
+    path = tmp_path / "approved-edit.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Text Master"
+    sheet.append(["Master Text ID", "Category", "English Text", "Status", "Revision"])
+    sheet.append([entry.master_text_id, "property_name", "Surface Finish", "approved", approved.revision])
+    workbook.save(path)
+    preview = service.preview_excel_import(path)
+    assert preview.can_commit and preview.update_count == 1
+    service.commit_excel_import(preview)
+    updated = service.get(entry.master_text_id)
+    assert updated.english_text == "Surface Finish"
+    assert updated.status is TextMasterStatus.DRAFT
+    assert updated.revision == approved.revision + 1
+
+
+def test_excel_import_flags_update_that_duplicates_another_master_entry(tmp_path, service):
+    first = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.create_draft(TextCategory.PROPERTY_NAME, "Depth")
+    path = tmp_path / "conflicting-update.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Master Text ID", "Category", "English Text"])
+    sheet.append([first.master_text_id, "property_name", "Depth"])
+    workbook.save(path)
+    preview = service.preview_excel_import(path)
+    assert not preview.can_commit
+    assert any("another Master Text ID" in issue.message for issue in preview.issues)

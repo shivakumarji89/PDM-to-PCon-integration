@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -216,11 +216,16 @@ class DataCentreWindow(QDialog):
         self.edit_button = QPushButton("Edit English")
         self.approve_button = QPushButton("Approve")
         self.archive_button = QPushButton("Archive")
+        self.import_button = QPushButton("Import Excel")
+        self.export_button = QPushButton("Export Excel")
         self.add_button.clicked.connect(self.add_entry)
         self.edit_button.clicked.connect(self.edit_entry)
         self.approve_button.clicked.connect(self.approve_entry)
         self.archive_button.clicked.connect(self.archive_entry)
-        for button in (self.add_button, self.edit_button, self.approve_button, self.archive_button):
+        self.import_button.clicked.connect(self.import_excel)
+        self.export_button.clicked.connect(self.export_excel)
+        for button in (self.add_button, self.edit_button, self.approve_button, self.archive_button,
+                       self.import_button, self.export_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
         layout.addLayout(buttons)
@@ -313,6 +318,70 @@ class DataCentreWindow(QDialog):
         self.approve_button.setEnabled(entry is not None and entry.status is TextMasterStatus.DRAFT)
         self.archive_button.setEnabled(entry is not None and entry.status is not TextMasterStatus.ARCHIVED)
 
+    def export_excel(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Text Master", "text_master.xlsx", "Excel Workbook (*.xlsx)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        try:
+            saved = self.service.export_excel(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Text Master Export", str(error))
+            return
+        QMessageBox.information(self, "Text Master Export", f"Exported Text Master entries to:\n{saved}")
+
+    def import_excel(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Text Master", "", "Excel Workbook (*.xlsx)"
+        )
+        if not path:
+            return
+        try:
+            preview = self.service.preview_excel_import(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Text Master Import", f"Could not read workbook.\n\n{error}")
+            return
+        if preview.issues:
+            details = "\n".join(
+                f"Row {issue.row_number}: {issue.message}" for issue in preview.issues[:12]
+            )
+            if len(preview.issues) > 12:
+                details += f"\n... and {len(preview.issues) - 12} more issue(s)"
+            QMessageBox.warning(
+                self, "Import Validation Failed",
+                f"No changes were applied. Resolve the following issues and retry:\n\n{details}",
+            )
+            return
+        if not preview.can_commit:
+            QMessageBox.information(self, "Text Master Import", "The workbook contains no importable changes.")
+            return
+        summary = (
+            f"New draft entries: {preview.new_count}\n"
+            f"English text updates: {preview.update_count}\n"
+            f"Unchanged entries: {preview.unchanged_count}\n\n"
+            "Import will not approve entries or delete existing master data. Continue?"
+        )
+        answer = QMessageBox.question(
+            self, "Review Text Master Import", summary,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = self.service.commit_excel_import(preview, actor="Workbench User")
+        except Exception as error:
+            QMessageBox.critical(self, "Text Master Import", f"No changes were committed.\n\n{error}")
+            return
+        self.refresh_all()
+        QMessageBox.information(
+            self, "Text Master Import",
+            f"Import completed.\nCreated: {result['created']}\nUpdated: {result['updated']}\nUnchanged: {result['unchanged']}",
+        )
+
     def add_entry(self):
         dialog = TextEntryDialog(self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -322,6 +391,9 @@ class DataCentreWindow(QDialog):
             self.service.create_draft(category, text, actor="Workbench User")
         except (InvalidTextEntryError, DuplicateTextError) as error:
             QMessageBox.warning(self, "Text Master", str(error))
+            return
+        except Exception as error:
+            QMessageBox.critical(self, "Text Master", f"Database operation failed.\n\n{error}")
             return
         self.refresh_all()
 
@@ -338,6 +410,9 @@ class DataCentreWindow(QDialog):
         except (InvalidTextEntryError, DuplicateTextError, ConcurrencyError) as error:
             QMessageBox.warning(self, "Text Master", str(error))
             return
+        except Exception as error:
+            QMessageBox.critical(self, "Text Master", f"Database operation failed.\n\n{error}")
+            return
         self.refresh_all()
 
     def approve_entry(self):
@@ -351,6 +426,9 @@ class DataCentreWindow(QDialog):
             self.service.approve(entry.master_text_id, entry.revision, actor="Workbench User")
         except (InvalidTextEntryError, ConcurrencyError) as error:
             QMessageBox.warning(self, "Text Master", str(error))
+            return
+        except Exception as error:
+            QMessageBox.critical(self, "Text Master", f"Database operation failed.\n\n{error}")
             return
         self.refresh_all()
 
