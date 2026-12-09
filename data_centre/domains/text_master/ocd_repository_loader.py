@@ -321,6 +321,7 @@ class OcdRepositoryTextSourceLoader:
                         source_context_by_text[("property", text_id)].append({
                             "program": group.program, "article_nr": article_id,
                             "prop_class": class_id, "property_id": key[1],
+                            "textnr": text_id,
                         })
         values = self._read_table(group.db_dir, "propertyvalue")
         value_text_ids_by_category = defaultdict(set)
@@ -343,6 +344,7 @@ class OcdRepositoryTextSourceLoader:
                 (
                     item.get("program", ""), item.get("article_nr", ""),
                     item.get("prop_class", ""), item.get("property_id", ""),
+                    item.get("textnr", ""),
                 )
                 for item in source_context_by_text[(kind, text_id)]
             }
@@ -350,8 +352,9 @@ class OcdRepositoryTextSourceLoader:
                 {
                     "program": program, "article_nr": article_id,
                     "prop_class": class_id, "property_id": property_id,
+                    "textnr": text_id,
                 }
-                for program, article_id, class_id, property_id in sorted(references)
+                for program, article_id, class_id, property_id, text_id in sorted(references)
             ]}
 
         property_texts = _english_texts(self._read_table(group.db_dir, "propertytext"))
@@ -370,7 +373,7 @@ class OcdRepositoryTextSourceLoader:
                         source_system="OCD",
                         series_id=group.series_id,
                         source_entity_type="ocd_propertytext",
-                        source_entity_id=text_id,
+                        source_entity_id=f"{text_category.value}:{text_id}",
                         source_field="en",
                         manufacturer=group.manufacturer,
                         series_name=group.series_name,
