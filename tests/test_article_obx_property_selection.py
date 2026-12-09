@@ -373,12 +373,15 @@ def test_dialog_lists_properties_under_attribute_option_and_visual_groups_that_c
 def test_multi_article_dialog_groups_properties_by_article_and_links_repeated_properties():
     a = _description("A", {"Colour": ["R", "G"], "Arm": ["Y"]})
     b = _description("B", {"Colour": ["R", "B"], "Width": ["800", "1000"]})
-    merged = merge_descriptions([a, b])
-    dialog = PropertyVariationDialog(merged, ["A", "B"])
+    c = _description("C", {})
+    merged = merge_descriptions([a, b, c])
+    dialog = PropertyVariationDialog(merged, ["A", "B", "C"])
 
-    assert list(dialog.article_groups) == ["A", "B"]
+    assert list(dialog.article_groups) == ["A", "B", "C"]
+    assert dialog.article_groups["C"].child(0).text(0) == "No selectable properties for this article"
     assert dialog.article_groups["A"].text(0) == "A  ·  2 properties"
     assert dialog.article_groups["B"].text(0) == "B  ·  2 properties"
+    assert dialog.article_groups["C"].text(0) == "C  ·  0 properties"
     group_a = dialog.groups[("A", "Visual / Misc")]
     group_b = dialog.groups[("B", "Visual / Misc")]
     assert [group_a.child(i).text(0) for i in range(group_a.childCount())] == ["Colour", "Arm"]
