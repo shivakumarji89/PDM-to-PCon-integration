@@ -531,6 +531,111 @@ class MultiSeriesScanDialog(QDialog):
             self.reject()
 
 
+class OcdClassReviewDialog(QDialog):
+    """Coverage report and audited manual mapping for OCD property classes."""
+
+    def __init__(self, database, report, parent=None):
+        super().__init__(parent)
+        from data_centre.domains.text_master.ocd_classification import OcdClassificationRepository
+
+        self.database = database
+        self.repository = OcdClassificationRepository(database)
+        self.report = list(report or [])
+        self.setWindowTitle("OCD Class Coverage and Review")
+        self.setMinimumSize(980, 560)
+        layout = QVBoxLayout(self)
+
+        counts = {key: 0 for key in ("Attribute", "Option", "Excluded", "Unclassified")}
+        for item in self.report:
+            counts[item.get("category", "Unclassified")] = counts.get(item.get("category", "Unclassified"), 0) + 1
+        summary = QLabel(
+            "Classes discovered: {total:,}   |   Attribute: {Attribute:,}   |   "
+            "Option: {Option:,}   |   Excluded: {Excluded:,}   |   Unclassified: {Unclassified:,}".format(
+                total=len(self.report), **counts
+            )
+        )
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        note = QLabel(
+            "Review Unclassified classes and choose Attribute, Option, or Excluded. "
+            "Saved decisions are scoped to manufacturer + program + class ID, audited, "
+            "and applied to future OCD refreshes."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(note)
+
+        self.table = QTableWidget(0, 8, self)
+        self.table.setHorizontalHeaderLabels([
+            "Manufacturer", "Program", "Series", "Class ID", "Descriptions",
+            "Articles", "Properties / Values", "Classification",
+        ])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.verticalHeader().setVisible(False)
+        standardize_table(self.table, settings_key="data_centre_ocd_class_review")
+        self.mapping_controls = []
+        for entry in self.report:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            descriptions = "; ".join(entry.get("descriptions") or [])
+            values = [
+                entry.get("manufacturer", ""), entry.get("program", ""),
+                entry.get("series_name", ""), entry.get("class_id", ""),
+                descriptions, str(entry.get("article_count", 0)),
+                f"{entry.get('property_count', 0)} / {entry.get('value_count', 0)}",
+            ]
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(str(value))
+                if column == 3:
+                    cell.setData(Qt.ItemDataRole.UserRole, entry)
+                if column == 4:
+                    cell.setToolTip(descriptions or "No linked English class description.")
+                self.table.setItem(row, column, cell)
+            mapping = QComboBox(self.table)
+            for category in ("Attribute", "Option", "Excluded", "Unclassified"):
+                mapping.addItem(category, category)
+            current = entry.get("category", "Unclassified")
+            mapping.setCurrentIndex(max(0, mapping.findData(current)))
+            mapping.setEnabled(current == "Unclassified" or current in OcdClassificationRepository.ALLOWED)
+            self.table.setCellWidget(row, 7, mapping)
+            self.mapping_controls.append((entry, mapping))
+        layout.addWidget(self.table, 1)
+
+        buttons = QHBoxLayout()
+        self.save_button = QPushButton("Save Class Mappings")
+        self.close_button = QPushButton("Close")
+        self.save_button.clicked.connect(self.save_mappings)
+        self.close_button.clicked.connect(self.reject)
+        buttons.addStretch(1)
+        buttons.addWidget(self.save_button)
+        buttons.addWidget(self.close_button)
+        layout.addLayout(buttons)
+
+    def save_mappings(self):
+        changed = 0
+        try:
+            for entry, mapping in self.mapping_controls:
+                selected = mapping.currentData()
+                current = entry.get("category", "Unclassified")
+                if selected == current or selected == "Unclassified":
+                    continue
+                self.repository.save_override(
+                    entry.get("manufacturer"), entry.get("program"), entry.get("class_id"),
+                    selected, reason="Manual classification review",
+                    actor="Workbench User",
+                )
+                changed += 1
+        except Exception as error:
+            QMessageBox.critical(self, "OCD Class Review", str(error))
+            return
+        QMessageBox.information(
+            self, "OCD Class Review",
+            f"Saved {changed:,} audited class mapping(s). These mappings will apply to future OCD scans.",
+        )
+        self.accept()
+
+
 class DataCentreWindow(QDialog):
     """Project-independent Data Centre dashboard and Text Master administration."""
     def __init__(self, parent=None, context=None):
