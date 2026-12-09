@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 
-from PySide6.QtCore import Qt
+from threading import Event
+
+from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
@@ -109,10 +111,279 @@ class TextEntryDialog(QDialog):
         return self.category.currentData(), self.english_text.text()
 
 
+class _SeriesWorkerSignals(QObject):
+    catalog_loaded = Signal(object)
+    progress = Signal(str, int, int)
+    finished = Signal(object, object)
+    failed = Signal(str)
+
+
+class _SeriesCatalogWorker(QRunnable):
+    def __init__(self, config, signals):
+        super().__init__()
+        self.config = config
+        self.signals = signals
+
+    def run(self):
+        try:
+            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            groups = PdmSeriesTextSourceLoader(self.config).list_series()
+            self.signals.catalog_loaded.emit(groups)
+        except Exception as error:
+            self.signals.failed.emit(str(error))
+
+
+class _SeriesScanWorker(QRunnable):
+    def __init__(self, config, groups, cancel_event, signals):
+        super().__init__()
+        self.config = config
+        self.groups = list(groups)
+        self.cancel_event = cancel_event
+        self.signals = signals
+
+    def run(self):
+        try:
+            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            from data_centre.domains.text_master import TextMasterScanService
+            from data_centre.storage.database import DataCentreDatabase
+
+            loader = PdmSeriesTextSourceLoader(self.config)
+            loaded = loader.load_snapshots(
+                self.groups,
+                progress=lambda name, current, total: self.signals.progress.emit(name, current, total),
+                cancel_event=self.cancel_event,
+            )
+            if loaded.cancelled or loaded.issues or not loaded.snapshots:
+                self.signals.finished.emit(loaded, None)
+                return
+            if self.cancel_event.is_set():
+                self.signals.finished.emit(
+                    type(loaded)(loaded.snapshots, loaded.issues, True), None
+                )
+                return
+            result = TextMasterScanService(DataCentreDatabase()).scan_snapshots(
+                loaded.snapshots, mode="full"
+            )
+            self.signals.finished.emit(loaded, result)
+        except Exception as error:
+            self.signals.failed.emit(str(error))
+
+
+class MultiSeriesScanDialog(QDialog):
+    """Select PDM ProductRanges and scan them as one complete Text Master run."""
+
+    def __init__(self, config, parent=None):
+        super().__init__(parent)
+        self.config = config
+        self.groups = []
+        self.cancel_event = Event()
+        self.pool = QThreadPool.globalInstance()
+        self.signals = _SeriesWorkerSignals(self)
+        self.signals.catalog_loaded.connect(self._on_catalog_loaded)
+        self.signals.progress.connect(self._on_scan_progress)
+        self.signals.finished.connect(self._on_scan_finished)
+        self.signals.failed.connect(self._on_failed)
+
+        self.setWindowTitle("Scan PDM Product Series")
+        self.setMinimumSize(820, 600)
+        self.resize(980, 700)
+        layout = QVBoxLayout(self)
+
+        intro = QLabel(
+            "Select one or more ProductRanges. Each selected range is loaded in an isolated "
+            "PDM context, then all English text is compared in one shared Text Master refresh. "
+            "The active Workbench project and Snapshot are not used or changed."
+        )
+        intro.setWordWrap(True)
+        intro.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(intro)
+
+        filters = QHBoxLayout()
+        self.search = QLineEdit(self)
+        self.search.setPlaceholderText("Filter by series name or ID...")
+        self.search.textChanged.connect(self._apply_filter)
+        filters.addWidget(self.search, 1)
+        self.select_visible = QPushButton("Select Visible")
+        self.clear_selection = QPushButton("Clear Selection")
+        self.select_visible.clicked.connect(lambda: self._set_visible_checked(True))
+        self.clear_selection.clicked.connect(lambda: self._set_visible_checked(False))
+        filters.addWidget(self.select_visible)
+        filters.addWidget(self.clear_selection)
+        layout.addLayout(filters)
+
+        self.table = QTableWidget(0, 4, self)
+        self.table.setHorizontalHeaderLabels(["Select", "Series", "Series ID", "Products"])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.verticalHeader().setVisible(False)
+        standardize_table(self.table, settings_key="data_centre_pdm_series")
+        self.table.itemChanged.connect(self._update_selection_count)
+        layout.addWidget(self.table, 1)
+
+        self.status = QLabel("Loading PDM product-series catalogue...")
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(self.status)
+        self.selection_count = QLabel("0 series selected")
+        layout.addWidget(self.selection_count)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.cancel_button = QPushButton("Close")
+        self.scan_button = QPushButton("Scan Selected Series")
+        self.scan_button.setEnabled(False)
+        self.cancel_button.clicked.connect(self._close_or_cancel)
+        self.scan_button.clicked.connect(self._start_scan)
+        buttons.addWidget(self.cancel_button)
+        buttons.addWidget(self.scan_button)
+        layout.addLayout(buttons)
+
+        self.catalog_worker = _SeriesCatalogWorker(config, self.signals)
+        self.pool.start(self.catalog_worker)
+
+    def _on_catalog_loaded(self, groups):
+        self.groups = list(groups)
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        for index, group in enumerate(self.groups):
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            check = QTableWidgetItem()
+            check.setFlags((check.flags() | Qt.ItemFlag.ItemIsUserCheckable) & ~Qt.ItemFlag.ItemIsEditable)
+            check.setCheckState(Qt.CheckState.Unchecked)
+            check.setData(Qt.ItemDataRole.UserRole, index)
+            self.table.setItem(row, 0, check)
+            self.table.setItem(row, 1, QTableWidgetItem(group.series_name))
+            self.table.setItem(row, 2, QTableWidgetItem(group.series_id))
+            self.table.setItem(row, 3, QTableWidgetItem(str(len(group.products))))
+        self.table.blockSignals(False)
+        self.status.setText(
+            f"Loaded {len(self.groups):,} product series from the configured PDM catalogue. Select the series to include."
+        )
+        self._update_selection_count()
+
+    def _apply_filter(self, query):
+        query = (query or "").strip().casefold()
+        for row in range(self.table.rowCount()):
+            name = self.table.item(row, 1).text().casefold()
+            series_id = self.table.item(row, 2).text().casefold()
+            self.table.setRowHidden(row, bool(query and query not in name and query not in series_id))
+
+    def _set_visible_checked(self, checked):
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        self.table.blockSignals(True)
+        for row in range(self.table.rowCount()):
+            if not self.table.isRowHidden(row):
+                self.table.item(row, 0).setCheckState(state)
+        self.table.blockSignals(False)
+        self._update_selection_count()
+
+    def _selected_groups(self):
+        indexes = []
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item and item.checkState() == Qt.CheckState.Checked:
+                indexes.append(item.data(Qt.ItemDataRole.UserRole))
+        return [self.groups[index] for index in indexes]
+
+    def _update_selection_count(self, *_):
+        count = len(self._selected_groups())
+        self.selection_count.setText(f"{count:,} series selected")
+        self.scan_button.setEnabled(count > 0 and self.table.isEnabled())
+
+    def _start_scan(self):
+        selected = self._selected_groups()
+        if not selected:
+            return
+        self.cancel_event = Event()
+        self.scan_button.setEnabled(False)
+        self.select_visible.setEnabled(False)
+        self.clear_selection.setEnabled(False)
+        self.table.setEnabled(False)
+        self.cancel_button.setText("Cancel")
+        self.status.setText(f"Preparing to load {len(selected):,} selected series...")
+        worker = _SeriesScanWorker(self.config, selected, self.cancel_event, self.signals)
+        self.pool.start(worker)
+
+    def _on_scan_progress(self, name, current, total):
+        self.status.setText(f"Loading series {current:,} of {total:,}: {name}")
+
+    def _on_scan_finished(self, loaded, scan_result):
+        self.table.setEnabled(True)
+        self.select_visible.setEnabled(True)
+        self.clear_selection.setEnabled(True)
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.setText("Close")
+        self.scan_button.setEnabled(bool(self._selected_groups()))
+        if loaded.cancelled:
+            self.status.setText(
+                f"Cancelled. Loaded {len(loaded.snapshots):,} series; no refresh run was created."
+            )
+            return
+        if loaded.issues:
+            details = "\n".join(
+                f"{issue.series_name} ({issue.series_id}): {issue.message}"
+                for issue in loaded.issues[:10]
+            )
+            if len(loaded.issues) > 10:
+                details += f"\n... and {len(loaded.issues) - 10} more failure(s)"
+            self.status.setText(
+                f"{len(loaded.issues):,} series failed to load. No refresh run was created; the batch was not partially scanned."
+            )
+            QMessageBox.warning(
+                self, "PDM Series Load Incomplete",
+                "Every selected series must load successfully before the combined scan is committed. "
+                "No partial refresh run was created.\n\n" + details,
+            )
+            return
+        if scan_result is None:
+            self.status.setText("No series were loaded; no refresh run was created.")
+            return
+
+        self.status.setText(
+            f"Completed: {len(loaded.snapshots):,} series, {scan_result.scanned_count:,} text records, "
+            f"{scan_result.staged_count:,} staged."
+        )
+        QMessageBox.information(
+            self, "Multi-Series Text Master Scan",
+            f"Series loaded: {len(loaded.snapshots):,}\n"
+            f"Text records scanned: {scan_result.scanned_count:,}\n"
+            f"Staged for review: {scan_result.staged_count:,}\n"
+            f"Exact approved matches: {scan_result.exact_match_count:,}\n"
+            f"Possible standardisation suggestions: {scan_result.standardisation_suggestion_count:,}\n"
+            f"New candidates: {scan_result.new_candidate_count:,}\n"
+            f"Conflicts: {scan_result.conflict_count:,}\n"
+            f"Input issues: {len(scan_result.input_issues):,}\n\n"
+            "No source PDM data or active Workbench Snapshot was changed.",
+        )
+        self.accept()
+
+    def _on_failed(self, message):
+        self.table.setEnabled(True)
+        self.select_visible.setEnabled(True)
+        self.clear_selection.setEnabled(True)
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.setText("Close")
+        self.scan_button.setEnabled(bool(self._selected_groups()))
+        self.status.setText("The operation failed. No partial refresh run was committed.")
+        QMessageBox.critical(self, "Multi-Series Text Master Scan", message)
+
+    def _close_or_cancel(self):
+        if self.cancel_button.text() == "Cancel":
+            self.cancel_event.set()
+            self.cancel_button.setEnabled(False)
+            self.status.setText(
+                "Cancellation requested. The current series load will finish before stopping."
+            )
+        else:
+            self.reject()
+
+
 class DataCentreWindow(QDialog):
     """Project-independent Data Centre dashboard and Text Master administration."""
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, context=None):
         super().__init__(parent)
+        self.context = context
         self.setWindowTitle("MK Data Centre")
         self.setMinimumSize(960, 640)
         self.resize(1160, 760)
