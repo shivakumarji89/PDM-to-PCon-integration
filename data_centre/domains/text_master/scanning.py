@@ -180,7 +180,9 @@ class TextMasterScanService:
         unchanged_source_count = 0
         unchanged_occurrence_ids = []
         counts = {"exact_match": 0, "new_candidate": 0, "possible_standardisation": 0, "conflict": 0}
-        for item in prepared:
+        for index, item in enumerate(prepared, start=1):
+            if progress is not None and (index == 1 or index % 250 == 0 or index == len(prepared)):
+                progress("Comparing OCD text records against Text Master", index, len(prepared))
             record, category, text = item["record"], item["category"], item["source_text"]
             existing = existing_by_identity.get(item["identity"])
             exact = approved_by_key.get((category.value, text))
