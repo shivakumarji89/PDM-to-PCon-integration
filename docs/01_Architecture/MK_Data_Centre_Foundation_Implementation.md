@@ -1,7 +1,7 @@
 # MK Data Centre — Foundation Implementation
 
 **Increment:** 1 — isolated persistence foundation  
-**Status:** Foundation, Text Master workflows, and multi-series PDM scan UI implemented; verification pending
+**Status:** Foundation, Text Master workflows, and multi-series OCD repository scan UI implemented; verification pending
 
 ## Delivered scope
 
@@ -23,16 +23,17 @@
 - Import validates IDs, categories, duplicate text, formulas, and changed/archived records; conflicts block the whole import.
 - Schema version 2 adds persistent scan staging linked to refresh-run history.
 - A read-only Snapshot adapter extracts only English Property Name, Property Value, Option Name, and Option Value text blocks.
-- `scan_snapshots(...)` accepts multiple already-loaded product-series Snapshots and combines them into one refresh run against the same shared Text Master. The run records each series in its scope, and source occurrence identity retains series provenance.
+- The active-Snapshot adapter remains available for the Text Workflow's single-series Scan & Compare action. The Data Centre's multi-series Refresh Centre now reads OCD repository CSVs directly and submits source records to the same shared Text Master scan service; it does not construct or replace Workbench Snapshots.
 - Batch scanning preloads the master-entry and source-occurrence indexes once per run and caches repeated similarity comparisons, avoiding repeated SQLite connections/lookups for every source record across large multi-series selections.
 - Multi-series scanning rejects duplicate `(source system, series ID)` inputs in the same batch to prevent accidental duplicate ingestion.
-- The Refresh Centre can load the configured PDM product catalogue, group products by stable ProductRange/series ID, and let the user select multiple series for one scan.
+- The Refresh Centre discovers manufacturer/program/series scopes from the configured OCD repository workspaces using the Article OBX Generator's existing `WorkspaceCatalogueService` / `OcdCatalogueService` discovery logic. Each series is selected independently for a combined scan.
 - Refresh history displays the scanned scope, and each staging row exposes the source entity type, entity ID, and field so reviewers can trace a candidate or conflict to its source occurrence.
-- The series selector includes an explicit Refresh PDM Catalogue action that bypasses the local catalogue cache and refreshes it from the configured PDM source.
+- The series selector includes an explicit Refresh OCD Catalogue action that recreates the catalogue reader and rescans the configured repository workspaces.
 - Multi-series scans expose both Full Refresh and Incremental Refresh modes; Full Refresh is the default, while Incremental Refresh uses the source-occurrence mapping/change-detection rules in the scan service.
-- Selected series are loaded through the existing PDM family loader in a separate `ApplicationContext`; the active Workbench Snapshot and project are not used or replaced.
-- English text blocks are derived from each loaded series using the existing `EngineeringTextService`, then combined into one shared Text Master refresh run.
-- The multi-series loader reports progress, supports cancellation between series, and refuses to create a partial refresh run if any selected series fails to load.
+- Selected series are loaded through a new read-only OCD source adapter that reuses `OcdCsvLoader`, descriptor-defined schemas, and the repository `db` directory discovery. No PDM connection or active Workbench Snapshot is involved.
+- English property names and values are extracted by joining the selected series' `ocd_article` → `ocd_propertyclass` → `ocd_property` / `ocd_propertyvalue` records to `ocd_propertytext.csv` and `ocd_propvaluetext.csv`. Only referenced text IDs and English language variants are included; multi-line text is joined in line order. Source CSV files are read-only.
+- OCD has no separate option/option-value tables or explicit option marker in the fields currently used by the generator. The initial OCD repository import therefore classifies these records only as Property Name and Property Value; Option Name and Option Value are not guessed from class names or undocumented field semantics and require a separately verified classification rule.
+- The multi-series OCD loader reports progress, supports cancellation between series, and refuses to create a partial refresh run if any selected series fails to load.
 - One explicit Create / Reuse Draft decision maps all identical pending category/text occurrences in the same refresh run to one Master Text ID across series. Later scans detect and offer an existing exact Draft for reuse; unchanged incremental Draft mappings are skipped.
 - Scan classification supports exact approved match, new candidate, possible standardisation suggestion, and conflict; similarity is suggestion-only.
 - Incremental scans skip unchanged approved or Draft source mappings while updating last-seen metadata; full scans re-stage the complete scope and preserve existing approved standardisation and Draft mappings.
@@ -61,4 +62,4 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, audit before/after detail, Excel export/import, pre-import backup creation, validation failures, PDM catalogue loading and explicit cache refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, audit before/after detail, Excel export/import, pre-import backup creation, validation failures, OCD repository discovery and explicit catalogue refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
