@@ -924,6 +924,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             text_block_item = QTableWidgetItem(
                 str(getattr(cls_prop, "text_block", "") or self._text_block(prop.name))
             )
+            text_block_item.setData(Qt.ItemDataRole.UserRole, (prop, group_name, backing))
             text_block_item.setToolTip(
                 "Text-block key used by the Text exporter. Value text keys are generated "
                 "from this key plus the effective value code."
@@ -3556,6 +3557,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             text_block_item = QTableWidgetItem(
                 str(getattr(cls_prop, "text_block", "") or self._text_block(option.name))
             )
+            text_block_item.setData(Qt.ItemDataRole.UserRole, (option, group_name))
             text_block_item.setToolTip(
                 "Text-block key used by the Text exporter. Value text keys are generated "
                 "from this key plus the effective value code."
@@ -3814,6 +3816,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             text_block_item = QTableWidgetItem(
                 str(getattr(cls_prop, "text_block", "") or self._text_block(definition.name))
             )
+            text_block_item.setData(Qt.ItemDataRole.UserRole, (definition,))
             text_block_item.setToolTip(
                 "Text-block key used by the Text exporter. Value text keys are generated "
                 "from this key plus the effective value code."
