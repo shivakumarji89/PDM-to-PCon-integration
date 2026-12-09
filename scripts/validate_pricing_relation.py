@@ -58,12 +58,12 @@ def main() -> int:
     # 1) Non-super: property-concatenation PA_PRICING.
     res = svc.generate(snapshot=_non_super_snapshot())
     assert not res.is_super, res
-    assert res.article_price_lines == ["$VARCOND = Type + Number_Of_Fabrics"], \
+    assert res.article_price_lines == ["$VARCOND = Type + NumberOfFabrics"], \
         res.article_price_lines
     # one incremental line per distinct option id (deduped)
     assert res.incremental_lines == [
-        "$VARCOND = Type + Number_Of_Fabrics + ' 6530=' + Base_Finish",
-        "$VARCOND = Type + Number_Of_Fabrics + ' 9269=' + Castors_Glides",
+        "$VARCOND = Type + NumberOfFabrics + ' 6530=' + BaseFinish",
+        "$VARCOND = Type + NumberOfFabrics + ' 9269=' + CastorsGlides",
     ], res.incremental_lines
     assert "* Article prices" in res.body and "* Incremental prices" in res.body
     assert res.relation_name == "PA_PRICING_PRODUCT"  # no product code on bare snapshot
@@ -97,7 +97,7 @@ def main() -> int:
     restored = snapshot_from_dict(snapshot_to_dict(snap))
     assert len(restored.relation_objects) == 1, restored.relation_objects
     assert restored.relation_objects[0].name == "PA_PRICING_PRODUCT"
-    assert "$VARCOND = Type + Number_Of_Fabrics" in restored.relation_objects[0].body
+    assert "$VARCOND = Type + NumberOfFabrics" in restored.relation_objects[0].body
     print("OK: commit() persists PA_PRICING (upsert + serialization round-trip)")
 
     # 5) Split by article prefix -> PA_<prefix> relations (RelObj P_<prefix>).
