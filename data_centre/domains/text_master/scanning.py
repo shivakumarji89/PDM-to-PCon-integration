@@ -1,6 +1,6 @@
 """Read-only Text Master comparison and review-staging workflow."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 import hashlib
 import json
@@ -24,6 +24,7 @@ class TextSourceRecord:
     source_field: str
     manufacturer: str = ""
     series_name: str = ""
+    source_context: dict = field(default_factory=dict)
 
 @dataclass(frozen=True, slots=True)
 class TextScanInputIssue:
@@ -36,6 +37,7 @@ class TextScanResult:
     scanned_count: int
     staged_count: int
     unchanged_source_count: int
+    removed_source_count: int
     exact_match_count: int
     new_candidate_count: int
     standardisation_suggestion_count: int
@@ -86,9 +88,15 @@ class TextMasterScanService:
         if any(not isinstance(value, str) or not value.strip() for value in identity_values):
             return None, TextScanInputIssue(index, "Source system, series, entity type, entity ID, and field are required.")
         identity = self._identity(record)
+        context = record.source_context if isinstance(record.source_context, dict) else {}
+        try:
+            context = json.loads(json.dumps(context, ensure_ascii=False))
+        except (TypeError, ValueError):
+            return None, TextScanInputIssue(index, "Source traceability context must contain JSON-compatible values.")
         return {
             "record": record, "category": category, "source_text": text,
             "identity": identity, "source_occurrence_key": self._occurrence_key(identity),
+            "source_context": context,
         }, None
 
     def _suggestions(self, category, source_text, approved_cache):
@@ -251,14 +259,36 @@ class TextMasterScanService:
                 "source_entity_type": record.source_entity_type.strip(),
                 "source_entity_id": record.source_entity_id.strip(),
                 "source_field": record.source_field.strip(),
+                "source_context": item["source_context"],
                 "category": category.value, "source_text": text,
                 "classification": classification, "matched_master_text_id": matched_id,
                 "suggestions": suggestions, "review_status": review_status,
             })
+        selected_series = {
+            str(item.get("series_id") or "").strip()
+            for item in (scope or {}).get("series", [])
+            if isinstance(item, dict) and str(item.get("series_id") or "").strip()
+        }
+        single_series = str((scope or {}).get("series_id") or "").strip()
+        if single_series:
+            selected_series.add(single_series)
+        source_system = str((scope or {}).get("source_system") or "").strip()
+        removed_occurrence_ids = []
+        if selected_series and source_system:
+            for identity, occurrence in existing_by_identity.items():
+                if (
+                    identity[0] == source_system
+                    and identity[1] in selected_series
+                    and bool(occurrence.get("is_active", 1))
+                    and identity not in seen_identity
+                ):
+                    removed_occurrence_ids.append(occurrence["source_occurrence_id"])
+
         summary = {
             "scanned_count": len(prepared),
             "staged_count": len(staged_rows),
             "unchanged_source_count": unchanged_source_count,
+            "removed_source_count": len(removed_occurrence_ids),
             "exact_match_count": counts["exact_match"],
             "new_candidate_count": counts["new_candidate"],
             "standardisation_suggestion_count": counts["possible_standardisation"],
@@ -272,12 +302,14 @@ class TextMasterScanService:
         run_id = self.staging.save_scan(
             mode, scope or {}, staged_rows, summary,
             unchanged_occurrence_ids=unchanged_occurrence_ids,
+            removed_occurrence_ids=removed_occurrence_ids,
         )
         return TextScanResult(
             refresh_run_id=run_id,
             scanned_count=len(prepared),
             staged_count=len(staged_rows),
             unchanged_source_count=unchanged_source_count,
+            removed_source_count=len(removed_occurrence_ids),
             exact_match_count=counts["exact_match"],
             new_candidate_count=counts["new_candidate"],
             standardisation_suggestion_count=counts["possible_standardisation"],
