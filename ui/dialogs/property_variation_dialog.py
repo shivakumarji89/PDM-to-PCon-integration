@@ -423,14 +423,19 @@ class PropertyVariationDialog(QDialog):
                 action.setChecked(index == row.value_box.currentIndex())
             row.source_box.setEnabled(mode == MODE_MATCH)
             key = row.prop.key
+            owner_article = self._primary_article.get(key, "")
+            local_values = (sum(1 for value in row.prop.values if owner_article in value.articles)
+                            if owner_article else len(row.prop.values))
+            local_scope = f" for {owner_article}" if len(self._articles) > 1 and owner_article else ""
             if key in problems:
                 status = problems[key]
             elif mode == MODE_VARY:
-                status = f"varies · {len(row.prop.values)} value(s)"
+                status = f"varies · {local_values} valid value(s){local_scope}"
             elif mode == MODE_MATCH:
                 status = f"follows {row.source_box.currentText().split('  (')[0]}"
             elif row.value_box.currentData() is None:
-                status = f"distributed · {len(row.prop.values)} value(s)" + (f" · Must {len(row.must_values)}" if row.must_values else "")
+                status = (f"distributed · {local_values} valid value(s){local_scope}"
+                          + (f" · Must {len(row.must_values)}" if row.must_values else ""))
             else:
                 status = f"pinned · {row.value_box.currentData()}"
             row.item.setText(3, status)
