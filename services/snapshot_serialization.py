@@ -969,6 +969,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
             if snapshot.base_length_overrides_original is None
             else snapshot.base_length_overrides_original
         ),
+        "manual_base_length_overrides": snapshot.manual_base_length_overrides,
         "option_increments": snapshot.option_increments,
         "attribute_value_exclusions": snapshot.attribute_value_exclusions,
         "attribute_option_dependencies": snapshot.attribute_option_dependencies,
@@ -1092,6 +1093,11 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         base_length_overrides={
             str(k): int(v)
             for k, v in (data.get("base_length_overrides") or {}).items()
+            if v is not None
+        },
+        manual_base_length_overrides={
+            str(k): int(v)
+            for k, v in (data.get("manual_base_length_overrides") or {}).items()
             if v is not None
         },
         option_increments={
