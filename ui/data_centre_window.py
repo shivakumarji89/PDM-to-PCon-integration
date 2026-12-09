@@ -716,7 +716,7 @@ class DataCentreWindow(QDialog):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(12, 12, 12, 12)
-        note = QLabel("Recorded changes to Text Master entries, newest first.")
+        note = QLabel("Recorded changes to Text Master entries, newest first. Double-click an event to inspect its before/after data.")
         note.setStyleSheet(f"color:{theme.MUTED};")
         layout.addWidget(note)
         self.audit = QTableWidget(0, 5)
@@ -724,6 +724,7 @@ class DataCentreWindow(QDialog):
         self.audit.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.audit.verticalHeader().setVisible(False)
         standardize_table(self.audit, settings_key="data_centre_audit_history")
+        self.audit.itemDoubleClicked.connect(self.show_audit_detail)
         layout.addWidget(self.audit, 1)
         return page
 
@@ -1033,8 +1034,42 @@ class DataCentreWindow(QDialog):
                 event["action"], event["actor"], event["entity_id"],
             ]
             for column, value in enumerate(values):
-                self.audit.setItem(row, column, QTableWidgetItem(str(value)))
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(
+                        Qt.ItemDataRole.UserRole,
+                        json.dumps({
+                            "before": event.get("before_json"),
+                            "after": event.get("after_json"),
+                        }),
+                    )
+                    item.setToolTip("Double-click to inspect before/after data.")
+                self.audit.setItem(row, column, item)
         self.audit.setSortingEnabled(True)
+
+    def show_audit_detail(self, item):
+        row = item.row()
+        payload_item = self.audit.item(row, 0)
+        payload = payload_item.data(Qt.ItemDataRole.UserRole) if payload_item else None
+        if not payload:
+            return
+        try:
+            detail = json.loads(payload)
+        except (TypeError, ValueError):
+            detail = {"before": None, "after": None}
+        message = (
+            "Before:\n"
+            + (json.dumps(json.loads(detail["before"]), ensure_ascii=False, indent=2)
+               if detail.get("before") else "(no previous record)")
+            + "\n\nAfter:\n"
+            + (json.dumps(json.loads(detail["after"]), ensure_ascii=False, indent=2)
+               if detail.get("after") else "(no resulting record)")
+        )
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Audit Event Details")
+        dialog.setText(message)
+        dialog.setStandardButtons(QMessageBox.StandardButton.Close)
+        dialog.exec()
 
     def selected_entry(self):
         rows = self.entries.selectionModel().selectedRows()
