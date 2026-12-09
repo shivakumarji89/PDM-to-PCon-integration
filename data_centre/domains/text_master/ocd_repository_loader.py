@@ -31,6 +31,10 @@ class OcdRepositorySeries:
     db_dir: Path
     article_count: int
 
+    @property
+    def display_name(self) -> str:
+        return f"{self.series_name} · {self.manufacturer} / {self.program}"
+
 
 @dataclass(frozen=True)
 class OcdSeriesLoadIssue:
