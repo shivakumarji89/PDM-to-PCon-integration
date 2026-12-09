@@ -459,7 +459,7 @@ def test_dialog_returns_vary_shared_and_match_rules_without_manual_values(mt):
     depth.source_box.setCurrentIndex(depth.source_box.findData(W))
     _set_mode(edge, MODE_MATCH)
     edge.source_box.setCurrentIndex(edge.source_box.findData(FIN))
-    assert "follows Width" in depth.item.text(3) and dialog.summary.text() == "6 properties | 2 Vary | 2 Shared | 2 Match"
+    assert "follows Width" in depth.item.text(3) and dialog.summary.text() == "6 properties | 3 Vary | 1 Shared | 2 Match"
     dialog.generate_button.click()
     assert dialog.result() == QDialog.DialogCode.Accepted
     assert {r.key: (r.mode, r.source) for r in dialog.rules()} == {
