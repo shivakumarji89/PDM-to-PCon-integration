@@ -179,11 +179,13 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         if self.is_mdb_view():
             # Imported baseline: display stored text only, never derive/mutate.
             self._all_blocks = list(snapshot.text_blocks) if snapshot is not None else []
+            self._refresh_text_master_lookup_safely()
             self._apply_filter()
             return
         self._all_blocks = self._context.engineering_text_service.ensure_text_blocks(
             snapshot
         )
+        self._refresh_text_master_lookup_safely()
         self._apply_filter()
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
@@ -329,11 +331,23 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             if language == "en":
                 self._apply_filter()
 
+    def _refresh_text_master_lookup_safely(self) -> None:
+        try:
+            self._refresh_text_master_lookup()
+        except Exception:
+            # Text Master indicators are supplemental; a database issue must
+            # never prevent the existing Text workflow from opening.
+            self._text_master_lookup = {}
+
     def _refresh_text_master_lookup(self) -> None:
         from data_centre.domains.text_master import TextMasterService, TextMasterStatus
         from data_centre.storage.database import DataCentreDatabase
 
-        service = TextMasterService(DataCentreDatabase())
+        database = DataCentreDatabase()
+        if not database.path.is_file():
+            self._text_master_lookup = {}
+            return
+        service = TextMasterService(database)
         self._text_master_lookup = {
             (entry.category.value, entry.english_text): entry
             for entry in service.list_entries(status=TextMasterStatus.APPROVED)
