@@ -174,6 +174,19 @@ class TextMasterScanService:
                     unchanged_occurrence_ids.append(existing["source_occurrence_id"])
                     unchanged_source_count += 1
                     continue
+            elif (
+                mapped_master is not None
+                and mapped_master.category is category
+                and mapped_master.status is TextMasterStatus.DRAFT
+            ):
+                # A source already explicitly linked to a Draft remains linked;
+                # it is not a fresh candidate and does not need remapping.
+                classification, matched_id = "new_candidate", mapped_master.master_text_id
+                review_status = "draft_created"
+                if mode == "incremental":
+                    unchanged_occurrence_ids.append(existing["source_occurrence_id"])
+                    unchanged_source_count += 1
+                    continue
             elif exact is not None:
                 if existing is not None and existing["master_text_id"] != exact.master_text_id:
                     classification, matched_id = "conflict", existing["master_text_id"]
@@ -183,7 +196,17 @@ class TextMasterScanService:
                 classification, matched_id = "conflict", existing["master_text_id"]
             else:
                 non_approved = self.master.find_by_category_text(category.value, text)
-                if non_approved is not None:
+                if non_approved is not None and non_approved.status is TextMasterStatus.DRAFT:
+                    # Reuse is still a human decision: expose the existing Draft
+                    # as a candidate rather than silently mapping the occurrence.
+                    classification, matched_id = "new_candidate", non_approved.master_text_id
+                    suggestions = [{
+                        "master_text_id": non_approved.master_text_id,
+                        "english_text": non_approved.english_text,
+                        "similarity": 1.0,
+                        "status": "draft",
+                    }]
+                elif non_approved is not None:
                     classification, matched_id = "conflict", non_approved.master_text_id
                 else:
                     suggestions = self._suggestions(category, text, approved_cache)
