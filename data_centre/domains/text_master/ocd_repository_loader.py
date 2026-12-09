@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from threading import Event
 from typing import Callable, Iterable
 
@@ -55,6 +56,66 @@ class OcdSeriesLoadResult:
 
 
 _ENGLISH_LANGUAGE_ORDER = ("en", "en-us", "en-gb", "en-uk")
+_CLASS_TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9]+")
+
+
+def _class_category(class_id: str, descriptions: Iterable[str]) -> str:
+    """Return Attribute, Option, Excluded, or Unclassified without guessing.
+
+    Short/Long Text and visual classes are deliberately excluded. Finish classes
+    are options, including manufacturer-specific class IDs/descriptions.
+    """
+    name_tokens = {
+        token.casefold()
+        for token in _CLASS_TOKEN_SPLIT.split(str(class_id or ""))
+        if token
+    }
+    description_values = [str(value or "").strip() for value in descriptions if str(value or "").strip()]
+    description_tokens = [
+        {
+            token.casefold()
+            for token in _CLASS_TOKEN_SPLIT.split(value)
+            if token
+        }
+        for value in description_values
+    ]
+
+    # Text-control classes are not Property/Option Name or Value content.
+    excluded_tokens = {"short", "long"}
+    if name_tokens & excluded_tokens or any(tokens & excluded_tokens for tokens in description_tokens):
+        return "Excluded"
+
+    kind = class_naming.class_kind(class_id)
+    if kind == class_naming.VISUAL:
+        return "Excluded"
+    if kind == class_naming.ATTRIBUTE:
+        return "Attribute"
+    if kind == class_naming.OPTION:
+        return "Option"
+
+    name_suggestion = MdbClassificationService.suggest(class_id)
+    if name_suggestion in {"Attribute", "Option"}:
+        return name_suggestion
+
+    # Finishes are selectable product choices, not miscellaneous text.
+    finish_tokens = {"finish", "finishes", "finishing"}
+    if name_tokens & finish_tokens or any(tokens & finish_tokens for tokens in description_tokens):
+        return "Option"
+
+    description_suggestions = set()
+    for description in description_values:
+        suggestion = MdbClassificationService.suggest_from_description(description)
+        if suggestion in {"Attribute", "Option"}:
+            description_suggestions.add(suggestion)
+        folded = description.casefold()
+        if folded in {"misc", "visual", "graphic"}:
+            description_suggestions.add("Excluded")
+    if len(description_suggestions) == 1:
+        suggestion = next(iter(description_suggestions))
+        return suggestion
+    if len(description_suggestions) > 1:
+        return "Unclassified"
+    return "Unclassified"
 
 
 def _english_texts(rows) -> dict[str, str]:
@@ -170,29 +231,17 @@ class OcdRepositoryTextSourceLoader:
             text_id = str(row.get("textnr") or "").strip()
             if class_id and text_id:
                 class_text_ids_by_class[class_id].add(text_id)
+        # PropClassText is optional: standard class IDs can still be classified
+        # without it; unknown classes remain Unclassified and are not imported.
         class_texts = _english_texts(self.csv_loader.read_table(group.db_dir, "propclasstext"))
         class_categories = {}
         for class_id in class_ids:
-            kind = class_naming.class_kind(class_id)
-            if kind == class_naming.ATTRIBUTE:
-                category = "Attribute"
-            elif kind == class_naming.OPTION:
-                category = "Option"
-            elif kind == class_naming.VISUAL:
-                category = "Misc"
-            else:
-                name_suggestion = MdbClassificationService.suggest(class_id)
-                if name_suggestion in {"Attribute", "Option"}:
-                    category = name_suggestion
-                else:
-                    descriptions = {
-                        MdbClassificationService.suggest_from_description(class_texts[text_id])
-                        for text_id in class_text_ids_by_class.get(class_id, ())
-                        if text_id in class_texts
-                    }
-                    # Conflicting class descriptions are not resolved by row order.
-                    category = next(iter(descriptions)) if len(descriptions) == 1 else "Misc"
-            class_categories[class_id] = category
+            descriptions = [
+                class_texts[text_id]
+                for text_id in sorted(class_text_ids_by_class.get(class_id, ()))
+                if text_id in class_texts
+            ]
+            class_categories[class_id] = _class_category(class_id, descriptions)
         properties = self.csv_loader.read_table(group.db_dir, "property")
         property_pairs = {
             (
