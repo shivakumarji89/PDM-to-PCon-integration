@@ -5,6 +5,7 @@ import pytest
 from data_centre.domains.text_master import ConcurrencyError, DuplicateTextError, InvalidTextEntryError, TextCategory, TextMasterService, TextMasterStatus
 from data_centre.storage.database import DataCentreDatabase, UnsupportedSchemaVersionError, _MIGRATIONS
 from data_centre.domains.text_master import TextMasterScanService, TextSourceRecord
+from data_centre.domains.text_master.pdm_series_loader import PdmSeriesGroup, PdmSeriesTextSourceLoader
 from models.snapshot import Snapshot, SnapshotMetadata
 from models.product import Product
 from models.text_block import TextBlock
@@ -431,3 +432,88 @@ def test_multi_series_scan_rejects_duplicate_series_in_same_batch(service):
     with pytest.raises(ValueError, match="Duplicate product series"):
         scanner.scan_snapshots([snapshot, snapshot])
     assert scanner.list_runs() == []
+
+
+
+def test_pdm_series_loader_groups_products_by_stable_series_id():
+    loader = object.__new__(PdmSeriesTextSourceLoader)
+    loader.pdm_service = type("Pdm", (), {
+        "get_cached_products": lambda self: [
+            Product(id="P-2", code="P2", name="Product 2", series_id="SER-1", range_name="Range One"),
+            Product(id="P-1", code="P1", name="Product 1", series_id="SER-1", range_name="Range One"),
+            Product(id="P-3", code="P3", name="Product 3", series_id="SER-2", range_name="Range Two"),
+            Product(id="P-4", code="P4", name="No Range"),
+        ]
+    })()
+
+    groups = loader.list_series()
+
+    assert [group.series_id for group in groups] == ["SER-1", "SER-2"]
+    assert [product.id for product in groups[0].products] == ["P-2", "P-1"]
+    assert groups[0].series_name == "Range One"
+
+
+def test_pdm_series_loader_reports_partial_failures_and_derives_text_blocks():
+    class FakePdm:
+        def load_family(self, products, family_name, initialize_engineering):
+            if family_name == "Broken Range":
+                return type("Result", (), {"ok": False, "snapshot": None, "message": "PDM unavailable"})()
+            snapshot = _series_snapshot("SER-OK")
+            return type("Result", (), {"ok": True, "snapshot": snapshot, "message": "Loaded"})()
+
+    class FakeTextService:
+        def rebuild_text_blocks(self, snapshot):
+            snapshot.text_blocks = [TextBlock(name="PROP.WIDTH", type_code="property", en="Width")]
+            return snapshot.text_blocks
+
+    loader = object.__new__(PdmSeriesTextSourceLoader)
+    loader.pdm_service = FakePdm()
+    loader.context = type("Context", (), {"engineering_text_service": FakeTextService()})()
+    groups = [
+        PdmSeriesGroup("SER-OK", "Working Range", (Product(id="P1", code="P1"),)),
+        PdmSeriesGroup("SER-BAD", "Broken Range", (Product(id="P2", code="P2"),)),
+    ]
+
+    result = loader.load_snapshots(groups)
+
+    assert len(result.snapshots) == 1
+    assert result.snapshots[0].metadata.source == "PDM"
+    assert result.snapshots[0].product.series_id == "SER-OK"
+    assert len(result.snapshots[0].text_blocks) == 1
+    assert len(result.issues) == 1
+    assert result.issues[0].series_id == "SER-BAD"
+    assert result.issues[0].message == "PDM unavailable"
+
+
+def test_pdm_series_loader_honours_cancellation_between_series():
+    from threading import Event
+
+    class FakePdm:
+        calls = 0
+
+        def load_family(self, products, family_name, initialize_engineering):
+            self.calls += 1
+            event.set()
+            return type("Result", (), {
+                "ok": True, "snapshot": _series_snapshot("SER-1"), "message": "Loaded"
+            })()
+
+    class FakeTextService:
+        def rebuild_text_blocks(self, snapshot):
+            snapshot.text_blocks = []
+            return []
+
+    event = Event()
+    loader = object.__new__(PdmSeriesTextSourceLoader)
+    loader.pdm_service = FakePdm()
+    loader.context = type("Context", (), {"engineering_text_service": FakeTextService()})()
+    groups = [
+        PdmSeriesGroup("SER-1", "Range One", (Product(id="P1", code="P1"),)),
+        PdmSeriesGroup("SER-2", "Range Two", (Product(id="P2", code="P2"),)),
+    ]
+
+    result = loader.load_snapshots(groups, cancel_event=event)
+
+    assert result.cancelled is True
+    assert len(result.snapshots) == 1
+    assert loader.pdm_service.calls == 1
