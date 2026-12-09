@@ -230,3 +230,19 @@ def test_shared_text_id_used_by_attribute_and_option_keeps_separate_occurrence_i
     assert attribute.source_text == option.source_text == "Overall Width"
     assert {ref["prop_class"] for ref in attribute.source_context["references"]} == {"CLASS_A"}
     assert {ref["prop_class"] for ref in option.source_context["references"]} == {"CLASS_SHARED_OPTION"}
+
+
+def test_missing_required_ocd_text_table_is_reported_as_incomplete_series(tmp_path):
+    db = _repository(tmp_path)
+    (db / "ocd_propvaluetext.csv").unlink()
+    loader = OcdRepositoryTextSourceLoader(AppConfig())
+    series = OcdRepositorySeries(
+        series_id="HM:range:AERON", series_name="AERON",
+        manufacturer="HM", program="range", db_dir=db, article_count=1,
+    )
+
+    loaded = loader.load_records([series])
+
+    assert loaded.records == ()
+    assert len(loaded.issues) == 1
+    assert "propvaluetext" in loaded.issues[0].message
