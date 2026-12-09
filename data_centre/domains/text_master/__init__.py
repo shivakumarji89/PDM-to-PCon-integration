@@ -6,8 +6,12 @@ from data_centre.domains.text_master.service import (
 from data_centre.domains.text_master.scanning import (
     TextMasterScanService, TextScanInputIssue, TextScanResult, TextSourceRecord,
 )
+from data_centre.domains.text_master.pdm_series_loader import (
+    PdmSeriesGroup, PdmSeriesLoadIssue, PdmSeriesLoadResult, PdmSeriesTextSourceLoader,
+)
 __all__ = [
     "TextCategory", "TextMasterEntry", "TextMasterStatus", "TextMasterService",
     "ConcurrencyError", "DuplicateTextError", "InvalidTextEntryError",
     "TextMasterScanService", "TextScanInputIssue", "TextScanResult", "TextSourceRecord",
+    "PdmSeriesGroup", "PdmSeriesLoadIssue", "PdmSeriesLoadResult", "PdmSeriesTextSourceLoader",
 ]
