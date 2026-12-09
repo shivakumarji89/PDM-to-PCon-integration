@@ -475,9 +475,14 @@ class OcdArticleGenerator:
         conflicting: set[str] = set()
         sink = dg.DiagnosticSink()
 
-        for article_number in article_numbers:
+        article_total = len(article_numbers)
+        for article_index, article_number in enumerate(article_numbers, 1):
             if reporter is not None:
-                reporter.note(f"Enumerating {article_number}")
+                reporter.note(
+                    f"Article {article_index}/{article_total}: {article_number} · starting; "
+                    f"total so far: {outcome.configurations:,} configurations, "
+                    f"{outcome.nodes:,} nodes, {len(outcome.skus):,} unique SKUs"
+                )
             full_model = self._build_model(article_number)
             # Ties come from the unrestricted model: a pin narrows the type lists and must not switch a tie off.
             analysis = (fabric.analyse_shared_fabric(full_model, fabric.discover(full_model, fabric_property).schemes)
@@ -503,8 +508,11 @@ class OcdArticleGenerator:
                     price_relation_cache=price_relation_cache, price_cache_verify_every=price_cache_verify_every,
                     follow=follow,
                     progress=(lambda st: reporter.note(
-                        f"Enumerating {a}: {st.emitted:,} configuration(s), {st.nodes:,} node(s) evaluated, "
-                        f"{len(outcome.skus):,} valid SKU(s)")) if reporter is not None else None)
+                        f"Article {article_index}/{article_total}: {a} · "
+                        f"{st.emitted:,} configurations / {st.nodes:,} nodes; "
+                        f"all selected so far: {outcome.configurations + st.emitted:,} configurations / "
+                        f"{outcome.nodes + st.nodes:,} nodes / {len(outcome.skus):,} unique SKUs"
+                    )) if reporter is not None else None)
 
             engine = build_engine(fabric_default_only)
             varied = {p.name_upper for p in model.properties
@@ -598,8 +606,12 @@ class OcdArticleGenerator:
                     priced))
                 produced += 1
                 if reporter is not None and produced % 500 == 0:
-                    reporter.note(f"Enumerating {article_number}: {engine.stats.emitted:,} configuration(s), "
-                                  f"{produced:,} valid SKU(s)")
+                    reporter.note(
+                        f"Article {article_index}/{article_total}: {article_number} · "
+                        f"{engine.stats.emitted:,} configurations / {engine.stats.nodes:,} nodes; "
+                        f"all selected so far: {outcome.configurations + engine.stats.emitted:,} configurations / "
+                        f"{outcome.nodes + engine.stats.nodes:,} nodes / {len(outcome.skus):,} unique SKUs"
+                    )
 
             if not distributed:
                 for config in candidates():
@@ -629,7 +641,11 @@ class OcdArticleGenerator:
                 outcome.truncated = True
                 outcome.warnings.append(f"{article_number}: {engine.stats.reason}; the result is incomplete.")
             if reporter is not None:
-                reporter.advance(f"{article_number}: {produced} valid SKU(s)")
+                reporter.advance(
+                    f"Completed {article_index}/{article_total}: {article_number} · "
+                    f"{produced:,} unique SKU(s); cumulative: {outcome.configurations:,} configurations, "
+                    f"{outcome.nodes:,} nodes, {len(outcome.skus):,} unique SKUs"
+                )
         outcome.warnings.extend(str(d) for d in sink if d.severity is not dg.Severity.INFO
                                 and d.code != dg.ENUMERATION_TRUNCATED)
         if price and outcome.unpriced:
