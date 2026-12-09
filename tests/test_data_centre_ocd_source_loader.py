@@ -118,7 +118,10 @@ def test_ocd_loader_extracts_referenced_english_property_text_for_selected_serie
     assert by_category[TextCategory.OPTION_NAME] == ["Frame", "Upholstery Finish"]
     assert by_category[TextCategory.OPTION_VALUE] == ["Graphite", "Leather"]
     assert all(record.series_id == "HM:range:AERON" for record in records)
-    assert {record.source_entity_id for record in records} == {"P1", "P3", "P5", "V1", "V3", "V5"}
+    assert {record.source_entity_id for record in records} == {
+        "property_name:P1", "option_name:P3", "option_name:P5",
+        "property_value:V1", "option_value:V3", "option_value:V5",
+    }
     assert {record.source_system for record in records} == {"OCD"}
 
 
@@ -160,7 +163,7 @@ def test_ocd_loader_preserves_article_class_property_lineage_and_class_coverage(
     )
     assert width.source_context["references"] == [{
         "program": "range", "article_nr": "A1",
-        "prop_class": "CLASS_A", "property_id": "WIDTH",
+        "prop_class": "CLASS_A", "property_id": "WIDTH", "textnr": "P1",
     }]
 
 
