@@ -167,8 +167,15 @@ class _SeriesScanWorker(QRunnable):
                 return
             scanner = TextMasterScanService(DataCentreDatabase())
             result = scanner.scan_snapshots(loaded.snapshots, mode=self.mode)
-            auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
-            self.signals.finished.emit(loaded, (result, auto_mapped_count))
+            auto_mapping_warning = ""
+            try:
+                auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
+            except Exception as error:
+                auto_mapped_count = 0
+                auto_mapping_warning = str(error)
+            self.signals.finished.emit(
+                loaded, (result, auto_mapped_count, auto_mapping_warning)
+            )
         except Exception as error:
             self.signals.failed.emit(str(error))
 
@@ -409,7 +416,13 @@ class MultiSeriesScanDialog(QDialog):
             self.status.setText("No series were loaded; no refresh run was created.")
             return
 
-        scan_result, auto_mapped_count = scan_result
+        scan_result, auto_mapped_count, auto_mapping_warning = scan_result
+        if auto_mapping_warning:
+            QMessageBox.warning(
+                self, "Exact Match Linking",
+                "The combined scan was saved, but automatic exact-match linking was incomplete. "
+                "Review pending exact matches in Refresh Centre.\n\n" + auto_mapping_warning,
+            )
         self.status.setText(
             f"Completed: {len(loaded.snapshots):,} series, {scan_result.scanned_count:,} text records, "
             f"{scan_result.staged_count:,} staged."
