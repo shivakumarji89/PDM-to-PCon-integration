@@ -39,34 +39,40 @@ def _repository(tmp_path):
     _write(db / "ocd_propertyclass.csv", [
         ["A1", "1", "CLASS_A", "C1", "0"],
         ["A1", "2", "CLASS_OPT", "C3", "0"],
+        ["A1", "3", "CLASS_MISC", "C4", "0"],
         ["A2", "1", "CLASS_B", "C2", "0"],
     ])
     _write(db / "ocd_property.csv", [
         ["CLASS_A", "WIDTH", "1", "P1", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
         ["CLASS_OPT", "FRAME", "1", "P3", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
+        ["CLASS_MISC", "TRIM", "1", "P4", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
         ["CLASS_B", "HEIGHT", "1", "P2", "", "1", "0", "0", "1", "0", "0", "0", "C", "", ""],
     ])
     _write(db / "ocd_propertyvalue.csv", [
         ["CLASS_A", "WIDTH", "1", "V1", "", "1", "0", "EQ", "W", "", "", "0", "20200101", "99991231"],
         ["CLASS_OPT", "FRAME", "1", "V3", "", "1", "0", "EQ", "F", "", "", "0", "20200101", "99991231"],
+        ["CLASS_MISC", "TRIM", "1", "V4", "", "1", "0", "EQ", "T", "", "", "0", "20200101", "99991231"],
         ["CLASS_B", "HEIGHT", "1", "V2", "", "1", "0", "EQ", "H", "", "", "0", "20200101", "99991231"],
     ])
     _write(db / "ocd_propclasstext.csv", [
         ["C1", "en", "1", "", "Features"],
         ["C2", "en", "1", "", "Finishes"],
         ["C3", "en", "1", "", "Option"],
+        ["C4", "en", "1", "", "Finishes"],
     ])
     _write(db / "ocd_propertytext.csv", [
         ["P1", "en", "2", "", "Width"],
         ["P1", "en", "1", "", "Overall"],
         ["P1", "de", "1", "", "Breite"],
         ["P2", "de", "1", "", "Höhe"],
+        ["P4", "en", "1", "", "Polished Trim"],
         ["ORPHAN", "en", "1", "", "Unused text"],
     ])
     _write(db / "ocd_propvaluetext.csv", [
         ["V1", "en", "1", "", "Wide"],
         ["V2", "en", "1", "", "Tall"],
         ["V3", "en", "1", "", "Graphite"],
+        ["V4", "en", "1", "", "Polished"],
     ])
     return db
 
