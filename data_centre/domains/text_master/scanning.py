@@ -34,6 +34,8 @@ class TextScanInputIssue:
 class TextScanResult:
     refresh_run_id: str
     scanned_count: int
+    staged_count: int
+    unchanged_source_count: int
     exact_match_count: int
     new_candidate_count: int
     standardisation_suggestion_count: int
@@ -131,13 +133,48 @@ class TextMasterScanService:
             prepared.append(item)
 
         approved_cache, staged_rows = {}, []
+        unchanged_source_count = 0
+        unchanged_occurrence_ids = []
         counts = {"exact_match": 0, "new_candidate": 0, "possible_standardisation": 0, "conflict": 0}
         for item in prepared:
             record, category, text = item["record"], item["category"], item["source_text"]
             existing = self.staging.find_occurrence(record)
             exact = self.master.find_approved_exact(category.value, text)
             matched_id, suggestions = None, []
-            if exact is not None:
+            review_status = "pending"
+            mapped_master = None
+            if existing is not None and existing["source_text"] == text:
+                mapped_master = self.master.get(existing["master_text_id"])
+            if (
+                mapped_master is not None
+                and mapped_master.category is category
+                and mapped_master.status is TextMasterStatus.APPROVED
+                and exact is not None
+                and exact.master_text_id != mapped_master.master_text_id
+            ):
+                classification, matched_id = "conflict", mapped_master.master_text_id
+            elif (
+                mapped_master is not None
+                and mapped_master.category is category
+                and mapped_master.status is TextMasterStatus.APPROVED
+            ):
+                matched_id = mapped_master.master_text_id
+                if mapped_master.english_text == text:
+                    classification = "exact_match"
+                else:
+                    classification = "possible_standardisation"
+                    score = SequenceMatcher(None, text.casefold(), mapped_master.english_text.casefold()).ratio()
+                    suggestions = [{
+                        "master_text_id": mapped_master.master_text_id,
+                        "english_text": mapped_master.english_text,
+                        "similarity": round(score, 4),
+                    }]
+                review_status = "mapped"
+                if mode == "incremental":
+                    unchanged_occurrence_ids.append(existing["source_occurrence_id"])
+                    unchanged_source_count += 1
+                    continue
+            elif exact is not None:
                 if existing is not None and existing["master_text_id"] != exact.master_text_id:
                     classification, matched_id = "conflict", existing["master_text_id"]
                 else:
@@ -164,10 +201,13 @@ class TextMasterScanService:
                 "source_field": record.source_field.strip(),
                 "category": category.value, "source_text": text,
                 "classification": classification, "matched_master_text_id": matched_id,
-                "suggestions": suggestions,
+                "suggestions": suggestions, "review_status": review_status,
             })
+        self.staging.touch_occurrences(unchanged_occurrence_ids)
         summary = {
-            "scanned_count": len(staged_rows),
+            "scanned_count": len(prepared),
+            "staged_count": len(staged_rows),
+            "unchanged_source_count": unchanged_source_count,
             "exact_match_count": counts["exact_match"],
             "new_candidate_count": counts["new_candidate"],
             "standardisation_suggestion_count": counts["possible_standardisation"],
@@ -180,8 +220,15 @@ class TextMasterScanService:
         }
         run_id = self.staging.save_scan(mode, scope or {}, staged_rows, summary)
         return TextScanResult(
-            run_id, len(staged_rows), counts["exact_match"], counts["new_candidate"],
-            counts["possible_standardisation"], counts["conflict"], tuple(issues),
+            refresh_run_id=run_id,
+            scanned_count=len(prepared),
+            staged_count=len(staged_rows),
+            unchanged_source_count=unchanged_source_count,
+            exact_match_count=counts["exact_match"],
+            new_candidate_count=counts["new_candidate"],
+            standardisation_suggestion_count=counts["possible_standardisation"],
+            conflict_count=counts["conflict"],
+            input_issues=tuple(issues),
         )
 
     def scan_snapshot(self, snapshot, *, mode: str = "full"):

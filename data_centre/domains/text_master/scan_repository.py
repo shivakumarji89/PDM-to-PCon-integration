@@ -22,6 +22,17 @@ class TextMasterScanRepository:
                  record.source_entity_id, record.source_field),
             ).fetchone()
 
+    def touch_occurrences(self, occurrence_ids: list[str]) -> None:
+        """Update last-seen metadata for unchanged incremental-scan occurrences."""
+        if not occurrence_ids:
+            return
+        now = _now()
+        with self.database.transaction() as connection:
+            connection.executemany(
+                "UPDATE text_source_occurrences SET last_seen_at = ? WHERE source_occurrence_id = ?",
+                [(now, occurrence_id) for occurrence_id in occurrence_ids],
+            )
+
     def save_scan(self, mode: str, scope: dict, staged_rows: list[dict], summary: dict) -> str:
         run_id = str(uuid.uuid4())
         now = _now()
@@ -40,13 +51,13 @@ class TextMasterScanRepository:
                         manufacturer, series_id, series_name, source_entity_type, source_entity_id,
                         source_field, category, source_text, classification, matched_master_text_id,
                         suggestions_json, review_status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (item["staging_id"], run_id, item["source_occurrence_key"], item["source_system"],
                      item["manufacturer"], item["series_id"], item["series_name"],
                      item["source_entity_type"], item["source_entity_id"], item["source_field"],
                      item["category"], item["source_text"], item["classification"],
                      item["matched_master_text_id"], json.dumps(item["suggestions"], sort_keys=True),
-                     now),
+                     item.get("review_status", "pending"), now),
                 )
         return run_id
 

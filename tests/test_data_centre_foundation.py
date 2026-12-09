@@ -17,7 +17,7 @@ def test_store_is_created_and_migrated(service):
     with service.database.read_connection() as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"text_master_entries", "text_source_occurrences", "audit_events", "refresh_runs"} <= tables
+    assert {"text_master_entries", "text_source_occurrences", "audit_events", "refresh_runs", "text_scan_staging"} <= tables
 
 def test_create_draft_assigns_stable_id_and_audit_event(service):
     entry = service.create_draft(TextCategory.PROPERTY_NAME, "  Width  ", actor="tester")
@@ -245,8 +245,11 @@ def test_scan_exact_matches_can_be_mapped_idempotently(service):
     assert scanner.apply_exact_matches(first.refresh_run_id) == 1
     assert service.statistics()["occurrences"] == 1
     second = scanner.scan([record], mode="incremental")
-    assert second.exact_match_count == 1
-    assert scanner.apply_exact_matches(second.refresh_run_id) == 1
+    assert second.scanned_count == 1
+    assert second.staged_count == 0
+    assert second.unchanged_source_count == 1
+    assert second.exact_match_count == 0
+    assert scanner.apply_exact_matches(second.refresh_run_id) == 0
     assert service.statistics()["occurrences"] == 1
 
 
@@ -350,3 +353,24 @@ def test_snapshot_adapter_extracts_only_four_english_text_categories(service):
     assert {row["source_text"] for row in rows} == {"Width", "Black", "Castor", "Glides"}
     assert all(row["series_id"] == "SER-01" for row in rows)
     assert snapshot.text_blocks[-1].en == "Long description"
+
+
+def test_full_and_incremental_scans_preserve_approved_standardisation_mapping(service):
+    master = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    service.approve(master.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    record = _source_record("Finishes", "P-60")
+    first = scanner.scan([record])
+    stage = scanner.list_staging(first.refresh_run_id)[0]
+    scanner.approve_standardisation(stage["staging_id"], master.master_text_id)
+
+    full = scanner.scan([record], mode="full")
+    full_stage = scanner.list_staging(full.refresh_run_id)[0]
+    assert full_stage["classification"] == "possible_standardisation"
+    assert full_stage["review_status"] == "mapped"
+    assert full_stage["matched_master_text_id"] == master.master_text_id
+
+    incremental = scanner.scan([record], mode="incremental")
+    assert incremental.scanned_count == 1
+    assert incremental.staged_count == 0
+    assert incremental.unchanged_source_count == 1

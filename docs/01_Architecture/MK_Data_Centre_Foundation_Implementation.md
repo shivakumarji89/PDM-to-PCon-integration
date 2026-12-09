@@ -24,6 +24,7 @@
 - Schema version 2 adds persistent scan staging linked to refresh-run history.
 - A read-only Snapshot adapter extracts only English Property Name, Property Value, Option Name, and Option Value text blocks.
 - Scan classification supports exact approved match, new candidate, possible standardisation suggestion, and conflict; similarity is suggestion-only.
+- Incremental scans skip unchanged, already-approved source mappings while updating last-seen metadata; full scans re-stage the complete scope and preserve already-approved standardisation mappings.
 - Review actions support exact mapping, explicit standardisation approval, draft creation, conflict resolution, and rejection. Source Snapshot data is never edited by scan or review.
 
 ## Deliberately not included
@@ -34,6 +35,7 @@
 - No MDB export or PDM changes.
 - No translation generation, fuzzy matching, or automatic source replacement.
 - The Text workflow has one additive Scan & Compare action; it reads the active Snapshot and opens persistent review staging without changing source text.
+- Full scans preserve already-approved standardisation mappings; incremental scans skip unchanged, approved mappings and update their last-seen timestamps.
 - No automatic replacement of source text in series or automatic translation generation.
 
 ## Verification

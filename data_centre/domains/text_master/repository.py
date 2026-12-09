@@ -90,7 +90,7 @@ class TextMasterRepository:
             before = _row_dict(row)
             cursor = connection.execute(
                 """UPDATE text_master_entries
-                   SET english_text = ?, comparison_key = ?, updated_at = ?, updated_by = ?, revision = revision + 1
+                   SET english_text = ?, comparison_key = ?, status = CASE WHEN status = 'approved' THEN 'draft' ELSE status END, updated_at = ?, updated_by = ?, revision = revision + 1
                    WHERE master_text_id = ? AND revision = ?""",
                 (english_text, comparison_key, _now(), actor, master_text_id, expected_revision),
             )

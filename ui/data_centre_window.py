@@ -252,8 +252,10 @@ class DataCentreWindow(QDialog):
         runs_label = QLabel("Refresh Runs")
         runs_label.setFont(theme.font("section_header"))
         layout.addWidget(runs_label)
-        self.scan_runs = QTableWidget(0, 6)
-        self.scan_runs.setHorizontalHeaderLabels(["Run ID", "Mode", "Status", "Started (UTC)", "Scanned", "Input Issues"])
+        self.scan_runs = QTableWidget(0, 8)
+        self.scan_runs.setHorizontalHeaderLabels([
+            "Run ID", "Mode", "Status", "Started (UTC)", "Scanned", "Staged", "Unchanged", "Input Issues"
+        ])
         self.scan_runs.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.scan_runs.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.scan_runs.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -366,6 +368,8 @@ class DataCentreWindow(QDialog):
                 run["refresh_run_id"], run["mode"], run["status"],
                 run["started_at"].replace("T", " ")[:19],
                 str(summary.get("scanned_count", 0)),
+                str(summary.get("staged_count", 0)),
+                str(summary.get("unchanged_source_count", 0)),
                 str(summary.get("input_issue_count", 0)),
             ]
             for column, value in enumerate(values):
@@ -374,6 +378,7 @@ class DataCentreWindow(QDialog):
                     item.setData(Qt.ItemDataRole.UserRole, run["refresh_run_id"])
                 self.scan_runs.setItem(row, column, item)
         self.scan_runs.setSortingEnabled(True)
+        self.scan_runs.sortItems(3, Qt.SortOrder.DescendingOrder)
         if self.scan_runs.rowCount() and not self.scan_runs.selectionModel().hasSelection():
             self.scan_runs.selectRow(0)
         else:
