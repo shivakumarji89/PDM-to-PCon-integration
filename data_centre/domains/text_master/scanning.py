@@ -302,7 +302,10 @@ class TextMasterScanService:
             selected_series.add(single_series)
         source_system = str((scope or {}).get("source_system") or "").strip()
         removed_occurrence_ids = []
-        if selected_series and source_system and not issues:
+        if (
+            selected_series and source_system and not issues
+            and (scope or {}).get("allow_removals", True)
+        ):
             for identity, occurrence in existing_by_identity.items():
                 if (
                     identity[0] == source_system
