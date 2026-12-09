@@ -345,3 +345,21 @@ def test_value_status_ticks_populated_values_even_when_width_needs_review(
     status, tick = _attribute_value_status(description, code, "", width)
     assert status == expected_status
     assert tick is expected_tick
+
+
+def test_canonical_mdb_property_and_text_block_name_preserves_parenthetical_qualifier():
+    from services.engineering.engineering_text_service import text_block_name
+    from services.xocd_export_service import XocdExportService
+
+    source_name = "Control box (A)"
+    assert text_block_name(source_name) == "ControlBoxA"
+    assert XocdExportService._prop_ident(source_name) == "ControlBoxA"
+    assert ClassCreationPage._text_block(source_name) == "ControlBoxA"
+
+
+def test_canonical_mdb_property_names_keep_distinct_parenthetical_variants():
+    from services.engineering.engineering_text_service import text_block_name
+
+    assert text_block_name("Fabric type") == "FabricType"
+    assert text_block_name("Fabric type (Secondary)") == "FabricTypeSecondary"
+    assert text_block_name("Top_Material") == "TopMaterial"
