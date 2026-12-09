@@ -882,7 +882,9 @@ class DataCentreWindow(QDialog):
             )
             self.create_draft_button.setEnabled(
                 stage is not None and stage["review_status"] == "pending"
-                and stage["classification"] in {"new_candidate", "possible_standardisation"}
+                and stage["classification"] in {
+                    "new_candidate", "possible_standardisation", "conflict"
+                }
             )
             self.reject_scan_button.setEnabled(stage is not None and stage["review_status"] == "pending")
 
