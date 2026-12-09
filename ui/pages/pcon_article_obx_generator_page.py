@@ -956,13 +956,18 @@ class PconArticleObxGeneratorPage(BasePage):
         self._result_model.set_results(outcome.skus)
         self._update_result_count()
 
+        incomplete = (
+            f"; incomplete for {len(outcome.truncated_articles)} article(s): "
+            f"{', '.join(outcome.truncated_articles)}"
+            if outcome.truncated_articles else ""
+        )
         summary = (
-            f"Generated {len(outcome.skus):,} valid unique SKU(s) from {outcome.configurations:,} configuration(s), "
-            f"{outcome.nodes:,} evaluated node(s)"
-            f", {outcome.pruned} value(s) pruned"
+            f"Generated {len(outcome.skus):,} valid unique SKU(s) from {outcome.configurations:,} configuration(s) "
+            f"across {len(outcome.selected_articles):,} selected article(s), {outcome.nodes:,} evaluated node(s)"
+            f", {outcome.pruned:,} value(s) pruned"
             f"{', ' + str(outcome.invalid) + ' invalid configuration(s) rejected' if outcome.invalid else ''}"
             f"{', ' + str(outcome.duplicates) + ' duplicate SKU(s) removed' if outcome.duplicates else ''}"
-            f"{' (limit reached)' if outcome.truncated else ''}."
+            f"{incomplete}."
         )
         summary += " Pricing not run; filter the list, select SKU rows, then click Price Selected."
         self._generation_status.setText(summary)
