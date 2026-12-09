@@ -192,3 +192,12 @@ def test_ocd_loader_applies_manufacturer_program_scoped_class_override(tmp_path)
         item.category is TextCategory.PROPERTY_NAME and item.source_text == "Overall Width"
         for item in records
     )
+
+
+def test_finish_tokens_take_precedence_over_attribute_name_suffix_but_not_conflicting_descriptions():
+    from data_centre.domains.text_master.ocd_repository_loader import _class_category
+
+    assert _class_category("CUSTOM_ATTRIBUTE_FINISH", []) == "Option"
+    assert _class_category("CUSTOM_FINISH", ["Finishes"]) == "Option"
+    assert _class_category("CUSTOM_FINISH", ["Features"]) == "Unclassified"
+    assert _class_category("CUSTOM_FINISH", ["Miscellaneous"]) == "Unclassified"
