@@ -56,7 +56,7 @@
 
 Run the focused tests with:
 
-    pytest tests/test_data_centre_foundation.py -q
+    pytest tests/test_data_centre_foundation.py tests/test_data_centre_ocd_source_loader.py -q
 
 Then run the full existing suite:
 
