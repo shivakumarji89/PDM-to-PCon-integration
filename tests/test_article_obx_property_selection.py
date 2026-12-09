@@ -1,4 +1,4 @@
-"""QA Article OBX Generator: choose the varying properties; every other property is *shared*.
+"""QA Article OBX Generator: Attribute properties vary by default; other groups are shared.
 
 Vary (ticked)  : the engine enumerates all valid values; it multiplies the SKU count.
 Shared (unticked): it adds no SKUs; its engine-valid values are distributed over the SKUs of the varying space.
@@ -370,20 +370,21 @@ def test_dialog_lists_properties_under_attribute_option_and_visual_groups_that_c
     assert dialog.groups["Attribute"].isHidden() and not dialog.groups["Option"].isHidden()
 
 
-def test_dialog_starts_all_shared_and_each_rows_controls_follow_only_its_own_mode(mt):
+def test_dialog_defaults_attribute_to_vary_and_other_groups_to_shared(mt):
     dialog = _dialog(mt, ["MT1"])
-    assert all(dialog.mode_of(r) == MODE_SHARED for r in dialog.rows)
-    assert all(r.value_box.isEnabled() and not r.source_box.isEnabled() for r in dialog.rows)
+    assert all(dialog.mode_of(r) == MODE_VARY for r in dialog.rows if r.group == "Attribute")
+    assert all(dialog.mode_of(r) == MODE_SHARED for r in dialog.rows if r.group != "Attribute")
+    assert all((not r.value_box.isEnabled()) == (r.group == "Attribute") for r in dialog.rows)
+    assert all(not r.source_box.isEnabled() for r in dialog.rows)
     width, depth, country = _row(dialog, "Width"), _row(dialog, "Depth"), _row(dialog, "Country")
-    _set_mode(width, MODE_VARY)
-    assert not width.value_box.isEnabled() and not width.source_box.isEnabled()      # Vary: neither applies
+    assert not width.value_box.isEnabled() and not width.source_box.isEnabled()      # Attribute starts Vary
     _set_mode(depth, MODE_MATCH)
     assert depth.source_box.isEnabled() and not depth.value_box.isEnabled()          # Match: only the source
-    assert country.value_box.isEnabled() and not country.source_box.isEnabled()      # other rows untouched
+    assert country.value_box.isEnabled() and not country.source_box.isEnabled()      # Shared row remains unchanged
     _set_mode(depth, MODE_SHARED)                                                     # back: shared handling restored
     assert depth.value_box.isEnabled() and not depth.source_box.isEnabled()
-    assert "1 Vary | 2 Shared | 0 Match" in dialog.groups["Attribute"].text(0)
-    assert "6 properties | 1 Vary | 5 Shared | 0 Match" == dialog.summary.text()        # counts span every group
+    assert "2 Vary | 1 Shared | 0 Match" in dialog.groups["Attribute"].text(0)
+    assert "6 properties | 2 Vary | 4 Shared | 0 Match" == dialog.summary.text()        # counts span every group
 
 
 def _shown(dialog):
@@ -395,7 +396,8 @@ def _shown(dialog):
 def test_setting_column_shows_only_the_control_of_the_rows_mode(mt):
     dialog = _shown(_dialog(mt, ["MT1"]))
     row = _row(dialog, "Width")
-    # Shared (default): the Setting dropdown button; ``value_box`` is only its hidden backing combo.
+    _set_mode(row, MODE_SHARED)                                           # switch Attribute from its Vary default
+    # Shared: the Setting dropdown button; ``value_box`` is only its hidden backing combo.
     assert row.stack.currentWidget() is row.setting_button.parentWidget()
     assert row.setting_button.isVisible() and not row.value_box.isVisible()
     _set_mode(row, MODE_MATCH)
@@ -432,6 +434,7 @@ def test_status_and_footer_show_concise_text_and_flag_problems(mt):
     dialog = _shown(_dialog(mt, ["MT1"]))
     assert dialog.error.isHidden()                                          # no empty red box when all is fine
     width, depth = _row(dialog, "Width"), _row(dialog, "Depth")
+    _set_mode(width, MODE_SHARED)                                      # Attribute defaults to Vary; exercise Shared first
     assert width.item.text(3) == "distributed · 3 value(s)"
     _set_mode(width, MODE_VARY)
     assert width.item.text(3) == "varies · 3 value(s)"
@@ -442,7 +445,7 @@ def test_status_and_footer_show_concise_text_and_flag_problems(mt):
     assert dialog.result() != QDialog.DialogCode.Accepted
     depth.source_box.setCurrentIndex(depth.source_box.findData(W))
     assert dialog.error.isHidden() and not depth.item.font(3).bold()
-    assert dialog.summary.text() == "6 properties | 1 Vary | 4 Shared | 1 Match"
+    assert dialog.summary.text() == "6 properties | 2 Vary | 3 Shared | 1 Match"
     assert dialog.generate_button.isVisible() and dialog.cancel_button.isVisible()
     dialog.close()
 
@@ -460,7 +463,7 @@ def test_dialog_returns_vary_shared_and_match_rules_without_manual_values(mt):
     dialog.generate_button.click()
     assert dialog.result() == QDialog.DialogCode.Accepted
     assert {r.key: (r.mode, r.source) for r in dialog.rules()} == {
-        W: (MODE_VARY, ""), D: (MODE_MATCH, W), H: (MODE_SHARED, ""), FIN: (MODE_VARY, ""),
+        W: (MODE_VARY, ""), D: (MODE_MATCH, W), H: (MODE_VARY, ""), FIN: (MODE_VARY, ""),
         EDGE: (MODE_MATCH, FIN), CTRY: (MODE_SHARED, "")}
 
 
@@ -508,7 +511,7 @@ def test_grouping_does_not_change_what_is_generated(mt):
     _set_mode(_row(dialog, "Finish"), MODE_VARY)
     dialog.generate_button.click()
     merged = merge_descriptions([mt.describe("MT1")])
-    expected = build_rules(merged, {**initial_choices(merged), W: VARY, FIN: VARY})
+    expected = build_rules(merged, {**initial_choices(merged), W: VARY, D: VARY, H: VARY, FIN: VARY})
     assert sorted(dialog.rules(), key=lambda r: r.key) == sorted(expected, key=lambda r: r.key)
     assert _finals(_generate(mt, ["MT1"], dialog.rules())) == _finals(_generate(mt, ["MT1"], expected))
 
