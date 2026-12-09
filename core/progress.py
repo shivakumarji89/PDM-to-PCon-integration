@@ -45,6 +45,8 @@ class ProgressReporter(QObject):
     step_changed = Signal(str)
     #: Overall completion as an integer percentage (0-100).
     progress_changed = Signal(int)
+    #: Whether the operation has a meaningful percentage total.
+    indeterminate_changed = Signal(bool)
     #: Aggregate counts: (products, total_products, articles, properties,
     #: property_values, options, option_values, relations).
     counts_changed = Signal(int, int, int, int, int, int, int, int)
@@ -74,6 +76,7 @@ class ProgressReporter(QObject):
         self._last_sec = 0      # last whole second emitted for elapsed/remaining
         self.cancellation_token = CancellationToken()
         self._finished = False
+        self._indeterminate = False
 
         # Ticks several times a second so the bar creeps CONTINUOUSLY toward the
         # next step (instead of jumping on each step) and elapsed/remaining move
@@ -101,6 +104,8 @@ class ProgressReporter(QObject):
         self._display = 0.0
         self._last_sec = 0
         self._finished = False
+        self._indeterminate = False
+        self.indeterminate_changed.emit(False)
         if title:
             self.title_changed.emit(title)
         if subject:
@@ -129,6 +134,21 @@ class ProgressReporter(QObject):
         self.remaining_changed.emit(
             self._estimate_remaining(elapsed, self._committed)
         )
+
+    def set_indeterminate(self, busy: bool = True) -> None:
+        """Use a busy indicator when the operation has no known total workload.
+
+        Elapsed time continues to update, but no synthetic percentage or ETA is
+        produced. The operation becomes determinate again only when finished.
+        """
+        if self._finished:
+            return
+        self._indeterminate = bool(busy)
+        self.indeterminate_changed.emit(self._indeterminate)
+        if self._indeterminate:
+            self.remaining_changed.emit(0)
+        else:
+            self.progress_changed.emit(min(int(self._display * 100), 99))
 
     def note(self, text: str) -> None:
         """Update the step/detail text WITHOUT advancing the step counter.
@@ -164,6 +184,8 @@ class ProgressReporter(QObject):
             success, message = False, "Cancelled by user."
         self._finished = True
         self._timer_control.emit(False)
+        self._indeterminate = False
+        self.indeterminate_changed.emit(False)
         if success:
             self._current_step = self._total_steps
             self._display = 1.0
@@ -241,7 +263,7 @@ class ProgressReporter(QObject):
             avg_step = max(now - self._start_time, 3.0)
         avg_step = max(avg_step, 0.4)
         ceiling = 0.99
-        if self._display < ceiling:
+        if not self._indeterminate and self._display < ceiling:
             # Cross one step-span per average step, damped by how far the creep
             # already leads the committed progress (span/(span+lead) -> slows the
             # further ahead it is), so it eases forward without stalling.
@@ -257,7 +279,7 @@ class ProgressReporter(QObject):
             self._last_sec = sec
             self.elapsed_changed.emit(sec)
             self.remaining_changed.emit(
-                self._estimate_remaining(elapsed, self._committed)
+                0 if self._indeterminate else self._estimate_remaining(elapsed, self._committed)
             )
 
     @staticmethod
