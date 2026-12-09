@@ -18,6 +18,7 @@ from models.property import Property
 from models.property_value import normalize_value_code
 from models.relation_object import RelationObject
 from models.snapshot import Snapshot
+from services.mdb_classification_service import MdbClassificationService
 from services.base_service import BaseService
 from services.engineering.engineering_text_service import text_block_name
 from services.engineering.exported_value_codes import (
@@ -584,9 +585,26 @@ class EngineeringRelationService(BaseService):
 
     @staticmethod
     def _ordered_options(snapshot: Snapshot) -> list:
-        """Options in canonical order: display order, then name."""
+        """Options in canonical order, including Options classified from MDB.
+
+        Native snapshots store options separately. Imported MDB snapshots store
+        both Attribute and Option concepts in snapshot.properties; use the
+        explicit class classification to include those option properties when
+        deriving value-bound relation objects.
+        """
+        options = list(getattr(snapshot, "options", []) or [])
+        if MdbClassificationService.is_mdb_snapshot(snapshot):
+            option_ids = MdbClassificationService.property_ids_for_type(
+                snapshot, "Option"
+            )
+            known_ids = {str(getattr(option, "id", "")) for option in options}
+            options.extend(
+                prop for prop in (getattr(snapshot, "properties", []) or [])
+                if str(getattr(prop, "id", "")) in option_ids
+                and str(getattr(prop, "id", "")) not in known_ids
+            )
         return sorted(
-            snapshot.options,
+            options,
             key=lambda o: (o.display_order is None, o.display_order or 0, o.name or ""),
         )
 
