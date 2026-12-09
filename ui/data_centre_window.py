@@ -183,7 +183,7 @@ class _SeriesScanWorker(QRunnable):
                     "program": group.program,
                     "article_count": group.article_count,
                 } for group in self.groups],
-            })
+            }, progress=lambda name, current, total: self.signals.progress.emit(name, current, total))
             auto_mapping_warning = ""
             try:
                 auto_mapped_count = scanner.apply_exact_matches(result.refresh_run_id)
