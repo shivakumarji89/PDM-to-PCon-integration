@@ -62,15 +62,15 @@ def main() -> None:
     assert by_key[("artlong", "GEPBE")].en == "Long L"
 
     # Property text block uses the underscore-joined name.
-    assert ("property", "Top_Material") in by_key, "missing property Top_Material"
-    assert by_key[("property", "Top_Material")].en == "Top Material"
+    assert ("property", "TopMaterial") in by_key, "missing property TopMaterial"
+    assert by_key[("property", "TopMaterial")].en == "Top Material"
 
     # EVERY coded value produces a propvalue keyed by <Property>_<code>.
-    assert ("propvalue", "Top_Material_M") in by_key, "missing propvalue _M"
-    assert ("propvalue", "Top_Material_W") in by_key, "missing propvalue _W"
-    assert by_key[("propvalue", "Top_Material_M")].en == "Melamine"
+    assert ("propvalue", "TopMaterial_M") in by_key, "missing propvalue _M"
+    assert ("propvalue", "TopMaterial_W") in by_key, "missing propvalue _W"
+    assert by_key[("propvalue", "TopMaterial_M")].en == "Melamine"
     # A value with no code (and no resolved config code) has no propvalue.
-    assert ("propvalue", "Top_Material_") not in by_key, "uncoded value leaked"
+    assert ("propvalue", "TopMaterial_") not in by_key, "uncoded value leaked"
 
     # Options and their coded values are added, keyed by <Option>_<code>.
     assert ("option", "Base_Frame") in by_key, "missing option Base_Frame"
@@ -78,7 +78,7 @@ def main() -> None:
     assert ("optionvalue", "Base_Frame_") not in by_key, "uncoded option leaked"
 
     # ensure_text_blocks is idempotent (preserves the same list / edits).
-    edited = by_key[("property", "Top_Material")]
+    edited = by_key[("property", "TopMaterial")]
     assert service.set_language(edited, "de", "Oberflaeche")
     assert service.ensure_text_blocks(snapshot) is blocks, "ensure re-derived"
     assert edited.de == "Oberflaeche", "edit lost"
@@ -86,15 +86,15 @@ def main() -> None:
     # JSON round-trip preserves the edit.
     restored = snapshot_from_dict(snapshot_to_dict(snapshot))
     r_by_key = {(b.type_code, b.name): b for b in restored.text_blocks}
-    assert r_by_key[("property", "Top_Material")].de == "Oberflaeche", "round-trip lost edit"
+    assert r_by_key[("property", "TopMaterial")].de == "Oberflaeche", "round-trip lost edit"
 
     # Rebuild re-derives (discards edits).
     rebuilt = service.rebuild_text_blocks(snapshot)
     rb = {(b.type_code, b.name): b for b in rebuilt}
-    assert rb[("property", "Top_Material")].de == "", "rebuild kept stale edit"
+    assert rb[("property", "TopMaterial")].de == "", "rebuild kept stale edit"
 
     # Fill-from-EN copies English into empty languages, never overwriting.
-    block = rb[("property", "Top_Material")]
+    block = rb[("property", "TopMaterial")]
     assert service.is_untranslated(block), "fresh block should be untranslated"
     block.fr = "Existant"
     filled = service.fill_empty_from_en([block])
