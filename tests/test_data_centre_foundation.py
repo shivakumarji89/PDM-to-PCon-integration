@@ -577,3 +577,23 @@ def test_incremental_scan_skips_unchanged_draft_mapped_occurrence(service):
     assert incremental.scanned_count == 1
     assert incremental.staged_count == 0
     assert incremental.unchanged_source_count == 1
+
+
+def test_one_standardisation_decision_maps_identical_source_text_across_series(service):
+    master = service.create_draft(TextCategory.PROPERTY_NAME, "Finish")
+    service.approve(master.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    result = scanner.scan([
+        _source_record("Finishes", "PROP.FINISH", series_id="SER-100"),
+        _source_record("Finishes", "PROP.FINISH", series_id="SER-101"),
+    ])
+    stages = scanner.list_staging(result.refresh_run_id)
+    assert len(stages) == 2
+    assert all(row["classification"] == "possible_standardisation" for row in stages)
+
+    scanner.approve_standardisation(stages[0]["staging_id"], master.master_text_id)
+    mapped = scanner.list_staging(result.refresh_run_id)
+
+    assert all(row["review_status"] == "mapped" for row in mapped)
+    assert {row["matched_master_text_id"] for row in mapped} == {master.master_text_id}
+    assert service.statistics()["occurrences"] == 2
