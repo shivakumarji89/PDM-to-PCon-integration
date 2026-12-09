@@ -44,9 +44,13 @@ class PdmSeriesTextSourceLoader:
         self.context = ApplicationContext(config)
         self.pdm_service = self.context.pdm_service
 
-    def list_series(self) -> list[PdmSeriesGroup]:
-        """Return unique PDM ProductRanges, grouped by their stable series ID."""
-        products = self.pdm_service.get_cached_products()
+    def list_series(self, *, force_refresh: bool = False) -> list[PdmSeriesGroup]:
+        """Return unique PDM ProductRanges, optionally refreshing the PDM catalogue cache."""
+        products = (
+            self.pdm_service.get_cached_products(force_refresh=True)
+            if force_refresh
+            else self.pdm_service.get_cached_products()
+        )
         grouped = {}
         for product in products:
             series_id = str(getattr(product, "series_id", "") or "").strip()
