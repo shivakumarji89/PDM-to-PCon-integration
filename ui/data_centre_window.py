@@ -370,6 +370,7 @@ class MultiSeriesScanDialog(QDialog):
     def _on_failed(self, message):
         self._catalog_pending = False
         self._scan_pending = False
+        self.scan_worker = None
         self.table.setEnabled(True)
         self.select_visible.setEnabled(True)
         self.clear_selection.setEnabled(True)
