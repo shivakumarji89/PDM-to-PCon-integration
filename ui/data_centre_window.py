@@ -641,8 +641,8 @@ class DataCentreWindow(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(12, 12, 12, 12)
         note = QLabel(
-            "Review read-only scans launched from the Text workflow or the multi-series PDM scanner. Exact matches can be mapped; "
-            "similar wording always requires an explicit decision."
+            "Review read-only scans launched from the Text workflow or the multi-series PDM scanner. Exact approved matches are linked automatically; "
+            "similar wording and conflicts always require an explicit decision."
         )
         note.setWordWrap(True)
         note.setStyleSheet(f"color:{theme.MUTED};")
