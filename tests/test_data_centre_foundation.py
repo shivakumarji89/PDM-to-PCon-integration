@@ -597,3 +597,26 @@ def test_one_standardisation_decision_maps_identical_source_text_across_series(s
     assert all(row["review_status"] == "mapped" for row in mapped)
     assert {row["matched_master_text_id"] for row in mapped} == {master.master_text_id}
     assert service.statistics()["occurrences"] == 2
+
+def test_incremental_scan_normalizes_padded_source_identity_before_lookup(service):
+    entry = service.create_draft(TextCategory.PROPERTY_NAME, "Width")
+    service.approve(entry.master_text_id, 1)
+    scanner = TextMasterScanService(service.database)
+    padded = TextSourceRecord(
+        category=TextCategory.PROPERTY_NAME,
+        source_text="Width",
+        source_system=" PDM ",
+        series_id=" SER-PADDED ",
+        source_entity_type=" property ",
+        source_entity_id=" PROP.WIDTH ",
+        source_field=" en ",
+    )
+
+    first = scanner.scan([padded], mode="full")
+    assert scanner.apply_exact_matches(first.refresh_run_id) == 1
+
+    incremental = scanner.scan([padded], mode="incremental")
+
+    assert incremental.scanned_count == 1
+    assert incremental.staged_count == 0
+    assert incremental.unchanged_source_count == 1
