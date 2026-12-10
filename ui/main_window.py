@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMenuBar,
     QProgressDialog,
+    QPushButton,
     QToolButton,
     QSplitter,
     QSizePolicy,
@@ -620,10 +621,9 @@ class MainWindow(QMainWindow):
 
     def _configure_maintenance_page_actions(self, steps) -> None:
         """Attach the shared Reload dropdown and module-specific export actions."""
-        from PySide6.QtWidgets import QMessageBox
-
         maintenance_steps = tuple(module_workflows(WorkbenchModule.MAINTENANCE))
-        for step in steps:
+        active_steps = tuple(steps) or tuple(module_workflows(self._active_module))
+        for step in active_steps:
             page = self._pages.get(step)
             header = getattr(page, "header", None) if page is not None else None
             if header is None and page is not None:

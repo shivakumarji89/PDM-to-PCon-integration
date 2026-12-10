@@ -178,6 +178,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._context.engineering_text_service.refresh_text_blocks(
             self._context.active_snapshot
         )
+        self._context.snapshot_manager.mark_modified()
         self.refresh()
 
     def supports_rebuild_workflow(self) -> bool:
@@ -186,7 +187,6 @@ class TextPage(MaintenanceSourceMixin, BasePage):
     def rebuild_workflow(self) -> bool:
         if self.is_mdb_view():
             return False
-        before = len(getattr(self._context.active_snapshot, "text_blocks", []) or [])
         self._context.engineering_text_service.refresh_text_blocks(
             self._context.active_snapshot
         )
