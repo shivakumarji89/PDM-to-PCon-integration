@@ -618,9 +618,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         self._attr_master = QTableWidget(self)
         self._attr_master.setObjectName("classAttributePropertiesTable")
-        self._attr_master.setColumnCount(6)
+        self._attr_master.setColumnCount(5)
         self._attr_master.setHorizontalHeaderLabels(
-            ["Property", "Width", "Type", "Usage", "Text-block", "Relation Object"]
+            ["Property", "Width", "Type", "Usage", "Text-block"]
         )
         self._attr_master.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._attr_master.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -660,7 +660,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         mh = self._attr_master.horizontalHeader()
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in range(1, 6):
+        for col in range(1, 5):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 
@@ -926,7 +926,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             self._attr_master.setCellWidget(row, 3, usage_combo)
 
-            relation = self._prop_relation_object(prop)
             text_block_item = QTableWidgetItem(
                 str(getattr(cls_prop, "text_block", "") or self._text_block(prop.name))
             )
@@ -936,7 +935,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "from this key plus the effective value code."
             )
             self._attr_master.setItem(row, 4, text_block_item)
-            self._attr_master.setItem(row, 5, QTableWidgetItem(relation))
             if comparison_managed:
                 color = status_color or ""
                 for column in range(self._attr_master.columnCount()):
@@ -1370,9 +1368,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._opt_tree.setVisible(False)
 
         self._opt_master = QTableWidget(self)
-        self._opt_master.setColumnCount(7)
+        self._opt_master.setColumnCount(6)
         self._opt_master.setHorizontalHeaderLabels(
-            ["Option", "Width", "Ignore", "Type", "Usage", "Text-block", "Relation Object"]
+            ["Option", "Width", "Ignore", "Type", "Usage", "Text-block"]
         )
         self._opt_master.setColumnHidden(2, True)
         self._opt_master.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -2441,7 +2439,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     "",  # Type (combo)
                     "",  # Usage (combo)
                     text_block,
-                    self._prop_relation_object(prop),
+                    "",  # Property-level relations are not displayed; value rows own relations.
                 ],
             )
             # Dependency marker: green ticked box when the property is dependent
@@ -3653,9 +3651,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "from this key plus the effective value code."
             )
             self._opt_master.setItem(row, 5, text_block_item)
-            self._opt_master.setItem(
-                row, 6, QTableWidgetItem(self._prop_relation_object(option))
-            )
+
 
         self._opt_master.resizeRowsToContents()
         self._opt_values.setRowCount(0)
@@ -4202,7 +4198,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "",  # Type (combo)
                 "",  # Usage (combo)
                 "",  # legacy Text-block column (hidden)
-                self._prop_relation_object(option),
+                "",  # Option-level relations are not displayed; value rows own relations.
                 "",
             ],
         )
