@@ -23,7 +23,9 @@ def test_single_product_option_dependencies_include_range_assigned_parent_values
     assert "FROM ProductOptionValues pov" in query
     assert "FROM ProductRangeOptionValues prov" in query
     assert "INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId" in query
-    assert params == (61741, 61741)
+    assert "FROM ProductAttributeValues pav" in query
+    assert "INNER JOIN DependentAttributeValues dav" in query
+    assert params == (61741, 61741, 61741)
 
 
 def test_bulk_option_dependencies_include_range_assigned_parent_values():
@@ -37,5 +39,8 @@ def test_bulk_option_dependencies_include_range_assigned_parent_values():
     assert "FROM ProductOptionValues pov" in query
     assert "FROM ProductRangeOptionValues prov" in query
     assert "INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId" in query
+    assert "FROM ProductAttributeValues pav" in query
+    assert "INNER JOIN DependentAttributeValues dav" in query
     assert query.count("WHERE p.ProductId IN (?, ?)") == 1
-    assert params == (61741, 61742, 61741, 61742)
+    assert query.count("WHERE pav.ProductId IN (?, ?)") == 1
+    assert params == (61741, 61742) * 3

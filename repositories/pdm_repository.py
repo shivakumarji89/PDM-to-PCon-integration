@@ -863,7 +863,16 @@ class PDMRepository(BaseRepository):
         self, product_id: Any, connection: Any = None
     ) -> list[Any]:
         """DependentOptionValues for a product: option value -> the option value
-        it additionally enables (DPS dependency). Source scoped to product."""
+        it additionally enables (DPS dependency). Source scoped to product.
+
+        A parent option value is one the product *offers*, by any of the three
+        routes :meth:`fetch_products_options` resolves its base set from: a
+        direct ``ProductOptionValues`` assignment, a ``ProductRangeOptionValues``
+        assignment of the product's range, or an option value enabled by one of
+        the product's attribute values (``DependentAttributeValues``). Omitting
+        a route lists its children as options with no edge, so they get no
+        value-level relation.
+        """
         query = (
             "SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
             "FROM DependentOptionValues dov "
@@ -875,11 +884,17 @@ class PDMRepository(BaseRepository):
             "  SELECT prov.OptionValueId "
             "  FROM ProductRangeOptionValues prov "
             "  INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId "
-            "  WHERE p.ProductId = ?"
+            "  WHERE p.ProductId = ? "
+            "  UNION "
+            "  SELECT dav.AdditionalOptionValueId AS OptionValueId "
+            "  FROM ProductAttributeValues pav "
+            "  INNER JOIN DependentAttributeValues dav "
+            "    ON dav.AttributeValueId = pav.AttributeValueId "
+            "  WHERE pav.ProductId = ?"
             ") parent_values ON parent_values.OptionValueId = dov.OptionValueId"
         )
         return self._execute(
-            query, (product_id, product_id), connection=connection
+            query, (product_id, product_id, product_id), connection=connection
         )
 
     def fetch_products_attribute_dependencies(
@@ -911,8 +926,11 @@ class PDMRepository(BaseRepository):
         """Bulk DependentOptionValues for a family: parent option value -> the
         option value it additionally enables, scoped to the given products.
 
-        Drives the fabric/finish value combination tables. Chunked; DISTINCT so
-        edges shared across the family collapse.
+        Drives the fabric/finish value combination tables and the value-level
+        validity preconditions. Parent values use the same three routes as
+        :meth:`fetch_option_option_dependencies`. Chunked (3 IN lists per chunk,
+        within the parameter budget); DISTINCT so edges shared across the family
+        collapse.
         """
         ids = [pid for pid in product_ids if pid is not None]
         rows: list[Any] = []
@@ -929,12 +947,18 @@ class PDMRepository(BaseRepository):
                 "  SELECT p.ProductId, prov.OptionValueId "
                 "  FROM ProductRangeOptionValues prov "
                 "  INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId "
-                f"  WHERE p.ProductId IN ({ph})"
+                f"  WHERE p.ProductId IN ({ph}) "
+                "  UNION "
+                "  SELECT pav.ProductId, dav.AdditionalOptionValueId AS OptionValueId "
+                "  FROM ProductAttributeValues pav "
+                "  INNER JOIN DependentAttributeValues dav "
+                "    ON dav.AttributeValueId = pav.AttributeValueId "
+                f"  WHERE pav.ProductId IN ({ph})"
                 ") parent_values "
                 "  ON parent_values.OptionValueId = dov.OptionValueId"
             )
             rows.extend(
-                self._execute(query, tuple(chunk) * 2, connection=connection)
+                self._execute(query, tuple(chunk) * 3, connection=connection)
             )
         return rows
 
