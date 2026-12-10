@@ -629,9 +629,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         self._attr_master = QTableWidget(self)
         self._attr_master.setObjectName("classAttributePropertiesTable")
-        self._attr_master.setColumnCount(5)
+        self._attr_master.setColumnCount(6)
         self._attr_master.setHorizontalHeaderLabels(
-            ["Property", "Width", "Type", "Usage", "Text-block"]
+            ["Property", "Width", "Type", "Usage", "Text-block", "Relation Object"]
         )
         self._attr_master.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._attr_master.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -671,7 +671,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         mh = self._attr_master.horizontalHeader()
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in range(1, 5):
+        for col in range(1, 6):
             mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 
@@ -950,6 +950,18 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "from this key plus the effective value code."
             )
             self._attr_master.setItem(row, 4, text_block_item)
+
+            # Relations belong to Attribute Values, never to the Property row.
+            # Keep this property-level column visible but intentionally empty.
+            relation_item = QTableWidgetItem("")
+            relation_item.setFlags(
+                Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            )
+            relation_item.setToolTip(
+                "Relations are assigned to individual Attribute Values, not Properties."
+            )
+            self._attr_master.setItem(row, 5, relation_item)
+
             if comparison_managed:
                 color = status_color or ""
                 for column in range(self._attr_master.columnCount()):
