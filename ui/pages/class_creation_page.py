@@ -301,6 +301,7 @@ class _CollapsibleCard(QGroupBox):
     "_apply_sliced",
     "_on_attr_item_changed",
     "_commit_property_inferred",
+    "_reload_options_from_pdm",
     "_on_option_value_changed",
     "_on_option_master_changed",
     "_add_selected_option_value",
@@ -1419,6 +1420,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._opt_values_title = QLabel("Values")
         value_head.addWidget(self._opt_values_title)
         value_head.addStretch(1)
+        self._reload_options_btn = QPushButton("Reload Options", value_panel)
+        self._reload_options_btn.setToolTip(
+            "Re-fetch options and their values from PDM for the articles selected in the Articles workspace."
+        )
+        self._reload_options_btn.clicked.connect(self._reload_options_from_pdm)
+        value_head.addWidget(self._reload_options_btn)
         vl.addLayout(value_head)
         vl.addWidget(self._opt_values, 1)
 
@@ -3449,6 +3456,50 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if item is None or item.childCount() == 0:
             return
         item.setExpanded(not item.isExpanded())
+
+    def _reload_options_from_pdm(self) -> None:
+        """Refresh PDM options for the articles selected in the Articles workspace."""
+        if self.is_mdb_view():
+            return
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            QMessageBox.information(self, "Reload Options", "Load a PDM product first.")
+            return
+        window = self.window()
+        articles_page = next(
+            (page for page in (getattr(window, "_pages", {}) or {}).values()
+             if callable(getattr(page, "selected_export_article_ids", None))),
+            None,
+        )
+        selected_ids = (
+            articles_page.selected_export_article_ids() if articles_page is not None else set()
+        )
+        if not selected_ids:
+            QMessageBox.information(
+                self, "Reload Options",
+                "Select one or more articles in the Articles workspace first.",
+            )
+            return
+        try:
+            result = self._context.pdm_service.reload_options_for_articles(
+                snapshot, selected_ids
+            )
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Reload Options", f"Could not reload options from PDM:\\n{exc}"
+            )
+            return
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self, "Reload Options",
+                result.get("message", "PDM option reload failed."),
+            )
+            return
+        self._context.snapshot_manager.mark_modified()
+        self.refresh()
+        QMessageBox.information(
+            self, "Reload Options", result.get("message", "Options reloaded from PDM.")
+        )
 
     def _on_option_master_selected(self) -> None:
         if self._populating:

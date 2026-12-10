@@ -17,6 +17,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from core.errors import PDMError
 from models.article import Article
@@ -651,6 +652,160 @@ class PDMService(BaseService):
         snapshot.article_prefix_length = self._index_article_prefix_lengths(
             prefix_rows, master_rows
         )
+
+    def reload_options_for_articles(
+        self, snapshot: Snapshot | None, selected_article_ids
+    ) -> dict[str, object]:
+        """Re-fetch PDM options/values for the selected articles' products only.
+
+        PDM remains read-only. Engineering class assignments and locally authored
+        values are kept separate and are not replaced by this source refresh.
+        """
+        if snapshot is None:
+            return {"ok": False, "message": "No active snapshot is loaded."}
+        selected = {str(value) for value in (selected_article_ids or set()) if str(value)}
+        articles = {
+            str(article.id): article for article in (snapshot.articles or [])
+            if getattr(article, "id", None) is not None
+        }
+        selected.intersection_update(articles)
+        if not selected:
+            return {"ok": False, "message": "The selected article IDs are not in the active snapshot."}
+        product_ids = sorted({
+            str(getattr(articles[article_id], "product_id", "") or "")
+            for article_id in selected
+            if getattr(articles[article_id], "product_id", None)
+        })
+        if not product_ids:
+            return {"ok": False, "message": "The selected articles have no linked PDM Product IDs."}
+
+        # Family/session products normally share the loaded catalogue. Keep the
+        # same catalogue gate used by the original PDM load.
+        catalogue_id = getattr(snapshot.product, "catalogue_id", None)
+        catalogue_by_product = {product_id: catalogue_id for product_id in product_ids}
+        connection = None
+        try:
+            connection = self.repository.get_connection()
+            option_rows = self.repository.fetch_products_options(
+                product_ids,
+                catalogue_by_product=catalogue_by_product if catalogue_id is not None else None,
+                connection=connection,
+            )
+            dependency_rows = self.repository.fetch_products_option_dependencies(
+                product_ids, connection=connection
+            )
+        except PDMError as error:
+            return {"ok": False, "message": str(error)}
+        finally:
+            if connection is not None:
+                connection.close()
+
+        rows_by_product: dict[str, list] = defaultdict(list)
+        for row in option_rows:
+            rows_by_product[str(row.ProductId)].append(row)
+        refreshed_options: list[Option] = []
+        refreshed_values: list[OptionValue] = []
+        seen_options: dict[str, Option] = {}
+        seen_values: set[str] = set()
+        refreshed_product_value_ids: dict[str, list[str]] = {}
+        for product_id in product_ids:
+            rows = rows_by_product.get(product_id, [])
+            options, _values = self._map_options(rows)
+            self._merge_options(
+                SimpleNamespace(options=refreshed_options, option_values=refreshed_values),
+                options, seen_options, seen_values,
+            )
+            refreshed_product_value_ids[product_id] = list(dict.fromkeys(
+                str(row.OptionValueId) for row in rows
+                if getattr(row, "OptionValueId", None) is not None
+            ))
+
+        old_options = {str(option.id): option for option in (snapshot.options or [])}
+        old_values = {
+            str(value.id): value
+            for option in (snapshot.options or [])
+            for value in (getattr(option, "values", []) or [])
+            if getattr(value, "id", None) is not None
+        }
+        for option in refreshed_options:
+            old_option = old_options.get(str(option.id))
+            if old_option is not None:
+                option.selected = bool(getattr(old_option, "selected", False))
+            for value in option.values:
+                old_value = old_values.get(str(value.id))
+                if old_value is not None:
+                    value.selected = bool(getattr(old_value, "selected", False))
+
+        # Retain source values belonging only to products outside this refresh.
+        old_product_links = getattr(snapshot, "product_option_value_ids", {}) or {}
+        unselected_product_ids = set(old_product_links) - set(product_ids)
+        retained_value_ids = {
+            str(value_id)
+            for product_id in unselected_product_ids
+            for value_id in old_product_links.get(product_id, [])
+        }
+        retained_options_by_id: dict[str, Option] = {}
+        for old_option in (snapshot.options or []):
+            kept = [
+                value for value in (old_option.values or [])
+                if str(getattr(value, "id", "")) in retained_value_ids
+            ]
+            if kept:
+                retained_options_by_id[str(old_option.id)] = Option(
+                    id=old_option.id, code=old_option.code, name=old_option.name,
+                    display_order=old_option.display_order, is_fabric=old_option.is_fabric,
+                    selected=getattr(old_option, "selected", False), values=kept,
+                )
+        merged_by_id = dict(retained_options_by_id)
+        for option in refreshed_options:
+            key = str(option.id)
+            existing = merged_by_id.get(key)
+            if existing is None:
+                merged_by_id[key] = option
+                continue
+            existing_value_ids = {str(value.id) for value in existing.values}
+            existing.values.extend(
+                value for value in option.values if str(value.id) not in existing_value_ids
+            )
+            existing.values.sort(key=lambda value: (
+                value.display_order is None, value.display_order or 0
+            ))
+            existing.selected = bool(getattr(option, "selected", False)) or existing.selected
+        snapshot.options = list(merged_by_id.values())
+        snapshot.option_values = [
+            value for option in snapshot.options for value in option.values
+        ]
+        snapshot.product_option_value_ids = dict(old_product_links)
+        snapshot.product_option_value_ids.update(refreshed_product_value_ids)
+
+        # Replace dependency edges for refreshed parent values; retain edges for
+        # products outside this selected-article scope.
+        refreshed_parent_ids = {
+            str(value_id) for values in refreshed_product_value_ids.values()
+            for value_id in values
+        }
+        dependencies = {
+            str(parent): set(str(child) for child in children)
+            for parent, children in (getattr(snapshot, "option_option_dependencies", {}) or {}).items()
+            if str(parent) not in refreshed_parent_ids
+        }
+        for row in dependency_rows:
+            parent = getattr(row, "OptionValueId", None)
+            child = getattr(row, "AdditionalOptionValueId", None)
+            if parent is not None and child is not None:
+                dependencies.setdefault(str(parent), set()).add(str(child))
+        snapshot.option_option_dependencies = {
+            parent: sorted(children) for parent, children in dependencies.items()
+        }
+        self.context.engineering_reduction_service.materialize_article_sets(snapshot)
+        return {
+            "ok": True,
+            "message": (
+                f"Reloaded {len(snapshot.options)} options and "
+                f"{len(snapshot.option_values)} option values from PDM "
+                f"for {len(selected)} selected article(s)."
+            ),
+        }
 
     @staticmethod
     def _merge_properties(
