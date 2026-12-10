@@ -102,7 +102,7 @@ class EngineeringRelationServiceTests(unittest.TestCase):
         )
         snapshot.relation_objects = [imported, previously_derived]
         newly_derived = RelationObject(
-            name="B_FABRIC_COLOUR_1FD",
+            name="b_fabric_colour_1fd",
             type_code="1",
             domain="C",
             body="(SPECIFIED Fabric Type) AND (Fabric Type IN ('1FD'))",
@@ -128,8 +128,23 @@ class EngineeringRelationServiceTests(unittest.TestCase):
         self.assertEqual(previously_derived.value_ids, ["194788", "194789"])
         self.assertIn(another, result)
         self.assertEqual(
-            [rel.name for rel in result].count("B_FABRIC_COLOUR_1FD"), 1
+            sum(rel.name.casefold() == "b_fabric_colour_1fd" for rel in result), 1
         )
+
+    def test_relation_names_by_value_deduplicates_case_variants(self):
+        snapshot = Snapshot(relation_objects=[
+            RelationObject(
+                name="B_WORKTOP_FINISH_SM", type_code="1", domain="C",
+                value_ids=["finish-sm"],
+            ),
+            RelationObject(
+                name="B_WorktopFinish_SM", type_code="1", domain="C",
+                value_ids=["finish-sm"],
+            ),
+        ])
+        names = EngineeringRelationService(_RelationContext()).relation_names_by_value(snapshot)
+
+        self.assertEqual(names["finish-sm"], "B_WORKTOP_FINISH_SM")
 
     def test_universal_value_has_no_relation_classification(self):
         snapshot = _relation_snapshot()
