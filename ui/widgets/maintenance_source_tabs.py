@@ -280,6 +280,12 @@ class MaintenanceSourceMixin:
             button = getattr(self, name, None)
             if button is None:
                 continue
+            # Page headers may be rebuilt by the workflow shell. Qt then
+            # deletes their child buttons but Python attributes can outlive
+            # the C++ widgets; never call methods on those stale wrappers.
+            if not shiboken6.isValid(button):
+                setattr(self, name, None)
+                continue
             button.setVisible(maintenance)
             button.setEnabled(enabled)
 
