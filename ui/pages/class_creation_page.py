@@ -123,44 +123,8 @@ _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
 
 
 def _style_class_creation_combo(combo: QComboBox) -> QComboBox:
-    """Apply one control height and visual pattern while preserving each dropdown's width."""
+    """Apply the application-wide dropdown height without overriding global styling."""
     combo.setFixedHeight(36)
-    combo.setStyleSheet(
-        f"""
-        QComboBox {{
-            min-height: 36px;
-            max-height: 36px;
-            padding: 0 8px;
-            background-color: {theme.SURFACE};
-            color: {theme.INK};
-            border: 1px solid {theme.LINE};
-            border-radius: 7px;
-        }}
-        QComboBox:hover {{
-            border-color: {theme.ACCENT};
-        }}
-        QComboBox:focus {{
-            border: 1px solid {theme.ACCENT};
-        }}
-        QComboBox::drop-down {{
-            subcontrol-origin: padding;
-            subcontrol-position: top right;
-            width: 24px;
-            border: none;
-            border-left: 1px solid {theme.LINE};
-            border-top-right-radius: 7px;
-            border-bottom-right-radius: 7px;
-            background-color: {theme.SURFACE};
-        }}
-        QComboBox QAbstractItemView {{
-            background-color: {theme.SURFACE};
-            color: {theme.INK};
-            border: 1px solid {theme.LINE};
-            selection-background-color: {theme.ACCENT};
-            selection-color: white;
-        }}
-        """
-    )
     return combo
 
 
