@@ -173,6 +173,27 @@ class TextPage(MaintenanceSourceMixin, BasePage):
     def _lockable_widgets(self) -> list:
         return [getattr(self, "_fill_btn", None), getattr(self, "_scan_master_btn", None), getattr(self, "_table", None)]
 
+    def reload_workflow(self) -> None:
+        """Refresh derived text keys while preserving saved translations and edits."""
+        self._context.engineering_text_service.refresh_text_blocks(
+            self._context.active_snapshot
+        )
+        self.refresh()
+
+    def supports_rebuild_workflow(self) -> bool:
+        return not self.is_mdb_view()
+
+    def rebuild_workflow(self) -> bool:
+        if self.is_mdb_view():
+            return False
+        before = len(getattr(self._context.active_snapshot, "text_blocks", []) or [])
+        self._context.engineering_text_service.refresh_text_blocks(
+            self._context.active_snapshot
+        )
+        self._context.snapshot_manager.mark_modified()
+        self.refresh()
+        return True
+
     def refresh(self) -> None:
         if self._begin_refresh():
             return

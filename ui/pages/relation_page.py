@@ -278,6 +278,25 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             )
         ]
 
+    def reload_workflow(self) -> None:
+        """Re-derive generated relations and value tables, retaining authored data."""
+        self.rebuild_workflow()
+        self.refresh()
+
+    def supports_rebuild_workflow(self) -> bool:
+        return not self.is_mdb_view()
+
+    def rebuild_workflow(self) -> bool:
+        if self.is_mdb_view():
+            return False
+        snapshot = self._context.active_snapshot
+        self._context.engineering_relation_service.rebuild_relation_objects(snapshot)
+        # Relation rebuild intentionally drops generated TABLE() constraints;
+        # regenerate the tables afterwards so only current constraints return.
+        self._context.engineering_value_table_service.rebuild_value_tables(snapshot)
+        self._context.snapshot_manager.mark_modified()
+        return True
+
     def refresh(self) -> None:
         if self._begin_refresh():
             return
@@ -567,15 +586,8 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
                 return
 
     def _on_rebuild(self) -> None:
-        self._context.engineering_relation_service.rebuild_relation_objects(
-            self._context.active_snapshot
-        )
-        # Re-add the value-table TABLE() constraints dropped by the rebuild.
-        self._context.engineering_value_table_service.rebuild_value_tables(
-            self._context.active_snapshot
-        )
-        self._context.snapshot_manager.mark_modified()
-        self.refresh()
+        if self.rebuild_workflow():
+            self.refresh()
 
     def _on_view_value_table(self) -> None:
         """Preview the OCD value combination tables + TABLE() constraints derived

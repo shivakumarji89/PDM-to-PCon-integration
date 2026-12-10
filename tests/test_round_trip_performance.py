@@ -161,7 +161,8 @@ def test_header_reload_button_uses_the_explicit_reload():
     from pathlib import Path
 
     source = (Path(__file__).resolve().parents[1] / "ui" / "main_window.py").read_text(encoding="utf-8")
-    assert 'getattr(page, "reload_source", page.refresh)' in source
+    assert "page.reload_workflow()" in source
+    assert "getattr(page, \"reload_source\"" not in source
 
 
 # ------------------------------------------------------------------- OBX Validation

@@ -202,12 +202,11 @@ def test_database_selector_lives_on_home_page_and_header_drops_pdm_status(app):
         for page in maintenance_pages:
             if getattr(page, "header", None) is None or not hasattr(page.header, "add_action"):
                 continue
+            assert not page._workflow_reload_button.isHidden()
+            menu_labels = [action.text() for action in page._workflow_reload_menu.actions()]
+            assert "Reload Workflow" in menu_labels
             if page is window._pages[WorkflowStep.PRODUCT]:
-                # The Product page omits the redundant Reload and offers Refresh PDM instead.
-                assert not hasattr(page, "_maintenance_reload_button")
-                assert not page._maintenance_refresh_pdm_button.isHidden()
-            else:
-                assert not page._maintenance_reload_button.isHidden()
+                assert "Refresh PDM" in menu_labels
             assert not page._maintenance_export_mdb_button.isHidden()
 
     finally:

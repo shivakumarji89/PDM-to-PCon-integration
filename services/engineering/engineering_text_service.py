@@ -69,14 +69,38 @@ class EngineeringTextService(BaseService):
                 block.set_language("en", text)
         return block
 
-    def rebuild_text_blocks(self, snapshot: Snapshot | None) -> list[TextBlock]:
-        """Force a fresh derivation, discarding any prior blocks (and edits)."""
+    def refresh_text_blocks(self, snapshot: Snapshot | None) -> list[TextBlock]:
+        """Merge newly-derived text keys into a saved project without losing edits.
+
+        Existing blocks and translations are retained. Property-backed Options
+        are reclassified from the legacy property/propvalue keys when the
+        engineering class identifies them as Options.
+        """
         if snapshot is None:
             return []
-        snapshot.text_blocks = self.build_text_blocks(snapshot)
-        return snapshot.text_blocks
+        existing = list(snapshot.text_blocks or [])
+        by_key = {(b.type_code, b.name.casefold()): b for b in existing}
+        legacy_types = {
+            "option": "property",
+            "optionvalue": "propvalue",
+        }
+        for generated in self.build_text_blocks(snapshot):
+            key = (generated.type_code, generated.name.casefold())
+            block = by_key.get(key)
+            if block is None and generated.type_code in legacy_types:
+                legacy_key = (legacy_types[generated.type_code], generated.name.casefold())
+                block = by_key.pop(legacy_key, None)
+                if block is not None:
+                    block.type_code = generated.type_code
+                    by_key[key] = block
+            if block is None:
+                block = generated
+                existing.append(block)
+                by_key[key] = block
+        snapshot.text_blocks = existing
+        return existing
 
-    def build_text_blocks(self, snapshot: Snapshot) -> list[TextBlock]:
+    def rebuild_text_blocks(self, snapshot: Snapshot) -> list[TextBlock]:
         """Derive text blocks from the snapshot's articles, properties and
         property values. Deterministic and de-duplicated by (type_code, name)."""
         blocks: list[TextBlock] = []

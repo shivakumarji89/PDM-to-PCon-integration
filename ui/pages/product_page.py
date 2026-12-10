@@ -1195,6 +1195,14 @@ class ProductPage(BasePage):
         )
         self._pool.start(worker)
 
+    def reload_workflow(self) -> None:
+        """Reload the hierarchy from the local cache without querying PDM."""
+        self._load_navigator(force_refresh=False)
+
+    def refresh_pdm(self) -> None:
+        """Explicitly fetch the latest product hierarchy from PDM."""
+        self._on_refresh_hierarchy()
+
     def _on_refresh_hierarchy(self) -> None:
         # The button always re-syncs from PDM and rewrites the local cache.
         self._load_navigator(force_refresh=True)

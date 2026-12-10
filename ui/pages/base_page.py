@@ -126,6 +126,26 @@ class BasePage(QWidget):
     def refresh(self) -> None:
         """Reload the page from the active snapshot. Overridden by pages."""
 
+    def reload_workflow(self) -> None:
+        """Reload this workflow from the active in-memory source, never PDM."""
+        self.refresh()
+
+    def supports_rebuild_workflow(self) -> bool:
+        """Whether this workflow exposes a safe derived-data rebuild action."""
+        return False
+
+    def rebuild_workflow(self) -> bool:
+        """Rebuild derived workflow data. Pages opt in and own retention rules."""
+        return False
+
+    def supports_reset_workflow(self) -> bool:
+        """Whether this workflow implements a safe, page-scoped reset."""
+        return False
+
+    def reset_workflow(self) -> bool:
+        """Reset this workflow only. Must never clear the shared project snapshot."""
+        return False
+
     def is_ready(self) -> bool:
         """Whether this workspace is satisfied enough to continue."""
         return True

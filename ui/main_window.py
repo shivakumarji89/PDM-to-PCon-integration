@@ -20,8 +20,10 @@ from PySide6.QtWidgets import (
     QFrame,
     QLabel,
     QMainWindow,
+    QMenu,
     QMenuBar,
     QProgressDialog,
+    QToolButton,
     QSplitter,
     QSizePolicy,
     QStatusBar,
@@ -617,47 +619,85 @@ class MainWindow(QMainWindow):
 
 
     def _configure_maintenance_page_actions(self, steps) -> None:
-        """Add workflow actions, omitting redundant Reload on the Product page."""
-        from PySide6.QtWidgets import QPushButton
+        """Attach the shared Reload dropdown and module-specific export actions."""
+        from PySide6.QtWidgets import QMessageBox
 
         maintenance_steps = tuple(module_workflows(WorkbenchModule.MAINTENANCE))
-        for step in maintenance_steps:
+        for step in steps:
             page = self._pages.get(step)
             header = getattr(page, "header", None) if page is not None else None
             if header is None and page is not None:
-                # Articles replaces its base header with a lazily-created shell
-                # header. Reattach the same persistent buttons when that happens.
+                # Articles may create its shell header lazily on first activation.
                 header = getattr(page, "_shell_header", None)
             if header is None or not hasattr(header, "add_action"):
                 continue
 
-            if step != WorkflowStep.PRODUCT and not hasattr(page, "_maintenance_reload_button"):
-                reload_button = QPushButton("↻  Reload", page)
-                reload_button.setToolTip("Reload this workflow from the current Maintenance snapshot")
-                # A page may distinguish the explicit Reload from the automatic
-                # refresh (Pricing Relation re-reads PDM only on Reload).
-                reload_button.clicked.connect(getattr(page, "reload_source", page.refresh))
-                page._maintenance_reload_button = reload_button
-            if step == WorkflowStep.PRODUCT and not hasattr(page, "_maintenance_refresh_pdm_button"):
-                refresh_pdm_button = QPushButton("↻  Refresh PDM", page)
-                refresh_pdm_button.setToolTip(
-                    "Fetch the latest Catalogue → Category → Product hierarchy from PDM "
-                    "and update the local product cache."
+            if not hasattr(page, "_workflow_reload_button"):
+                reload_button = QToolButton(page)
+                reload_button.setText("↻  Reload")
+                reload_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                reload_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+                reload_button.setToolTip(
+                    "Reload this workflow from the current project snapshot. "
+                    "Does not fetch PDM data or discard saved edits."
                 )
-                refresh_pdm_button.clicked.connect(page._on_refresh_hierarchy)
-                page._maintenance_refresh_pdm_button = refresh_pdm_button
-            if not hasattr(page, "_maintenance_export_mdb_button"):
+                reload_button.clicked.connect(
+                    lambda _checked=False, target=page: self._reload_workflow(target)
+                )
+                menu = QMenu(reload_button)
+                reload_action = menu.addAction("Reload Workflow")
+                reload_action.setToolTip("Refresh from the current project snapshot.")
+                reload_action.triggered.connect(
+                    lambda _checked=False, target=page: self._reload_workflow(target)
+                )
+
+                if page.supports_rebuild_workflow():
+                    menu.addSeparator()
+                    rebuild_action = menu.addAction("Rebuild Derived Data")
+                    rebuild_action.setToolTip(
+                        "Regenerate this workflow's derived data while retaining authored records."
+                    )
+                    rebuild_action.triggered.connect(
+                        lambda _checked=False, target=page: self._rebuild_workflow(target)
+                    )
+
+                refresh_pdm = getattr(page, "refresh_pdm", None)
+                if callable(refresh_pdm):
+                    menu.addSeparator()
+                    pdm_action = menu.addAction("Refresh PDM")
+                    pdm_action.setToolTip("Fetch the latest source data from PDM.")
+                    pdm_action.triggered.connect(refresh_pdm)
+
+                if page.supports_reset_workflow():
+                    menu.addSeparator()
+                    reset_action = menu.addAction("Reset Workflow")
+                    reset_action.setToolTip(
+                        "Reset this workflow only. Other project data will be preserved."
+                    )
+                    reset_action.triggered.connect(
+                        lambda _checked=False, target=page: self._reset_workflow(target)
+                    )
+
+                reload_button.setMenu(menu)
+                page._workflow_reload_button = reload_button
+                page._workflow_reload_menu = menu
+
+            # Keep export controls limited to the ProductStudio/Maintenance module.
+            if step in maintenance_steps and not hasattr(page, "_maintenance_export_mdb_button"):
                 export_button = QPushButton("⇩  Export to MDB", page)
-                export_button.setToolTip("Export selected Articles or the current workflow snapshot to MDB")
+                export_button.setToolTip(
+                    "Export selected Articles or the current workflow snapshot to MDB"
+                )
                 export_handler = getattr(page, "_on_export_component_mdb", None)
                 if step == WorkflowStep.PRICING and hasattr(page, "_on_export_prices"):
                     export_handler = page._on_export_prices
                 elif step == WorkflowStep.PRICING_RELATION:
                     export_handler = lambda _checked=False, page=page: self._on_export_varcond_relations_mdb(page)
                 elif step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
-                    # Product uses the incremental Product exporter, never the full-MDB handler.
                     export_button.setText("⇩  Export Product Data")
-                    export_button.setToolTip("Export Product data to both OCD and ODB MDBs in one action")
+                    export_button.setToolTip(
+                        "Export Product data to both OCD and ODB MDBs in one action"
+                    )
                     export_handler = lambda _checked=False, page=page: page._on_export_product_to_mdb()
                 if not callable(export_handler):
                     export_handler = self._on_export_mdb
@@ -666,15 +706,53 @@ class MainWindow(QMainWindow):
                 if step == WorkflowStep.PRICING and hasattr(page, "_restore_export_buttons"):
                     page._restore_export_buttons()
 
-            # A page may replace its header (Articles does this on first shell
-            # activation). Attach the existing buttons once to the current header.
-            if getattr(page, "_maintenance_actions_header", None) is not header:
-                if step != WorkflowStep.PRODUCT:
-                    header.add_action(page._maintenance_reload_button, "secondary")
-                if step == WorkflowStep.PRODUCT:
-                    header.add_action(page._maintenance_refresh_pdm_button, "secondary")
-                header.add_action(page._maintenance_export_mdb_button, "secondary")
-                page._maintenance_actions_header = header
+            if getattr(page, "_workflow_actions_header", None) is not header:
+                header.add_action(page._workflow_reload_button, "secondary")
+                if step in maintenance_steps:
+                    header.add_action(page._maintenance_export_mdb_button, "secondary")
+                page._workflow_actions_header = header
+
+    def _reload_workflow(self, page: BasePage) -> None:
+        """Run the page's non-destructive reload contract and report failures."""
+        try:
+            page.reload_workflow()
+        except Exception as error:  # keep the workflow usable after a failed refresh
+            self.statusBar().showMessage(f"Reload failed: {error}", 8000)
+            return
+        self.statusBar().showMessage(f"{page.title} reloaded", 4000)
+
+    def _rebuild_workflow(self, page: BasePage) -> None:
+        """Run an opted-in derived-data rebuild with failure feedback."""
+        try:
+            if page.rebuild_workflow():
+                self._reload_workflow_view(page)
+                self.statusBar().showMessage(f"{page.title} derived data rebuilt", 5000)
+        except Exception as error:
+            self.statusBar().showMessage(f"Rebuild failed: {error}", 8000)
+
+    def _reset_workflow(self, page: BasePage) -> None:
+        """Confirm and run a page-scoped reset; the page owns its reset semantics."""
+        from PySide6.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            self,
+            "Reset Workflow",
+            f"Reset {page.title}? This affects this workflow only and cannot be undone.",
+            QMessageBox.StandardButton.Reset | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Reset:
+            return
+        try:
+            if page.reset_workflow():
+                self._reload_workflow_view(page)
+                self.statusBar().showMessage(f"{page.title} reset", 5000)
+        except Exception as error:
+            self.statusBar().showMessage(f"Reset failed: {error}", 8000)
+
+    @staticmethod
+    def _reload_workflow_view(page: BasePage) -> None:
+        page.refresh()
 
     def _refresh_app_header(self) -> None:
         """Header indicators from existing application state (no new queries)."""
