@@ -677,6 +677,16 @@ class MainWindow(QMainWindow):
                     pdm_action.setToolTip("Fetch the latest source data from PDM.")
                     pdm_action.triggered.connect(refresh_pdm)
 
+                if step == WorkflowStep.CLASS_CREATION:
+                    reload_options = getattr(page, "_reload_options_from_pdm", None)
+                    if callable(reload_options):
+                        menu.addSeparator()
+                        reload_options_action = menu.addAction("Reload Options")
+                        reload_options_action.setToolTip(
+                            "Reload option values and dependencies from PDM, with progress."
+                        )
+                        reload_options_action.triggered.connect(reload_options)
+
                 if page.supports_reset_workflow():
                     menu.addSeparator()
                     reset_action = menu.addAction("Reset Workflow")
