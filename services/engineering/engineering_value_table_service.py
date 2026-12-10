@@ -76,13 +76,7 @@ class EngineeringValueTableService(BaseService):
                 snapshot.relation_objects.append(RelationObject(
                     name=name, type_code="4", domain="C", order=100, body=body,
                 ))
-            elif not (
-                getattr(existing, "rel_obj_id", "")
-                or getattr(existing, "relation_id", "")
-                or getattr(existing, "authored", False)
-            ):
-                # Generated constraints are refreshed; imported or hand-authored
-                # records with the same name remain untouched.
+            else:
                 existing.body = body
 
     def build_property_table(

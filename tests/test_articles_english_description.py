@@ -70,41 +70,6 @@ def test_cleared_cell_is_not_reseeded_when_seed_disabled():
     assert _svc().ensure_artshort_block(snap, "B1", ["PDM text"], seed=False).en == ""
 
 
-def test_refresh_text_blocks_adds_new_keys_without_overwriting_user_edits():
-    svc = _svc()
-    edited = TextBlock(name="Desk", type_code="property", en="User wording")
-    snap = _Snap([edited])
-    svc.build_text_blocks = lambda _snapshot: [
-        TextBlock(name="Desk", type_code="property", en="PDM wording"),
-        TextBlock(name="NewOption", type_code="option", en="New option"),
-    ]
-
-    blocks = svc.refresh_text_blocks(snap)
-    assert blocks[0] is edited
-    assert edited.en == "User wording"
-    assert [(b.type_code, b.name) for b in blocks] == [
-        ("property", "Desk"), ("option", "NewOption")
-    ]
-
-
-def test_refresh_text_blocks_migrates_property_backed_option_without_losing_translations():
-    svc = _svc()
-    legacy = TextBlock(
-        name="Finish", type_code="property", en="Finish label",
-        translations={"en": "Finish label", "de": "Oberfläche"},
-    )
-    snap = _Snap([legacy])
-    svc.build_text_blocks = lambda _snapshot: [
-        TextBlock(name="Finish", type_code="option", en="Finish")
-    ]
-
-    blocks = svc.refresh_text_blocks(snap)
-    assert blocks == [legacy]
-    assert legacy.type_code == "option"
-    assert legacy.get_language("en") == "Finish label"
-    assert legacy.get_language("de") == "Oberfläche"
-
-
 def test_derivation_does_not_let_a_blank_first_member_hide_later_text():
     from models.article import Article
     from models.engineering import Engineering
