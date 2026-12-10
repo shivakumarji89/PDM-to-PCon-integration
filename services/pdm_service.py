@@ -654,7 +654,7 @@ class PDMService(BaseService):
         )
 
     def reload_options_for_articles(
-        self, snapshot: Snapshot | None, selected_article_ids
+        self, snapshot: Snapshot | None, selected_article_ids, progress_callback=None
     ) -> dict[str, object]:
         """Re-fetch PDM options/values for the selected articles' products only.
 
@@ -685,12 +685,18 @@ class PDMService(BaseService):
         catalogue_by_product = {product_id: catalogue_id for product_id in product_ids}
         connection = None
         try:
+            if progress_callback is not None:
+                progress_callback("Connecting to PDM...", 1)
             connection = self.repository.get_connection()
+            if progress_callback is not None:
+                progress_callback("Loading option values...", 2)
             option_rows = self.repository.fetch_products_options(
                 product_ids,
                 catalogue_by_product=catalogue_by_product if catalogue_id is not None else None,
                 connection=connection,
             )
+            if progress_callback is not None:
+                progress_callback("Loading option dependencies...", 3)
             dependency_rows = self.repository.fetch_products_option_dependencies(
                 product_ids, connection=connection
             )
@@ -700,6 +706,8 @@ class PDMService(BaseService):
             if connection is not None:
                 connection.close()
 
+        if progress_callback is not None:
+            progress_callback("Merging options and preserving existing selections...", 4)
         rows_by_product: dict[str, list] = defaultdict(list)
         for row in option_rows:
             rows_by_product[str(row.ProductId)].append(row)
