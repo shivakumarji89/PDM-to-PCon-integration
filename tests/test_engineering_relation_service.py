@@ -1,6 +1,7 @@
 """Tests for Relation Object validity classification and MDB identity/binding export."""
 
 import unittest
+from unittest.mock import patch
 
 from models.article_set import ArticleSet, SetAttribute, SetValue
 from models.engineering import Engineering
@@ -87,6 +88,49 @@ def _relation_snapshot() -> Snapshot:
 
 
 class EngineeringRelationServiceTests(unittest.TestCase):
+    def test_ensure_relation_objects_adds_new_relations_without_dropping_existing(self):
+        snapshot = Snapshot()
+        imported = RelationObject(
+            name="Imported", rel_obj_id="10", relation_id="20", body="AUTHORED"
+        )
+        previously_derived = RelationObject(
+            name="B_FABRIC_COLOUR_1FD",
+            type_code="1",
+            domain="C",
+            body="(SPECIFIED Fabric Type) AND (Fabric Type IN ('1FD'))",
+            value_ids=["194788"],
+        )
+        snapshot.relation_objects = [imported, previously_derived]
+        newly_derived = RelationObject(
+            name="B_FABRIC_COLOUR_1FD",
+            type_code="1",
+            domain="C",
+            body="(SPECIFIED Fabric Type) AND (Fabric Type IN ('1FD'))",
+            value_ids=["194789"],
+        )
+        another = RelationObject(
+            name="B_FABRIC_COLOUR_2FD",
+            type_code="1",
+            domain="C",
+            body="(SPECIFIED Fabric Type) AND (Fabric Type IN ('2FD'))",
+            value_ids=["194790"],
+        )
+        service = EngineeringRelationService(_RelationContext())
+
+        with patch.object(
+            service, "build_relation_objects",
+            return_value=[imported, newly_derived, another],
+        ):
+            result = service.ensure_relation_objects(snapshot)
+
+        self.assertIs(result[0], imported)
+        self.assertIs(result[1], previously_derived)
+        self.assertEqual(previously_derived.value_ids, ["194788", "194789"])
+        self.assertIn(another, result)
+        self.assertEqual(
+            [rel.name for rel in result].count("B_FABRIC_COLOUR_1FD"), 1
+        )
+
     def test_universal_value_has_no_relation_classification(self):
         snapshot = _relation_snapshot()
         kinds = EngineeringRelationService(_RelationContext()).classify_values(snapshot)
