@@ -838,18 +838,7 @@ class ImportCompareDialog(QDialog):
                     property_font.setBold(True)
                     combo.setFont(property_font)
                     combo.setMinimumWidth(0)
-                    combo.setMinimumHeight(30)
-                    combo.setStyleSheet(
-                        "QComboBox { background-color: #ffffff; color: #202020; "
-                        "border: 1px solid #6f879d; border-radius: 4px; "
-                        "padding: 4px 28px 4px 8px; font-weight: 600; }"
-                        "QComboBox:hover { border: 1px solid #315f86; "
-                        "background-color: #f7fbff; }"
-                        "QComboBox:focus { border: 2px solid #315f86; }"
-                        "QComboBox QAbstractItemView { background: #ffffff; "
-                        "color: #202020; selection-background-color: #dceeff; "
-                        "selection-color: #202020; }"
-                    )
+                    combo.setFixedHeight(36)
                     combo.addItem("- select PDM property -", None)
                     combo.addItem("- leave unmatched -", "__skip__")
                     already = {
