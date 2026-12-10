@@ -36,7 +36,7 @@ def _make_snapshot() -> Snapshot:
     ])
     option = Option(id="OP1", name="Base Frame", code="BF", values=[
         OptionValue(id="OV1", option_id="OP1", value="Polished", code="P"),
-        OptionValue(id="OV2", option_id="OP1", value="Black", code=""),
+        OptionValue(id="OV2", option_id="OP1", value="Black", code="B"),
     ])
     member = MemberArticle(id="M1", article_id="A1", family_id="F1",
                            reduced_article="GEPBE",
@@ -84,7 +84,7 @@ def main() -> None:
     blocks = service.rebuild_text_blocks(snapshot)
     by_key = {(b.type_code, b.name): b for b in blocks}
     assert by_key[("optionvalue", "Base_Frame_P")].en == "Polished (123) - P"
-    assert by_key[("optionvalue", "Base_Frame_")].en == "Black"
+    assert by_key[("optionvalue", "Base_Frame_B")].en == "Black - B"
 
     # The Text workflow refresh upgrades old raw defaults without replacing
     # authored English or translations.
