@@ -162,6 +162,18 @@ QComboBox::drop-down {
     background-color: #ffffff;
 }
 
+QComboBox::down-arrow {
+    image: none;
+    width: 5px;
+    height: 5px;
+    background-color: #5b6b7f;
+    border: none;
+}
+
+QComboBox::down-arrow:disabled {
+    background-color: #b7c0cc;
+}
+
 /* Keep the native Qt down-arrow glyph; custom border triangles rendered as dots
    on some platform styles. The shared drop-down subcontrol above controls its area. */
 
