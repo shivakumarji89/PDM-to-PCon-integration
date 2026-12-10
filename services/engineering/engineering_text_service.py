@@ -37,6 +37,15 @@ def text_block_name(name: str) -> str:
 class EngineeringTextService(BaseService):
     """Build and edit the active snapshot's text blocks."""
 
+    def build_text_blocks(self, snapshot: Snapshot) -> list[TextBlock]:
+        """Compatibility entry point for deriving a fresh set of text blocks.
+
+        The canonical implementation is rebuild_text_blocks. Keep this name
+        because ensure/merge workflows call it to obtain generated blocks
+        before preserving any user-authored translations.
+        """
+        return self.rebuild_text_blocks(snapshot)
+
     def ensure_text_blocks(self, snapshot: Snapshot | None) -> list[TextBlock]:
         """Return the snapshot's text blocks, deriving them once if empty so
         the user's later edits are preserved across refreshes."""
