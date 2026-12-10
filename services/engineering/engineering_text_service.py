@@ -34,14 +34,14 @@ def text_block_name(name: str) -> str:
         ident = "P" + ident
     return ident
 
-def option_value_english(value) -> str:
+def option_value_english(value, order_code: str | None = None) -> str:
     """Format an option value's English label with supplier and order codes.
 
     Supplier code is optional. An order code is required for the extended form;
     otherwise retain the source value text unchanged.
     """
     label = str(getattr(value, "value", "") or "").strip()
-    order_code = normalize_value_code(getattr(value, "code", ""))
+    order_code = normalize_value_code(order_code if order_code is not None else getattr(value, "code", ""))
     if not label or not order_code:
         return label
     supplier_code = str(getattr(value, "supplier_code", "") or "").strip()
@@ -141,7 +141,7 @@ class EngineeringTextService(BaseService):
                 if code:
                     option_value_defaults[("optionvalue", f"{prop_key}_{code}".casefold())] = (
                         str(getattr(value, "value", "") or "").strip(),
-                        option_value_english(value),
+                        option_value_english(value, code),
                     )
 
         for generated in generated_blocks:
@@ -234,7 +234,7 @@ class EngineeringTextService(BaseService):
                     (value.code or "").strip() or codes.get(str(value.id), "")
                 )
                 if code:
-                    english = option_value_english(value) if is_option else value.value
+                    english = option_value_english(value, code) if is_option else value.value
                 add(value_type, f"{prop_key}_{code}", english)
 
         # Option + option-value text (options carry their own order codes).
