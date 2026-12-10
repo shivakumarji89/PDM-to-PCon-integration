@@ -865,12 +865,22 @@ class PDMRepository(BaseRepository):
         """DependentOptionValues for a product: option value -> the option value
         it additionally enables (DPS dependency). Source scoped to product."""
         query = (
-            "SELECT dov.OptionValueId, dov.AdditionalOptionValueId "
+            "SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
             "FROM DependentOptionValues dov "
-            "INNER JOIN ProductOptionValues pov "
-            "  ON pov.OptionValueId = dov.OptionValueId AND pov.ProductId = ?"
+            "INNER JOIN ("
+            "  SELECT pov.OptionValueId "
+            "  FROM ProductOptionValues pov "
+            "  WHERE pov.ProductId = ? "
+            "  UNION "
+            "  SELECT prov.OptionValueId "
+            "  FROM ProductRangeOptionValues prov "
+            "  INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId "
+            "  WHERE p.ProductId = ?"
+            ") parent_values ON parent_values.OptionValueId = dov.OptionValueId"
         )
-        return self._execute(query, (product_id,), connection=connection)
+        return self._execute(
+            query, (product_id, product_id), connection=connection
+        )
 
     def fetch_products_attribute_dependencies(
         self, product_ids: Sequence[Any], connection: Any = None
@@ -911,11 +921,21 @@ class PDMRepository(BaseRepository):
             query = (
                 "SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
                 "FROM DependentOptionValues dov "
-                "INNER JOIN ProductOptionValues pov "
-                "  ON pov.OptionValueId = dov.OptionValueId "
-                f"WHERE pov.ProductId IN ({ph})"
+                "INNER JOIN ("
+                "  SELECT pov.ProductId, pov.OptionValueId "
+                "  FROM ProductOptionValues pov "
+                f"  WHERE pov.ProductId IN ({ph}) "
+                "  UNION "
+                "  SELECT p.ProductId, prov.OptionValueId "
+                "  FROM ProductRangeOptionValues prov "
+                "  INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId "
+                f"  WHERE p.ProductId IN ({ph})"
+                ") parent_values "
+                "  ON parent_values.OptionValueId = dov.OptionValueId"
             )
-            rows.extend(self._execute(query, tuple(chunk), connection=connection))
+            rows.extend(
+                self._execute(query, tuple(chunk) * 2, connection=connection)
+            )
         return rows
 
     def fetch_item_head_attribute_names(
