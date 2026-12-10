@@ -3480,6 +3480,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "Select one or more articles in the Articles workspace first.",
             )
             return
+        selected_option_id = None
+        selected_rows = self._opt_master.selectionModel().selectedRows()
+        if selected_rows:
+            selected_item = self._opt_master.item(selected_rows[0].row(), 0)
+            selected_meta = selected_item.data(Qt.ItemDataRole.UserRole) if selected_item else None
+            if selected_meta:
+                selected_option_id = str(getattr(selected_meta[0], "id", ""))
         try:
             result = self._context.pdm_service.reload_options_for_articles(
                 snapshot, selected_ids
@@ -3497,6 +3504,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             return
         self._context.snapshot_manager.mark_modified()
         self.refresh()
+        if selected_option_id:
+            for row in range(self._opt_master.rowCount()):
+                item = self._opt_master.item(row, 0)
+                meta = item.data(Qt.ItemDataRole.UserRole) if item else None
+                if meta and str(getattr(meta[0], "id", "")) == selected_option_id:
+                    self._opt_master.selectRow(row)
+                    break
         QMessageBox.information(
             self, "Reload Options", result.get("message", "Options reloaded from PDM.")
         )
