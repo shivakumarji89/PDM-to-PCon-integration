@@ -5,7 +5,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
+import shiboken6
 
 from core.application_context import ApplicationContext
 from core.modules import WorkbenchModule
@@ -133,6 +134,18 @@ def test_no_mdb_loaded_shows_empty_state(cls):
     assert page.source_snapshot() is None
     assert page._source_tabs._indicator.text() == MDB_NOT_LOADED_TEXT
     assert ctx.mdb_import_snapshot is None
+
+
+def test_source_sync_ignores_deleted_export_button_wrappers():
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+    stale = QPushButton("Export", page)
+    page._maintenance_export_mdb_button = stale
+    shiboken6.delete(stale)
+
+    page._sync_export_mdb_button()
+
+    assert page._maintenance_export_mdb_button is None
 
 
 def test_mdb_text_is_read_only(monkeypatch):
