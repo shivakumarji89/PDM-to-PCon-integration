@@ -77,6 +77,27 @@ def main() -> None:
     assert ("optionvalue", "Base_Frame_P") in by_key, "missing optionvalue _P"
     assert ("optionvalue", "Base_Frame_") not in by_key, "uncoded option leaked"
 
+    # Option-value English labels include supplier code when present and
+    # always include the order code. Supplier code is optional.
+    option.values[0].supplier_code = "123"
+    option.values[1].supplier_code = ""
+    blocks = service.rebuild_text_blocks(snapshot)
+    by_key = {(b.type_code, b.name): b for b in blocks}
+    assert by_key[("optionvalue", "Base_Frame_P")].en == "Polished (123) - P"
+    assert by_key[("optionvalue", "Base_Frame_")].en == "Black"
+
+    # The Text workflow refresh upgrades old raw defaults without replacing
+    # authored English or translations.
+    legacy = service.rebuild_text_blocks(snapshot)
+    polished = next(b for b in legacy if b.type_code == "optionvalue" and b.name == "Base_Frame_P")
+    polished.en = "Polished"
+    polished.de = "Poliert"
+    snapshot.text_blocks = legacy
+    service.refresh_text_blocks(snapshot)
+    polished = next(b for b in snapshot.text_blocks if b.type_code == "optionvalue" and b.name == "Base_Frame_P")
+    assert polished.en == "Polished (123) - P"
+    assert polished.de == "Poliert"
+
     # ensure_text_blocks is idempotent (preserves the same list / edits).
     edited = by_key[("property", "TopMaterial")]
     assert service.set_language(edited, "de", "Oberflaeche")
