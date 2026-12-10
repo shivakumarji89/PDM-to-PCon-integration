@@ -122,6 +122,12 @@ _TYPE_OPTIONS = [
 _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
 
 
+def _style_class_creation_combo(combo: QComboBox) -> QComboBox:
+    """Give every Class Creation dropdown the same compact control geometry."""
+    combo.setFixedSize(128, 36)
+    return combo
+
+
 def _attribute_value_status(
     description: str, sliced_code: str, pdm_code: str = "", width: int = 0,
 ) -> tuple[str, bool]:
@@ -384,6 +390,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # One grouping selector: the selected mode determines both whether
         # classes are split and which grouping basis is used.
         self._group_mode_combo = QComboBox(box)
+        _style_class_creation_combo(self._group_mode_combo)
         self._group_mode_combo.addItem("Product Range", "range")
         self._group_mode_combo.addItem("Base Article", "base_article")
         self._group_mode_combo.setToolTip(
@@ -396,6 +403,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         # Active group whose classes the cards below show (only when split on).
         self._group_combo = QComboBox(box)
+        _style_class_creation_combo(self._group_combo)
         self._group_combo.setMinimumWidth(160)
         self._group_combo.setToolTip("The class group shown in the cards below.")
         self._group_combo.currentIndexChanged.connect(self._on_group_changed)
@@ -898,6 +906,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._attr_master.setItem(row, 1, width_item)
 
             type_combo = QComboBox(self._attr_master)
+
+            _style_class_creation_combo(type_combo)
             for code, desc in _TYPE_OPTIONS:
                 type_combo.addItem(f"{code} - {desc}" if code and desc else "", code)
             if cls_prop and cls_prop.type:
@@ -913,6 +923,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._attr_master.setCellWidget(row, 2, type_combo)
 
             usage_combo = QComboBox(self._attr_master)
+
+            _style_class_creation_combo(usage_combo)
             for usage in _USAGE_OPTIONS:
                 usage_combo.addItem(usage)
             if cls_prop and cls_prop.usage:
@@ -1820,6 +1832,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             name.setData(Qt.ItemDataRole.UserRole, str(engineering_class.id))
             table.setItem(row, 0, name)
             combo = QComboBox(table)
+            _style_class_creation_combo(combo)
             combo.addItems(("Attribute", "Option", "Misc"))
             selected = current.get(str(engineering_class.id), "Misc")
             combo.setCurrentText(selected if selected in ("Attribute", "Option", "Misc") else "Misc")
@@ -2557,6 +2570,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             # Type dropdown (C/L/N/T) for property classification
             type_combo = QComboBox()
+            _style_class_creation_combo(type_combo)
             # Populate with code + description display (store only code)
             for code, desc in _TYPE_OPTIONS:
                 display = f"{code} - {desc}" if code and desc else ""
@@ -2581,6 +2595,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             node.setSizeHint(_COL_TYPE, type_combo.sizeHint())
             # Usage dropdown (Configuration | Graphic)
             usage_combo = QComboBox()
+            _style_class_creation_combo(usage_combo)
             for usage in _USAGE_OPTIONS:
                 usage_combo.addItem(usage)
             if cls_prop and cls_prop.usage:
@@ -2685,6 +2700,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     # Embedded pull-down: always shows it IS a dropdown and
                     # opens on a single click.
                     combo = QComboBox()
+                    _style_class_creation_combo(combo)
                     combo.addItem("")
                     combo.addItems([str(c) for c in distinct])
                     effective_code = display_value_code(value, class_value)
@@ -3625,6 +3641,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._opt_master.setCellWidget(row, 2, host)
 
             type_combo = QComboBox(self._opt_master)
+
+            _style_class_creation_combo(type_combo)
             for code, desc in _TYPE_OPTIONS:
                 type_combo.addItem(f"{code} - {desc}" if code and desc else "", code)
             if cls_prop and cls_prop.type:
@@ -3642,6 +3660,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._opt_master.setCellWidget(row, 3, type_combo)
 
             usage_combo = QComboBox(self._opt_master)
+
+            _style_class_creation_combo(usage_combo)
             for usage in _USAGE_OPTIONS:
                 usage_combo.addItem(usage)
             if cls_prop and cls_prop.usage:
@@ -3934,6 +3954,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             hl.addWidget(ignore)
             self._visual_master.setCellWidget(row, 2, host)
             type_combo = QComboBox(self._visual_master)
+            _style_class_creation_combo(type_combo)
             for code, desc in _TYPE_OPTIONS:
                 type_combo.addItem(f"{code} - {desc}" if code and desc else "", code)
             if cls_prop and cls_prop.type:
@@ -3949,6 +3970,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
             self._visual_master.setCellWidget(row, 3, type_combo)
             usage_combo = QComboBox(self._visual_master)
+            _style_class_creation_combo(usage_combo)
             for usage in _USAGE_OPTIONS:
                 usage_combo.addItem(usage)
             if cls_prop and cls_prop.usage:
@@ -4235,6 +4257,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             item.setForeground(_COL_SLICED, QBrush(QColor(theme.COLOR_OK)))
         # Type dropdown (C/L/N/T) - stored on the _Options class assignment.
         type_combo = QComboBox()
+        _style_class_creation_combo(type_combo)
         for code, desc in _TYPE_OPTIONS:
             display = f"{code} - {desc}" if code and desc else ""
             type_combo.addItem(display, code)
@@ -4256,6 +4279,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         item.setSizeHint(_COL_TYPE, type_combo.sizeHint())
         # Usage dropdown (Configuration | Graphic).
         usage_combo = QComboBox()
+        _style_class_creation_combo(usage_combo)
         for usage in _USAGE_OPTIONS:
             usage_combo.addItem(usage)
         if cls_prop and cls_prop.usage:
@@ -4337,6 +4361,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
                 # Type dropdown (C/L/N/T) - stored on the _Visual assignment.
                 type_combo = QComboBox()
+                _style_class_creation_combo(type_combo)
                 for code, desc in _TYPE_OPTIONS:
                     display = f"{code} - {desc}" if code and desc else ""
                     type_combo.addItem(display, code)
@@ -4358,6 +4383,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 item.setSizeHint(_COL_TYPE, type_combo.sizeHint())
                 # Usage dropdown (Configuration | Graphic).
                 usage_combo = QComboBox()
+                _style_class_creation_combo(usage_combo)
                 for usage in _USAGE_OPTIONS:
                     usage_combo.addItem(usage)
                 if cls_prop and cls_prop.usage:
