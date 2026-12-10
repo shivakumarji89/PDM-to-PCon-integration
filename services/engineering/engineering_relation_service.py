@@ -42,6 +42,28 @@ def validate_relation_body(body: str) -> tuple[bool, str]:
     return True, ""
 
 
+def _squash(text: str) -> str:
+    """Case/separator-insensitive form: ``B_WORKTOP_FINISH_SM`` == ``B_WorktopFinish_SM``."""
+    return re.sub(r"[^0-9a-z]", "", (text or "").casefold())
+
+
+def logical_key(rel: RelationObject) -> tuple[str, str, str, str]:
+    """Identity of a relation's logic, ignoring naming style: type, domain and the
+    squashed name and body. Two objects with the same key are the same relation
+    spelled differently (an older generated name vs the current one)."""
+    return (
+        str(rel.type_code), str(rel.domain), _squash(rel.name), _squash(rel.body),
+    )
+
+
+def _is_preserved(rel: RelationObject) -> bool:
+    """Imported (MDB-keyed) or hand-authored: never removed or rewritten."""
+    return bool(
+        getattr(rel, "rel_obj_id", "") or getattr(rel, "relation_id", "")
+        or getattr(rel, "authored", False)
+    )
+
+
 class EngineeringRelationService(BaseService):
     """Build and edit the active snapshot's relation objects."""
 
@@ -71,18 +93,22 @@ class EngineeringRelationService(BaseService):
         if snapshot is None:
             return []
 
+        self._consolidate_duplicates(snapshot)
+        self.clear_property_level_relations(snapshot)
         existing = list(snapshot.relation_objects or [])
         derived = self.build_relation_objects(snapshot)
         by_name = {rel.name.casefold(): rel for rel in existing if rel.name}
+        by_logic = {logical_key(rel): rel for rel in existing if rel.name}
 
         for candidate in derived:
             name = candidate.name
             if not name:
                 continue
-            current = by_name.get(name.casefold())
+            current = by_name.get(name.casefold()) or by_logic.get(logical_key(candidate))
             if current is None:
                 snapshot.relation_objects.append(candidate)
                 by_name[name.casefold()] = candidate
+                by_logic[logical_key(candidate)] = candidate
                 continue
 
             # A generated relation may gain newly enabled child values as the
@@ -104,6 +130,73 @@ class EngineeringRelationService(BaseService):
 
         return snapshot.relation_objects
 
+    @staticmethod
+    def clear_property_level_relations(
+        snapshot: Snapshot, relations: list[RelationObject] | None = None
+    ) -> None:
+        """Keep Attribute/Property (and Option) rows free of Relation Objects.
+
+        Relations belong to individual values (``value_ids``). This clears
+        (a) class assignment links on any property or option, and
+        (b) ``property_id``/``property_ids`` carried by *generated* value-bound
+        objects (left by older versions), without touching imported or authored
+        relations: an assignment that names a preserved, not value-bound relation
+        is kept, and preserved objects are never edited.
+        """
+        relations = snapshot.relation_objects or [] if relations is None else relations
+
+        def value_bound(rel: RelationObject) -> bool:
+            return bool(rel.value_id or any(rel.value_ids or []) or rel.base_value_ids)
+
+        protected = {
+            _squash(rel.name) for rel in relations
+            if rel.name and _is_preserved(rel) and not value_bound(rel)
+        }
+        for cls in getattr(getattr(snapshot, "engineering", None), "classes", []) or []:
+            for assignment in getattr(cls, "properties", []) or []:
+                linked = getattr(assignment, "relation_object", "") or ""
+                if linked and _squash(linked) not in protected:
+                    assignment.relation_object = ""
+        for rel in relations:
+            if value_bound(rel) and not _is_preserved(rel) and (rel.property_id or rel.property_ids):
+                rel.property_id = ""
+                rel.property_ids = []
+
+    @staticmethod
+    def _consolidate_duplicates(snapshot: Snapshot) -> None:
+        """Fold previously generated relations that duplicate another object's
+        logic under a different naming style (e.g. a project saved before the
+        naming changed). Imported/authored objects are never removed or edited; a
+        generated duplicate is dropped only once every value it binds is bound by
+        the kept object, otherwise it keeps just the values the kept one lacks."""
+        relations = list(snapshot.relation_objects or [])
+        kept: dict[tuple, RelationObject] = {}
+        # Preserved objects win, then first occurrence.
+        for rel in sorted(relations, key=lambda r: not _is_preserved(r)):
+            if rel.name:
+                kept.setdefault(logical_key(rel), rel)
+        drop: list[RelationObject] = []
+        for rel in relations:
+            keeper = kept.get(logical_key(rel)) if rel.name else None
+            if keeper is None or keeper is rel or _is_preserved(rel):
+                continue
+            if _is_preserved(keeper):
+                covered = {str(v) for v in keeper.value_ids or []}
+                if keeper.value_id:
+                    covered.add(str(keeper.value_id))
+                rel.value_ids = [v for v in rel.value_ids or [] if str(v) not in covered]
+                if rel.value_ids:
+                    continue
+            else:
+                keeper.value_ids = list(dict.fromkeys(
+                    list(keeper.value_ids or []) + list(rel.value_ids or [])))
+                keeper.base_value_ids = list(dict.fromkeys(
+                    [tuple(p) for p in keeper.base_value_ids or []]
+                    + [tuple(p) for p in rel.base_value_ids or []]))
+            drop.append(rel)
+        if drop:
+            snapshot.relation_objects = [r for r in relations if not any(r is d for d in drop)]
+
     def rebuild_relation_objects(
         self, snapshot: Snapshot | None
     ) -> list[RelationObject]:
@@ -124,26 +217,23 @@ class EngineeringRelationService(BaseService):
             or getattr(relation, "authored", False)
         ]
         seen = {relation.name.casefold() for relation in relations if relation.name}
+        seen_logic = {logical_key(relation) for relation in relations if relation.name}
 
         def add(rel: RelationObject) -> None:
             key = rel.name.casefold() if rel.name else ""
-            if key and key not in seen:
+            if key and key not in seen and logical_key(rel) not in seen_logic:
                 seen.add(key)
+                seen_logic.add(logical_key(rel))
                 relations.append(rel)
 
         decoded = self.context.engineering_class_service.resolve_config_codes(snapshot)
+        self.clear_property_level_relations(snapshot, relations)
 
         for prop in self._ordered_properties(snapshot):
             prop_name = text_block_name(prop.name)
             if not prop_name:
                 continue
             prop_decoded = decoded.get(str(prop.id), {})
-            # Clear legacy property-level Relation Object assignments from
-            # snapshots created before value-only wiring was adopted.
-            for cls in getattr(snapshot.engineering, "classes", []) or []:
-                for assignment in getattr(cls, "properties", []) or []:
-                    if str(getattr(assignment, "property_id", "")) == str(prop.id or ""):
-                        assignment.relation_object = ""
             values = self._ordered_values(prop.values)
 
             # Action: only value->code mappings where the code differs from the
@@ -570,14 +660,20 @@ class EngineeringRelationService(BaseService):
             generated = generated + fresh
         found: dict[str, list[str]] = {}
 
-        def note(value_id: str, name: str) -> None:
+        noted: dict[str, set] = {}
+
+        def note(value_id: str, name: str, key=None) -> None:
             names = found.setdefault(value_id, [])
-            if name.casefold() not in {existing.casefold() for existing in names}:
-                names.append(name)
+            seen_keys = noted.setdefault(value_id, set())
+            key = key or (name.casefold(),)
+            if name.casefold() in {existing.casefold() for existing in names} or key in seen_keys:
+                return
+            seen_keys.add(key)
+            names.append(name)
 
         for rel, value_ids, scoped in reused:
             for value_id in list(value_ids) + [v for _b, v in scoped]:
-                note(value_id, rel.name)
+                note(value_id, rel.name, logical_key(rel))
         for rel in stored + generated:
             if str(rel.domain) != "C" or str(rel.type_code) != "1" or not rel.name:
                 continue
@@ -586,7 +682,7 @@ class EngineeringRelationService(BaseService):
                 ids.insert(0, str(rel.value_id))
             ids += [str(v) for _b, v in (rel.base_value_ids or []) if str(v)]
             for value_id in ids:
-                note(value_id, rel.name)
+                note(value_id, rel.name, logical_key(rel))
         # A value scoped to different relations in different bases lists all of them.
         return {value_id: ", ".join(names) for value_id, names in found.items()}
 
