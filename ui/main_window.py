@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMenuBar,
     QProgressDialog,
+    QPushButton,
     QToolButton,
     QSplitter,
     QSizePolicy,
