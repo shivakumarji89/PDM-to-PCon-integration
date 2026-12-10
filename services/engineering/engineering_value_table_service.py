@@ -12,7 +12,10 @@ the relationship-knowledge ``TABLE()`` call.
 """
 from __future__ import annotations
 
-from services.engineering.class_naming import ATTRIBUTE, standard_class_name
+import copy
+
+from services.engineering.class_naming import ATTRIBUTE, OPTION, class_kind, standard_class_name
+from services.mdb_classification_service import MdbClassificationService
 
 from collections import defaultdict
 
@@ -185,12 +188,61 @@ class EngineeringValueTableService(BaseService):
         """
         if snapshot is None:
             return []
-        edges = getattr(snapshot, "option_option_dependencies", None) or {}
-        if not edges:
+        option_edges = getattr(snapshot, "option_option_dependencies", None) or {}
+        attribute_edges = getattr(snapshot, "attribute_option_dependencies", None) or {}
+        if not option_edges and not attribute_edges:
             return []
-        opt_of_value = self._option_of_value(snapshot)
-        opt_name = {str(o.id): text_block_name(o.name) for o in snapshot.options}
-        value_token = self._value_tokens(snapshot)
+
+        # Dependency rows refer to value IDs, not to a particular in-memory
+        # collection. Build one canonical view of all parent properties and all
+        # child options, including option-classified properties and separately
+        # stored PropertyValues. This is intentionally independent of series or
+        # option names: the PDM dependency graph is the source of truth.
+        options = self._ordered_options(snapshot)
+        option_ids = {str(o.id) for o in options if getattr(o, "id", None)}
+        option_of_value: dict[str, str] = {}
+        option_name = {str(o.id): text_block_name(o.name) for o in options}
+        owner_of_value: dict[str, str] = {}
+        owner_name: dict[str, str] = {}
+        value_token: dict[str, str] = {}
+        decoded = self.context.engineering_class_service.resolve_config_codes(snapshot)
+        for prop in self._ordered_properties(snapshot):
+            pid = str(prop.id or "")
+            if not pid:
+                continue
+            owner_name[pid] = text_block_name(prop.name)
+            for value in self._values_for_property(snapshot, prop):
+                vid = str(value.id or "")
+                if not vid:
+                    continue
+                owner_of_value[vid] = pid
+                token = self._config_token(value, decoded.get(pid, {}).get(vid, ""))
+                if token:
+                    value_token[vid] = token
+                if pid in option_ids:
+                    option_of_value[vid] = pid
+        for option in options:
+            oid = str(option.id or "")
+            if not oid:
+                continue
+            owner_name[oid] = text_block_name(option.name)
+            for value in self._values_for_option(snapshot, option):
+                vid = str(value.id or "")
+                if not vid:
+                    continue
+                owner_of_value[vid] = oid
+                option_of_value[vid] = oid
+                token = self._config_token(value)
+                if token:
+                    value_token[vid] = token
+        edges: dict[str, list[str]] = {}
+        for edge_map in (attribute_edges, option_edges):
+            for source_id, target_ids in edge_map.items():
+                bucket = edges.setdefault(str(source_id), [])
+                for target_id in target_ids or []:
+                    target_id = str(target_id)
+                    if target_id and target_id not in bucket:
+                        bucket.append(target_id)
         # Which option values each base article offers -> scopes finish rules by
         # base (COL_BAN). Empty until the family is reduced; then the tables omit
         # COL_BAN and apply family-wide.
@@ -202,12 +254,12 @@ class EngineeringValueTableService(BaseService):
             lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
         )
         for src, dsts in edges.items():
-            po = opt_of_value.get(str(src))
+            po = owner_of_value.get(str(src))
             ptok = value_token.get(str(src))
             if not po or not ptok:
                 continue
             for dst in dsts:
-                co = opt_of_value.get(str(dst))
+                co = option_of_value.get(str(dst))
                 ctok = value_token.get(str(dst))
                 if not co or not ctok or co == po:
                     continue
@@ -219,17 +271,17 @@ class EngineeringValueTableService(BaseService):
                     graph[po][""][co][ptok].add(ctok)
 
         tables: list[ValueCombinationTable] = []
-        for po in sorted(graph, key=lambda o: opt_name.get(o, o)):
-            parent = opt_name.get(po) or ""
+        for po in sorted(graph, key=lambda o: owner_name.get(o, o)):
+            parent = owner_name.get(po) or ""
             per_base = graph[po]
             if not parent or not per_base:
                 continue
             parent_col = f"COL_{parent.upper()}"
             child_opts = {
-                co for base in per_base for co in per_base[base] if opt_name.get(co)
+                co for base in per_base for co in per_base[base] if option_name.get(co)
             }
-            child_cols = {co: f"COL_{opt_name[co].upper()}" for co in child_opts}
-            ordered_children = sorted(child_cols, key=lambda c: opt_name.get(c, c))
+            child_cols = {co: f"COL_{option_name[co].upper()}" for co in child_opts}
+            ordered_children = sorted(child_cols, key=lambda c: option_name.get(c, c))
             columns = (["COL_BAN"] if use_base else []) + [parent_col] + [
                 child_cols[co] for co in ordered_children
             ]
@@ -237,7 +289,7 @@ class EngineeringValueTableService(BaseService):
             if use_base:
                 access["COL_BAN"] = "$BAN"
             for co in ordered_children:
-                access[child_cols[co]] = f"x.{opt_name[co]}"
+                access[child_cols[co]] = f"x.{option_name[co]}"
 
             # One logical row per (base, parent value); children carry value sets.
             lines: list[dict[str, object]] = []
@@ -285,22 +337,59 @@ class EngineeringValueTableService(BaseService):
         return result
 
     @staticmethod
-    def _option_of_value(snapshot: Snapshot) -> dict[str, str]:
-        result: dict[str, str] = {}
-        for option in snapshot.options:
-            for value in option.values:
-                result[str(value.id)] = str(option.id)
-        return result
+    def _values_for_property(snapshot: Snapshot, prop) -> list:
+        """Merge nested and separately stored PropertyValues by stable ID."""
+        values = {
+            str(value.id): value
+            for value in (getattr(prop, "values", []) or [])
+            if getattr(value, "id", None)
+        }
+        for value in (getattr(snapshot, "property_values", []) or []):
+            if str(getattr(value, "property_id", "") or "") == str(prop.id or ""):
+                if getattr(value, "id", None):
+                    values.setdefault(str(value.id), value)
+        return list(values.values())
 
-    def _value_tokens(self, snapshot: Snapshot) -> dict[str, str]:
-        """option value id -> config token (order code, else value)."""
-        result: dict[str, str] = {}
-        for option in snapshot.options:
-            for value in option.values:
-                token = self._config_token(value)
-                if token:
-                    result[str(value.id)] = token
-        return result
+    @staticmethod
+    def _values_for_option(snapshot: Snapshot, option) -> list:
+        """Merge nested and separately stored OptionValues by stable ID."""
+        values = {
+            str(value.id): value
+            for value in (getattr(option, "values", []) or [])
+            if getattr(value, "id", None)
+        }
+        for value in (getattr(snapshot, "option_values", []) or []):
+            if str(getattr(value, "option_id", "") or "") == str(option.id or ""):
+                if getattr(value, "id", None):
+                    values.setdefault(str(value.id), value)
+        return list(values.values())
+
+    @staticmethod
+    def _ordered_options(snapshot: Snapshot) -> list:
+        """Native options plus properties explicitly classified as Options."""
+        options = list(getattr(snapshot, "options", []) or [])
+        option_ids = {
+            str(getattr(assignment, "property_id", "") or "")
+            for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
+            if class_kind(getattr(engineering_class, "name", "")) == OPTION
+            for assignment in (getattr(engineering_class, "properties", []) or [])
+            if str(getattr(assignment, "property_id", "") or "")
+        }
+        if MdbClassificationService.is_mdb_snapshot(snapshot):
+            option_ids.update(MdbClassificationService.property_ids_for_type(snapshot, "Option"))
+        known = {str(getattr(option, "id", "") or "") for option in options}
+        for prop in (getattr(snapshot, "properties", []) or []):
+            pid = str(getattr(prop, "id", "") or "")
+            if not pid or pid not in option_ids or pid in known:
+                continue
+            view = copy.copy(prop)
+            view.values = EngineeringValueTableService._values_for_property(snapshot, prop)
+            options.append(view)
+        return sorted(options, key=lambda item: (
+            getattr(item, "display_order", None) is None,
+            getattr(item, "display_order", None) or 0,
+            getattr(item, "name", "") or "",
+        ))
 
     @staticmethod
     def to_csv_rows(table: ValueCombinationTable | None) -> list[str]:
