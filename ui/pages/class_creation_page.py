@@ -371,19 +371,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(False)
         layout.addWidget(self._manage_classifications_btn)
 
-        self._reload_menu_button = QToolButton(box)
-        self._reload_menu_button.setText("Reload")
-        self._reload_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        reload_menu = QMenu(self._reload_menu_button)
-        reload_workflow_action = QAction("Reload Workflow", reload_menu)
-        reload_workflow_action.triggered.connect(self.reload_workflow)
-        reload_menu.addAction(reload_workflow_action)
-        reload_options_action = QAction("Reload Options", reload_menu)
-        reload_options_action.triggered.connect(self._reload_options_from_pdm)
-        reload_menu.addAction(reload_options_action)
-        self._reload_menu_button.setMenu(reload_menu)
-        layout.addWidget(self._reload_menu_button)
-
         self._import_compare_btn = QPushButton("Import && Compare", box)
         self._import_compare_btn.setToolTip(
             "Paste Product Owner Excel data, identify the PDM base article, compare it with PDM "
