@@ -34,6 +34,20 @@ def text_block_name(name: str) -> str:
         ident = "P" + ident
     return ident
 
+def option_value_english(value) -> str:
+    """Format an option value's English label with supplier and order codes.
+
+    Supplier code is optional. An order code is required for the extended form;
+    otherwise retain the source value text unchanged.
+    """
+    label = str(getattr(value, "value", "") or "").strip()
+    order_code = normalize_value_code(getattr(value, "code", ""))
+    if not label or not order_code:
+        return label
+    supplier_code = str(getattr(value, "supplier_code", "") or "").strip()
+    supplier = f" ({supplier_code})" if supplier_code else ""
+    return f"{label}{supplier} - {order_code}"
+
 class EngineeringTextService(BaseService):
     """Build and edit the active snapshot's text blocks."""
 
@@ -93,9 +107,52 @@ class EngineeringTextService(BaseService):
             "option": "property",
             "optionvalue": "propvalue",
         }
-        for generated in self.build_text_blocks(snapshot):
+        generated_blocks = self.build_text_blocks(snapshot)
+        # Existing option-value blocks may still contain the old raw English
+        # label. Upgrade only that untouched source default; preserve authored
+        # English and every non-English translation.
+        option_value_defaults = {}
+        for option in (getattr(snapshot, "options", []) or []):
+            option_key = text_block_name(option.name)
+            for value in (getattr(option, "values", []) or []):
+                code = normalize_value_code(getattr(value, "code", ""))
+                if code:
+                    option_value_defaults[("optionvalue", f"{option_key}_{code}".casefold())] = (
+                        str(getattr(value, "value", "") or "").strip(),
+                        option_value_english(value),
+                    )
+        resolved = self.context.engineering_class_service.resolve_config_codes(snapshot)
+        option_source_ids = {
+            str(getattr(assignment, "property_id", "") or "")
+            for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
+            if class_kind(getattr(engineering_class, "name", "")) == OPTION
+            for assignment in (getattr(engineering_class, "properties", []) or [])
+            if str(getattr(assignment, "property_id", "") or "")
+        }
+        for prop in (getattr(snapshot, "properties", []) or []):
+            if str(prop.id) not in option_source_ids:
+                continue
+            prop_key = text_block_name(prop.name)
+            codes = resolved.get(str(prop.id), {})
+            for value in (getattr(prop, "values", []) or []):
+                code = normalize_value_code(
+                    (value.code or "").strip() or codes.get(str(value.id), "")
+                )
+                if code:
+                    option_value_defaults[("optionvalue", f"{prop_key}_{code}".casefold())] = (
+                        str(getattr(value, "value", "") or "").strip(),
+                        option_value_english(value),
+                    )
+
+        for generated in generated_blocks:
             key = (generated.type_code, generated.name.casefold())
             block = by_key.get(key)
+            if block is not None and generated.type_code == "optionvalue":
+                raw_default, formatted_default = option_value_defaults.get(
+                    (generated.type_code, generated.name.casefold()), ("", generated.en)
+                )
+                if raw_default and block.get_language("en").strip() == raw_default:
+                    block.set_language("en", formatted_default)
             if block is None and generated.type_code in legacy_types:
                 legacy_key = (legacy_types[generated.type_code], generated.name.casefold())
                 block = by_key.pop(legacy_key, None)
@@ -177,7 +234,8 @@ class EngineeringTextService(BaseService):
                     (value.code or "").strip() or codes.get(str(value.id), "")
                 )
                 if code:
-                    add(value_type, f"{prop_key}_{code}", value.value)
+                    english = option_value_english(value) if is_option else value.value
+                add(value_type, f"{prop_key}_{code}", english)
 
         # Option + option-value text (options carry their own order codes).
         for option in snapshot.options:
@@ -186,7 +244,7 @@ class EngineeringTextService(BaseService):
             for value in getattr(option, "values", []):
                 code = normalize_value_code(value.code)
                 if code:
-                    add("optionvalue", f"{opt_key}_{code}", value.value)
+                    add("optionvalue", f"{opt_key}_{code}", option_value_english(value))
 
         return blocks
 
