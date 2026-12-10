@@ -629,13 +629,8 @@ class ModuleHomePage(QWidget):
         selector.setParent(self)
         selector.setMinimumWidth(112)
         selector.setMaximumWidth(150)
-        selector.setFixedHeight(38)
+        selector.setFixedHeight(36)
         selector.setToolTip("Select the active PDM database")
-        selector.setStyleSheet(
-            "QComboBox { color:#1B2433; background:#FFFFFF; border:1px solid #C9D3DF; "
-            "border-radius:7px; padding:8px 12px; font-size:12px; } "
-            "QComboBox:hover { background:#F3F7FB; border-color:#9AAABD; }"
-        )
         self._pdm_controls_layout.insertWidget(0, selector)
 
     def paintEvent(self, _event) -> None:  # noqa: N802
