@@ -123,8 +123,20 @@ _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
 
 
 def _style_class_creation_combo(combo: QComboBox) -> QComboBox:
-    """Give every Class Creation dropdown the same compact control geometry."""
-    combo.setFixedSize(128, 36)
+    """Standardize dropdown appearance without overriding its natural geometry."""
+    combo.setStyleSheet(
+        f"""
+        QComboBox {{
+            background-color: {theme.SURFACE};
+            border: 1px solid {theme.LINE};
+            border-radius: 7px;
+        }}
+        QComboBox::drop-down {{
+            border: none;
+            width: 20px;
+        }}
+        """
+    )
     return combo
 
 
