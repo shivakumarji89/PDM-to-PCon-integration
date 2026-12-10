@@ -100,14 +100,7 @@ class EngineeringTextService(BaseService):
         snapshot.text_blocks = existing
         return existing
 
-    def rebuild_text_blocks(self, snapshot: Snapshot | None) -> list[TextBlock]:
-        """Force a fresh derivation, discarding prior blocks and edits."""
-        if snapshot is None:
-            return []
-        snapshot.text_blocks = self.build_text_blocks(snapshot)
-        return snapshot.text_blocks
-
-    def build_text_blocks(self, snapshot: Snapshot) -> list[TextBlock]:
+    def rebuild_text_blocks(self, snapshot: Snapshot) -> list[TextBlock]:
         """Derive text blocks from the snapshot's articles, properties and
         property values. Deterministic and de-duplicated by (type_code, name)."""
         blocks: list[TextBlock] = []
