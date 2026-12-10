@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import shiboken6
+
 from PySide6.QtCore import Qt, QSettings, QProcess, QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import (
@@ -633,8 +635,14 @@ class MainWindow(QMainWindow):
             if header is None or not hasattr(header, "add_action"):
                 continue
 
-            if not hasattr(page, "_workflow_reload_button"):
-                reload_button = QToolButton(page)
+            if (
+                not hasattr(page, "_workflow_reload_button")
+                or not shiboken6.isValid(page._workflow_reload_button)
+            ):
+                # Header layouts own inserted widgets. A page can rebuild its
+                # header, which deletes the old button while leaving the Python
+                # attribute behind; recreate it whenever the Qt object is gone.
+                reload_button = QToolButton(header)
                 reload_button.setText("↻  Reload")
                 reload_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 reload_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
@@ -684,8 +692,11 @@ class MainWindow(QMainWindow):
                 page._workflow_reload_menu = menu
 
             # Keep export controls limited to the ProductStudio/Maintenance module.
-            if step in maintenance_steps and not hasattr(page, "_maintenance_export_mdb_button"):
-                export_button = QPushButton("⇩  Export to MDB", page)
+            if step in maintenance_steps and (
+                not hasattr(page, "_maintenance_export_mdb_button")
+                or not shiboken6.isValid(page._maintenance_export_mdb_button)
+            ):
+                export_button = QPushButton("⇩  Export to MDB", header)
                 export_button.setToolTip(
                     "Export selected Articles or the current workflow snapshot to MDB"
                 )
