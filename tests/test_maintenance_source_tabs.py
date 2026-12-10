@@ -148,6 +148,13 @@ def test_source_sync_ignores_deleted_export_button_wrappers():
     assert page._maintenance_export_mdb_button is None
 
 
+def test_text_page_can_derive_text_blocks_on_refresh():
+    ctx = _context()
+    page = _page(TextPage, ctx)
+
+    assert page._all_blocks == ctx.pdm_snapshot.text_blocks
+
+
 def test_mdb_text_is_read_only(monkeypatch):
     ctx = _context()
     page = _page(TextPage, ctx)
