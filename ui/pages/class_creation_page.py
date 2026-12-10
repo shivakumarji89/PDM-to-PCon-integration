@@ -29,7 +29,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -55,6 +55,9 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTreeWidget,
     QTreeWidgetItem,
+    QToolButton,
+    QProgressDialog,
+    QApplication,
     QVBoxLayout,
     QSplitter,
     QScrollArea,
@@ -367,6 +370,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.clicked.connect(self._manage_mdb_classifications)
         self._manage_classifications_btn.setVisible(False)
         layout.addWidget(self._manage_classifications_btn)
+
+        self._reload_menu_button = QToolButton(box)
+        self._reload_menu_button.setText("Reload")
+        self._reload_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        reload_menu = QMenu(self._reload_menu_button)
+        reload_workflow_action = QAction("Reload Workflow", reload_menu)
+        reload_workflow_action.triggered.connect(self.reload_workflow)
+        reload_menu.addAction(reload_workflow_action)
+        reload_options_action = QAction("Reload Options", reload_menu)
+        reload_options_action.triggered.connect(self._reload_options_from_pdm)
+        reload_menu.addAction(reload_options_action)
+        self._reload_menu_button.setMenu(reload_menu)
+        layout.addWidget(self._reload_menu_button)
 
         self._import_compare_btn = QPushButton("Import && Compare", box)
         self._import_compare_btn.setToolTip(
@@ -1418,12 +1434,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._opt_values_title = QLabel("Values")
         value_head.addWidget(self._opt_values_title)
         value_head.addStretch(1)
-        self._reload_options_btn = QPushButton("Reload Options", value_panel)
-        self._reload_options_btn.setToolTip(
-            "Re-fetch options and their values from PDM for the articles selected in the Articles workspace."
-        )
-        self._reload_options_btn.clicked.connect(self._reload_options_from_pdm)
-        value_head.addWidget(self._reload_options_btn)
         vl.addLayout(value_head)
         vl.addWidget(self._opt_values, 1)
 
@@ -3485,15 +3495,33 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             selected_meta = selected_item.data(Qt.ItemDataRole.UserRole) if selected_item else None
             if selected_meta:
                 selected_option_id = str(getattr(selected_meta[0], "id", ""))
+        progress = QProgressDialog("Preparing option reload...", "Cancel", 0, 4, self)
+        progress.setWindowTitle("Reload Options")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setValue(0)
+        progress.show()
+        QApplication.processEvents()
+
+        def report_progress(message: str, value: int) -> None:
+            progress.setLabelText(message)
+            progress.setValue(value)
+            QApplication.processEvents()
+
         try:
             result = self._context.pdm_service.reload_options_for_articles(
-                snapshot, selected_ids
+                snapshot, selected_ids, progress_callback=report_progress
             )
         except Exception as exc:
+            progress.close()
             QMessageBox.warning(
                 self, "Reload Options", f"Could not reload options from PDM:\\n{exc}"
             )
             return
+        finally:
+            progress.close()
         if not result.get("ok"):
             QMessageBox.warning(
                 self, "Reload Options",
