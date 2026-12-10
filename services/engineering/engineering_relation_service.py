@@ -73,16 +73,16 @@ class EngineeringRelationService(BaseService):
 
         existing = list(snapshot.relation_objects or [])
         derived = self.build_relation_objects(snapshot)
-        by_name = {rel.name: rel for rel in existing if rel.name}
+        by_name = {rel.name.casefold(): rel for rel in existing if rel.name}
 
         for candidate in derived:
             name = candidate.name
             if not name:
                 continue
-            current = by_name.get(name)
+            current = by_name.get(name.casefold())
             if current is None:
                 snapshot.relation_objects.append(candidate)
-                by_name[name] = candidate
+                by_name[name.casefold()] = candidate
                 continue
 
             # A generated relation may gain newly enabled child values as the
@@ -123,11 +123,12 @@ class EngineeringRelationService(BaseService):
             or getattr(relation, "relation_id", "")
             or getattr(relation, "authored", False)
         ]
-        seen = {relation.name for relation in relations if relation.name}
+        seen = {relation.name.casefold() for relation in relations if relation.name}
 
         def add(rel: RelationObject) -> None:
-            if rel.name and rel.name not in seen:
-                seen.add(rel.name)
+            key = rel.name.casefold() if rel.name else ""
+            if key and key not in seen:
+                seen.add(key)
                 relations.append(rel)
 
         decoded = self.context.engineering_class_service.resolve_config_codes(snapshot)
@@ -570,8 +571,9 @@ class EngineeringRelationService(BaseService):
         found: dict[str, list[str]] = {}
 
         def note(value_id: str, name: str) -> None:
-            if name not in found.setdefault(value_id, []):
-                found[value_id].append(name)
+            names = found.setdefault(value_id, [])
+            if name.casefold() not in {existing.casefold() for existing in names}:
+                names.append(name)
 
         for rel, value_ids, scoped in reused:
             for value_id in list(value_ids) + [v for _b, v in scoped]:
