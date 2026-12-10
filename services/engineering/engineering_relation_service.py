@@ -62,12 +62,46 @@ class EngineeringRelationService(BaseService):
     def ensure_relation_objects(
         self, snapshot: Snapshot | None
     ) -> list[RelationObject]:
-        """Return the snapshot's relation objects, deriving them once if empty so
-        later edits survive refreshes."""
+        """Ensure newly derivable relations are present without replacing edits.
+
+        Imported/authored relations and previously generated relation objects are
+        retained. Newly derived objects are appended; matching generated objects
+        receive any additional value bindings without replacing their edited body.
+        """
         if snapshot is None:
             return []
-        if not snapshot.relation_objects:
-            snapshot.relation_objects = self.build_relation_objects(snapshot)
+
+        existing = list(snapshot.relation_objects or [])
+        derived = self.build_relation_objects(snapshot)
+        by_name = {rel.name: rel for rel in existing if rel.name}
+
+        for candidate in derived:
+            name = candidate.name
+            if not name:
+                continue
+            current = by_name.get(name)
+            if current is None:
+                snapshot.relation_objects.append(candidate)
+                by_name[name] = candidate
+                continue
+
+            # A generated relation may gain newly enabled child values as the
+            # dependency graph changes. Extend bindings only; never replace the
+            # existing object/body (which may have been manually edited).
+            if current is candidate:
+                continue
+            if (getattr(current, "body", "") or "") == (getattr(candidate, "body", "") or ""):
+                current.value_ids = list(dict.fromkeys(
+                    list(current.value_ids or []) + list(candidate.value_ids or [])
+                ))
+                current.base_value_ids = list(dict.fromkeys(
+                    [tuple(p) for p in (current.base_value_ids or [])]
+                    + [tuple(p) for p in (candidate.base_value_ids or [])]
+                ))
+                current.property_ids = list(dict.fromkeys(
+                    list(current.property_ids or []) + list(candidate.property_ids or [])
+                ))
+
         return snapshot.relation_objects
 
     def rebuild_relation_objects(
