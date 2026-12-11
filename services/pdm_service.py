@@ -593,34 +593,40 @@ class PDMService(BaseService):
         (they are empty otherwise).
         """
         item_ids = [a.id for a in snapshot.articles if getattr(a, "id", None)]
-        if not item_ids:
-            return
         own = connection is None
         conn = self.repository.get_connection() if own else connection
         try:
-            link_rows = self.repository.fetch_item_attribute_values(
-                item_ids, connection=conn
-            )
-            component_rows = self.repository.fetch_item_components(
-                item_ids, connection=conn
-            )
-            prefix_rows, master_rows = self._fetch_prefix_length_rows(
-                item_ids, conn
-            )
-            component_head_attrs = self._fetch_component_head_attrs(
-                component_rows, conn
-            )
-            option_increments = self._fetch_option_increments(
-                self._increment_codes(
-                    [a.code for a in snapshot.articles], component_rows
-                ), conn
-            )
+            # Dependency edges are product-level data, not article-level data.
+            # Always load them, even when a product currently has no Item rows.
             attribute_dependency_rows = self.repository.fetch_attribute_option_dependencies(
                 str(snapshot.product.id), connection=conn
             )
             option_dependency_rows = self.repository.fetch_option_option_dependencies(
                 str(snapshot.product.id), connection=conn
             )
+            if item_ids:
+                link_rows = self.repository.fetch_item_attribute_values(
+                    item_ids, connection=conn
+                )
+                component_rows = self.repository.fetch_item_components(
+                    item_ids, connection=conn
+                )
+                prefix_rows, master_rows = self._fetch_prefix_length_rows(
+                    item_ids, conn
+                )
+                component_head_attrs = self._fetch_component_head_attrs(
+                    component_rows, conn
+                )
+                option_increments = self._fetch_option_increments(
+                    self._increment_codes(
+                        [a.code for a in snapshot.articles], component_rows
+                    ), conn
+                )
+            else:
+                link_rows = component_rows = []
+                prefix_rows = master_rows = []
+                component_head_attrs = {}
+                option_increments = {}
         finally:
             if own and conn is not None:
                 conn.close()
