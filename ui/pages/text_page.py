@@ -164,11 +164,9 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             return
         snapshot = self._context.active_snapshot
         service = self._context.engineering_text_service
-        if snapshot is not None and snapshot.metadata.source == "MDB":
-            self._all_blocks = service.ensure_text_blocks(snapshot)
-        else:
-            service.rebuild_text_blocks(snapshot)
-            self._all_blocks = service.ensure_text_blocks(snapshot)
+        # Reconcile against the current finalized engineering vocabulary.
+        # Do not force-rebuild on navigation: that would discard authored translations.
+        self._all_blocks = service.ensure_text_blocks(snapshot)
         self._apply_filter()
 
     def _lockable_widgets(self) -> list:
