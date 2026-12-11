@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.modules import WorkbenchModule
 from services.article_service import ArticleService
 from services.option_service import OptionService

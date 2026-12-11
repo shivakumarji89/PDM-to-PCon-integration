@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from ui import theme
+from ui.components.dropdown import DROPDOWN_HEIGHT
 from ui.components.workflow_styles import standard_layout
 
 
@@ -28,7 +29,7 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
     content-based widths for clear labels.
     """
     control_height = 36
-    dropdown_height = 28
+    dropdown_height = DROPDOWN_HEIGHT
     for edit in toolbar.findChildren(QLineEdit):
         edit.setMinimumHeight(control_height)
         edit.setMaximumHeight(control_height)

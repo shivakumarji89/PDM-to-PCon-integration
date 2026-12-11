@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSizePolicy, QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import Qt
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components.shared_toolbar import SharedToolbar
 from ui.components.workflow_styles import standard_layout
 

@@ -123,8 +123,7 @@ _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
 
 
 def _style_class_creation_combo(combo: QComboBox) -> QComboBox:
-    """Apply the application-wide dropdown height without overriding global styling."""
-    combo.setFixedHeight(28)
+    """Compatibility wrapper; DropdownSelector owns sizing and styling."""
     return combo
 
 
@@ -2596,7 +2595,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     0
                 )
                 type_combo.setCurrentIndex(idx)
-            type_combo.setMinimumHeight(26)
             type_combo.currentIndexChanged.connect(
                 lambda idx, p_id=prop.id, combo=type_combo, n=node: (
                     self._on_type_selected(p_id, combo.itemData(idx), n)
@@ -2613,7 +2611,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if cls_prop and cls_prop.usage:
                 pos = usage_combo.findText(cls_prop.usage)
                 usage_combo.setCurrentIndex(pos if pos >= 0 else 0)
-            usage_combo.setMinimumHeight(26)
             usage_combo.currentTextChanged.connect(
                 lambda text, p_id=prop.id, n=node: self._on_usage_selected(p_id, text, n)
             )
@@ -2730,7 +2727,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         combo.setEnabled(False)  # genuine PDM Order Code: read-only
                     pos = combo.findText(effective_code)
                     combo.setCurrentIndex(pos if pos >= 0 else 0)
-                    combo.setMinimumHeight(26)
                     combo.currentTextChanged.connect(
                         lambda text, v=value, n=node, p=prop, it=item: (
                             self._on_code_selected(v, text, n, p, it)
@@ -4280,7 +4276,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 0
             )
             type_combo.setCurrentIndex(idx)
-        type_combo.setMinimumHeight(26)
         type_combo.currentIndexChanged.connect(
             lambda idx, o_id=option.id, combo=type_combo: (
                 self._on_opt_type_selected(o_id, combo.itemData(idx))
@@ -4297,7 +4292,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if cls_prop and cls_prop.usage:
             pos = usage_combo.findText(cls_prop.usage)
             usage_combo.setCurrentIndex(pos if pos >= 0 else 0)
-        usage_combo.setMinimumHeight(26)
         usage_combo.currentTextChanged.connect(
             lambda text, o_id=option.id: self._on_opt_usage_selected(o_id, text)
         )
@@ -4384,7 +4378,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         0
                     )
                     type_combo.setCurrentIndex(idx)
-                type_combo.setMinimumHeight(26)
                 type_combo.currentIndexChanged.connect(
                     lambda idx, d_id=definition.id, combo=type_combo: (
                         self._on_visual_type_selected(d_id, combo.itemData(idx))
@@ -4401,7 +4394,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 if cls_prop and cls_prop.usage:
                     pos = usage_combo.findText(cls_prop.usage)
                     usage_combo.setCurrentIndex(pos if pos >= 0 else 0)
-                usage_combo.setMinimumHeight(26)
                 usage_combo.currentTextChanged.connect(
                     lambda text, d_id=definition.id: self._on_visual_usage_selected(d_id, text)
                 )

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.engines.filtering import text_match
 from models.relation_object import (
     RELATION_DOMAIN_LABELS,

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from services.price_list_targets import ListTargetPlan, label_key, resolve_targets
 
 

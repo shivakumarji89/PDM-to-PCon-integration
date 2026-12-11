@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget, QMenu,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from models.import_compare import (
     AMBIGUOUS, CODE_DIFF, DESC_DIFF, EXCEL_ONLY_PROPERTY, EXCEL_ONLY_VALUE, H_ACCEPTED, H_CANCELLED,
     MATCH, CODE_BLANK, MODE_ARTICLE, MODE_GENERIC, PDM_ONLY_PROPERTY, PDM_ONLY_VALUE,

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui import theme
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
 from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar

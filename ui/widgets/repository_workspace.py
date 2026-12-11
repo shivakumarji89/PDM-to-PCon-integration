@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.workers.background_task import ReportedTask
 from core.cancellation import checkpoint

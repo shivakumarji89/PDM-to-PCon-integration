@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QDate
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.engines.filtering import text_match
 from core.activity.models import ActivityType, LogLevel
 from core.progress import ProgressReporter

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QStyledItemDelegate, QTableView,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from data_centre.domains.text_master import (
     TextMasterScanService,
     ConcurrencyError, DuplicateTextError, InvalidTextEntryError,

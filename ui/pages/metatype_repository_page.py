@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from models.metatype_scan import EntryKind, MetatypeScanResult, ScanStatus
 from models.metatype_relationships import MetatypeRelationshipReport
 from models.metatype_tables import MetatypeFamilyTables

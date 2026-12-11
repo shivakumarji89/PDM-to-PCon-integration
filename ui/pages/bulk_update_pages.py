@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import ReportedTask

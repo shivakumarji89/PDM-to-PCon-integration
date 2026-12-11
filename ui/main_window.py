@@ -644,7 +644,7 @@ class MainWindow(QMainWindow):
                 # header, which deletes the old button while leaving the Python
                 # attribute behind; recreate it whenever the Qt object is gone.
                 reload_button = DropdownButton(
-                    "↻  Reload", header, height=28,
+                    "↻  Reload", header,
                     popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
                 )
                 reload_button.setToolTip(

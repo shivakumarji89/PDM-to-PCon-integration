@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components import DialogTemplate
 from ui.workers.background_task import ReportedTask
 

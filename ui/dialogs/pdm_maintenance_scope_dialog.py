@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from models.product import Product
 
 

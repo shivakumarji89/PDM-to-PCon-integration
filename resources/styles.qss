@@ -120,96 +120,29 @@ QComboBox {
     selection-color: #ffffff;
 }
 
-QComboBox {
-    min-height: 28px;
-    max-height: 28px;
-    padding: 0 8px;
-    color: #1f2733;
-}
-
-QLineEdit:focus,
-QComboBox:focus {
-    border-color: #95C11F;
-}
-
-QComboBox:hover {
-    border-color: #C3CDD7;
-}
-
-/* In-cell editors: flat + compact so they fill the row (not a floating
-   rounded box) and keep table/tree rows at their fixed height. Explicit
-   colours so the editor stays readable on a selected (blue) row. */
-QTableView QLineEdit,
-QTreeView QLineEdit {
-    border: 1px solid #95C11F;
-    border-radius: 0;
-    padding: 2px 4px;
-    margin: 0;
-    background-color: #ffffff;
-    color: #1f2733;
-    selection-background-color: #95C11F;
-    selection-color: #ffffff;
-}
-
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: top right;
-    border: 0;
-    border-left: 1px solid #D4DCE4;
-    border-top-right-radius: 6px;
-    border-bottom-right-radius: 6px;
-    width: 24px;
-    background-color: #ffffff;
-}
-
-QComboBox::down-arrow {
-    image: none;
-    width: 0;
-    height: 0;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid #5b6b7f;
-}
-
-QComboBox::down-arrow:disabled {
-    border-top-color: #b7c0cc;
-}
-
-/* Shared action-menu dropdown button. Individual pages provide only text,
-   icons, menus and callbacks; this stylesheet owns the visual contract. */
+/* One shared dropdown design for choice selectors and action-menu controls. */
+QComboBox,
 QToolButton[sharedDropdown="true"] {
-    padding: 5px 26px 5px 10px;
-    border: 1px solid #D4DCE4;
-    border-radius: 6px;
-    background-color: #ffffff;
-    color: #1B2433;
-    font-weight: 600;
-    min-height: 28px;
-    max-height: 28px;
+    min-height: 28px; max-height: 28px; padding: 0 8px;
+    border: 1px solid #D4DCE4; border-radius: 6px;
+    background-color: #ffffff; color: #1f2733; font-weight: 400;
+    selection-background-color: #95C11F; selection-color: #ffffff;
 }
-
-QToolButton[sharedDropdown="true"]:hover {
-    background-color: #F4F8EE;
-    border-color: #C3CDD7;
-}
-
+QComboBox:focus, QToolButton[sharedDropdown="true"]:focus { border-color: #95C11F; }
+QComboBox:hover, QToolButton[sharedDropdown="true"]:hover { border-color: #C3CDD7; background-color: #ffffff; }
 QToolButton[sharedDropdown="true"]:pressed,
-QToolButton[sharedDropdown="true"]:checked {
-    background-color: #F1F7E8;
-    border-color: #C3CDD7;
+QToolButton[sharedDropdown="true"]:checked { background-color: #ffffff; border-color: #95C11F; }
+QComboBox:disabled, QToolButton[sharedDropdown="true"]:disabled { color: #a9b3bf; background-color: #f6f8fa; border-color: #e1e6ec; }
+QComboBox::drop-down, QToolButton[sharedDropdown="true"]::menu-button {
+    subcontrol-origin: padding; subcontrol-position: top right; border: 0;
+    border-left: 1px solid #D4DCE4; border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px; width: 24px; background-color: #ffffff;
 }
-
-QToolButton[sharedDropdown="true"]:disabled {
-    color: #a9b3bf;
-    background-color: #f6f8fa;
-    border-color: #e1e6ec;
+QComboBox::down-arrow, QToolButton[sharedDropdown="true"]::menu-arrow {
+    image: none; width: 0; height: 0; border-left: 4px solid transparent;
+    border-right: 4px solid transparent; border-top: 5px solid #5b6b7f;
 }
-
-QToolButton[sharedDropdown="true"]::menu-indicator {
-    subcontrol-origin: padding;
-    subcontrol-position: right center;
-    right: 9px;
-}
+QComboBox::down-arrow:disabled, QToolButton[sharedDropdown="true"]::menu-arrow:disabled { border-top-color: #b7c0cc; }
 
 QComboBox QAbstractItemView {
     border: 1px solid #D4DCE4;

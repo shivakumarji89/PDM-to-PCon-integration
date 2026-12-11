@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components import DialogTemplate
 
 _COLS = ["Program", "Item", "Current Base", "CAD Len", "Expected Base", "Override", "Status"]

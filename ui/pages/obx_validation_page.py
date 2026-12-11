@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused

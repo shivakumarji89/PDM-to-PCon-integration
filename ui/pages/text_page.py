@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.engines.filtering import text_match
 from models.text_block import TEXT_TYPE_CODES, TextBlock
 from ui import theme

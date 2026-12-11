@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.cancellation import OperationCancelled, checkpoint
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (

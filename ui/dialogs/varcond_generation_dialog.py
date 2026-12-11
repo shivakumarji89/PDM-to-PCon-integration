@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QAbstractItemView, QSizePolicy, QComboBox,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.progress import ProgressReporter
 from services.pricing_relation_service import price_relation_names
 from services.varcond_service import VarCondService

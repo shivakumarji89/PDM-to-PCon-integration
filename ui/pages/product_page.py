@@ -7,6 +7,7 @@ access goes through the service/repository layers.
 """
 from __future__ import annotations
 from copy import deepcopy
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.workers.background_task import ReportedTask
 
 import re

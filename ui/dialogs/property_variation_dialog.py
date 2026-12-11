@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QToolButton, QMenu,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from services.ocd_engine.generator import MODE_MATCH, MODE_SHARED, MODE_VARY, PropertyRule
 from services.ocd_engine.property_selection import (
     GROUPS, Choice, MergedProperty, SelectionError, build_rules, match_problems, pin_conflicts, upper_bound,
