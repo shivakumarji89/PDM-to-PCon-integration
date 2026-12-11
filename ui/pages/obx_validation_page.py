@@ -15,13 +15,14 @@ from PySide6.QtCore import QDate, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QDateEdit, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QLabel, QMenu, QMessageBox, QProgressBar, QPushButton,
-    QSizePolicy, QStyle, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QSizePolicy, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
 from ui import theme
+from ui.components.dropdown import DropdownButton
 from ui.components.shared_toolbar import SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import task_host
@@ -299,10 +300,7 @@ class ObxValidationPage(BasePage):
         container = SharedToolbar(self)
         container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = container.controls_layout
-        self._load_btn = QToolButton(container)
-        self._load_btn.setText("Load OBX...")
-        self._load_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self._load_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._load_btn = DropdownButton("Load OBX...", container)
         load_menu = QMenu(self._load_btn)
         load_menu.addAction("Select file(s)...", self._on_load)
         load_menu.addAction("Select folder (including subfolders)...", self._on_load_folder)
@@ -368,11 +366,11 @@ class ObxValidationPage(BasePage):
         progress_stack.setMaximumHeight(self._launch_btn.sizeHint().height())
         layout.addSpacing(theme.SPACE_2)
         layout.addWidget(progress_stack, 1)
-        self._export_btn = QToolButton(container)
-        self._export_btn.setText("Export...")
-        self._export_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
-        self._export_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._export_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._export_btn = DropdownButton(
+            "Export...",
+            container,
+            icon=self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton),
+        )
         # Match the height of the primary validation action.
         self._export_btn.setFixedHeight(self._launch_btn.sizeHint().height())
         export_menu = QMenu(self._export_btn)

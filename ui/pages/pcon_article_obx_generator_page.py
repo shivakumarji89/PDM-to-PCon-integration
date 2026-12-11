@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QToolButton,
     QSizePolicy,
     QSpinBox,
     QTableView,
@@ -37,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
+from ui.components.dropdown import DropdownButton
 from ui.dialogs.basket_validation_dialog import BasketValidationDialog
 from services.ocd_engine.catalogue import (
     CatalogueScan,
@@ -204,21 +204,12 @@ class PconArticleObxGeneratorPage(BasePage):
         # Article lists load automatically when a program or series is selected.
         # Keep the related export and validator handoff actions in one dropdown,
         # matching the compact QToolButton style used by "Load OBX..." in Validation.
-        self._obx_actions_button = QToolButton(self)
-        self._obx_actions_button.setObjectName("pconObxActions")
-        self._obx_actions_button.setText("OBX Actions")
-        self._obx_actions_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._obx_actions_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self._obx_actions_button.setMinimumHeight(36)
-        self._obx_actions_button.setStyleSheet(
-            "QToolButton { background:#FFFFFF; color:#1B2433; border:1px solid #C9D3DF; "
-            "border-radius:6px; padding:7px 12px; } "
-            "QToolButton:hover { background:#F3F7FB; border-color:#9AAABD; } "
-            "QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; "
-            "right:8px; }"
+        self._obx_actions_button = DropdownButton(
+            "OBX Actions",
+            self,
+            object_name="pconObxActions",
+            tooltip="Export the generated OBX or prepare a temporary OBX for validation.",
         )
-        self._obx_actions_button.setToolTip("Export the generated OBX or prepare a temporary OBX for validation.")
-        self._obx_actions_menu = self._obx_actions_button.addMenu if False else None
         from PySide6.QtWidgets import QMenu
         obx_menu = QMenu(self._obx_actions_button)
         self._export_action = obx_menu.addAction("Export OBX")

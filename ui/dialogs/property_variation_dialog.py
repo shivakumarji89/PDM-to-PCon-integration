@@ -16,6 +16,7 @@ from services.ocd_engine.property_selection import (
     GROUPS, Choice, MergedProperty, SelectionError, build_rules, match_problems, pin_conflicts, upper_bound,
 )
 from ui import theme
+from ui.components.dropdown import DropdownButton
 from ui.components._styles import dialog_qss, primary_button_qss, secondary_button_qss
 
 _MODES = ((MODE_VARY, "Vary"), (MODE_SHARED, "Shared"), (MODE_MATCH, "Match"))
@@ -299,10 +300,8 @@ class PropertyVariationDialog(QDialog):
                               + article_hint, value.value)
         value_box.hide()                                     # backing store only; the Setting button is the visible control
         must_values: set[str] = set()
-        setting_button = QToolButton(self.tree)
-        setting_button.setMinimumHeight(_CONTROL_H)
+        setting_button = DropdownButton(parent=self.tree, height=_CONTROL_H)
         setting_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        setting_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         setting_menu = QMenu(setting_button)
         distribute_action = setting_menu.addAction(value_box.itemText(0))
         distribute_action.setCheckable(True)

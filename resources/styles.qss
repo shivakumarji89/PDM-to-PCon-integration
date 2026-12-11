@@ -164,18 +164,51 @@ QComboBox::drop-down {
 
 QComboBox::down-arrow {
     image: none;
-    width: 5px;
-    height: 5px;
-    background-color: #5b6b7f;
-    border: none;
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid #5b6b7f;
 }
 
 QComboBox::down-arrow:disabled {
-    background-color: #b7c0cc;
+    border-top-color: #b7c0cc;
 }
 
-/* Keep the native Qt down-arrow glyph; custom border triangles rendered as dots
-   on some platform styles. The shared drop-down subcontrol above controls its area. */
+/* Shared action-menu dropdown button. Individual pages provide only text,
+   icons, menus and callbacks; this stylesheet owns the visual contract. */
+QToolButton[sharedDropdown="true"] {
+    padding: 5px 26px 5px 10px;
+    border: 1px solid #D4DCE4;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #1B2433;
+    font-weight: 600;
+    min-height: 18px;
+}
+
+QToolButton[sharedDropdown="true"]:hover {
+    background-color: #F4F8EE;
+    border-color: #C3CDD7;
+}
+
+QToolButton[sharedDropdown="true"]:pressed,
+QToolButton[sharedDropdown="true"]:checked {
+    background-color: #F1F7E8;
+    border-color: #C3CDD7;
+}
+
+QToolButton[sharedDropdown="true"]:disabled {
+    color: #a9b3bf;
+    background-color: #f6f8fa;
+    border-color: #e1e6ec;
+}
+
+QToolButton[sharedDropdown="true"]::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 9px;
+}
 
 QComboBox QAbstractItemView {
     border: 1px solid #D4DCE4;
