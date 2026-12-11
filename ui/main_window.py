@@ -647,6 +647,8 @@ class MainWindow(QMainWindow):
                     "↻  Reload", header,
                     popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
                 )
+                # Reserve enough width for the full label plus the split-menu arrow.
+                reload_button.setMinimumWidth(124)
                 reload_button.setToolTip(
                     "Reload this workflow from the current project snapshot. "
                     "Does not fetch PDM data or discard saved edits."

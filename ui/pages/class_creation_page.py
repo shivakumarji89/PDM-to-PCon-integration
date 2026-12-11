@@ -391,6 +391,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # classes are split and which grouping basis is used.
         self._group_mode_combo = QComboBox(box)
         _style_class_creation_combo(self._group_mode_combo)
+        self._group_mode_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._group_mode_combo.addItem("Product Range", "range")
         self._group_mode_combo.addItem("Base Article", "base_article")
         self._group_mode_combo.setToolTip(
