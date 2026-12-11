@@ -1063,6 +1063,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._selected_attr_value = None
         self._selected_attr_group = group_name
         self._populate_visible_values(prop, group_name, backing)
+        self._filter_value_table(self._attr_values, self._search.text())
         development = (
             getattr(self.window(), "_active_module", None)
             == WorkbenchModule.DEVELOPMENT
@@ -1703,11 +1704,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # The rebuild replaced the views' contents (and their cell editors):
         # register whatever is new and lock the fresh editors in the MDB view.
         self._apply_lock_state()
-        for edit, table in zip(
-            getattr(self, "_explorer_filters", []),
-            (self._attr_master, self._opt_master, self._visual_master),
-        ):
-            self._filter_explorer_table(table, edit.text())
+        self._apply_filter()
         if self.is_mdb_view():
             self._lock_embedded_editors()
 
@@ -3615,6 +3612,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         option, group_name = meta
         self._active_group_name = group_name or self._active_group_name
         self._populate_visible_option_values(option, group_name)
+        self._filter_value_table(self._opt_values, self._search.text())
         self._opt_values_title.setText(f"Values — {option.name}")
 
     def _populate_option_tables(self) -> None:
@@ -3974,6 +3972,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_values_title.setText("Values")
             return
         self._populate_visible_visual_values(definition)
+        self._filter_value_table(self._visual_values, self._search.text())
         self._visual_values_title.setText(f"Values — {definition.name}")
 
     def _populate_visual_tables(self) -> None:
