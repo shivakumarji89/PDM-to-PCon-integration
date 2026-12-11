@@ -38,6 +38,7 @@ def test_class_creation_mapping_preserves_mapping_and_selection_decisions():
     assert payload["articles"][0]["code"] == "DESK.01"
     mapping = payload["mapping"]
     assert mapping["engineering_classes"][0]["properties"][0]["values"][0]["source"] == "comparison"
+    assert mapping["engineering_properties"] == []
     assert mapping["property_selection"]["p1"]["values"]["v1"] is True
     assert mapping["option_selection"]["o1"]["values"]["ov1"] is True
     assert mapping["config_code_overrides"] == {"p1": {"v1": "X"}}
