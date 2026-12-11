@@ -23,7 +23,7 @@ class DropdownButton(QToolButton):
         icon: QIcon | None = None,
         tooltip: str = "",
         object_name: str = "",
-        height: int = 36,
+        height: int = 28,
     ) -> None:
         super().__init__(parent)
         self.setText(text)

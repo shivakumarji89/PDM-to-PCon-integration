@@ -27,7 +27,7 @@ def test_dropdown_button_uses_shared_instant_popup_contract(app):
     assert button.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup
     assert button.menu() is menu
     assert menu.actions() == [action]
-    assert button.minimumHeight() == 36
+    assert button.minimumHeight() == 28
 
 
 def test_dropdown_button_preserves_custom_height_and_tooltip(app):
