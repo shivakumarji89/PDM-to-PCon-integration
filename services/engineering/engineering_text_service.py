@@ -235,7 +235,7 @@ class EngineeringTextService(BaseService):
                 )
                 if code:
                     english = option_value_english(value, code) if is_option else value.value
-                add(value_type, f"{prop_key}_{code}", english)
+                    add(value_type, f"{prop_key}_{code}", english)
 
         # Option + option-value text (options carry their own order codes).
         for option in snapshot.options:
