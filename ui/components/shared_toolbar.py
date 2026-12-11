@@ -40,6 +40,8 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
 
     for button_type in (QPushButton, QToolButton):
         for button in toolbar.findChildren(button_type):
+            if button.property("toolbarControlHeightExempt"):
+                continue
             button.setFixedHeight(control_height)
             button.setMinimumWidth(max(96, button.minimumWidth()))
             button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)

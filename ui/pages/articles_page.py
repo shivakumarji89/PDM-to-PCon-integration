@@ -267,6 +267,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             "the adjacent up/down controls, then click Apply."
         )
         self._base_len_stepper = QWidget(box)
+        self._base_len_stepper.setFixedSize(20, CONTROL_HEIGHT)
         step_layout = QVBoxLayout(self._base_len_stepper)
         step_layout.setContentsMargins(0, 0, 0, 0)
         step_layout.setSpacing(0)
@@ -281,7 +282,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_down.setAutoRepeat(True)
         self._base_len_down.clicked.connect(self._base_len_spin.stepDown)
         for step_button in (self._base_len_up, self._base_len_down):
-            step_button.setFixedSize(20, 15)
+            step_button.setProperty("toolbarControlHeightExempt", True)
+            step_button.setFixedSize(20, CONTROL_HEIGHT // 2)
             step_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         step_layout.addWidget(self._base_len_up)
         step_layout.addWidget(self._base_len_down)
