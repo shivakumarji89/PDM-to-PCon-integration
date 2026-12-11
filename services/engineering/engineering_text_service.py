@@ -261,9 +261,17 @@ class EngineeringTextService(BaseService):
                     value_name = str(
                         getattr(class_value, "text_block", "") or f"{parent_name}_{code}"
                     ).strip()
-                    english = str(
-                        getattr(class_value, "value", "") or getattr(source_value, "value", "") or ""
-                    )
+                    # ClassValue is a cached copy of the PDM label for PDM-sourced
+                    # entries. Read the live snapshot value first so Text reflects the
+                    # authoritative PDM snapshot after a reload. Explicitly edited or
+                    # comparison-derived ClassValues remain authoritative.
+                    value_source = str(getattr(class_value, "source", "pdm") or "pdm").casefold()
+                    if source_value is not None and value_source == "pdm":
+                        english = str(getattr(source_value, "value", "") or "")
+                    else:
+                        english = str(
+                            getattr(class_value, "value", "") or getattr(source_value, "value", "") or ""
+                        )
                     if kind == OPTION and source_value is not None and english:
                         supplier = str(getattr(source_value, "supplier_code", "") or "").strip()
                         suffix = f" ({supplier})" if supplier else ""
