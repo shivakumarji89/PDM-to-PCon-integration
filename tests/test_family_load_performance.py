@@ -33,6 +33,7 @@ class FakeFamilyRepo:
     def __init__(self, products: int, per_product: int, *, links_per_item: int = 3,
                  components_per_item: int = 2, range_name: str = "Desks"):
         self.calls: list[str] = []
+        self.option_dependency_rows = []
         self._products = [str(1000 + i) for i in range(products)]
         self._range = range_name
         self.items = []
@@ -99,7 +100,8 @@ class FakeFamilyRepo:
         return []
 
     def fetch_products_option_dependencies(self, ids, connection=None):
-        return []
+        self.calls.append("option_dependencies")
+        return list(self.option_dependency_rows)
 
     def fetch_category_master_notes(self, ids, connection=None):
         return []
@@ -176,6 +178,37 @@ def test_small_family_loads_every_article_and_link():
     assert all(len(v) == 3 for v in snap.article_property_value_ids.values())
     assert all(len(v) == 2 for v in snap.article_components.values())
     assert set(snap.article_prefix_length) == {a.id for a in snap.articles}
+
+
+def test_family_load_populates_option_dependency_edges_for_initial_relations():
+    repo = FakeFamilyRepo(products=2, per_product=2)
+    repo.option_dependency_rows = [
+        NS(OptionValueId=148810, AdditionalOptionValueId=194788),
+        NS(OptionValueId=194788, AdditionalOptionValueId=305868),
+    ]
+
+    result = make_service(repo).load_family(products_of(repo), "Relations")
+
+    assert result.ok, result.message
+    assert result.snapshot.option_option_dependencies == {
+        "148810": ["194788"],
+        "194788": ["305868"],
+    }
+    assert repo.calls.count("option_dependencies") == 1
+
+
+def test_family_load_does_not_publish_snapshot_when_option_dependencies_fail():
+    repo = FakeFamilyRepo(products=1, per_product=1)
+
+    def fail_dependencies(ids, connection=None):
+        raise RuntimeError("DependentOptionValues query failed")
+
+    repo.fetch_products_option_dependencies = fail_dependencies
+    service = make_service(repo)
+    phase1 = service.load_family_articles(products_of(repo), "Relations")
+
+    with pytest.raises(RuntimeError, match="DependentOptionValues query failed"):
+        service.load_family_details(phase1.snapshot, products_of(repo), "Relations")
 
 
 def test_large_family_uses_product_scoped_fetches_only():
