@@ -124,7 +124,7 @@ _USAGE_OPTIONS = ["", "Configuration", "Graphic"]
 
 def _style_class_creation_combo(combo: QComboBox) -> QComboBox:
     """Apply the application-wide dropdown height without overriding global styling."""
-    combo.setFixedHeight(36)
+    combo.setFixedHeight(28)
     return combo
 
 

@@ -40,6 +40,7 @@ from core.config import AppConfig
 from core.workflow import WORKFLOW_ITEMS, WorkflowStep
 from ui import theme
 from ui.components.workflow_footer import WorkflowFooterNav
+from ui.components.dropdown import DropdownButton
 from core.modules import MODULE_ITEMS, WorkbenchModule, is_active_module, module_title, module_workflows
 from ui.pages.articles_page import ArticlesPage
 from ui.pages.base_page import BasePage
@@ -642,10 +643,10 @@ class MainWindow(QMainWindow):
                 # Header layouts own inserted widgets. A page can rebuild its
                 # header, which deletes the old button while leaving the Python
                 # attribute behind; recreate it whenever the Qt object is gone.
-                reload_button = QToolButton(header)
-                reload_button.setText("↻  Reload")
-                reload_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                reload_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+                reload_button = DropdownButton(
+                    "↻  Reload", header, height=28,
+                    popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
+                )
                 reload_button.setToolTip(
                     "Reload this workflow from the current project snapshot. "
                     "Does not fetch PDM data or discard saved edits."

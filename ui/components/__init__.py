@@ -6,7 +6,7 @@ component contains business logic; all visual values come from :mod:`ui.theme`.
 from __future__ import annotations
 
 from ui.components.dialog_template import DialogTemplate
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import DropdownButton, DropdownSelector
 from ui.components.info_row import InfoRow
 from ui.components.metric import MetricTile, StatisticsGrid
 from ui.components.progress_card import ProgressCard
@@ -70,6 +70,7 @@ __all__ = [
     "style_table",
     "DialogTemplate",
     "DropdownButton",
+    "DropdownSelector",
     "InfoRow",
     "MetricTile",
     "ProgressCard",

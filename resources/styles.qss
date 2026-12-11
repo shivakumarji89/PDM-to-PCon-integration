@@ -121,8 +121,8 @@ QComboBox {
 }
 
 QComboBox {
-    min-height: 36px;
-    max-height: 36px;
+    min-height: 28px;
+    max-height: 28px;
     padding: 0 8px;
     color: #1f2733;
 }
@@ -184,7 +184,8 @@ QToolButton[sharedDropdown="true"] {
     background-color: #ffffff;
     color: #1B2433;
     font-weight: 600;
-    min-height: 18px;
+    min-height: 28px;
+    max-height: 28px;
 }
 
 QToolButton[sharedDropdown="true"]:hover {

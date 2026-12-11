@@ -372,7 +372,7 @@ class ObxValidationPage(BasePage):
             icon=self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton),
         )
         # Match the height of the primary validation action.
-        self._export_btn.setFixedHeight(self._launch_btn.sizeHint().height())
+        self._export_btn.setFixedHeight(28)
         export_menu = QMenu(self._export_btn)
         self._individual_export_action = export_menu.addAction(
             "Export Individual CSVs...", self._on_export

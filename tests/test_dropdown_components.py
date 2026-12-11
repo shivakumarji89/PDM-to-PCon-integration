@@ -4,9 +4,9 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QMenu, QToolButton
+from PySide6.QtWidgets import QApplication, QComboBox, QMenu, QToolButton
 
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import DropdownButton, DropdownSelector
 
 
 @pytest.fixture(scope="module")
@@ -36,3 +36,11 @@ def test_dropdown_button_preserves_custom_height_and_tooltip(app):
     assert button.minimumHeight() == 30
     assert button.toolTip() == "Choose a setting"
     assert button.property("sharedDropdown") is True
+
+
+def test_dropdown_selector_uses_shared_28px_height(app):
+    selector = DropdownSelector()
+    assert isinstance(selector, QComboBox)
+    assert selector.minimumHeight() == 28
+    assert selector.maximumHeight() == 28
+    assert selector.property("sharedDropdown") is True

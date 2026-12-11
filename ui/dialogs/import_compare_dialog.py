@@ -838,7 +838,7 @@ class ImportCompareDialog(QDialog):
                     property_font.setBold(True)
                     combo.setFont(property_font)
                     combo.setMinimumWidth(0)
-                    combo.setFixedHeight(36)
+                    combo.setFixedHeight(28)
                     combo.addItem("- select PDM property -", None)
                     combo.addItem("- leave unmatched -", "__skip__")
                     already = {

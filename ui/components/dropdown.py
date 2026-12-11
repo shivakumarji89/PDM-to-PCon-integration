@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QMenu, QSizePolicy, QToolButton, QWidget
+from PySide6.QtWidgets import QComboBox, QMenu, QSizePolicy, QToolButton, QWidget
 
 
 class DropdownButton(QToolButton):
@@ -24,6 +24,7 @@ class DropdownButton(QToolButton):
         tooltip: str = "",
         object_name: str = "",
         height: int = 28,
+        popup_mode: QToolButton.ToolButtonPopupMode = QToolButton.ToolButtonPopupMode.InstantPopup,
     ) -> None:
         super().__init__(parent)
         self.setText(text)
@@ -32,11 +33,11 @@ class DropdownButton(QToolButton):
             self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         else:
             self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.setPopupMode(popup_mode)
         self.setProperty("sharedDropdown", True)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         if height > 0:
-            self.setMinimumHeight(height)
+            self.setFixedHeight(height)
         if object_name:
             self.setObjectName(object_name)
         if tooltip:
@@ -45,3 +46,12 @@ class DropdownButton(QToolButton):
             self.setMenu(menu)
         self.style().unpolish(self)
         self.style().polish(self)
+
+
+class DropdownSelector(QComboBox):
+    """Shared 28 px choice selector used throughout the workbench."""
+    HEIGHT = 28
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(self.HEIGHT)
+        self.setProperty("sharedDropdown", True)

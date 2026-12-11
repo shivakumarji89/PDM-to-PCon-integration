@@ -28,6 +28,7 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
     content-based widths for clear labels.
     """
     control_height = 36
+    dropdown_height = 28
     for edit in toolbar.findChildren(QLineEdit):
         edit.setMinimumHeight(control_height)
         edit.setMaximumHeight(control_height)
@@ -45,8 +46,9 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
 
     for control_type in (QComboBox, QSpinBox, QDateEdit):
         for control in toolbar.findChildren(control_type):
-            control.setMinimumHeight(control_height)
-            control.setMaximumHeight(control_height)
+            height = dropdown_height if control_type is QComboBox else control_height
+            control.setMinimumHeight(height)
+            control.setMaximumHeight(height)
             control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
 
