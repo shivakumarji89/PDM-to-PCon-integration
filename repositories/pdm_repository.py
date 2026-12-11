@@ -873,25 +873,17 @@ class PDMRepository(BaseRepository):
         a route lists its children as options with no edge, so they get no
         value-level relation.
         """
+        # Use the same IncludedOptionValues set as fetch_product_options.
+        # A value enabled by another option can itself be a parent in a chained
+        # dependency (e.g. Fabric family -> Fabric type -> Fabric colour).
+        # Restricting this query to BaseOptionValues silently drops the second
+        # edge, leaving the child option's Relation Object blank.
         query = (
-            "SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
+            self._OPTIONS_CTE
+            + " SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
             "FROM DependentOptionValues dov "
-            "INNER JOIN ("
-            "  SELECT pov.OptionValueId "
-            "  FROM ProductOptionValues pov "
-            "  WHERE pov.ProductId = ? "
-            "  UNION "
-            "  SELECT prov.OptionValueId "
-            "  FROM ProductRangeOptionValues prov "
-            "  INNER JOIN Product p ON p.ProductRangeId = prov.ProductRangeId "
-            "  WHERE p.ProductId = ? "
-            "  UNION "
-            "  SELECT dav.AdditionalOptionValueId AS OptionValueId "
-            "  FROM ProductAttributeValues pav "
-            "  INNER JOIN DependentAttributeValues dav "
-            "    ON dav.AttributeValueId = pav.AttributeValueId "
-            "  WHERE pav.ProductId = ?"
-            ") parent_values ON parent_values.OptionValueId = dov.OptionValueId"
+            "INNER JOIN IncludedOptionValues parent_values "
+            "  ON parent_values.OptionValueId = dov.OptionValueId"
         )
         return self._execute(
             query, (product_id, product_id, product_id), connection=connection
@@ -937,9 +929,7 @@ class PDMRepository(BaseRepository):
         for chunk in self._chunked(ids, self._IN_CHUNK):
             ph = self._placeholders(len(chunk))
             query = (
-                "SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
-                "FROM DependentOptionValues dov "
-                "INNER JOIN ("
+                "WITH BaseOptionValues AS ("
                 "  SELECT pov.ProductId, pov.OptionValueId "
                 "  FROM ProductOptionValues pov "
                 f"  WHERE pov.ProductId IN ({ph}) "
@@ -954,7 +944,17 @@ class PDMRepository(BaseRepository):
                 "  INNER JOIN DependentAttributeValues dav "
                 "    ON dav.AttributeValueId = pav.AttributeValueId "
                 f"  WHERE pav.ProductId IN ({ph})"
-                ") parent_values "
+                "), IncludedOptionValues AS ("
+                "  SELECT ProductId, OptionValueId FROM BaseOptionValues "
+                "  UNION "
+                "  SELECT base.ProductId, dov.AdditionalOptionValueId "
+                "  FROM DependentOptionValues dov "
+                "  INNER JOIN BaseOptionValues base "
+                "    ON base.OptionValueId = dov.OptionValueId"
+                ") "
+                "SELECT DISTINCT dov.OptionValueId, dov.AdditionalOptionValueId "
+                "FROM DependentOptionValues dov "
+                "INNER JOIN IncludedOptionValues parent_values "
                 "  ON parent_values.OptionValueId = dov.OptionValueId"
             )
             rows.extend(
