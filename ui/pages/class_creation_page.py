@@ -1593,15 +1593,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             payload = build_class_creation_mapping(snapshot)
             with open(path, "w", encoding="utf-8") as stream:
                 json.dump(payload, stream, ensure_ascii=False, indent=2)
-                stream.write("\\n")
+                stream.write("\n")
         except Exception as error:
             QMessageBox.warning(
-                self, "Export Mapping", f"Could not export the Class Creation mapping:\\n{error}"
+                self, "Export Mapping", f"Could not export the Class Creation mapping:\n{error}"
             )
             return
         QMessageBox.information(
             self, "Export Mapping",
-            f"Class Creation mapping exported successfully:\\n{path}",
+            f"Class Creation mapping exported successfully:\n{path}",
         )
 
     def refresh(self) -> None:
