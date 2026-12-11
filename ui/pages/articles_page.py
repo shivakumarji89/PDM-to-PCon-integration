@@ -1721,11 +1721,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         remove_action = menu.addAction("Remove Selected")
         remove_action.setEnabled(bool(article_ids))
         chosen = menu.exec(self._table.viewport().mapToGlobal(position))
-        if chosen is base_to_dot_action:
+        # QMenu.exec() may return a fresh Python wrapper for the same
+        # underlying QAction. Compare Qt object equality, not Python identity.
+        if chosen == base_to_dot_action:
             self._on_base_to_dot_selected(selected_pairs)
-        elif chosen is clear_base_length_action:
+        elif chosen == clear_base_length_action:
             self._on_clear_base_length_selected(selected_pairs)
-        elif chosen is remove_action:
+        elif chosen == remove_action:
             self._on_remove_selected_articles(article_ids)
 
     def _selected_member_article_pairs(self) -> list[tuple]:
