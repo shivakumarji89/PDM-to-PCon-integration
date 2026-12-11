@@ -142,7 +142,7 @@ class TextMasterRepository:
         with self.database.read_connection() as connection:
             rows = connection.execute(
                 "SELECT event_id, entity_type, entity_id, action, before_json, after_json, actor, created_at "
-                "FROM audit_events ORDER BY created_at DESC, event_id DESC LIMIT ?",
+                "FROM audit_events ORDER BY created_at DESC, rowid DESC LIMIT ?",
                 (safe_limit,),
             ).fetchall()
             return [dict(row) for row in rows]
@@ -152,6 +152,6 @@ class TextMasterRepository:
             rows = connection.execute(
                 """SELECT event_id, entity_type, entity_id, action, before_json, after_json, actor, created_at
                    FROM audit_events WHERE entity_type = 'text_master_entry' AND entity_id = ?
-                   ORDER BY created_at, event_id""", (master_text_id,)
+                   ORDER BY created_at ASC, rowid ASC""", (master_text_id,)
             ).fetchall()
             return [dict(row) for row in rows]
