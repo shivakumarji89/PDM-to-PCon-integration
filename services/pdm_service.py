@@ -1482,21 +1482,25 @@ class PDMService(BaseService):
                     order_formats = {}
             snapshot.product_order_code_format = order_formats
             # Option-value dependency edges (DependentOptionValues): a parent
-            # option value -> the option values it makes valid. Drives the
-            # fabric/finish value combination tables. Best-effort.
+            # option value -> the option values it makes valid. This is required
+            # source data for Class Creation value-level relations. Do not swallow
+            # a query failure here: doing so publishes a successful snapshot with
+            # blank relation cells, while Reload Options can later fetch the same
+            # dependency graph and make those relations appear.
             option_deps: dict[str, set] = defaultdict(set)
-            try:
-                for r in self.repository.fetch_products_option_dependencies(
-                    product_ids, connection=connection
-                ):
-                    src = str(r.OptionValueId)
-                    dst = str(r.AdditionalOptionValueId)
-                    if src and dst:
-                        option_deps[src].add(dst)
-            except OperationCancelled:
-                raise
-            except Exception:
-                option_deps = defaultdict(set)
+            option_dependency_rows = self.repository.fetch_products_option_dependencies(
+                product_ids, connection=connection
+            )
+            for r in option_dependency_rows:
+                parent = getattr(r, "OptionValueId", None)
+                child = getattr(r, "AdditionalOptionValueId", None)
+                if parent is not None and child is not None:
+                    option_deps[str(parent)].add(str(child))
+            if reporter is not None:
+                reporter.log(
+                    "success",
+                    f"✓ Option Dependencies ({len(option_dependency_rows)} rows)",
+                )
             # Attribute-value dependency edges (DependentAttributeValues): a
             # parent attribute value -> the option values it makes valid.
             attribute_deps: dict[str, set] = defaultdict(set)
