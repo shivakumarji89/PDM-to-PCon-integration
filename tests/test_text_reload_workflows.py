@@ -16,3 +16,25 @@ def test_reload_english_from_pdm_changes_english_only_and_reports_unmatched():
     assert target.de == "Deutsch"
     assert target.fr == "Français"
     assert unmatched.en == "Keep me"
+
+
+def test_reload_english_from_pdm_matches_name_case_insensitively():
+    target = TextBlock(name="FINISH_p", type_code="propvalue", en="Old")
+    source = TextBlock(name="Finish_P", type_code="propvalue", en="New")
+    service = EngineeringTextService(object())
+    service.rebuild_text_blocks = lambda _snapshot: [source]
+
+    updated, missing = service.reload_english_from_pdm([target], object())
+
+    assert (updated, missing) == (1, 0)
+    assert target.en == "New"
+
+
+def test_reload_english_from_pdm_requires_pdm_snapshot():
+    service = EngineeringTextService(object())
+    try:
+        service.reload_english_from_pdm([], None)
+    except ValueError as error:
+        assert "PDM snapshot" in str(error)
+    else:
+        raise AssertionError("Expected a missing-PDM-snapshot error")

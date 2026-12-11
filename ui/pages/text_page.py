@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QMenu,
     QMessageBox,
     QTableWidget,
     QTableWidgetItem,
@@ -57,9 +58,18 @@ _TEXT_MASTER_CATEGORY_BY_TYPE = {
 _FILTER_ALL = "All types"
 _GROUP_NONE = "No grouping"
 _GROUP_TYPE = "Group by type"
+_GROUP_TOOL = "Group by tool"
+_TEXT_TOOL_GROUPS = {
+    "Articles": {"artshort", "artlong"},
+    "Class Creation": {"property", "propvalue", "option", "optionvalue", "propclass", "prophint"},
+    "Pricing": {"price"},
+}
 
 
-@read_only_in_mdb("_on_item_changed", "_on_fill_from_en", "_on_rebuild")
+@read_only_in_mdb(
+    "_on_item_changed", "_on_fill_from_en", "_on_rebuild",
+    "_show_reload_english_menu", "_reload_english_from_pdm",
+)
 class TextPage(MaintenanceSourceMixin, BasePage):
     """Engineering workspace for the active snapshot's text blocks."""
 
@@ -114,7 +124,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
 
         layout.addWidget(QLabel("Group:", box))
         self._group = QComboBox(box)
-        self._group.addItems([_GROUP_NONE, _GROUP_TYPE])
+        self._group.addItems([_GROUP_NONE, _GROUP_TYPE, _GROUP_TOOL])
         self._group.currentIndexChanged.connect(self._apply_filter)
         layout.addWidget(self._group)
 
@@ -131,6 +141,13 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         )
         self._scan_master_btn.clicked.connect(self._on_scan_text_master)
         layout.addWidget(self._scan_master_btn)
+
+        self._reload_en_btn = QPushButton("Reload EN from PDM", box)
+        self._reload_en_btn.setToolTip(
+            "Replace English text from the PDM snapshot for selected or currently filtered rows only."
+        )
+        self._reload_en_btn.clicked.connect(self._show_reload_english_menu)
+        layout.addWidget(self._reload_en_btn)
 
         self._maintenance_export_component = "Text"
 
@@ -170,7 +187,12 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _lockable_widgets(self) -> list:
-        return [getattr(self, "_fill_btn", None), getattr(self, "_scan_master_btn", None), getattr(self, "_table", None)]
+        return [
+            getattr(self, "_fill_btn", None),
+            getattr(self, "_scan_master_btn", None),
+            getattr(self, "_reload_en_btn", None),
+            getattr(self, "_table", None),
+        ]
 
     def reload_workflow(self) -> None:
         """Refresh derived text keys while preserving saved translations and edits."""
@@ -216,6 +238,61 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         if not self._host_activating:
             self.refresh()
 
+    def _show_reload_english_menu(self) -> None:
+        menu = QMenu(self)
+        selected = menu.addAction("Selected rows")
+        filtered = menu.addAction("Filtered rows")
+        action = menu.exec(
+            self._reload_en_btn.mapToGlobal(self._reload_en_btn.rect().bottomLeft())
+        )
+
+        def block_at_row(row):
+            type_item = self._table.item(row, _COL_TYPE)
+            name_item = self._table.item(row, _COL_NAME)
+            if type_item is None or name_item is None:
+                return None
+            return self._blocks_by_identity.get((type_item.text(), name_item.text()))
+
+        if action is selected:
+            blocks = [
+                block for index in self._table.selectionModel().selectedRows()
+                if (block := block_at_row(index.row())) is not None
+            ]
+            scope = "selected"
+        elif action is filtered:
+            blocks = [
+                block for row in range(self._table.rowCount())
+                if (block := block_at_row(row)) is not None
+            ]
+            scope = "filtered"
+        else:
+            return
+        if not blocks:
+            QMessageBox.information(self, "Reload English from PDM", "There are no text rows in the chosen scope.")
+            return
+        self._reload_english_from_pdm(blocks, scope)
+
+    def _reload_english_from_pdm(self, blocks, scope: str = "selected") -> None:
+        pdm_snapshot = getattr(self._context, "pdm_snapshot", None)
+        if pdm_snapshot is None:
+            QMessageBox.warning(self, "Reload English from PDM", "No PDM snapshot is loaded.")
+            return
+        try:
+            updated, unmatched = self._context.engineering_text_service.reload_english_from_pdm(
+                blocks, pdm_snapshot
+            )
+        except Exception as error:
+            QMessageBox.critical(self, "Reload English from PDM", str(error))
+            return
+        if updated:
+            self._context.snapshot_manager.mark_modified()
+        self._refresh_text_master_lookup_safely()
+        self.refresh()
+        QMessageBox.information(
+            self, "Reload English from PDM",
+            f"Scope: {scope.title()} rows\nUpdated English: {updated}\nUnmatched rows: {unmatched}\n\nOther language translations were not changed.",
+        )
+
     def _schedule_filter(self) -> None:
         """Debounce search typing so the table rebuilds once, not per keystroke."""
         self._filter_timer.start()
@@ -238,25 +315,35 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._populate(self._grouped(rows))
 
     def _grouped(self, rows: list[TextBlock]) -> list:
-        """Return the rows, optionally sectioned by ('__header__', type) rows."""
-        if self._group.currentText() != _GROUP_TYPE:
+        """Section rows by their owning Workbench tool or text type."""
+        mode = self._group.currentText()
+        if mode not in (_GROUP_TYPE, _GROUP_TOOL):
             return list(rows)
-        order = {code: i for i, code in enumerate(TEXT_TYPE_CODES)}
-        bottom = len(order) + 1  # option values rarely change -> keep last
-
-        def key(block: TextBlock):
-            rank = bottom if block.type_code == "optionvalue" else order.get(
-                block.type_code, bottom - 1
-            )
-            return (rank, block.name)
-
+        if mode == _GROUP_TYPE:
+            order = {code: i for i, code in enumerate(TEXT_TYPE_CODES)}
+            buckets = {}
+            for block in rows:
+                buckets.setdefault(block.type_code, []).append(block)
+            sections = [
+                (code, sorted(buckets[code], key=lambda b: b.name.casefold()))
+                for code in sorted(buckets, key=lambda code: order.get(code, len(order)))
+            ]
+        else:
+            tool_for_type = {
+                code: tool for tool, codes in _TEXT_TOOL_GROUPS.items() for code in codes
+            }
+            buckets = {}
+            for block in rows:
+                buckets.setdefault(tool_for_type.get(block.type_code, "Other Workbench Text"), []).append(block)
+            tool_order = [*_TEXT_TOOL_GROUPS, "Other Workbench Text"]
+            sections = [
+                (tool, sorted(buckets[tool], key=lambda b: (b.type_code, b.name.casefold())))
+                for tool in tool_order if tool in buckets
+            ]
         items: list = []
-        last = object()
-        for block in sorted(rows, key=key):
-            if block.type_code != last:
-                items.append(("__header__", block.type_code))
-                last = block.type_code
-            items.append(block)
+        for section, blocks in sections:
+            items.append(("__header__", section))
+            items.extend(blocks)
         return items
 
     def _populate(self, items: list) -> None:

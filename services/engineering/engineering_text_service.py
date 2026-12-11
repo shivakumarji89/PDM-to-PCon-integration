@@ -270,6 +270,36 @@ class EngineeringTextService(BaseService):
 
         return blocks
 
+    def reload_english_from_pdm(
+        self, target_blocks, pdm_snapshot: Snapshot | None
+    ) -> tuple[int, int]:
+        """Replace only English on target blocks using the canonical PDM text inventory.
+
+        Matching is exact on type code and case-insensitive text name. Other
+        languages and unmatched target blocks are left untouched. Returns
+        (updated_count, unmatched_count).
+        """
+        if pdm_snapshot is None:
+            raise ValueError("No PDM snapshot is loaded.")
+        source_blocks = self.rebuild_text_blocks(pdm_snapshot)
+        source_by_key = {
+            (block.type_code, block.name.strip().casefold()): block
+            for block in source_blocks
+        }
+        updated = 0
+        unmatched = 0
+        for target in target_blocks or []:
+            key = (target.type_code, target.name.strip().casefold())
+            source = source_by_key.get(key)
+            if source is None:
+                unmatched += 1
+                continue
+            english = source.get_language("en")
+            if target.get_language("en") != english:
+                target.set_language("en", english)
+                updated += 1
+        return updated, unmatched
+
     @staticmethod
     def languages_for_block(block: TextBlock | None) -> tuple[str, ...]:
         """Return all languages carried by a text block, standard languages first."""
