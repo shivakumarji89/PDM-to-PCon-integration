@@ -1630,7 +1630,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         except Exception as error:
             QMessageBox.warning(
                 self, "Import Mapping",
-                f"Could not import the Class Creation mapping:\\n{error}",
+                f"Could not import the Class Creation mapping:\n{error}",
             )
             return
 
@@ -1643,12 +1643,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             save_project()
         QMessageBox.information(
             self, "Import Mapping",
-            "Class Creation mapping imported successfully.\\n\\n"
-            f"Classes restored: {summary['classes']}\\n"
-            f"Visual/Misc properties restored: {summary['engineering_properties']}\\n"
-            f"Properties matched: {summary['properties_matched']}\\n"
-            f"Property values matched: {summary['property_values_matched']}\\n"
-            f"Options matched: {summary['options_matched']}\\n"
+            "Class Creation mapping imported successfully.\n\n"
+            f"Classes restored: {summary['classes']}\n"
+            f"Visual/Misc properties restored: {summary['engineering_properties']}\n"
+            f"Properties matched: {summary['properties_matched']}\n"
+            f"Property values matched: {summary['property_values_matched']}\n"
+            f"Options matched: {summary['options_matched']}\n"
             f"Option values matched: {summary['option_values_matched']}",
         )
 
