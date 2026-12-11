@@ -4638,4 +4638,40 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._filter_explorer_table(self._opt_master, term)
         self._filter_explorer_table(self._visual_master, term)
 
-e
+
+
+    def _filter_flat(self, tree: QTreeWidget, term: str, keep_add: bool = False) -> None:
+        for i in range(tree.topLevelItemCount()):
+            item = tree.topLevelItem(i)
+            data = item.data(_COL_NAME, Qt.ItemDataRole.UserRole)
+            if keep_add and data and data[0] == _KIND_ADD:
+                item.setHidden(False)
+                continue
+            match = not term or text_match(
+                term, item.text(_COL_NAME), item.text(_COL_CODE)
+            )
+            item.setHidden(bool(term) and not match)
+
+    def _filter_nested(self, tree: QTreeWidget, term: str) -> None:
+        for i in range(tree.topLevelItemCount()):
+            self._filter_item(tree.topLevelItem(i), term)
+
+    def _filter_item(self, item: QTreeWidgetItem, term: str,
+                     parent_match: bool = False) -> bool:
+        """Hide/reveal an item and its descendants for the search term.
+
+        A match on an ancestor reveals the whole branch; any descendant match
+        reveals its ancestors. Handles arbitrary depth (Set -> property ->
+        value)."""
+        self_match = parent_match or not term or text_match(
+            term, item.text(_COL_NAME), item.text(_COL_CODE)
+        )
+        child_visible = False
+        for c in range(item.childCount()):
+            if self._filter_item(item.child(c), term, self_match):
+                child_visible = True
+        visible = self_match or child_visible
+        item.setHidden(bool(term) and not visible)
+        if term and visible and item.childCount():
+            item.setExpanded(True)  # reveal matches
+        return visible
