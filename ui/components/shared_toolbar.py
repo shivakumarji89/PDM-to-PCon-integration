@@ -41,8 +41,8 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
     for button_type in (QPushButton, QToolButton):
         for button in toolbar.findChildren(button_type):
             button.setFixedHeight(control_height)
-        button.setMinimumWidth(max(96, button.minimumWidth()))
-        button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            button.setMinimumWidth(max(96, button.minimumWidth()))
+            button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
 
     for control_type in (QComboBox, QSpinBox, QDateEdit):
         for control in toolbar.findChildren(control_type):
