@@ -4623,10 +4623,33 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
     # -- filtering ---------------------------------------------------------
     def _apply_filter(self, *_args) -> None:
+        """Filter the visible master/detail tables shown in the current workspace.
+
+        The backing trees are retained for existing editing and generation
+        logic, but they are hidden. Filtering those trees alone does not affect
+        the Property / Option / Visual tables the user actually sees.
+        """
         term = self._search.text().strip()
-        self._filter_nested(self._attr_tree, term)
-        self._filter_flat(self._opt_tree, term)
-        self._filter_flat(self._misc_tree, term, keep_add=True)
+        self._filter_explorer_table(self._attr_master, term)
+        self._filter_explorer_table(self._opt_master, term)
+        self._filter_explorer_table(self._visual_master, term)
+        for table in (
+            self._attr_values, self._opt_values, self._visual_values,
+        ):
+            self._filter_value_table(table, term)
+
+    def _filter_value_table(self, table: QTableWidget, term: str) -> None:
+        """Filter visible detail rows without changing the selected master row."""
+        term = (term or "").strip()
+        for row in range(table.rowCount()):
+            row_text = " ".join(
+                table.item(row, column).text()
+                for column in range(table.columnCount())
+                if table.item(row, column) is not None
+            )
+            table.setRowHidden(
+                row, bool(term) and not text_match(term, row_text)
+            )
 
     def _filter_flat(self, tree: QTreeWidget, term: str, keep_add: bool = False) -> None:
         for i in range(tree.topLevelItemCount()):
