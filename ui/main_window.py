@@ -701,6 +701,11 @@ class MainWindow(QMainWindow):
                     )
 
                 reload_button.setMenu(menu)
+                # QToolButton computes the split-button arrow allowance only
+                # after its menu is attached. Use that shared size hint so the
+                # complete Reload label remains visible without a magic width.
+                reload_button.ensurePolished()
+                reload_button.setMinimumWidth(reload_button.sizeHint().width())
                 page._workflow_reload_button = reload_button
                 page._workflow_reload_menu = menu
 
@@ -721,10 +726,15 @@ class MainWindow(QMainWindow):
 
                 if step == WorkflowStep.CLASS_CREATION:
                     export_button = DropdownButton(
-                        "⇩  Export", header,
-                        popup_mode=QToolButton.ToolButtonPopupMode.InstantPopup,
+                        "⇩  Export to MDB", header,
+                        popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
                     )
-                    export_button.setToolTip("Export Class Creation data or save its mapping.")
+                    export_button.setToolTip(
+                        "Export Class Creation data to MDB. Use the arrow for other export actions."
+                    )
+                    export_button.clicked.connect(
+                        lambda _checked=False, handler=export_handler: handler()
+                    )
                     export_menu = QMenu(export_button)
                     export_mdb_action = export_menu.addAction("Export to MDB")
                     export_mdb_action.triggered.connect(
@@ -737,6 +747,8 @@ class MainWindow(QMainWindow):
                     )
                     export_mapping_action.triggered.connect(page._on_export_mapping)
                     export_button.setMenu(export_menu)
+                    export_button.ensurePolished()
+                    export_button.setMinimumWidth(export_button.sizeHint().width())
                     page._maintenance_export_menu = export_menu
                 else:
                     export_button = QPushButton("⇩  Export to MDB", header)
