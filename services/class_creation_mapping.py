@@ -9,7 +9,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from models.snapshot import Snapshot
-from services.snapshot_serialization import engineering_class_to_dict
+from services.snapshot_serialization import (
+    engineering_class_to_dict,
+    property_definition_to_dict,
+)
 
 
 FORMAT = "mk-product-workbench.class-creation-mapping"
@@ -50,6 +53,10 @@ def build_class_creation_mapping(
                 engineering_class_to_dict(cls)
                 for cls in (snapshot.engineering.classes if snapshot.engineering else [])
             ],
+            "engineering_properties": [
+                property_definition_to_dict(prop)
+                for prop in (snapshot.engineering.properties if snapshot.engineering else [])
+            ],
             "property_selection": {
                 str(prop.id): {
                     "selected": bool(prop.selected),
@@ -74,6 +81,8 @@ def build_class_creation_mapping(
             "split_classes_by_group": bool(snapshot.split_classes_by_group),
             "class_group_basis": str(snapshot.class_group_basis or "range"),
             "class_group_names": snapshot.class_group_names,
+            "attribute_category": snapshot.attribute_category,
+            "attribute_range": snapshot.attribute_range,
             "mdb_export_property_overrides": snapshot.mdb_export_property_overrides,
         },
     }
