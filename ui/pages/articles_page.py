@@ -817,7 +817,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         window = self.window()
         configure_actions = getattr(window, "_configure_maintenance_page_actions", None)
         if callable(configure_actions):
-            configure_actions(())
+            # The first action-attachment pass happens before Articles builds
+            # its Maintenance shell header. Re-run specifically for Articles
+            # now that the header exists so the shared Reload and MDB Export
+            # controls are attached to this page as well.
+            configure_actions((WorkflowStep.ARTICLES,))
 
     _DETAIL_FIELDS = (
         "_d_code", "_d_description", "_d_id", "_d_status", "_d_super", "_d_source", "_d_validation",
