@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QPushButton,
+    QToolButton,
     QComboBox,
     QDateEdit,
     QFrame,
@@ -17,39 +18,35 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from ui import theme
-from ui.components.dropdown import DROPDOWN_HEIGHT
+from ui.components.dropdown import CONTROL_HEIGHT
 from ui.components.workflow_styles import standard_layout
 
 
 def standardize_toolbar_controls(toolbar: QWidget) -> None:
     """Apply precision-workbench sizing to controls in every workflow toolbar.
 
-    Inputs share a consistent height; search fields take the available width;
-    action buttons keep a common height and minimum hit target while retaining
+    All editable fields, selectors and action buttons share one fixed height;
+    search fields take the available width while action buttons retain
     content-based widths for clear labels.
     """
-    control_height = 36
-    dropdown_height = DROPDOWN_HEIGHT
+    control_height = CONTROL_HEIGHT
     for edit in toolbar.findChildren(QLineEdit):
-        edit.setMinimumHeight(control_height)
-        edit.setMaximumHeight(control_height)
+        edit.setFixedHeight(control_height)
         configured_minimum = edit.property("toolbarMinimumWidth")
         minimum_width = int(configured_minimum) if configured_minimum is not None else 240
         edit.setMinimumWidth(minimum_width)
         edit.setMaximumWidth(16777215)
         edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-    for button in toolbar.findChildren(QPushButton):
-        button.setMinimumHeight(control_height)
-        button.setMaximumHeight(control_height)
+    for button_type in (QPushButton, QToolButton):
+        for button in toolbar.findChildren(button_type):
+            button.setFixedHeight(control_height)
         button.setMinimumWidth(max(96, button.minimumWidth()))
         button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
 
     for control_type in (QComboBox, QSpinBox, QDateEdit):
         for control in toolbar.findChildren(control_type):
-            height = dropdown_height if control_type is QComboBox else control_height
-            control.setMinimumHeight(height)
-            control.setMaximumHeight(height)
+            control.setFixedHeight(control_height)
             control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
 

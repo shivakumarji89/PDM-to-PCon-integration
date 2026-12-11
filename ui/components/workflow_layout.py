@@ -10,6 +10,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
+    QPushButton,
+    QToolButton,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui import theme
+from ui.components.dropdown import CONTROL_HEIGHT
 from ui.components.workflow_styles import (
     divider_qss, label, normalize_workflow_sections, standard_layout, set_button_role,
 )
@@ -141,6 +144,8 @@ class WorkflowHeader(QWidget):
         """
         if role is not None and hasattr(widget, "setStyleSheet"):
             set_button_role(widget, role)  # type: ignore[arg-type]
+        if isinstance(widget, (QPushButton, QToolButton)):
+            widget.setFixedHeight(CONTROL_HEIGHT)
         self._actions.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
 
 

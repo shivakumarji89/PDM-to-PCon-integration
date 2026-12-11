@@ -75,6 +75,7 @@ from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
+from ui.components.dropdown import CONTROL_HEIGHT
 from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
 from ui.widgets.maintenance_source_tabs import (
@@ -688,6 +689,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         value_layout.addWidget(value_label)
         value_layout.addStretch(1)
         add_value_btn = QPushButton("Add value", value_toolbar)
+        add_value_btn.setFixedHeight(CONTROL_HEIGHT)
         add_value_btn.clicked.connect(self._add_manual_attribute_value)
         value_layout.addWidget(add_value_btn)
         # Values are configured directly in the Sliced cell.
