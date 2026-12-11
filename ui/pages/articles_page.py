@@ -52,6 +52,7 @@ from PySide6.QtWidgets import (
 from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
 from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
+from core.enums import WorkflowStep
 from core.engines.status import warnings_text
 from PySide6.QtGui import QColor
 from services.article_removal_service import ArticleRemovalService
