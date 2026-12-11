@@ -12,7 +12,7 @@ from models.snapshot import Snapshot
 from models.text_block import TextBlock
 from models.property_value import normalize_value_code
 from services.base_service import BaseService
-from services.engineering.class_naming import OPTION, class_kind
+from services.engineering.class_naming import ATTRIBUTE, OPTION, VISUAL, class_kind
 
 # Legacy/default language order. Repository MDB imports extend this from the
 # actual ``tCOMd_Text`` columns present in the source.
@@ -65,9 +65,7 @@ class EngineeringTextService(BaseService):
         the user's later edits are preserved across refreshes."""
         if snapshot is None:
             return []
-        if not snapshot.text_blocks:
-            snapshot.text_blocks = self.build_text_blocks(snapshot)
-        return snapshot.text_blocks
+        return self.refresh_text_blocks(snapshot)
 
     def ensure_artshort_block(self, snapshot: Snapshot | None, key: str,
                               candidates=(), seed: bool = True) -> TextBlock | None:
@@ -102,150 +100,162 @@ class EngineeringTextService(BaseService):
         if snapshot is None:
             return []
         existing = list(snapshot.text_blocks or [])
-        by_key = {(b.type_code, b.name.casefold()): b for b in existing}
-        legacy_types = {
-            "option": "property",
-            "optionvalue": "propvalue",
-        }
+        legacy_types = {"option": "property", "optionvalue": "propvalue"}
         generated_blocks = self.build_text_blocks(snapshot)
-        # Existing option-value blocks may still contain the old raw English
-        # label. Upgrade only that untouched source default; preserve authored
-        # English and every non-English translation.
-        option_value_defaults = {}
-        for option in (getattr(snapshot, "options", []) or []):
-            option_key = text_block_name(option.name)
-            for value in (getattr(option, "values", []) or []):
-                code = normalize_value_code(getattr(value, "code", ""))
-                if code:
-                    option_value_defaults[("optionvalue", f"{option_key}_{code}".casefold())] = (
-                        str(getattr(value, "value", "") or "").strip(),
-                        option_value_english(value),
-                    )
-        resolved = self.context.engineering_class_service.resolve_config_codes(snapshot)
-        option_source_ids = {
-            str(getattr(assignment, "property_id", "") or "")
-            for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
-            if class_kind(getattr(engineering_class, "name", "")) == OPTION
-            for assignment in (getattr(engineering_class, "properties", []) or [])
-            if str(getattr(assignment, "property_id", "") or "")
-        }
-        for prop in (getattr(snapshot, "properties", []) or []):
-            if str(prop.id) not in option_source_ids:
-                continue
-            prop_key = text_block_name(prop.name)
-            codes = resolved.get(str(prop.id), {})
-            for value in (getattr(prop, "values", []) or []):
-                code = normalize_value_code(
-                    (value.code or "").strip() or codes.get(str(value.id), "")
-                )
-                if code:
-                    option_value_defaults[("optionvalue", f"{prop_key}_{code}".casefold())] = (
-                        str(getattr(value, "value", "") or "").strip(),
-                        option_value_english(value, code),
-                    )
-
+        managed_types = {"artshort", "artlong", "property", "propvalue", "option", "optionvalue"}
+        generated_keys = {(b.type_code, b.name.casefold()) for b in generated_blocks}
+        retained = [
+            block for block in existing
+            if block.type_code not in managed_types
+            or (block.type_code, block.name.casefold()) in generated_keys
+            or (legacy_types.get(block.type_code), block.name.casefold()) in generated_keys
+        ]
+        retained_by_key = {(b.type_code, b.name.casefold()): b for b in retained}
         for generated in generated_blocks:
             key = (generated.type_code, generated.name.casefold())
-            block = by_key.get(key)
-            if block is not None and generated.type_code == "optionvalue":
-                raw_default, formatted_default = option_value_defaults.get(
-                    (generated.type_code, generated.name.casefold()), ("", generated.en)
-                )
-                if raw_default and block.get_language("en").strip() == raw_default:
-                    block.set_language("en", formatted_default)
+            block = retained_by_key.get(key)
             if block is None and generated.type_code in legacy_types:
                 legacy_key = (legacy_types[generated.type_code], generated.name.casefold())
-                block = by_key.pop(legacy_key, None)
+                block = retained_by_key.pop(legacy_key, None)
                 if block is not None:
                     block.type_code = generated.type_code
-                    by_key[key] = block
+                    retained.append(block)
+                    retained_by_key[key] = block
             if block is None:
-                block = generated
-                existing.append(block)
-                by_key[key] = block
-        snapshot.text_blocks = existing
-        return existing
+                retained.append(generated)
+                retained_by_key[key] = generated
+        snapshot.text_blocks = retained
+        return retained
 
     def rebuild_text_blocks(self, snapshot: Snapshot) -> list[TextBlock]:
-        """Derive text blocks from the snapshot's articles, properties and
-        property values. Deterministic and de-duplicated by (type_code, name)."""
+        """Derive Text from canonical base articles and Class Creation assignments."""
         blocks: list[TextBlock] = []
         seen: set[tuple[str, str]] = set()
         by_key: dict[tuple[str, str], TextBlock] = {}
 
-        def add(type_code: str, name: str, en: str) -> None:
+        def add(type_code: str, name: str, english: str) -> None:
+            name = str(name or "").strip()
             if not name:
                 return
-            key = (type_code, name)
+            key = (type_code, name.casefold())
             if key in seen:
-                # A base shared by several line items: a blank first member must not hide the
-                # real text of a later one (article text only; never overwrites existing text).
-                if en and type_code in ("artshort", "artlong"):
-                    first = by_key[key]
-                    if not first.en:
-                        first.en = en
+                if english and type_code in ("artshort", "artlong") and not by_key[key].en:
+                    by_key[key].en = english
                 return
             seen.add(key)
-            block = TextBlock(name=name, type_code=type_code, en=en or "")
+            block = TextBlock(name=name, type_code=type_code, en=english or "")
             by_key[key] = block
             blocks.append(block)
 
-        articles: dict[str, Article] = {
-            str(a.id): a for a in snapshot.articles if a.id is not None
+        articles = {
+            str(article.id): article for article in (getattr(snapshot, "articles", []) or [])
+            if getattr(article, "id", None) is not None
         }
-
-        # Article short/long text, keyed by the article's base (reduced) code.
-        for family in snapshot.engineering.families:
-            for member in family.members:
-                article = articles.get(str(member.article_id))
-                code = member.reduced_article or (article.code if article else "")
-                short = member.short_description or (
+        xocd = getattr(self.context, "xocd_export_service", None)
+        has_canonical_resolver = xocd is not None and callable(
+            getattr(xocd, "base_code_entries", None)
+        )
+        base_by_article = {}
+        if has_canonical_resolver:
+            base_by_article = {
+                str(article_id): str(base or "").strip()
+                for article_id, base in xocd.base_code_entries(snapshot)
+                if str(base or "").strip()
+            }
+        for family in (getattr(getattr(snapshot, "engineering", None), "families", []) or []):
+            for member in (getattr(family, "members", []) or []):
+                article_id = str(getattr(member, "article_id", "") or "")
+                article = articles.get(article_id)
+                base = base_by_article.get(article_id)
+                if not base and not has_canonical_resolver:
+                    base = str(getattr(member, "reduced_article", "") or "").strip()
+                if not base:
+                    continue
+                product_type = (
                     self.context.product_type_name(article.product_id)
-                    if article is not None else ""
-                ) or (article.description if article else "")
-                long_text = member.long_description or (
-                    self.context.product_type_name(article.product_id)
-                    if article is not None
+                    if article is not None and getattr(article, "product_id", None) is not None
                     else ""
-                ) or (article.name if article else "")
-                add("artshort", code, short)
-                add("artlong", code, long_text)
-
-        # Property + property-value text. A value's text block is keyed by
-        # ``<Property>_<code>`` (e.g. ``LegStyle_T``), using the value's own
-        # order code or, for configuration values, the resolved code.
-        resolved = self.context.engineering_class_service.resolve_config_codes(snapshot)
-        option_source_ids = {
-            str(getattr(assignment, "property_id", "") or "")
-            for engineering_class in (getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
-            if class_kind(getattr(engineering_class, "name", "")) == OPTION
-            for assignment in (getattr(engineering_class, "properties", []) or [])
-            if str(getattr(assignment, "property_id", "") or "")
-        }
-        for prop in snapshot.properties:
-            prop_key = text_block_name(prop.name)
-            is_option = str(prop.id) in option_source_ids
-            parent_type = "option" if is_option else "property"
-            value_type = "optionvalue" if is_option else "propvalue"
-            add(parent_type, prop_key, prop.name)
-            codes = resolved.get(str(prop.id), {})
-            for value in prop.values:
-                code = normalize_value_code(
-                    (value.code or "").strip() or codes.get(str(value.id), "")
                 )
-                if code:
-                    english = option_value_english(value, code) if is_option else value.value
-                    add(value_type, f"{prop_key}_{code}", english)
+                short = getattr(member, "short_description", "") or product_type or (
+                    getattr(article, "description", "") if article else ""
+                )
+                long_text = getattr(member, "long_description", "") or product_type or (
+                    getattr(article, "name", "") if article else ""
+                )
+                add("artshort", base, str(short or ""))
+                add("artlong", base, str(long_text or ""))
 
-        # Option + option-value text (options carry their own order codes).
-        for option in snapshot.options:
-            opt_key = text_block_name(option.name)
-            add("option", opt_key, option.name)
-            for value in getattr(option, "values", []):
-                code = normalize_value_code(value.code)
-                if code:
-                    add("optionvalue", f"{opt_key}_{code}", option_value_english(value))
+        class_service = getattr(self.context, "engineering_class_service", None)
+        classes = (
+            class_service.get_classes(snapshot)
+            if class_service is not None and callable(getattr(class_service, "get_classes", None))
+            else list(getattr(getattr(snapshot, "engineering", None), "classes", []) or [])
+        )
+        from services.class_export_selection import is_property_exported
 
+        source_by_id = {}
+        for collection_name in ("properties", "options"):
+            for source in (getattr(snapshot, collection_name, []) or []):
+                source_id = str(getattr(source, "id", "") or "")
+                if source_id:
+                    source_by_id[source_id] = source
+        source_value_index = {
+            source_id: {
+                str(getattr(value, "id", "") or ""): value
+                for value in (getattr(source, "values", []) or [])
+                if getattr(value, "id", None) is not None
+            }
+            for source_id, source in source_by_id.items()
+        }
+        for collection_name, parent_attr in (
+            ("property_values", "property_id"), ("option_values", "option_id")
+        ):
+            for value in (getattr(snapshot, collection_name, []) or []):
+                source_id = str(getattr(value, parent_attr, "") or "")
+                if source_id in source_value_index:
+                    source_value_index[source_id][str(getattr(value, "id", "") or "")] = value
+
+        for engineering_class in classes or []:
+            kind = class_kind(getattr(engineering_class, "name", ""))
+            if kind not in (ATTRIBUTE, OPTION, VISUAL):
+                continue
+            for assignment in (getattr(engineering_class, "properties", []) or []):
+                property_id = str(getattr(assignment, "property_id", "") or "")
+                if property_id and not is_property_exported(snapshot, property_id):
+                    continue
+                source = source_by_id.get(property_id)
+                property_name = str(
+                    getattr(assignment, "property_name", "") or getattr(source, "name", "") or ""
+                ).strip()
+                parent_name = str(
+                    getattr(assignment, "text_block", "") or text_block_name(property_name)
+                ).strip()
+                if not parent_name:
+                    continue
+                parent_type = "option" if kind == OPTION else "property"
+                value_type = "optionvalue" if kind == OPTION else "propvalue"
+                add(parent_type, parent_name, property_name)
+                source_values = source_value_index.get(property_id, {})
+                for class_value in (getattr(assignment, "values", []) or []):
+                    value_id = str(getattr(class_value, "value_id", "") or "")
+                    source_value = source_values.get(value_id)
+                    code = normalize_value_code(
+                        str(getattr(class_value, "code", "") or "").strip()
+                        or str(getattr(source_value, "code", "") or "").strip()
+                    )
+                    if not code:
+                        continue
+                    value_name = str(
+                        getattr(class_value, "text_block", "") or f"{parent_name}_{code}"
+                    ).strip()
+                    english = str(
+                        getattr(class_value, "value", "") or getattr(source_value, "value", "") or ""
+                    )
+                    if kind == OPTION and source_value is not None and english:
+                        supplier = str(getattr(source_value, "supplier_code", "") or "").strip()
+                        suffix = f" ({supplier})" if supplier else ""
+                        english = f"{english}{suffix} - {code}"
+                    add(value_type, value_name, english)
         return blocks
 
     @staticmethod
