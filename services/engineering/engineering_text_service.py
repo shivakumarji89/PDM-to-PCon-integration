@@ -256,6 +256,18 @@ class EngineeringTextService(BaseService):
                         suffix = f" ({supplier})" if supplier else ""
                         english = f"{english}{suffix} - {code}"
                     add(value_type, value_name, english)
+        # Pricing owns global-price text blocks. Include these in the Text
+        # inventory even though their labels are derived by the Pricing tool.
+        from services.price_text_blocks import price_text_labels
+        for record in (getattr(snapshot, "price_records", []) or []):
+            if not getattr(record, "is_global", False):
+                continue
+            name, english = price_text_labels(
+                getattr(record, "variant_condition", ""),
+                getattr(record, "product_code", ""),
+            )
+            add("price", name, english)
+
         return blocks
 
     @staticmethod
