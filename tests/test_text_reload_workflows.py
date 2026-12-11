@@ -38,3 +38,33 @@ def test_reload_english_from_pdm_requires_pdm_snapshot():
         assert "PDM snapshot" in str(error)
     else:
         raise AssertionError("Expected a missing-PDM-snapshot error")
+
+
+def test_refresh_reconciles_global_price_text_and_preserves_existing_translations():
+    from models.price_record import PriceRecord
+    from models.snapshot import Snapshot
+
+    snapshot = Snapshot(price_records=[
+        PriceRecord(is_global=True, variant_condition="GLOBAL_A", product_code="P1"),
+    ])
+    matching = TextBlock(
+        name="GLOBAL_A", type_code="price", en="Old English", de="Deutsch"
+    )
+    stale = TextBlock(name="REMOVED_GLOBAL", type_code="price", en="Obsolete")
+    authored_propclass = TextBlock(name="Features", type_code="propclass", en="Features")
+    authored_prophint = TextBlock(name="WidthHint", type_code="prophint", en="Width")
+    snapshot.text_blocks = [matching, stale, authored_propclass, authored_prophint]
+
+    service = EngineeringTextService(object())
+    blocks = service.refresh_text_blocks(snapshot)
+    by_key = {(block.type_code, block.name): block for block in blocks}
+
+    assert ("price", "GLOBAL_A") in by_key
+    assert by_key[("price", "GLOBAL_A")] is matching
+    assert matching.de == "Deutsch"
+    assert matching.en == "Old English"
+    assert ("price", "REMOVED_GLOBAL") not in by_key
+    # These two OCD types have no current Workbench generator, so authored/imported
+    # content must not be treated as stale generated inventory and discarded.
+    assert by_key[("propclass", "Features")] is authored_propclass
+    assert by_key[("prophint", "WidthHint")] is authored_prophint
