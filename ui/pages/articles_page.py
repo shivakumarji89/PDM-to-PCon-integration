@@ -49,7 +49,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
 from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
 from core.engines.status import warnings_text
