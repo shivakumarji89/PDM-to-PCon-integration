@@ -60,6 +60,34 @@ def test_update_keeps_id_increments_revision_and_is_audited(service):
     assert updated.master_text_id == entry.master_text_id and updated.english_text == "Graphite" and updated.revision == 2
     assert [event["action"] for event in service.audit_history(entry.master_text_id)] == ["created", "english_text_updated"]
 
+def test_audit_event_order_is_stable_when_timestamps_are_identical(service, monkeypatch):
+    import data_centre.domains.text_master.repository as repository_module
+
+    # Reproduce the timestamp collision that previously let random UUID ordering
+    # place an update before the creation event.
+    monkeypatch.setattr(
+        repository_module,
+        "_now",
+        lambda: "2026-12-11T00:00:00.000000+00:00",
+    )
+
+    entry = service.create_draft(TextCategory.PROPERTY_VALUE, "Black")
+    service.update_english_text(entry.master_text_id, "Graphite", entry.revision)
+
+    history = service.audit_history(entry.master_text_id)
+    assert [event["action"] for event in history] == [
+        "created",
+        "english_text_updated",
+    ]
+
+    # The global recent-events view is newest-first, including tied timestamps.
+    recent = service.recent_audit_events()
+    assert [event["action"] for event in recent] == [
+        "english_text_updated",
+        "created",
+    ]
+
+
 def test_stale_revision_is_rejected(service):
     entry = service.create_draft(TextCategory.OPTION_VALUE, "Fixed")
     service.update_english_text(entry.master_text_id, "Adjustable", 1)
