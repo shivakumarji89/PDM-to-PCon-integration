@@ -42,11 +42,75 @@ ACTION_LABELS = {
 }
 
 
-def price_text_labels(variant_condition: str, product_code: str = "") -> tuple[str, str]:
+def option_name_map(options: Iterable[Any]) -> dict[str, str]:
+    """``{option_id: PDM option name}`` from a snapshot's options."""
+    return {str(o.id): str(o.name or "") for o in (options or []) if getattr(o, "id", None) is not None}
+
+
+def surcharge_option_ids(records: Iterable[Any]) -> set[str]:
+    """Option ids referenced by surcharge (``ITEM <id>=<code>``) records.
+    Derived from the variant condition, never from a fixed list."""
+    ids: set[str] = set()
+    for record in records or []:
+        vc = getattr(record, "variant_condition", "") or ""
+        if " " in vc and "=" in vc and vc.index(" ") < vc.index("="):
+            option_id = vc[vc.index(" ") + 1:].split("=", 1)[0].strip()
+            if option_id:
+                ids.add(option_id)
+    return ids
+
+
+def snapshot_option_names(snapshot: Any, context: Any = None) -> dict[str, str]:
+    """``{option_id: PDM option name}`` for every option a snapshot's surcharge
+    records reference.
+
+    Names come from the loaded snapshot first; ids it does not carry are read
+    from PDM (``fetch_option_names``) when a PDM connection is available and the
+    snapshot is not an imported MDB. A failed lookup is remembered on the
+    snapshot and falls back to ``Surcharge <id>``; it never raises.
+    """
+    names = option_name_map(getattr(snapshot, "options", []) or [])
+    wanted = surcharge_option_ids(getattr(snapshot, "price_records", []) or [])
+    missing = {i for i in wanted if not names.get(i)}
+    if not missing:
+        return names
+    cache = getattr(snapshot, "_surcharge_option_names", None)
+    if cache is None:
+        cache = {}
+        try:
+            snapshot._surcharge_option_names = cache
+        except Exception:  # pragma: no cover - frozen/slotted snapshot
+            pass
+    unknown = {i for i in missing if i not in cache}
+    source = str(getattr(getattr(snapshot, "metadata", None), "source", "") or "").upper()
+    repository = getattr(getattr(context, "pdm_service", None), "repository", None)
+    fetch = getattr(repository, "fetch_option_names", None)
+    if unknown and callable(fetch) and source != "MDB":
+        try:
+            for row in fetch(sorted(unknown)):
+                cache[str(row.OptionId)] = str(row.Name or "")
+        except Exception:
+            pass
+        for i in unknown:
+            cache.setdefault(i, "")   # remember misses: no repeated lookups
+    for i in missing:
+        if cache.get(i):
+            names[i] = cache[i]
+    return names
+
+
+def legacy_surcharge_text(option_id: Any) -> str:
+    """The id-only text PDM / earlier builds wrote: ``Surcharge <option id>``."""
+    return f"Surcharge {str(option_id).strip()}"
+
+
+def price_text_labels(variant_condition: str, product_code: str = "",
+                      option_names: dict[str, str] | None = None) -> tuple[str, str]:
     """``(com_TextName, display text)`` PDM derives for a global variant condition.
 
     * ``"ITEM 8=1FD"`` (space before ``=``): a surcharge row. Name ``8`` (the
-      option id, shared by every value of the option); display ``Surcharge 8``.
+      option id, shared by every value of the option); display ``Surcharge 8``,
+      or ``Surcharge <option name>`` when ``option_names`` resolves the id.
     * any other condition without ``_``: name = the condition, display
       ``"<condition>  (<Product_Code>)"``.
     * a condition containing ``_``: name = display = the condition.
@@ -54,13 +118,35 @@ def price_text_labels(variant_condition: str, product_code: str = "") -> tuple[s
     vc = variant_condition or ""
     display = vc
     if " " in vc and "=" in vc and vc.index(" ") < vc.index("="):
-        display = "Surcharge " + vc[vc.index(" ") + 1:].split("=", 1)[0]
+        option_id = vc[vc.index(" ") + 1:].split("=", 1)[0]
+        resolved = (option_names or {}).get(option_id.strip(), "")
+        display = surcharge_label(resolved, option_id)
+        return option_id, display
     elif "_" not in vc:
         display = f"{vc}  ({product_code})" if product_code else vc
     name = display.replace("Surcharge ", "")
     if "  (" in name:
         name = name[:name.index("  (")]
     return name, display
+
+
+def surcharge_label(option_name: Any, option_id: Any = "") -> str:
+    """Display text of a surcharge price line, resolved from the PDM option name.
+
+    ``Worktop finish`` (option 6027) -> ``Surcharge worktop finish``; ``Finish``
+    (6031) -> ``Surcharge finish``. Nothing is hardcoded per option: only the
+    first letter of the PDM name is lower-cased (an all-caps acronym such as
+    ``LED`` is kept). With no PDM name the label falls back to PDM's own
+    ``Surcharge <option id>`` text, and with neither it is empty, so a missing
+    option never yields a misleading description.
+    """
+    name = " ".join(str(option_name or "").split())
+    if name:
+        if not name[:2].isupper():
+            name = name[0].lower() + name[1:]
+        return f"Surcharge {name}"
+    oid = str(option_id or "").strip()
+    return f"Surcharge {oid}" if oid else ""
 
 
 def text_column_prefix(columns: Iterable[str]) -> str:

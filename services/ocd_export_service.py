@@ -830,7 +830,12 @@ class OcdExportService(BaseService):
             for language, column in language_columns.items():
                 values[column] = block.get_language(language) or None
             rows.append(self._row(proto, values))
+        # ensure_text_blocks already derives one ``price`` block per surcharge
+        # option (same label); only add one for an option it did not cover, so a
+        # name never gets two rows and the link points at the single row.
         for option_id, en in self._price_text_map(snapshot).items():
+            if ("price", option_id) in index:
+                continue
             tid += 1
             index[("price", option_id)] = tid
             price_values = {
@@ -846,8 +851,11 @@ class OcdExportService(BaseService):
         """``{option_id: label}`` for every option referenced by a surcharge
         (``=``) price record - the source of the ``price`` text blocks that
         upcharge rows link to. The label is the option's own name (the closest
-        snapshot source for the golden "Surcharge <option>" text)."""
-        opt_name = {str(o.id): (o.name or "") for o in snapshot.options}
+        snapshot source for the golden "Surcharge <option>" text). Option names
+        come from the PDM-loaded snapshot; amounts stay in the price records."""
+        from services.price_text_blocks import snapshot_option_names, surcharge_label
+
+        opt_name = snapshot_option_names(snapshot, self.context)
         out: dict[str, str] = {}
         for rec in snapshot.price_records:
             vc = rec.variant_condition or ""
@@ -856,7 +864,7 @@ class OcdExportService(BaseService):
             _, option_id, _ = self.context.price_update_service._lookup_key(
                 bool(getattr(rec, "is_global", False)), rec.article_code or "", vc)
             if option_id and option_id not in out:
-                out[option_id] = opt_name.get(option_id, "")
+                out[option_id] = surcharge_label(opt_name.get(option_id, ""), option_id)
         return out
 
     @staticmethod

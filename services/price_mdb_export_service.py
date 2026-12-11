@@ -29,7 +29,8 @@ from services.pricing_program import PricingProgramError, validate_pricing_progr
 from services.pricing_service import pricing_requires_recompute
 from services.price_text_blocks import (
     ACTION_CREATE, ACTION_LINK_NEW, ACTION_NONE, ACTION_PRESERVE, ACTION_REUSE,
-    ACTION_SKIP, ACTION_UNLINKED, language_columns, name_key, price_text_labels,
+    ACTION_SKIP, ACTION_UNLINKED, language_columns, legacy_surcharge_text, name_key,
+    price_text_labels, snapshot_option_names,
 )
 
 
@@ -455,6 +456,9 @@ class PriceMdbExportService(BaseService):
         for t in price_texts:
             text_ids_by_name.setdefault(name_key(t.get("com_TextName")), []).append(t.get("com_TextID"))
         text_rows_new: list[dict[str, Any]] = []   # tCOMd_Text rows to create
+        option_names = snapshot_option_names(snapshot, self.context)
+        text_rows_by_id = {str(t.get("com_TextID")): t for t in price_texts}
+        text_updates: dict[str, dict[str, Any]] = {}  # stale default surcharge texts to upgrade
         new_text_ids: dict[str, Any] = {}          # name key -> deferred MDB identity
         text_plan: list[dict[str, Any]] = []       # one entry per priced row
         blocked_rows = 0
@@ -758,7 +762,7 @@ class PriceMdbExportService(BaseService):
                 "com_StatusInfoID": None,
             }
             if is_global:
-                text_name, display = price_text_labels(record.variant_condition, record.product_code)
+                text_name, display = price_text_labels(record.variant_condition, record.product_code, option_names)
                 tkey = name_key(text_name)
                 known = text_ids_by_name.get(tkey, [])
                 entry = text_entry(record, price_list, "insert")
@@ -773,6 +777,20 @@ class PriceMdbExportService(BaseService):
                 elif len(known) == 1:
                     entry.update(action=ACTION_REUSE, text_id=known[0], text_status="existing",
                                  text_content=text_content_by_id.get(str(known[0]), ""))
+                    # A reused surcharge text still holding the id-only default
+                    # ("Surcharge 6027") gets the PDM option-name label. Only the
+                    # cells equal to that default change; edited/translated text stays.
+                    old_default = legacy_surcharge_text(text_name)
+                    existing_row = text_rows_by_id.get(str(known[0]), {})
+                    if display != old_default and str(known[0]) not in text_updates and record.variant_condition \
+                            and " " in record.variant_condition:
+                        changed = {col: display for col in text_lang_cols
+                                   if str(existing_row.get(col) or "").strip() == old_default}
+                        if changed:
+                            text_updates[str(known[0])] = {
+                                "op": "update", "table": "tCOMd_Text", "set": changed,
+                                "where": {"com_TextID": known[0]}}
+                            entry.update(text_content=display, text_updated=True)
                 elif tkey in new_text_ids:
                     entry.update(action=ACTION_LINK_NEW, text_status="new", text_content=display)
                 elif not text_lang_cols:
@@ -821,6 +839,7 @@ class PriceMdbExportService(BaseService):
         if text_rows_new:
             # Texts first: the global rows that follow reference their ids.
             ops.append({"op": "insert", "table": "tCOMd_Text", "rows": text_rows_new})
+        ops.extend(text_updates.values())
         ops.extend(value_updates)
         if list_rows:
             ops.append({"op": "insert", "table": "tCOMd_PriceList2", "rows": list_rows})

@@ -1179,6 +1179,22 @@ class PDMRepository(BaseRepository):
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
         return rows
 
+    def fetch_option_names(
+        self, option_ids: Sequence[Any], connection: Any = None
+    ) -> list[Any]:
+        """``(OptionId, Name)`` of PDM options by id (chunked). Read-only name
+        lookup used to label surcharge texts for options the loaded snapshot
+        does not carry (e.g. options that only exist on component items)."""
+        ids = [int(i) for i in option_ids if str(i).strip().isdigit()]
+        rows: list[Any] = []
+        for chunk in self._chunked(ids, self._IN_CHUNK):
+            query = (
+                "SELECT OptionId, Name FROM [Option] "
+                f"WHERE OptionId IN ({self._placeholders(len(chunk))})"
+            )
+            rows.extend(self._execute(query, tuple(chunk), connection=connection))
+        return rows
+
     def fetch_item_option_increments(
         self, prefixes: Sequence[Any], connection: Any = None
     ) -> list[Any]:
@@ -1769,8 +1785,36 @@ class PDMRepository(BaseRepository):
         *,
         catalogue_id: str | int,
         program_code: str = "",
+        batch_primary: bool = True,
     ) -> list[GlobalOptionPriceRow]:
+        """Flat form of :meth:`fetch_global_option_increment_prices_by_item`."""
+        grouped = self.fetch_global_option_increment_prices_by_item(
+            items, currency, mydate, site_id, connection,
+            catalogue_id=catalogue_id, program_code=program_code,
+            batch_primary=batch_primary,
+        )
+        return [
+            row for item in (str(v) for v in items if v) for row in grouped[item]
+        ]
+
+    def fetch_global_option_increment_prices_by_item(
+        self,
+        items: Sequence[Any],
+        currency: str,
+        mydate: str,
+        site_id: int,
+        connection: Any = None,
+        *,
+        catalogue_id: str | int,
+        program_code: str = "",
+        batch_primary: bool = True,
+    ) -> dict[str, list[GlobalOptionPriceRow]]:
         """Replay PDM's per-item Global query, secondary calculation and cache.
+
+        Returns the rows for each requested item (keyed by the requested item).
+
+        ``batch_primary=False`` forces the original one-query-per-item source
+        retrieval (the verification reference).
 
         This is the UpdatePriceThread path (categoryId=-1, categoryname="").
         The generic option-report procedure is deliberately not used here.
@@ -1779,13 +1823,28 @@ class PDMRepository(BaseRepository):
             raise PDMQueryError("Global pricing requires the selected catalogue.")
         owns_connection = connection is None
         conn = self.get_connection() if owns_connection else connection
-        result: list[GlobalOptionPriceRow] = []
+        by_item: dict[str, list[GlobalOptionPriceRow]] = {}
         try:
-            for item in (str(value) for value in items if value):
-                query, params = self._global_price_query(
-                    item, currency, mydate, site_id, catalogue_id, program_code
+            requested = list(dict.fromkeys(str(value) for value in items if value))
+            # Primary source rows: one set-based query per group of items when
+            # several are requested (identical rows, attributed per requester),
+            # else the original per-item query, which remains the reference.
+            batched_rows = (
+                self._global_source_rows_batched(
+                    requested, currency, mydate, site_id, catalogue_id,
+                    program_code, conn,
                 )
-                source_rows = self._execute(query, params, connection=conn)
+                if batch_primary and len(requested) > 1 else None
+            )
+            for item in requested:
+                if batched_rows is not None:
+                    source_rows = batched_rows[item]
+                else:
+                    query, params = self._global_price_query(
+                        item, currency, mydate, site_id, catalogue_id, program_code
+                    )
+                    source_rows = self._execute(query, params, connection=conn)
+                result = by_item[item] = []
                 cached_items: list[str] = []
                 cached_raw: list[Decimal] = []
                 cached_prices: list[Decimal] = []
@@ -1838,7 +1897,47 @@ class PDMRepository(BaseRepository):
         finally:
             if owns_connection:
                 conn.close()
-        return result
+        return by_item
+
+    # Parameter budget per statement (SQL Server allows 2100); each pattern is
+    # sent once per UNION branch, plus a handful of fixed parameters.
+    _GLOBAL_BATCH_ITEMS = 25
+
+    def _global_source_rows_batched(
+        self,
+        items: Sequence[str],
+        currency: str,
+        mydate: str,
+        site_id: int,
+        catalogue_id: str | int,
+        program_code: str,
+        connection: Any,
+    ) -> dict[str, list[Any]]:
+        """Primary Global source rows for several items in few round trips.
+
+        Returns, per requested item, exactly the rows its own
+        ``_global_price_query`` would return. ``Item.Item LIKE '%item%'`` is a
+        substring match, so one database row can belong to several requested
+        items; the match is therefore made in SQL (join to a pattern list with
+        the same LIKE) and the matching request index is returned with the row.
+        Items whose order-code expression differs (WE51) form their own group.
+        """
+        unique = list(dict.fromkeys(items))
+        by_item: dict[str, list[Any]] = {item: [] for item in unique}
+        groups = (
+            [i for i in unique if not i.startswith("WE51")],
+            [i for i in unique if i.startswith("WE51")],
+        )
+        for group in groups:
+            for start in range(0, len(group), self._GLOBAL_BATCH_ITEMS):
+                part = group[start:start + self._GLOBAL_BATCH_ITEMS]
+                query, params = self._global_price_query(
+                    part[0], currency, mydate, site_id, catalogue_id,
+                    program_code, batch_items=part,
+                )
+                for row in self._execute(query, params, connection=connection):
+                    by_item[part[row.RequestIndex]].append(row)
+        return by_item
 
     def _resolve_global_fabric_targets(
         self, rows: list[GlobalOptionPriceRow], catalogue_id: str | int,
@@ -1927,7 +2026,15 @@ class PDMRepository(BaseRepository):
         *,
         option_value_id: int | None = None,
         raw_increment: Decimal | None = None,
+        batch_items: Sequence[str] | None = None,
     ) -> tuple[str, tuple[Any, ...]]:
+        """Build the Global price query for ``item``.
+
+        ``batch_items`` (primary query only) matches every listed item in one
+        statement: the item filter becomes a join to a ``VALUES`` pattern list
+        using the same ``LIKE`` and each row carries its ``RequestIndex``.
+        All items in a batch must share the same order-code expression.
+        """
         selected = """CASE WHEN pc.BasePriceRef = 1 THEN itov.IncrementalPrice
             WHEN pc.BasePriceRef = 2 THEN itov.IncrementalPrice2
             WHEN pc.BasePriceRef = 3 THEN itov.IncrementalPrice3 END"""
@@ -1946,7 +2053,15 @@ class PDMRepository(BaseRepository):
             if secondary else
             f"""Item.Item, optval.OptionValueId, optval.OptionId,
                 {code} AS OrderCodeValue, {selected} AS RawIncrement, fb.PriceBand"""
+            + (", req.idx AS RequestIndex" if batch_items else "")
         )
+        request_join = ""
+        if batch_items:
+            values = ", ".join("(?, %d)" % i for i in range(len(batch_items)))
+            request_join = (
+                f"INNER JOIN (VALUES {values}) AS req(pattern, idx) "
+                "ON Item.Item LIKE req.pattern"
+            )
         scopes = (
             """INNER JOIN CatalogueItems ci ON Item.ItemId = ci.ItemId
                 AND ci.CatalogueId = ?""",
@@ -1978,6 +2093,7 @@ class PDMRepository(BaseRepository):
                 INNER JOIN ProductRange pr ON Product.ProductRangeId = pr.ProductRangeId
                 LEFT OUTER JOIN FabricBands fb ON itov.OptionValueId = fb.OptionValueId
                     AND fb.Application = 1
+                {request_join}
                 WHERE """ + (
                     "optval.OptionValueId = ? AND itov.IncrementalPrice = ?"
                     if secondary else "optval.Status = 1"
@@ -1985,16 +2101,20 @@ class PDMRepository(BaseRepository):
                     "swoop": " AND (Product.Product LIKE 'OAW1%' OR Product.Product LIKE 'OAW2%')",
                     "lf": " AND Product.Product NOT LIKE 'MRF7%'",
                     "av": " AND Product.Product NOT LIKE 'AS7%'",
-                }.get(program_code, "") + " AND Item.Item LIKE ?"
+                }.get(program_code, "") + ("" if batch_items else " AND Item.Item LIKE ?")
             )
             if secondary:
                 parameters.extend((currency, mydate, site_id))
             parameters.extend((catalogue_id, site_id, currency))
             if secondary:
                 parameters.extend((option_value_id, raw_increment))
-            parameters.append("%" + item + "%")
+            if batch_items:
+                parameters.extend("%" + value + "%" for value in batch_items)
+            else:
+                parameters.append("%" + item + "%")
+        order = " ORDER BY RequestIndex, OrderCodeValue" if batch_items else " ORDER BY OrderCodeValue"
         return (
-            " UNION ".join(branches) + ("" if secondary else " ORDER BY OrderCodeValue"),
+            " UNION ".join(branches) + ("" if secondary else order),
             tuple(parameters),
         )
 

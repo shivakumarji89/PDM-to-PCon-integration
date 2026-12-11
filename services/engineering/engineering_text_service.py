@@ -7,6 +7,8 @@ the Class Creation workspace uses. Read/derive + edit only - no database writes.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from models.article import Article
 from models.snapshot import Snapshot
 from models.text_block import TextBlock
@@ -34,19 +36,66 @@ def text_block_name(name: str) -> str:
         ident = "P" + ident
     return ident
 
+_SEPARATORS = r"\s\-\u2013\u2014,;:/|"
+
+
+def _strip_code_tokens(text: str, code: str) -> str:
+    """Remove whole-token, case-insensitive occurrences of ``code`` from ``text``.
+
+    A token is bounded by anything that is not a letter or digit, so code ``12``
+    never matches inside ``112`` or ``A12``.
+    """
+    import re
+
+    if not code:
+        return text
+    return re.sub(rf"(?<![A-Za-z0-9]){re.escape(code)}(?![A-Za-z0-9])", " ", text, flags=re.IGNORECASE)
+
+
+def _tidy_description(text: str) -> str:
+    import re
+
+    text = re.sub(r"\(\s*\)|\[\s*\]", " ", text)  # parentheses emptied by removal
+    text = re.sub(rf"\s+[{_SEPARATORS}]*\s*[-\u2013\u2014]\s*[-\u2013\u2014]+", " - ", text)
+    text = re.sub(r"(\s[-\u2013\u2014])(\s+[-\u2013\u2014])+(?=\s|$)", r"\1", text)
+    text = re.sub(r"\s+", " ", text)
+    return re.sub(rf"^[{_SEPARATORS}]+|[{_SEPARATORS}]+$", "", text)
+
+
+def format_option_value_text(description, supplier_code="", option_code="") -> str:
+    """Build ``CleanDescription (SupplierCode) - OptionCode``.
+
+    PDM descriptions sometimes already embed the supplier and/or option code. Those
+    exact whole-token occurrences (and their dangling separators / empty parentheses)
+    are removed first, then each code is appended exactly once. The source value is
+    never modified. If nothing meaningful remains, the original description is kept.
+    """
+    original = str(description or "").strip()
+    supplier = str(supplier_code or "").strip()
+    option = str(option_code or "").strip()
+    if not original:
+        return ""
+    clean = _tidy_description(_strip_code_tokens(_strip_code_tokens(original, option), supplier))
+    if not clean:
+        clean = original
+    if supplier:
+        clean = f"{clean} ({supplier})"
+    if option:
+        clean = f"{clean} - {option}"
+    return clean
+
+
 def option_value_english(value, order_code: str | None = None) -> str:
     """Format an option value's English label with supplier and order codes.
 
-    Supplier code is optional. An order code is required for the extended form;
-    otherwise retain the source value text unchanged.
+    Without an order code the source value text is retained unchanged.
     """
     label = str(getattr(value, "value", "") or "").strip()
     order_code = normalize_value_code(order_code if order_code is not None else getattr(value, "code", ""))
     if not label or not order_code:
         return label
-    supplier_code = str(getattr(value, "supplier_code", "") or "").strip()
-    supplier = f" ({supplier_code})" if supplier_code else ""
-    return f"{label}{supplier} - {order_code}"
+    return format_option_value_text(label, getattr(value, "supplier_code", ""), order_code)
+
 
 class EngineeringTextService(BaseService):
     """Build and edit the active snapshot's text blocks."""
@@ -137,6 +186,22 @@ class EngineeringTextService(BaseService):
             if block is None:
                 retained.append(generated)
                 retained_by_key[key] = generated
+        # A surcharge price text still holding the id-only default
+        # ("Surcharge 6027") is upgraded to the PDM option-name label. Only
+        # languages whose value IS that default change; hand-edited or
+        # translated text is preserved.
+        from services.price_text_blocks import legacy_surcharge_text
+        for generated in generated_blocks:
+            if generated.type_code != "price":
+                continue
+            block = retained_by_key.get(key_for(generated))
+            new_en = generated.get_language("en")
+            old = legacy_surcharge_text(generated.name)
+            if block is None or block is generated or not new_en or new_en == old:
+                continue
+            for language in {"en", "de", "fr", "nl", "it", *block.translations}:
+                if (block.get_language(language) or "").strip() == old:
+                    block.set_language(language, new_en)
         snapshot.text_blocks = retained
         return retained
 
@@ -228,6 +293,31 @@ class EngineeringTextService(BaseService):
                 if source_id in source_value_index:
                     source_value_index[source_id][str(getattr(value, "id", "") or "")] = value
 
+        # Class assignments only carry the values seeded when they were created, and
+        # the seeding reads Properties only: a real PDM Option (snapshot.options) is
+        # assigned with no ClassValue rows at all, yet Class Creation lists its values
+        # straight from the snapshot. Text must follow what Class Creation shows, so
+        # in-scope source values missing from an assignment are added below.
+        lazy: dict[str, object] = {}
+
+        def option_scope_ids() -> dict[str, frozenset[str]]:
+            if "scope" not in lazy:
+                from services.class_creation_selection_service import build_class_creation_scope
+
+                article_ids = {
+                    str(getattr(member, "article_id", "") or "")
+                    for family in (getattr(getattr(snapshot, "engineering", None), "families", []) or [])
+                    for member in (getattr(family, "members", []) or [])
+                } or set(articles)
+                lazy["scope"] = build_class_creation_scope(snapshot, article_ids).option_value_ids
+            return lazy["scope"]  # type: ignore[return-value]
+
+        def resolved_codes() -> dict:
+            if "codes" not in lazy:
+                resolver = getattr(class_service, "resolve_config_codes", None)
+                lazy["codes"] = resolver(snapshot) if callable(resolver) else {}
+            return lazy["codes"]  # type: ignore[return-value]
+
         for engineering_class in classes or []:
             kind = class_kind(getattr(engineering_class, "name", ""))
             if kind not in (ATTRIBUTE, OPTION, VISUAL):
@@ -249,12 +339,26 @@ class EngineeringTextService(BaseService):
                 value_type = "optionvalue" if kind == OPTION else "propvalue"
                 add(parent_type, parent_name, property_name)
                 source_values = source_value_index.get(property_id, {})
-                for class_value in (getattr(assignment, "values", []) or []):
+                class_values = list(getattr(assignment, "values", []) or [])
+                if kind == OPTION and source_values:
+                    carried_ids = {str(getattr(v, "value_id", "") or "") for v in class_values}
+                    scoped_ids = option_scope_ids().get(property_id)
+                    for source_value_id, source_value in source_values.items():
+                        if source_value_id in carried_ids:
+                            continue
+                        if scoped_ids is not None and source_value_id not in scoped_ids:
+                            continue
+                        class_values.append(SimpleNamespace(
+                            value_id=source_value_id, code="", value="",
+                            source="pdm", text_block="",
+                        ))
+                for class_value in class_values:
                     value_id = str(getattr(class_value, "value_id", "") or "")
                     source_value = source_values.get(value_id)
                     code = normalize_value_code(
                         str(getattr(class_value, "code", "") or "").strip()
                         or str(getattr(source_value, "code", "") or "").strip()
+                        or str((resolved_codes().get(property_id) or {}).get(value_id, "") or "").strip()
                     )
                     if not code:
                         continue
@@ -273,19 +377,21 @@ class EngineeringTextService(BaseService):
                             getattr(class_value, "value", "") or getattr(source_value, "value", "") or ""
                         )
                     if kind == OPTION and source_value is not None and english:
-                        supplier = str(getattr(source_value, "supplier_code", "") or "").strip()
-                        suffix = f" ({supplier})" if supplier else ""
-                        english = f"{english}{suffix} - {code}"
+                        english = format_option_value_text(
+                            english, getattr(source_value, "supplier_code", ""), code
+                        )
                     add(value_type, value_name, english)
         # Pricing owns global-price text blocks. Include these in the Text
         # inventory even though their labels are derived by the Pricing tool.
-        from services.price_text_blocks import price_text_labels
+        from services.price_text_blocks import price_text_labels, snapshot_option_names
+        option_names = snapshot_option_names(snapshot, self.context)
         for record in (getattr(snapshot, "price_records", []) or []):
             if not getattr(record, "is_global", False):
                 continue
             name, english = price_text_labels(
                 getattr(record, "variant_condition", ""),
                 getattr(record, "product_code", ""),
+                option_names,
             )
             add("price", name, english)
 

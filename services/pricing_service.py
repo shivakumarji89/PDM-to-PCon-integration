@@ -121,6 +121,9 @@ class PriceDiff:
 class PricingService(BaseService):
     """Report option-increment prices for super products, offline (PDM data)."""
 
+    #: Concurrent PDM worker connections used per currency by compute_streaming.
+    _PRICING_WORKERS = 2
+
     def generate(self, snapshot: Snapshot | None = None) -> PricingResult:
         """Build the option-increment pricing report from the active snapshot.
 
@@ -413,16 +416,25 @@ class PricingService(BaseService):
                     ):
                         article_inc_by_item.setdefault(str(inc_row.Item), []).append(inc_row)
                     checkpoint()
-                completed = []
-                for item in chunk:
-                    checkpoint()
-                    if item in super_codes:
-                        inc_rows = worker_repo.fetch_global_option_increment_prices(
-                            [item], currency, params.mydate, params.site_id,
+                # Global source rows for every global item in the batch share
+                # one set-based query (same rows as the per-item query).
+                global_items = [i for i in chunk if i in super_codes]
+                global_inc_by_item: dict[str, list] = {}
+                if global_items:
+                    global_inc_by_item = (
+                        worker_repo.fetch_global_option_increment_prices_by_item(
+                            global_items, currency, params.mydate, params.site_id,
                             worker_conn,
                             catalogue_id=self._global_catalogue(snapshot, params),
                             program_code=program_code,
                         )
+                    )
+                    checkpoint()
+                completed = []
+                for item in chunk:
+                    checkpoint()
+                    if item in super_codes:
+                        inc_rows = global_inc_by_item.get(str(item), [])
                     else:
                         inc_rows = article_inc_by_item.get(str(item), [])
                     checkpoint()
@@ -444,7 +456,7 @@ class PricingService(BaseService):
                 (start, items[start:start + step])
                 for start in range(0, n, step)
             ]
-            worker_count = min(2, len(chunks))
+            worker_count = min(self._PRICING_WORKERS, len(chunks))
             if reporter is not None:
                 reporter.note(
                     f"Pricing {cur}: processing {len(chunks)} batches "
@@ -480,9 +492,14 @@ class PricingService(BaseService):
                             if reporter is not None:
                                 overall_processed = cur_index * n + item_no
                                 reporter.advance(
-                                    f"Pricing {cur} {item_no}/{n} items..."
+                                    f"Pricing {cur} (currency {cur_index + 1}/{ncur})"
+                                    f" · {item_no}/{n} items"
+                                    f" · overall {overall_processed}/{n * ncur}"
+                                    " · base + upcharge prices"
                                 )
                                 reporter.set_metrics([
+                                    ("currency_items", f"{cur} Items",
+                                     item_no, f" / {n}"),
                                     ("items", "Items Priced",
                                      overall_processed, f" / {n * ncur}"),
                                     ("records", "Price Records",
