@@ -59,7 +59,7 @@ _GROUP_NONE = "No grouping"
 _GROUP_TYPE = "Group by type"
 
 
-@read_only_in_mdb("_on_item_changed", "_on_fill_from_en", "_on_rebuild", "_show_reload_english_menu", "_reload_english_from_pdm")
+@read_only_in_mdb("_on_item_changed", "_on_fill_from_en", "_on_rebuild")
 class TextPage(MaintenanceSourceMixin, BasePage):
     """Engineering workspace for the active snapshot's text blocks."""
 
