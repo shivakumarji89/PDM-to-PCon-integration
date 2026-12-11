@@ -111,6 +111,22 @@ def test_parent_enabled_through_an_attribute_value_edges_are_returned(pdm, fetch
 
 
 @pytest.mark.parametrize("fetch", ["single", "bulk"])
+def test_option_values_enabled_by_another_option_can_themselves_be_parents(pdm, fetch):
+    """Keep dependency edges for chained options in the loaded option set."""
+    pdm.db.execute("INSERT INTO ProductOptionValues VALUES (61741, 148810)")
+    _enable(pdm.db, 148810, 194788)
+    _enable(pdm.db, 194788, 305868)
+
+    rows = (
+        pdm.fetch_option_option_dependencies(61741)
+        if fetch == "single"
+        else pdm.fetch_products_option_dependencies([61741])
+    )
+
+    assert _edges(rows) == [(148810, 194788), (194788, 305868)]
+
+
+@pytest.mark.parametrize("fetch", ["single", "bulk"])
 def test_other_products_parents_are_not_returned(pdm, fetch):
     pdm.db.execute("INSERT INTO ProductOptionValues VALUES (70000, 148810)")
     pdm.db.execute("INSERT INTO ProductAttributeValues VALUES (70000, 555)")
