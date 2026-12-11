@@ -195,7 +195,10 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         ]
 
     def reload_workflow(self) -> None:
-        """Refresh derived text keys while preserving saved translations and edits."""
+        """Refresh derived text keys without mutating an imported MDB baseline."""
+        if self.is_mdb_view():
+            self.refresh()
+            return
         self._context.engineering_text_service.refresh_text_blocks(
             self._context.active_snapshot
         )
