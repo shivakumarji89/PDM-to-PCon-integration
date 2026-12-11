@@ -487,6 +487,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                         for col in range(table.columnCount())
                         if table.item(next_row, col) is not None
                     )
+                    if next_meta and isinstance(next_meta, (tuple, list)) and next_meta:
+                        record = next_meta[0]
+                        related_values = getattr(record, "values", ()) or ()
+                        row_text += " " + " ".join(
+                            f"{getattr(value, 'value', '')} {getattr(value, 'code', '')} "
+                            f"{getattr(value, 'supplier_code', '')}"
+                            for value in related_values
+                        )
                     if not term or text_match(term, row_text):
                         matched = True
                         break
