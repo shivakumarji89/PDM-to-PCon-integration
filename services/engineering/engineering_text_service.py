@@ -102,20 +102,33 @@ class EngineeringTextService(BaseService):
         existing = list(snapshot.text_blocks or [])
         legacy_types = {"option": "property", "optionvalue": "propvalue"}
         generated_blocks = self.build_text_blocks(snapshot)
-        managed_types = {"artshort", "artlong", "property", "propvalue", "option", "optionvalue"}
-        generated_keys = {(b.type_code, b.name.casefold()) for b in generated_blocks}
+        # Reconcile every type for which this service has a canonical generator.
+        # Pricing is generated from global PriceRecord rows; without including it
+        # here, deleted global-price records leave orphaned price text blocks.
+        # propclass/prophint currently have no Workbench source generator (the
+        # engineering models carry neither a class display label nor a property
+        # hint). Preserve those imported/authored blocks until such a source exists.
+        managed_types = {
+            "artshort", "artlong", "property", "propvalue",
+            "option", "optionvalue", "price",
+        }
+
+        def key_for(block):
+            return (str(block.type_code or ""), str(block.name or "").strip().casefold())
+
+        generated_keys = {key_for(block) for block in generated_blocks}
         retained = [
             block for block in existing
             if block.type_code not in managed_types
-            or (block.type_code, block.name.casefold()) in generated_keys
-            or (legacy_types.get(block.type_code), block.name.casefold()) in generated_keys
+            or key_for(block) in generated_keys
+            or (legacy_types.get(block.type_code), key_for(block)[1]) in generated_keys
         ]
-        retained_by_key = {(b.type_code, b.name.casefold()): b for b in retained}
+        retained_by_key = {key_for(block): block for block in retained}
         for generated in generated_blocks:
-            key = (generated.type_code, generated.name.casefold())
+            key = key_for(generated)
             block = retained_by_key.get(key)
             if block is None and generated.type_code in legacy_types:
-                legacy_key = (legacy_types[generated.type_code], generated.name.casefold())
+                legacy_key = (legacy_types[generated.type_code], key[1])
                 block = retained_by_key.pop(legacy_key, None)
                 if block is not None:
                     block.type_code = generated.type_code
