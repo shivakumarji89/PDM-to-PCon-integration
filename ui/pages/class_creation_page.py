@@ -501,6 +501,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 for col in range(table.columnCount())
                 if table.item(row, col) is not None
             )
+            if meta:
+                record = meta[0] if isinstance(meta, (tuple, list)) and meta else None
+                related_values = getattr(record, "values", ()) or ()
+                row_text += " " + " ".join(
+                    f"{getattr(value, 'value', '')} {getattr(value, 'code', '')} "
+                    f"{getattr(value, 'supplier_code', '')}"
+                    for value in related_values
+                )
             table.setRowHidden(row, bool(term) and not text_match(term, row_text))
 
     def _select_workspace(self, index: int) -> None:
@@ -1063,7 +1071,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._selected_attr_value = None
         self._selected_attr_group = group_name
         self._populate_visible_values(prop, group_name, backing)
-        self._filter_value_table(self._attr_values, self._search.text())
         development = (
             getattr(self.window(), "_active_module", None)
             == WorkbenchModule.DEVELOPMENT
@@ -3612,7 +3619,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         option, group_name = meta
         self._active_group_name = group_name or self._active_group_name
         self._populate_visible_option_values(option, group_name)
-        self._filter_value_table(self._opt_values, self._search.text())
         self._opt_values_title.setText(f"Values — {option.name}")
 
     def _populate_option_tables(self) -> None:
@@ -3972,7 +3978,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_values_title.setText("Values")
             return
         self._populate_visible_visual_values(definition)
-        self._filter_value_table(self._visual_values, self._search.text())
         self._visual_values_title.setText(f"Values — {definition.name}")
 
     def _populate_visual_tables(self) -> None:
@@ -4632,56 +4637,5 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._filter_explorer_table(self._attr_master, term)
         self._filter_explorer_table(self._opt_master, term)
         self._filter_explorer_table(self._visual_master, term)
-        for table in (
-            self._attr_values, self._opt_values, self._visual_values,
-        ):
-            self._filter_value_table(table, term)
 
-    def _filter_value_table(self, table: QTableWidget, term: str) -> None:
-        """Filter visible detail rows without changing the selected master row."""
-        term = (term or "").strip()
-        for row in range(table.rowCount()):
-            row_text = " ".join(
-                table.item(row, column).text()
-                for column in range(table.columnCount())
-                if table.item(row, column) is not None
-            )
-            table.setRowHidden(
-                row, bool(term) and not text_match(term, row_text)
-            )
-
-    def _filter_flat(self, tree: QTreeWidget, term: str, keep_add: bool = False) -> None:
-        for i in range(tree.topLevelItemCount()):
-            item = tree.topLevelItem(i)
-            data = item.data(_COL_NAME, Qt.ItemDataRole.UserRole)
-            if keep_add and data and data[0] == _KIND_ADD:
-                item.setHidden(False)
-                continue
-            match = not term or text_match(
-                term, item.text(_COL_NAME), item.text(_COL_CODE)
-            )
-            item.setHidden(bool(term) and not match)
-
-    def _filter_nested(self, tree: QTreeWidget, term: str) -> None:
-        for i in range(tree.topLevelItemCount()):
-            self._filter_item(tree.topLevelItem(i), term)
-
-    def _filter_item(self, item: QTreeWidgetItem, term: str,
-                     parent_match: bool = False) -> bool:
-        """Hide/reveal an item and its descendants for the search term.
-
-        A match on an ancestor reveals the whole branch; any descendant match
-        reveals its ancestors. Handles arbitrary depth (Set -> property ->
-        value)."""
-        self_match = parent_match or not term or text_match(
-            term, item.text(_COL_NAME), item.text(_COL_CODE)
-        )
-        child_visible = False
-        for c in range(item.childCount()):
-            if self._filter_item(item.child(c), term, self_match):
-                child_visible = True
-        visible = self_match or child_visible
-        item.setHidden(bool(term) and not visible)
-        if term and visible and item.childCount():
-            item.setExpanded(True)  # reveal matches
-        return visible
+e
