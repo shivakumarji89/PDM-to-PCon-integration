@@ -399,6 +399,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._import_compare_btn.clicked.connect(self._open_import_compare)
         layout.addWidget(self._import_compare_btn)
 
+        self._grouping_preview_btn = QPushButton("Grouping Preview", box)
+        self._grouping_preview_btn.setToolTip(
+            "Preview the grouping metadata that will be written into the MDB."
+        )
+        self._grouping_preview_btn.clicked.connect(self._show_grouping_metadata_preview)
+        layout.addWidget(self._grouping_preview_btn)
+
         self._import_mapping_btn = QPushButton("Import Mapping", box)
         self._import_mapping_btn.setToolTip(
             "Restore a previously exported Class Creation mapping for this PDM product."
@@ -1726,6 +1733,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(
             MdbClassificationService.is_mdb_snapshot(snap)
         )
+        self._grouping_preview_btn.setVisible(
+            snap is not None and not self.is_mdb_view()
+        )
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
             self._user_edited_props.clear()
@@ -1937,6 +1947,104 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             sum(len(m) for m in overrides.values()),
             tuple(sorted(getattr(snapshot, "ignored_ranges", None) or [])),
         )
+
+    def _show_grouping_metadata_preview(self) -> None:
+        """Show the exact Base Article grouping plan intended for MDB metadata."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self.is_mdb_view():
+            return
+
+        from services.mdb_grouping_metadata_export_service import (
+            MdbGroupingMetadataExportService,
+        )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Grouping Metadata Preview")
+        dialog.resize(1050, 680)
+        layout = QVBoxLayout(dialog)
+        standard_layout(layout, "compact")
+
+        try:
+            entries = self._context.xocd_export_service.base_code_entries(snapshot)
+            groups = MdbGroupingMetadataExportService._groups(snapshot, entries)
+            prop_ident = self._context.xocd_export_service._prop_ident
+            warnings = []
+            missing_bases = sum(1 for _article_id, base in entries if not str(base or "").strip())
+            if missing_bases:
+                warnings.append(f"{missing_bases} source article(s) have no resolved Base Article code.")
+
+            normalized_names = {}
+            total_values = 0
+            for group_name, codes in groups.items():
+                prop_name = prop_ident(group_name)
+                if not prop_name:
+                    warnings.append(f"'{group_name}' produces an empty MDB Property name.")
+                elif len(prop_name) > 50:
+                    warnings.append(f"'{group_name}' produces a Property name over 50 characters.")
+                key = str(prop_name or "").casefold()
+                if key in normalized_names and normalized_names[key] != group_name:
+                    warnings.append(
+                        f"'{normalized_names[key]}' and '{group_name}' produce the same MDB Property name."
+                    )
+                normalized_names[key] = group_name
+                long_codes = [code for code in codes if len(str(code)) > 30]
+                if long_codes:
+                    warnings.append(
+                        f"Group '{group_name}' contains {len(long_codes)} Base Article code(s) over 30 characters."
+                    )
+                total_values += len(codes)
+
+            summary = QLabel(
+                f"{len(groups):,} grouping Properties   |   {total_values:,} Base Article values"
+            )
+            summary.setFont(theme.font("card_title"))
+            layout.addWidget(summary)
+
+            if warnings:
+                warning_label = QLabel("Validation warnings:\n• " + "\n• ".join(dict.fromkeys(warnings)))
+                warning_label.setWordWrap(True)
+                warning_label.setStyleSheet("color: #b22222;")
+                layout.addWidget(warning_label)
+            else:
+                status = QLabel("No grouping-name or Base Article value validation issues detected.")
+                status.setStyleSheet("color: #2e7d32;")
+                layout.addWidget(status)
+
+            table = QTableWidget(len(groups), 3, dialog)
+            table.setHorizontalHeaderLabels(["Grouping Property", "Base Articles", "Base Article codes"])
+            table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            table.setAlternatingRowColors(True)
+            table.setWordWrap(True)
+            table.verticalHeader().setVisible(False)
+            table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+
+            for row, (group_name, codes) in enumerate(groups.items()):
+                code_text = "\n".join(str(code) for code in codes)
+                name_item = QTableWidgetItem(str(group_name))
+                name_item.setToolTip(f"MDB Property name: {prop_ident(group_name)}")
+                count_item = QTableWidgetItem(f"{len(codes):,}")
+                count_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                codes_item = QTableWidgetItem(code_text)
+                codes_item.setToolTip(code_text)
+                table.setItem(row, 0, name_item)
+                table.setItem(row, 1, count_item)
+                table.setItem(row, 2, codes_item)
+                table.setRowHeight(row, min(160, max(30, 22 * min(len(codes), 6))))
+
+            layout.addWidget(table, 1)
+        except Exception as error:
+            message = QLabel(f"Could not build the grouping preview:\n{error}")
+            message.setWordWrap(True)
+            layout.addWidget(message)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=dialog)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def _open_import_compare(self) -> None:
         """Open the Product Owner Excel Import & Compare window (changes only on confirm)."""
