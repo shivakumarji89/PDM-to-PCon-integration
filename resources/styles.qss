@@ -21,12 +21,12 @@ QMainWindow {
 QMenuBar {
     background-color: #1B2433;
     color: #eef2f7;
-    padding: 2px 6px;
+    padding: 0 6px;
 }
 
 QMenuBar::item {
     background: transparent;
-    padding: 6px 12px;
+    padding: 0 12px;
     border-radius: 4px;
 }
 
@@ -41,7 +41,7 @@ QMenu {
 }
 
 QMenu::item {
-    padding: 6px 24px 6px 12px;
+    padding: 0 24px 0 12px;
     border-radius: 4px;
 }
 
@@ -404,7 +404,7 @@ QTabWidget::pane {
 QTabBar::tab {
     background: #F6F8FA;
     color: #5E6B7D;
-    padding: @BUTTON_PADDING_Y@px @BUTTON_PADDING_X@px;
+    padding: 0 @BUTTON_PADDING_X@px;
     margin-right: 2px;
     border: 1px solid #e1e6ec;
     border-bottom: 0;
@@ -442,7 +442,7 @@ QDockWidget::close-button,
 QDockWidget::float-button {
     background: transparent;
     border: 0;
-    padding: 2px;
+    padding: 0 2px;
 }
 
 /* The assistant's own blocks are the cards, so the panel itself is frameless. */
