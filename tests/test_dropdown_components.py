@@ -45,3 +45,18 @@ def test_dropdown_selector_uses_shared_28px_height(app):
     assert selector.maximumHeight() == DROPDOWN_HEIGHT
     assert selector.property("sharedDropdown") is True
     assert selector.font().pixelSize() == 13
+
+
+def test_split_dropdown_uses_grouped_selector_spacing(app):
+    button = DropdownButton(
+        "Reload",
+        popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
+    )
+    menu = QMenu(button)
+    menu.addAction("Reload Workflow")
+    button.setMenu(menu)
+    button.ensurePolished()
+
+    assert button.property("sharedDropdown") is True
+    assert button.height() == DROPDOWN_HEIGHT
+    assert button.menu() is menu
