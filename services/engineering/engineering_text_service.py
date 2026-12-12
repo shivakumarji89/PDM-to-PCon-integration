@@ -7,6 +7,7 @@ the Class Creation workspace uses. Read/derive + edit only - no database writes.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from types import SimpleNamespace
 
 from models.article import Article
@@ -39,17 +40,22 @@ def text_block_name(name: str) -> str:
 _SEPARATORS = r"\s\-\u2013\u2014,;:/|"
 
 
+@lru_cache(maxsize=4096)
+def _token_pattern(code: str):
+    import re
+
+    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(code)}(?![A-Za-z0-9])", re.IGNORECASE)
+
+
 def _strip_code_tokens(text: str, code: str) -> str:
     """Remove whole-token, case-insensitive occurrences of ``code`` from ``text``.
 
     A token is bounded by anything that is not a letter or digit, so code ``12``
     never matches inside ``112`` or ``A12``.
     """
-    import re
-
     if not code:
         return text
-    return re.sub(rf"(?<![A-Za-z0-9]){re.escape(code)}(?![A-Za-z0-9])", " ", text, flags=re.IGNORECASE)
+    return _token_pattern(code).sub(" ", text)
 
 
 def _tidy_description(text: str) -> str:
@@ -70,9 +76,13 @@ def format_option_value_text(description, supplier_code="", option_code="") -> s
     are removed first, then each code is appended exactly once. The source value is
     never modified. If nothing meaningful remains, the original description is kept.
     """
-    original = str(description or "").strip()
-    supplier = str(supplier_code or "").strip()
-    option = str(option_code or "").strip()
+    return _format_option_value_text(
+        str(description or "").strip(), str(supplier_code or "").strip(), str(option_code or "").strip())
+
+
+@lru_cache(maxsize=65536)
+def _format_option_value_text(original: str, supplier: str, option: str) -> str:
+    """Pure, memoized worker for :func:`format_option_value_text` (hot in large snapshots)."""
     if not original:
         return ""
     clean = _tidy_description(_strip_code_tokens(_strip_code_tokens(original, option), supplier))
@@ -116,8 +126,24 @@ class EngineeringTextService(BaseService):
             return []
         return self.refresh_text_blocks(snapshot)
 
+    def begin_artshort_batch(self, snapshot: Snapshot | None):
+        """Reconcile the snapshot's Text once and return a handle for batched lookups.
+
+        ``ensure_artshort_block`` on its own re-derives the entire Text inventory on every
+        call, which is O(rows x snapshot) when a table is populated row by row. Pass the
+        returned handle as ``batch=`` to pay that cost once per populate.
+        """
+        if snapshot is None:
+            return None
+        blocks = self.ensure_text_blocks(snapshot)
+        index = {}
+        for b in blocks:
+            if b.type_code == "artshort":
+                index.setdefault(b.name.strip().casefold(), b)
+        return {"snapshot": snapshot, "blocks": blocks, "index": index}
+
     def ensure_artshort_block(self, snapshot: Snapshot | None, key: str,
-                              candidates=(), seed: bool = True) -> TextBlock | None:
+                              candidates=(), seed: bool = True, batch=None) -> TextBlock | None:
         """The artshort block for the canonical Base Article ``key``, created when missing.
 
         An existing block with blank English is filled from ``candidates`` (the PDM-derived
@@ -127,12 +153,16 @@ class EngineeringTextService(BaseService):
         key = str(key or "").strip()
         if snapshot is None or not key:
             return None
-        blocks = self.ensure_text_blocks(snapshot)
-        block = next((b for b in blocks if b.type_code == "artshort"
-                      and b.name.strip().casefold() == key.casefold()), None)
+        if batch is not None and batch.get("snapshot") is snapshot:
+            blocks, index = batch["blocks"], batch["index"]
+        else:
+            blocks = self.ensure_text_blocks(snapshot)
+            index = {b.name.strip().casefold(): b for b in reversed(blocks) if b.type_code == "artshort"}
+        block = index.get(key.casefold())
         if block is None:
             block = TextBlock(name=key, type_code="artshort", en="")
             blocks.append(block)
+            index[key.casefold()] = block
         if seed and not (block.get_language("en") or "").strip():
             text = next((str(c).strip() for c in candidates if c and str(c).strip()), "")
             if text:

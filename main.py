@@ -5,6 +5,12 @@ import sys
 import multiprocessing
 from pathlib import Path
 
+# A frozen Windows build re-executes this entry point for every spawned child process
+# (the saved-project reader). Handle that before the heavy Qt/UI imports below so a child
+# neither imports the UI nor launches a second application window.
+if __name__ == "__main__":
+    multiprocessing.freeze_support()
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication

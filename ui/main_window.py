@@ -12,7 +12,6 @@ behavior is page navigation.
 from __future__ import annotations
 
 from pathlib import Path
-import multiprocessing
 
 import shiboken6
 
@@ -77,80 +76,38 @@ from ui.widgets.data_table import standardize_table
 from ui.widgets.explorer_tree import standardize_tree
 
 
-def _read_project_in_process(path: str, sender) -> None:
-    """Deserialize a saved project in a separate process.
-
-    Snapshot reconstruction is CPU-heavy Python work. A QThread alone does not
-    keep Qt responsive for this workload because the worker and GUI share the
-    CPython GIL. The child process owns the complete read/deserialization step
-    and sends the reconstructed, picklable domain Project back to the UI worker.
-    """
-    try:
-        from services.project_service import ProjectService
-
-        project = ProjectService(None).read_project(path)
-        sender.send((True, project))
-    except BaseException as error:  # report child-process failures to the parent
-        try:
-            sender.send((False, f"{type(error).__name__}: {error}"))
-        except Exception:
-            pass
-    finally:
-        sender.close()
-
-
 class _ProjectOpenSignals(QObject):
     """Signals emitted by the background saved-project reader."""
 
     loaded = Signal(object)
     failed = Signal(str)
+    cancelled = Signal()
 
 
 class _ProjectOpenWorker(QRunnable):
-    """Read and deserialize a saved project outside the GUI process."""
+    """Read and deserialize a saved project outside the GUI process (see project_reader_process)."""
 
     def __init__(self, project_service, path: str, signals: _ProjectOpenSignals) -> None:
         super().__init__()
         self._project_service = project_service
         self._path = path
         self._signals = signals
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
 
     def run(self) -> None:
-        process = None
-        receiver = sender = None
+        from services.project_reader_process import ProjectOpenCancelled, read_project_isolated
+
         try:
-            # Spawn is required on Windows; the child imports only the pure project
-            # reader and never constructs or touches QApplication / UI objects.
-            context = multiprocessing.get_context("spawn")
-            receiver, sender = context.Pipe(duplex=False)
-            process = context.Process(
-                target=_read_project_in_process,
-                args=(self._path, sender),
-                name="MKProjectReader",
-            )
-            process.start()
-            sender.close()
-            sender = None
-            ok, payload = receiver.recv()
-            process.join()
-            if process.exitcode not in (0, None) and ok:
-                raise RuntimeError(
-                    f"Project reader process exited with code {process.exitcode}."
-                )
-            if not ok:
-                raise RuntimeError(str(payload))
+            project = read_project_isolated(self._path, is_cancelled=lambda: self._cancelled)
+        except ProjectOpenCancelled:
+            self._signals.cancelled.emit()
         except Exception as error:  # defensive: report failures on the GUI thread
-            if process is not None and process.is_alive():
-                process.terminate()
-                process.join()
             self._signals.failed.emit(str(error))
         else:
-            self._signals.loaded.emit(payload)
-        finally:
-            if receiver is not None:
-                receiver.close()
-            if sender is not None:
-                sender.close()
+            self._signals.loaded.emit(project)
 
 
 class MainWindow(QMainWindow):
@@ -1300,9 +1257,16 @@ class MainWindow(QMainWindow):
         signals = _ProjectOpenSignals(self)
         signals.loaded.connect(self._on_project_open_loaded)
         signals.failed.connect(self._on_project_open_failed)
+        signals.cancelled.connect(self._on_project_open_cancelled)
         self._project_open_signals = signals
         worker = _ProjectOpenWorker(self._context.project_service, path, signals)
         self._project_open_worker = worker
+        # Cancel is offered only while the reader process runs; once the project is being
+        # activated and workspaces refreshed on the GUI thread it can no longer be abandoned safely.
+        from PySide6.QtWidgets import QPushButton
+        cancel_button = QPushButton("Cancel")
+        cancel_button.clicked.connect(worker.cancel)
+        progress.setCancelButton(cancel_button)
         QThreadPool.globalInstance().start(worker)
 
     def _on_project_open_loaded(self, project) -> None:
@@ -1323,6 +1287,8 @@ class MainWindow(QMainWindow):
             return
 
         self._project_open_project = project
+        if self._project_open_progress is not None:
+            self._project_open_progress.setCancelButton(None)
         self._project_open_pages = list(self._refreshable_pages)
         self._project_open_page_index = 0
         progress = self._project_open_progress
@@ -1389,6 +1355,11 @@ class MainWindow(QMainWindow):
                     "file to this path before continuing:\n\n" + mdb_path,
                 )
         self._finish_project_open()
+
+    def _on_project_open_cancelled(self) -> None:
+        """The user cancelled while reading; nothing was activated."""
+        self._finish_project_open()
+        self.statusBar().showMessage("Opening the project was cancelled.")
 
     def _on_project_open_failed(self, message: str) -> None:
         """Close the progress surface and report a project-open failure."""

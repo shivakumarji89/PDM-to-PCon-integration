@@ -103,45 +103,75 @@ class MdbGroupingMetadataExportService(BaseService):
     REQUIRED_PROTOTYPES = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
                            "tCOMd_CodeScheme", "tCOMd_Property", "tCOMd_PropValue")
 
-    def _recover_prototypes(self, session) -> dict[str, dict[str, Any]]:
-        """Return prototypes missing from the session, recovered from its own category template.
+    @staticmethod
+    def _donor_queries(tables) -> dict[str, str]:
+        """Donor-row queries that skip the reserved metadata structures themselves."""
+        meta = f"(SELECT com_ClassID FROM tCOMd_Class WHERE com_ClassName = '{METADATA_CODE}')"
+        where = {
+            "tCOMd_Article": f"WHERE com_ArticleCode <> '{METADATA_CODE}'",
+            "tCOMd_Class": f"WHERE com_ClassName <> '{METADATA_CODE}'",
+            "tCOMd_CodeScheme": f"WHERE com_CodeSchemeName <> '{METADATA_CODE}'",
+            "tCOMd_ArticleClass": f"WHERE com_ClassID NOT IN {meta}",
+            "tCOMd_Property": f"WHERE com_ClassID NOT IN {meta}",
+            "tCOMd_PropValue": f"WHERE com_PropertyID NOT IN (SELECT com_PropertyID FROM tCOMd_Property WHERE com_ClassID IN {meta})",
+        }
+        return {t: f"SELECT TOP 1 * FROM [{t}] {where.get(t, '')}".strip() for t in tables}
 
-        Legacy sessions (and sessions attached to repositories whose tables were empty)
-        may lack boilerplate rows. They are recovered only from the template recorded by
-        the session, never from product records. Nothing is written or mutated here: the
-        caller persists the result after a successful export. All-or-nothing: if any donor
-        row is unavailable an actionable error is raised and nothing is recovered.
-        """
-        missing = [t for t in self.REQUIRED_PROTOTYPES if not session.prototypes.get(t)]
-        if not missing:
-            return {}
+    def _donor_rows(self, source, tables) -> dict[str, dict[str, Any]]:
         from services import ocd_export_service as ocd
-
-        kind = getattr(session, "template_kind", "")
-        template = ocd._template_for_kind(kind)
-        if template is None or not template.is_file():
-            raise ValueError(
-                "The MDB session lacks grouping metadata prototypes "
-                f"({', '.join(missing)}) and its original category template "
-                f"('{kind or 'not recorded'}') could not be resolved. Reopen the product using its "
-                "original template, then retry. The MDB was not modified."
-            )
-        queries = {table: f"SELECT TOP 1 * FROM [{table}]" for table in missing}
-        rows_by_table = self.context.mdb_service.read_tables(template, queries)
-        recovered: dict[str, dict[str, Any]] = {}
-        for table in missing:
+        try:
+            rows_by_table = self.context.mdb_service.read_tables(source, self._donor_queries(tables))
+        except Exception:
+            return {}
+        out: dict[str, dict[str, Any]] = {}
+        for table in tables:
             rows = rows_by_table.get(table) or []
             if not rows:
-                raise ValueError(
-                    f"The category template '{template.name}' has no donor row for {table}; "
-                    "cannot safely construct mandatory MDB defaults. The MDB was not modified."
-                )
+                continue
             row = dict(rows[0])
             row.pop(ocd._PK.get(table, ""), None)
             for column in [name for name in row if str(name).lower().startswith("sys_tmp")]:
                 row.pop(column, None)
-            recovered[table] = row
-        return recovered
+            out[table] = row
+        return out
+
+    def _recover_prototypes(self, session) -> dict[str, dict[str, Any]]:
+        """Return prototypes missing from the session; read-only and all-or-nothing.
+
+        Sources, in order: the session's own repository MDB (it may have been empty when
+        the session was attached and populated since; this is the same source attach uses),
+        then the bundled category template when the session records a resolvable one.
+        Every table must be recovered from a single source or nothing is returned, and
+        nothing is written here: the caller persists the result after a successful export.
+        """
+        from pathlib import Path
+        from services import ocd_export_service as ocd
+
+        missing = [t for t in self.REQUIRED_PROTOTYPES if not session.prototypes.get(t)]
+        if not missing:
+            return {}
+        tried = []
+        sources = []
+        mdb = Path(str(getattr(session, "mdb_path", "") or ""))
+        if mdb.is_file():
+            sources.append(("repository MDB", mdb))
+        kind = getattr(session, "template_kind", "")
+        template = ocd._template_for_kind(kind)
+        if template is not None and template.is_file():
+            sources.append(("category template", template))
+        for label, source in sources:
+            recovered = self._donor_rows(source, missing)
+            if len(recovered) == len(missing):
+                return recovered
+            tried.append(f"{label} ({source.name}) has no donor row for " + ", ".join(t for t in missing if t not in recovered))
+        raise ValueError(
+            "The MDB session lacks grouping metadata prototypes "
+            f"({', '.join(missing)}) and no source could supply them: "
+            + ("; ".join(tried) if tried else
+               f"the repository MDB is unavailable and its original category template ('{kind or 'not recorded'}') could not be resolved")
+            + ". Export some product Classes/Properties to this MDB first or reopen with the original template. "
+            "The MDB was not modified."
+        )
 
     def build_plan(self, snapshot, entries, package_id, session, data):
         """Return operations, expected identifiers and counts; never writes the MDB."""

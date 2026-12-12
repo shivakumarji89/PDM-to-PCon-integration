@@ -2056,6 +2056,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
     def _populate(self, rows: list[tuple]) -> None:
+        # Reconcile Text once per populate instead of once per row (was O(rows x snapshot)
+        # on the GUI thread and froze large project opens).
+        self._artshort_batch = self._context.engineering_text_service.begin_artshort_batch(
+            self._context.active_snapshot)
+        self._english_candidate_index = self._build_english_candidate_index(
+            self._context.active_snapshot)
+        try:
+            self._populate_rows(rows)
+        finally:
+            self._artshort_batch = None
+            self._english_candidate_index = None
+
+    def _populate_rows(self, rows: list[tuple]) -> None:
         self._populating = True
         self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
@@ -2729,7 +2742,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         key = str(base or "").strip()
         block = service.ensure_artshort_block(
             snapshot, key, self._english_candidates(snapshot, key),
-            seed=key.casefold() not in self._english_cleared)
+            seed=key.casefold() not in self._english_cleared,
+            batch=getattr(self, "_artshort_batch", None))
         item = QTableWidgetItem(block.get_language("en") if block else "")
         if block is not None:
             item.setData(Qt.ItemDataRole.UserRole, block)
@@ -2746,6 +2760,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         out: list[str] = []
         if snapshot is None or snapshot.engineering is None or not key:
             return out
+        index = getattr(self, "_english_candidate_index", None)
+        if index is not None:
+            return list(index.get(key, ()))
         identities = self._identities()
         article_index = {str(a.id): a for a in snapshot.articles if a.id is not None}
         for family in snapshot.engineering.families:
@@ -2759,6 +2776,28 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     str(getattr(article, "description", "") or "").strip(),
                 ]
         return out
+
+    def _build_english_candidate_index(self, snapshot) -> dict[str, list[str]]:
+        """One pass equivalent of calling ``_english_candidates`` for every base."""
+        index: dict[str, list[str]] = {}
+        if snapshot is None or snapshot.engineering is None:
+            return index
+        identities = self._identities()
+        article_index = {str(a.id): a for a in snapshot.articles if a.id is not None}
+        for family in snapshot.engineering.families:
+            for member in family.members:
+                article = article_index.get(str(member.article_id))
+                if article is None:
+                    continue
+                base = identities.base_of(str(article.id))
+                if not base:
+                    continue
+                index.setdefault(base, []).extend([
+                    str(getattr(member, "short_description", "") or "").strip(),
+                    self._context.product_type_name(article.product_id),
+                    str(getattr(article, "description", "") or "").strip(),
+                ])
+        return index
 
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating:
