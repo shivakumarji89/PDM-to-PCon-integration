@@ -130,7 +130,8 @@ def set_button_role(button: QAbstractButton, role: str = "secondary") -> None:
     if role not in BUTTON_ROLES:
         role = "secondary"
     r = theme.RADIUS_MD
-    pad = "padding: 3px 10px; min-height: 18px;"
+    pad = (f"padding: {theme.BUTTON_PADDING_Y}px {theme.BUTTON_PADDING_X}px; "
+           f"min-height: {theme.BUTTON_MIN_HEIGHT}px;")
     if role == "primary":
         qss = (
             f"QPushButton {{ background: {theme.WB_GREEN}; color: #FFFFFF; border: 1px solid {theme.WB_GREEN}; "
@@ -167,7 +168,7 @@ def set_button_role(button: QAbstractButton, role: str = "secondary") -> None:
     button.setStyleSheet(qss)
 
 
-def style_progress_bar(bar: QProgressBar, tone: str = "success", *, height: int = 8) -> None:
+def style_progress_bar(bar: QProgressBar, tone: str = "success", *, height: int = theme.PROGRESS_COMPACT_H) -> None:
     accent = theme.tone_colors(tone)[0]
     bar.setTextVisible(False)
     bar.setFixedHeight(height)
@@ -186,11 +187,11 @@ def style_table(view: QAbstractItemView) -> None:
         f"border: 1px solid #DDE4EC; border-radius: 8px; gridline-color: #E8EDF2; "
         f"color: #1B2433; selection-background-color: #E5F2D8; selection-color: #1B2433; "
         f"outline: 0; }} "
-        f"{kind}::item {{ padding: 3px 7px; border: 0; border-bottom: 1px solid #EEF1F4; }} "
+        f"{kind}::item {{ padding: {theme.TABLE_ROW_PADDING_Y}px {theme.TABLE_ROW_PADDING_X}px; border: 0; border-bottom: 1px solid #EEF1F4; }} "
         f"{kind}::item:selected {{ background: #E5F2D8; color: #1B2433; }} "
         f"QHeaderView::section {{ background: #F0F3F7; color: #273449; font-weight: 650; "
-        f"font-size: 12px; border: 0; border-bottom: 1px solid #DDE4EC; "
-        f"border-right: 1px solid #E1E7EE; padding: 5px 8px; text-align: left; }} "
+        f"font-size: {theme.TABLE_HEADER_FONT_SIZE}px; border: 0; border-bottom: 1px solid #DDE4EC; "
+        f"border-right: 1px solid #E1E7EE; padding: {theme.TABLE_HEADER_PADDING_Y}px {theme.TABLE_HEADER_PADDING_X}px; text-align: left; }} "
         f"QHeaderView::section:hover {{ background: #EAF2E2; color: #1B2433; }}"
     )
 
