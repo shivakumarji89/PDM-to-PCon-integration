@@ -19,6 +19,9 @@ from services.base_service import BaseService
 from services.class_creation_preflight import check_class_names, existing_scheme_tokens, scheme_tokens
 from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.relation_link_policy import is_attached
+from services.mdb_grouping_metadata_export_service import (
+    MdbGroupingMetadataExportService, METADATA_CODE, TRANSFER_FILTER,
+)
 
 
 class ClassCreationMdbExportService(BaseService):
@@ -346,8 +349,11 @@ class ClassCreationMdbExportService(BaseService):
         if not preflight.ok:
             return {"ok": False, "dry_run": dry_run, "error": preflight.error_text(), **preflight.as_dict()}
 
-        try:
-            data = db.read_tables(session.mdb_path, {
+        metadata_enabled = all(
+            table in session.prototypes for table in
+            ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass", "tCOMd_CodeScheme")
+        )
+        read_queries = {
                 "package": (
                     "SELECT com_PackageID FROM tCOMd_Package "
                     f"WHERE com_PackageID = {int(package_id)}"
@@ -362,7 +368,14 @@ class ClassCreationMdbExportService(BaseService):
                     "com_ArticleClassOrder FROM tCOMd_ArticleClass"
                 ),
                 "schemes": "SELECT * FROM tCOMd_CodeScheme",
+            }
+        if metadata_enabled:
+            read_queries.update({
+                "properties": "SELECT com_PropertyID, com_ClassID, com_PropName FROM tCOMd_Property",
+                "values": "SELECT com_ValueID, com_PropertyID, com_PropValueFrom FROM tCOMd_PropValue",
             })
+        try:
+            data = db.read_tables(session.mdb_path, read_queries)
         except Exception as exc:
             return {"ok": False, "error": f"Could not read the session MDB: {exc}"}
         if not data["package"]:
@@ -526,7 +539,17 @@ class ClassCreationMdbExportService(BaseService):
                     next_link_id += 1
                 order += 10
 
-        plan = class_inserts + scheme_clone_inserts + code_scheme_updates + article_reassignments + link_inserts
+        if metadata_enabled:
+            try:
+                metadata_plan = MdbGroupingMetadataExportService(self.context).build_plan(
+                    snapshot, entries, package_id, session, data
+                )
+            except Exception as exc:
+                return {"ok": False, "error": f"Could not prepare MDB grouping metadata: {exc}"}
+        else:
+            metadata_plan = {"operations": [], "counts": {"groups": 0, "skipped": 1}, "expected": {}}
+        plan = (class_inserts + scheme_clone_inserts + code_scheme_updates
+                + article_reassignments + link_inserts + metadata_plan["operations"])
         counts = {
             "selected_articles": len(selected),
             "base_articles": len(selected_article_map),
@@ -537,6 +560,7 @@ class ClassCreationMdbExportService(BaseService):
             "code_schemes_clone_reused": scheme_plan["clones_reused"],
             "articles_reassigned": len(article_reassignments),
             "article_classes_inserted": len(link_inserts),
+            "grouping_metadata": metadata_plan["counts"],
         }
         result = {
             "ok": True,
@@ -565,12 +589,22 @@ class ClassCreationMdbExportService(BaseService):
         try:
             verified = db.read_tables(session.mdb_path, {
                 "classes": "SELECT com_ClassID FROM tCOMd_Class",
-                "article_classes": "SELECT com_ArticleClassID FROM tCOMd_ArticleClass",
+                "article_classes": (
+                    "SELECT com_ArticleClassID, com_ArticleID, com_ClassID FROM tCOMd_ArticleClass"
+                    if metadata_enabled else "SELECT com_ArticleClassID FROM tCOMd_ArticleClass"
+                ),
                 "schemes": (
                     "SELECT com_CodeSchemeID, com_CodeSchemeName, com_CodeSchemeBody "
                     "FROM tCOMd_CodeScheme"
                 ),
-                "articles": "SELECT com_ArticleID, com_CodeSchemeID FROM tCOMd_Article",
+                "articles": (
+                    "SELECT com_ArticleID, com_ArticleCode, com_CodeSchemeID, com_TransferFilterString FROM tCOMd_Article"
+                    if metadata_enabled else "SELECT com_ArticleID, com_CodeSchemeID FROM tCOMd_Article"
+                ),
+                **({
+                    "properties": "SELECT com_PropertyID, com_ClassID, com_PropName FROM tCOMd_Property",
+                    "values": "SELECT com_ValueID, com_PropertyID, com_PropValueFrom FROM tCOMd_PropValue",
+                } if metadata_enabled else {}),
             })
         except Exception as exc:
             return {**result, "ok": False, "error": f"Class Creation wrote data but read-back failed: {exc}"}
@@ -610,6 +644,44 @@ class ClassCreationMdbExportService(BaseService):
             for name, count in expected.items()
             if len(verified[name]) < count
         )
+        if metadata_enabled:
+            metadata_expected = metadata_plan["expected"]
+            metadata_articles = [
+                row for row in verified.get("articles", [])
+                if self._key(row.get("com_ArticleCode")) == self._key(METADATA_CODE)
+            ]
+            if len(metadata_articles) != 1:
+                mismatches.append(f"Reserved metadata Article count is {len(metadata_articles)}, expected 1")
+            else:
+                metadata_article = metadata_articles[0]
+                if metadata_article.get("com_TransferFilterString") != TRANSFER_FILTER:
+                    mismatches.append("Reserved metadata Article transfer filter did not verify")
+                if str(metadata_article.get("com_ArticleID")) != str(metadata_expected["article_id"]):
+                    mismatches.append("Reserved metadata Article ID did not verify")
+            if not any(str(row.get("com_ClassID")) == str(metadata_expected["class_id"]) for row in verified["classes"]):
+                mismatches.append("Reserved metadata Class did not verify")
+            if not any(
+                str(row.get("com_ArticleID")) == str(metadata_expected["article_id"])
+                and str(row.get("com_ClassID")) == str(metadata_expected["class_id"])
+                for row in verified.get("article_classes", [])
+            ):
+                mismatches.append("Reserved metadata Article-to-Class link did not verify")
+            property_rows = [
+                row for row in verified.get("properties", [])
+                if str(row.get("com_ClassID")) == str(metadata_expected["class_id"])
+            ]
+            property_ids = {str(row.get("com_PropertyID")) for row in property_rows}
+            property_names = {self._key(row.get("com_PropName")) for row in property_rows}
+            for name in metadata_expected["property_names"]:
+                if self._key(name) not in property_names:
+                    mismatches.append(f"Grouping metadata Property '{name}' did not verify")
+            value_pairs = {
+                (str(row.get("com_PropertyID")), self._key(row.get("com_PropValueFrom")))
+                for row in verified.get("values", [])
+            }
+            for base_code in metadata_expected["base_codes"]:
+                if not any((pid, self._key(base_code)) in value_pairs for pid in property_ids):
+                    mismatches.append(f"Grouping metadata Base Article value '{base_code}' did not verify")
         if mismatches:
             return {**result, "ok": False, "error": "Class Creation read-back validation failed: " + "; ".join(mismatches)}
         for insert in scheme_clone_inserts:

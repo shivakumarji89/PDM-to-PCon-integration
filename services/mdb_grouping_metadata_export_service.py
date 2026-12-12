@@ -1,0 +1,255 @@
+"""Persistent Base Article grouping metadata stored inside the ProductStudio MDB.
+
+The reserved metadata Article is deliberately isolated from real product Articles.
+Its ArticleClass link points only to the reserved metadata Class. Group membership
+is represented by one Property per group and one PropValue per Base Article code.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from services.base_service import BaseService
+from services.class_creation_preflight import PROPERTY_DEFAULTS, VALUE_DEFAULTS, explicit_defaults
+
+METADATA_CODE = "__MK_METADATA__"
+TRANSFER_FILTER = "-ANY-EURO-GBP-NOPRICE"
+
+
+class MdbGroupingMetadataExportService(BaseService):
+    """Build an idempotent, additive metadata upsert plan for an MDB package."""
+
+    @staticmethod
+    def _key(value: Any) -> str:
+        return str(value or "").strip().casefold()
+
+    @staticmethod
+    def _int(value: Any) -> int:
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return 0
+
+    @classmethod
+    def _next_id(cls, rows: list[dict[str, Any]], column: str) -> int:
+        return max((cls._int(row.get(column)) for row in rows), default=0) + 1
+
+    @classmethod
+    def _groups(cls, snapshot, entries: list[tuple[str, str]]) -> dict[str, list[str]]:
+        """Resolve configured groups to canonical Base Article codes."""
+        base_codes = list(dict.fromkeys(str(base).strip() for _, base in entries if str(base or "").strip()))
+        by_article = {str(article.id): article for article in (getattr(snapshot, "articles", []) or [])}
+        basis = str(getattr(snapshot, "class_group_basis", "range") or "range").strip().lower()
+        split = bool(getattr(snapshot, "split_classes_by_group", False))
+        groups: dict[str, set[str]] = {}
+
+        if not split:
+            label = str(
+                getattr(getattr(snapshot, "product", None), "category", "")
+                or getattr(getattr(snapshot, "product", None), "name", "")
+                or "Product"
+            ).strip()
+            groups[label] = set(base_codes)
+        elif basis == "base_article":
+            for code in base_codes:
+                groups[code] = {code}
+        elif basis == "article_set":
+            for aset in (getattr(snapshot, "article_sets", []) or []):
+                label = str(getattr(aset, "base_code", "") or "").strip()
+                if not label:
+                    continue
+                member_ids = {str(v) for v in (getattr(aset, "article_ids", []) or [])}
+                members = {base for article_id, base in entries if str(article_id) in member_ids and base}
+                if members:
+                    groups.setdefault(label, set()).update(members)
+        else:
+            rename = getattr(snapshot, "class_group_names", {}) or {}
+            product_ranges = getattr(snapshot, "product_range", {}) or {}
+            for article_id, base in entries:
+                article = by_article.get(str(article_id))
+                product_id = str(getattr(article, "product_id", "") or "")
+                raw = str(product_ranges.get(product_id, "") or "").strip()
+                if not raw:
+                    raw = str(getattr(getattr(snapshot, "product", None), "range_name", "") or "").strip()
+                if not raw:
+                    continue
+                label = str(rename.get(raw, raw) or raw).strip()
+                if label:
+                    groups.setdefault(label, set()).add(str(base))
+        if not groups and base_codes:
+            groups[str(getattr(getattr(snapshot, "product", None), "category", "") or "Product")] = set(base_codes)
+
+        # A group label collision after normalization must not silently merge distinct groups.
+        result: dict[str, list[str]] = {}
+        seen: dict[str, str] = {}
+        for label in sorted(groups, key=lambda v: (v.casefold(), v)):
+            clean = str(label or "").strip()
+            if not clean:
+                raise ValueError("A grouping metadata group has a blank name.")
+            key = clean.casefold()
+            if key in seen and seen[key] != clean:
+                raise ValueError(f"Grouping names '{seen[key]}' and '{clean}' differ only by case.")
+            seen[key] = clean
+            result[clean] = sorted(groups[label], key=lambda v: (v.casefold(), v))
+        return result
+
+    def build_plan(self, snapshot, entries, package_id, session, data):
+        """Return operations, expected identifiers and counts; never writes the MDB."""
+        groups = self._groups(snapshot, entries)
+        if not groups:
+            return {"operations": [], "counts": {"groups": 0, "values": 0}, "expected": {}}
+
+        proto = session.prototypes
+        required = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
+                    "tCOMd_CodeScheme")
+        missing_proto = [table for table in required if table not in proto]
+        if missing_proto:
+            raise ValueError("MDB session is missing metadata table prototypes: " + ", ".join(missing_proto))
+
+        articles = [r for r in data["articles"] if str(r.get("com_PackageID")) == str(package_id)]
+        classes = [r for r in data["classes"] if str(r.get("com_PackageID")) == str(package_id)]
+        schemes = [r for r in data["schemes"] if str(r.get("com_PackageID")) == str(package_id)]
+        dummy_matches = [r for r in articles if self._key(r.get("com_ArticleCode")) == self._key(METADATA_CODE)]
+        class_matches = [r for r in classes if self._key(r.get("com_ClassName")) == self._key(METADATA_CODE)]
+        if len(dummy_matches) > 1 or len(class_matches) > 1:
+            raise ValueError("The reserved MDB metadata Article or Class is duplicated; repair it before exporting.")
+        if dummy_matches and not class_matches:
+            raise ValueError("The reserved metadata Article exists without its metadata Class; repair the MDB first.")
+        if class_matches and not dummy_matches:
+            raise ValueError("The reserved metadata Class exists without its metadata Article; repair the MDB first.")
+
+        operations = []
+        article_id = self._int(dummy_matches[0].get("com_ArticleID")) if dummy_matches else self._next_id(data["articles"], "com_ArticleID")
+        class_id = self._int(class_matches[0].get("com_ClassID")) if class_matches else self._next_id(data["classes"], "com_ClassID")
+        scheme_matches = [r for r in schemes if self._key(r.get("com_CodeSchemeName")) == self._key(METADATA_CODE)]
+        if len(scheme_matches) > 1:
+            raise ValueError("The reserved metadata CodeScheme is duplicated; repair the MDB first.")
+        scheme_id = self._int(scheme_matches[0].get("com_CodeSchemeID")) if scheme_matches else self._next_id(data["schemes"], "com_CodeSchemeID")
+        if not scheme_matches:
+            scheme = {
+                "com_CodeSchemeID": scheme_id, **proto["tCOMd_CodeScheme"],
+                "com_CodeSchemeName": METADATA_CODE,
+                "com_CodeSchemeBody": ",".join(["@"] * len(METADATA_CODE)),
+                "com_PackageID": package_id,
+            }
+            if "com_StatusInfoID" in scheme:
+                scheme["com_StatusInfoID"] = None
+            operations.append({"op": "insert", "table": "tCOMd_CodeScheme", "rows": [scheme]})
+
+        if not dummy_matches:
+            article = {
+                "com_ArticleID": article_id, **proto["tCOMd_Article"],
+                "com_ArticleCode": METADATA_CODE, "com_ArticleTypeCode": "C",
+                "com_PackageID": package_id, "com_ComGroupID": session.comgroup_id,
+                "com_CodeSchemeID": scheme_id, "com_Discountable": False,
+                "com_OrderUnitCode": "C62",
+                "com_TransferFilterString": TRANSFER_FILTER,
+            }
+            if "com_StatusInfoID" in article:
+                article["com_StatusInfoID"] = None
+            operations.append({"op": "insert", "table": "tCOMd_Article", "rows": [article]})
+        else:
+            old_filter = dummy_matches[0].get("com_TransferFilterString")
+            if old_filter != TRANSFER_FILTER:
+                operations.append({"op": "update", "table": "tCOMd_Article",
+                                   "set": {"com_TransferFilterString": TRANSFER_FILTER},
+                                   "where": {"com_ArticleID": article_id}})
+            if str(dummy_matches[0].get("com_CodeSchemeID") or "") != str(scheme_id):
+                operations.append({"op": "update", "table": "tCOMd_Article",
+                                   "set": {"com_CodeSchemeID": scheme_id},
+                                   "where": {"com_ArticleID": article_id}})
+
+        if not class_matches:
+            class_row = {"com_ClassID": class_id, **proto["tCOMd_Class"],
+                         "com_ClassName": METADATA_CODE, "com_PackageID": package_id}
+            if "com_StatusInfoID" in class_row:
+                class_row["com_StatusInfoID"] = None
+            operations.append({"op": "insert", "table": "tCOMd_Class", "rows": [class_row]})
+
+        article_classes = data["article_classes"]
+        metadata_links = [r for r in article_classes if str(r.get("com_ArticleID")) == str(article_id)]
+        foreign_links = [r for r in metadata_links if str(r.get("com_ClassID")) != str(class_id)]
+        if foreign_links:
+            raise ValueError("Reserved metadata Article is linked to a non-metadata Class; refusing to modify it.")
+        if not any(str(r.get("com_ClassID")) == str(class_id) for r in metadata_links):
+            link_id = self._next_id(article_classes, "com_ArticleClassID")
+            link = {"com_ArticleClassID": link_id, **proto["tCOMd_ArticleClass"],
+                    "com_ArticleID": article_id, "com_ClassID": class_id,
+                    "com_ArticleClassOrder": 100, "com_RelObjID": None, "com_TextID": None}
+            if "com_StatusInfoID" in link:
+                link["com_StatusInfoID"] = None
+            operations.append({"op": "insert", "table": "tCOMd_ArticleClass", "rows": [link]})
+
+        props = data["properties"]
+        values = data["values"]
+        metadata_props = [r for r in props if str(r.get("com_ClassID")) == str(class_id)]
+        prop_by_name = {}
+        for row in metadata_props:
+            key = self._key(row.get("com_PropName"))
+            if key in prop_by_name:
+                raise ValueError(f"Duplicate metadata Property '{row.get('com_PropName')}' exists in the MDB.")
+            prop_by_name[key] = row
+        next_prop = self._next_id(props, "com_PropertyID")
+        next_value = self._next_id(values, "com_ValueID")
+        property_defaults = explicit_defaults(proto.get("tCOMd_Property", {}), PROPERTY_DEFAULTS)
+        value_defaults = explicit_defaults(proto.get("tCOMd_PropValue", {}), VALUE_DEFAULTS)
+        property_inserts, value_inserts = [], []
+        existing_value_keys = {
+            (str(r.get("com_PropertyID")), self._key(r.get("com_PropValueFrom"))) for r in values
+        }
+        used_names = {}
+        total_values = 0
+        for group_name, base_codes in groups.items():
+            # Use the same OFML-safe normalization as ordinary property export.
+            prop_name = self.context.xocd_export_service._prop_ident(group_name)
+            if not prop_name:
+                raise ValueError(f"Grouping name '{group_name}' normalizes to an empty Property name.")
+            if len(prop_name) > 50:
+                raise ValueError(f"Grouping name '{group_name}' exceeds the 50-character Property name limit.")
+            key = self._key(prop_name)
+            if key in used_names and used_names[key] != group_name:
+                raise ValueError(f"Grouping names '{used_names[key]}' and '{group_name}' normalize to the same Property '{prop_name}'.")
+            used_names[key] = group_name
+            row = prop_by_name.get(key)
+            if row is None:
+                property_id = next_prop
+                next_prop += 1
+                prop_row = {
+                    "com_PropertyID": property_id, **proto.get("tCOMd_Property", {}), **property_defaults,
+                    "com_ClassID": class_id, "com_PropName": prop_name,
+                    "com_PropTypeCode": "C", "com_PropScopeCode": "C",
+                    "com_PropPosition": 100 + len(property_inserts) * 10,
+                    "com_TextID": None, "com_RelObjID": None, "com_HintTextID": None,
+                    "com_PropDigits": max(1, max((len(v) for v in base_codes), default=1)),
+                    "com_PropDecDigits": 0, "com_PropInfoPicPrefix": "",
+                }
+                property_inserts.append(prop_row)
+                row = prop_row
+                prop_by_name[key] = row
+            property_id = self._int(row.get("com_PropertyID"))
+            for position, code in enumerate(base_codes):
+                if not code or len(code) > 30:
+                    raise ValueError(f"Base Article code '{code}' is blank or exceeds the 30-character metadata value limit.")
+                value_key = (str(property_id), self._key(code))
+                if value_key in existing_value_keys:
+                    continue
+                value_row = {
+                    "com_ValueID": next_value, **proto.get("tCOMd_PropValue", {}), **value_defaults,
+                    "com_PropertyID": property_id, "com_PropValPosition": 100 + position * 10,
+                    "com_PropValOpCodeFrom": "EQ", "com_PropValueFrom": code,
+                    "com_TextID": None, "com_RelObjID": None, "com_PropValIsDefault": False,
+                }
+                value_inserts.append(value_row)
+                existing_value_keys.add(value_key)
+                next_value += 1
+                total_values += 1
+        if property_inserts:
+            operations.append({"op": "insert", "table": "tCOMd_Property", "rows": property_inserts})
+        if value_inserts:
+            operations.append({"op": "insert", "table": "tCOMd_PropValue", "rows": value_inserts})
+        counts = {"groups": len(groups), "properties_inserted": len(property_inserts),
+                  "values_inserted": total_values, "metadata_article_created": int(not dummy_matches),
+                  "metadata_class_created": int(not class_matches)}
+        expected = {"article_id": article_id, "class_id": class_id,
+                    "property_names": [self.context.xocd_export_service._prop_ident(n) for n in groups],
+                    "base_codes": sorted({v for values_ in groups.values() for v in values_})}
+        return {"operations": operations, "counts": counts, "expected": expected}
