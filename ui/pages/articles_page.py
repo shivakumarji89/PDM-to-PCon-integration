@@ -272,7 +272,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._base_len_spin)
 
         self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setFixedWidth(72)
+        self._apply_len_btn.setFixedWidth(60)
         self._apply_len_btn.setToolTip("Apply base length to selected article rows only.")
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)

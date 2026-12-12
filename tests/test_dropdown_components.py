@@ -131,3 +131,29 @@ def test_articles_base_length_uses_native_in_field_spinbox_arrows():
     assert "ButtonSymbols.UpDownArrows" in source
     assert "_base_len_stepper" not in source
     assert "QSpinBox::up-arrow" in qss
+
+
+def test_articles_apply_button_is_sixty_pixels_wide():
+    from pathlib import Path
+
+    source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
+    assert "self._apply_len_btn.setFixedWidth(60)" in source
+
+
+def test_spinbox_keeps_native_clickable_arrows():
+    from PySide6.QtWidgets import QSpinBox
+
+    spin = QSpinBox()
+    spin.setRange(0, 999)
+    spin.setValue(0)
+    spin.setButtonSymbols(QSpinBox.ButtonSymbols.UpDownArrows)
+    spin.stepUp()
+    assert spin.value() == 1
+    spin.stepDown()
+    assert spin.value() == 0
+
+    from pathlib import Path
+    qss = Path("resources/styles.qss").read_text(encoding="utf-8")
+    assert "QSpinBox::up-button" in qss
+    assert "QSpinBox::down-button" in qss
+    assert "QSpinBox::up-arrow" not in qss
