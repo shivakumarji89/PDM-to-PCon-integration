@@ -289,9 +289,9 @@ class ObxValidationPage(BasePage):
             metric.setParent(action_column)
             # These are compact header indicators, not full-size dashboard cards.
             # setFixedHeight also clears the 44px minimum set for the main metric grid.
-            metric.setFixedHeight(26)
+            metric.setFixedHeight(theme.CONTROL_HEIGHT)
             metric.setStyleSheet(
-                "QPushButton { text-align: left; padding: 2px 8px; "
+                f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 8px; "
                 "border: 1px solid #D7DEE8; border-radius: 4px; "
                 "background: #F8FAFC; color: #334155; font-weight: 500; }"
             )
@@ -317,7 +317,7 @@ class ObxValidationPage(BasePage):
         self._launch_btn.setObjectName("obxPrimaryAction")
         self._launch_btn.setStyleSheet(
             "QPushButton#obxPrimaryAction { background: #2563EB; color: white; "
-            "border: 1px solid #1D4ED8; border-radius: 5px; padding: 7px 14px; font-weight: 600; }"
+            f"border: 1px solid #1D4ED8; border-radius: 5px; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 14px; font-weight: 600; }}"
             "QPushButton#obxPrimaryAction:hover { background: #1D4ED8; }"
             "QPushButton#obxPrimaryAction[actionState='pause'] { background: #D97706; border-color: #B45309; }"
             "QPushButton#obxPrimaryAction[actionState='pause']:hover { background: #B45309; }"
@@ -466,7 +466,7 @@ class ObxValidationPage(BasePage):
             "duplicate": ("#F5F3FF", "#DDD6FE", "#6D28D9"),
         }
         neutral_card_style = (
-            "QPushButton { text-align: left; padding: 6px 9px; "
+            f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 9px; "
             "border: 1px solid #D7DEE8; border-radius: 5px; "
             "background: #F8FAFC; color: #334155; }"
         )
