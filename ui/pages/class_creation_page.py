@@ -1061,7 +1061,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 # Reserved metadata is mandatory in every MDB export. Show it
                 # as included by default, but do not allow the user to exclude it.
                 prop_item.setFlags(
-                    Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsUserCheckable
                 )
                 prop_item.setCheckState(Qt.CheckState.Checked)
                 prop_item.setToolTip(
@@ -1488,6 +1490,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
         if not meta:
+            return
+        if isinstance(meta, tuple) and meta and meta[0] == "mk_metadata":
+            # Mandatory metadata rows remain selectable, but their export tick
+            # cannot be cleared by the user.
+            if item.checkState() != Qt.CheckState.Checked:
+                was_blocked = self._attr_master.blockSignals(True)
+                item.setCheckState(Qt.CheckState.Checked)
+                self._attr_master.blockSignals(was_blocked)
             return
         prop, group_name, backing = meta
         if item.column() == 0:
