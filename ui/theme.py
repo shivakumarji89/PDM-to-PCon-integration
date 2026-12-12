@@ -113,6 +113,7 @@ RADIUS_LG = 10
 
 # Component dimensions (pixels). Shared category sizes live here.
 CONTROL_HEIGHT = 28
+BORDER_WIDTH = 1
 CONTROL_H = CONTROL_HEIGHT  # Backwards-compatible alias.
 BUTTON_MIN_HEIGHT = CONTROL_HEIGHT
 BUTTON_PADDING_X = 12
