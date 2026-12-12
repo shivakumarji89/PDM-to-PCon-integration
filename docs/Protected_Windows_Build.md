@@ -12,34 +12,34 @@ PyInstaller Phase 4 workflow and does not change application runtime behaviour.
 
 Install dependencies from the repository root:
 
-\`\`\`powershell
+~~~powershell
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt -r requirements-build.txt
-\`\`\`
+python -m pip install -r requirements.txt -r requirements-protected-build.txt
+~~~
 
 ## Build standalone
 
-\`\`\`powershell
+~~~powershell
 ./build_protected.ps1 -Mode standalone
-\`\`\`
+~~~
 
-Output: \`build/nuitka/standalone/MK_Product_Workbench.exe\` plus its companion
-\`.dist\` directory. Keep the directory together when testing and distributing.
+Output: build/nuitka/standalone/MK_Product_Workbench.exe plus its companion
+.dist directory. Keep the directory together when testing and distributing.
 
 ## Build onefile
 
-\`\`\`powershell
+~~~powershell
 ./build_protected.ps1 -Mode onefile
-\`\`\`
+~~~
 
-Output: \`build/nuitka/onefile/MK_Product_Workbench.exe\`. Onefile extracts its
+Output: build/nuitka/onefile/MK_Product_Workbench.exe. Onefile extracts its
 packaged runtime files to a temporary directory when launched; it is not a
 self-contained native monolith.
 
 ## GitHub Actions
 
 Run **Protected Windows Build** manually from the
-\`feature/protected-release-build\` branch and select standalone first. Run
+feature/protected-release-build branch and select standalone first. Run
 onefile only after standalone passes on a clean Windows test machine.
 
 ## Runtime requirements and limitations
