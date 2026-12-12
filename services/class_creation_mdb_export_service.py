@@ -687,6 +687,8 @@ class ClassCreationMdbExportService(BaseService):
         for insert in scheme_clone_inserts:
             row = insert["rows"][0]
             session.scheme_map[row["com_CodeSchemeName"]] = row["com_CodeSchemeID"]
+        if metadata_enabled:
+            MdbGroupingMetadataExportService.persist_recovered_prototypes(session, metadata_plan)
         sessions.record_workflow(session, self.WORKFLOW, counts)
         try:
             sessions.save(session)

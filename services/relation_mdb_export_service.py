@@ -488,16 +488,45 @@ class RelationMdbExportService(BaseService):
             for value in getattr(source_option, "values", []) or []:
                 value_parent.setdefault(str(getattr(value, "id", "") or ""), str(getattr(source_option, "id", "") or ""))
         bound_by: dict[tuple[str, str], tuple[int, str]] = {}
+        bound_detail: dict[tuple[str, str], str] = {}
+        binding_conflicts: list[str] = []
+        equivalent_shared: list[str] = []
+        # The MDB holds ONE com_RelObjID per PropValue/ArticleClass/Article. Two Relation
+        # Objects are logically the same relation when they carry the identical ordered set
+        # of (body, type, domain, order) entries; in that case the first binding is kept
+        # (nothing is merged or deleted). Genuinely different objects are a structural
+        # conflict reported with the affected bases BEFORE anything is written.
+        def _signature(group) -> tuple:
+            return tuple(sorted(
+                (str(getattr(r, "body", "") or ""), str(getattr(r, "type_code", "1")),
+                 str(getattr(r, "domain", "C")), self._int(getattr(r, "order", 100)))
+                for r in group.entries))
+        signature_by_obj = {object_id_by_group[g.key]: _signature(g)
+                            for g in chosen if g.key in object_id_by_group}
+        selected_bases_by_class: dict[str, set[str]] = {}
+        for base_code, names in selected_class_names.items():
+            if base_code in base_codes:
+                for name in names:
+                    selected_bases_by_class.setdefault(self._key(name), set()).add(base_code)
 
-        def bind(kind: str, identity: str, obj_id: int, rel_name: str) -> str | None:
-            """Record a binding; a DIFFERENT relation object on the same entity is an error."""
+        def bind(kind: str, identity: str, obj_id: int, rel_name: str, detail: str = "") -> str | None:
+            """Record a binding; a DIFFERENT relation object on the same entity is collected as a conflict."""
             slot = (kind, identity)
             prev = bound_by.get(slot)
             if prev is not None and prev[0] != obj_id:
-                return (f"Relation Objects '{prev[1]}' and '{rel_name}' both bind {kind.replace('_', ' ')} "
-                        f"id {identity}. Resolve the conflicting relations "
-                        "(a class shared by several bases cannot hold different relations for one value).")
+                if signature_by_obj.get(prev[0]) == signature_by_obj.get(obj_id):
+                    equivalent_shared.append(
+                        f"Relation Objects '{prev[1]}' and '{rel_name}' carry identical relation entries "
+                        f"and share {kind.replace('_', ' ')} id {identity}; the first binding is kept.")
+                    return None
+                where = "; ".join(d for d in (bound_detail.get(slot), detail) if d)
+                binding_conflicts.append(
+                    f"Relation Objects '{prev[1]}' and '{rel_name}' both bind {kind.replace('_', ' ')} "
+                    f"id {identity}" + (f" ({where})" if where else "") + ".")
+                return None
             bound_by[slot] = (obj_id, rel_name)
+            if detail:
+                bound_detail[slot] = detail
             ref_updates[slot] = {"com_RelObjID": obj_id}
             return None
 
@@ -653,7 +682,12 @@ class RelationMdbExportService(BaseService):
                             "Export Properties & Values first."
                         )}
                     mdb_value_id = str(mdb_values[0].get("com_ValueID"))
-                    error = bind("value", mdb_value_id, obj_id, rel.name)
+                    affected = sorted(selected_bases_by_class.get(class_key, set())
+                                      & ({scope_base} if scope_base else carrier_bases.get(str(source_value_id), set())
+                                         or selected_bases_by_class.get(class_key, set())))
+                    error = bind("value", mdb_value_id, obj_id, rel.name,
+                                 f"class '{class_name}', value '{class_prop}={class_code}', base(s) "
+                                 f"{', '.join(affected) or 'unknown'}")
                     if error:
                         return {"ok": False, "error": error}
                     if scope_base is None:
@@ -663,11 +697,13 @@ class RelationMdbExportService(BaseService):
 
         # A class shared by several bases holds ONE row per value: a relation scoped to some
         # bases must not silently apply to (or skip) another base carrying the same value.
-        selected_bases_by_class: dict[str, set[str]] = {}
-        for base_code, names in selected_class_names.items():
-            if base_code in base_codes:
-                for name in names:
-                    selected_bases_by_class.setdefault(self._key(name), set()).add(base_code)
+        if binding_conflicts:
+            return {"ok": False, "binding_conflicts": binding_conflicts, "error": (
+                " ".join(binding_conflicts[:5])
+                + (f" (+{len(binding_conflicts) - 5} more)" if len(binding_conflicts) > 5 else "")
+                + " The MDB allows one Relation Object per value: give the listed bases separate Classes "
+                "(use Base Article grouping for them) or make their Relation Objects identical. "
+                "No Relations were written; earlier export stages are preserved.")}
         for (class_key, value_key), bound_bases in scoped_bound.items():
             if (class_key, value_key) in unscoped_bound:
                 continue
@@ -734,7 +770,7 @@ class RelationMdbExportService(BaseService):
         plan = inserts + updates
         result = {"ok": True, "dry_run": dry_run, "mdb_path": session.mdb_path,
                   "counts": counts, "operations": len(plan), "conflicts": conflicts,
-                  "warnings": merge_warnings + [conflict_message(c) for c in conflicts],
+                  "warnings": merge_warnings + equivalent_shared + [conflict_message(c) for c in conflicts],
                   "merge_existing": bool(merge_existing)}
         if dry_run:
             return result

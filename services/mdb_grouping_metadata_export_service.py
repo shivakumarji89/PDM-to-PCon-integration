@@ -100,44 +100,48 @@ class MdbGroupingMetadataExportService(BaseService):
             result[clean] = sorted(groups[label], key=lambda v: (v.casefold(), v))
         return result
 
-    def _ensure_required_prototypes(self, session):
-        """Backfill legacy session prototypes from its matching bundled template.
+    REQUIRED_PROTOTYPES = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
+                           "tCOMd_CodeScheme", "tCOMd_Property", "tCOMd_PropValue")
 
-        Older export sessions may predate grouping metadata and therefore lack
-        boilerplate rows for tables that were empty when the session was created.
-        Never infer those rows from unrelated live product records: use the same
-        category template recorded by the session.
+    def _recover_prototypes(self, session) -> dict[str, dict[str, Any]]:
+        """Return prototypes missing from the session, recovered from its own category template.
+
+        Legacy sessions (and sessions attached to repositories whose tables were empty)
+        may lack boilerplate rows. They are recovered only from the template recorded by
+        the session, never from product records. Nothing is written or mutated here: the
+        caller persists the result after a successful export. All-or-nothing: if any donor
+        row is unavailable an actionable error is raised and nothing is recovered.
         """
-        required = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
-                    "tCOMd_CodeScheme")
-        missing = [table for table in required if not session.prototypes.get(table)]
+        missing = [t for t in self.REQUIRED_PROTOTYPES if not session.prototypes.get(t)]
         if not missing:
-            return
+            return {}
         from services import ocd_export_service as ocd
 
-        template = ocd._template_for_kind(getattr(session, "template_kind", ""))
+        kind = getattr(session, "template_kind", "")
+        template = ocd._template_for_kind(kind)
         if template is None or not template.is_file():
             raise ValueError(
-                "The MDB session lacks grouping metadata prototypes and its original "
-                "category template could not be resolved. Reopen the product using its "
-                "original template, then retry."
+                "The MDB session lacks grouping metadata prototypes "
+                f"({', '.join(missing)}) and its original category template "
+                f"('{kind or 'not recorded'}') could not be resolved. Reopen the product using its "
+                "original template, then retry. The MDB was not modified."
             )
         queries = {table: f"SELECT TOP 1 * FROM [{table}]" for table in missing}
         rows_by_table = self.context.mdb_service.read_tables(template, queries)
-        recovered = {}
+        recovered: dict[str, dict[str, Any]] = {}
         for table in missing:
             rows = rows_by_table.get(table) or []
             if not rows:
                 raise ValueError(
-                    f"The category template has no donor row for {table}; "
-                    "cannot safely construct mandatory MDB defaults."
+                    f"The category template '{template.name}' has no donor row for {table}; "
+                    "cannot safely construct mandatory MDB defaults. The MDB was not modified."
                 )
             row = dict(rows[0])
             row.pop(ocd._PK.get(table, ""), None)
-            for column in [name for name in row if str(name).startswith("sys_tmp")]:
+            for column in [name for name in row if str(name).lower().startswith("sys_tmp")]:
                 row.pop(column, None)
             recovered[table] = row
-        session.prototypes.update(recovered)
+        return recovered
 
     def build_plan(self, snapshot, entries, package_id, session, data):
         """Return operations, expected identifiers and counts; never writes the MDB."""
@@ -145,13 +149,8 @@ class MdbGroupingMetadataExportService(BaseService):
         if not groups:
             return {"operations": [], "counts": {"groups": 0, "values": 0}, "expected": {}}
 
-        self._ensure_required_prototypes(session)
-        proto = session.prototypes
-        required = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
-                    "tCOMd_CodeScheme")
-        missing_proto = [table for table in required if table not in proto]
-        if missing_proto:
-            raise ValueError("MDB session is missing metadata table prototypes: " + ", ".join(missing_proto))
+        recovered_prototypes = self._recover_prototypes(session)
+        proto = {**session.prototypes, **recovered_prototypes}
 
         articles = [r for r in data["articles"] if str(r.get("com_PackageID")) == str(package_id)]
         classes = [r for r in data["classes"] if str(r.get("com_PackageID")) == str(package_id)]
@@ -310,4 +309,60 @@ class MdbGroupingMetadataExportService(BaseService):
         expected = {"article_id": article_id, "class_id": class_id,
                     "property_names": [self.context.xocd_export_service._prop_ident(n) for n in groups],
                     "base_codes": sorted({v for values_ in groups.values() for v in values_})}
-        return {"operations": operations, "counts": counts, "expected": expected}
+        return {"operations": operations, "counts": counts, "expected": expected,
+                "recovered_prototypes": recovered_prototypes}
+
+    @staticmethod
+    def persist_recovered_prototypes(session, plan) -> bool:
+        """Adopt recovered prototypes into the session (call only after a successful write)."""
+        recovered = plan.get("recovered_prototypes") or {}
+        if not recovered:
+            return False
+        session.prototypes.update(recovered)
+        return True
+
+    def verify_readback(self, mdb_path, plan, package_id) -> list[str]:
+        """Read the MDB back and return a list of metadata integrity problems (empty = ok)."""
+        expected = plan.get("expected") or {}
+        if not expected:
+            return []
+        data = self.context.mdb_service.read_tables(mdb_path, {
+            "articles": "SELECT com_ArticleID, com_ArticleCode, com_CodeSchemeID, com_TransferFilterString FROM tCOMd_Article",
+            "classes": "SELECT com_ClassID, com_ClassName FROM tCOMd_Class",
+            "article_classes": "SELECT com_ArticleClassID, com_ArticleID, com_ClassID FROM tCOMd_ArticleClass",
+            "schemes": "SELECT com_CodeSchemeID, com_CodeSchemeName FROM tCOMd_CodeScheme",
+            "properties": "SELECT com_PropertyID, com_ClassID, com_PropName FROM tCOMd_Property",
+            "values": "SELECT com_ValueID, com_PropertyID, com_PropValueFrom FROM tCOMd_PropValue",
+        })
+        problems: list[str] = []
+        aid, cid = str(expected["article_id"]), str(expected["class_id"])
+        articles = [r for r in data["articles"] if self._key(r.get("com_ArticleCode")) == self._key(METADATA_CODE)]
+        if len(articles) != 1 or str(articles[0].get("com_ArticleID")) != aid:
+            problems.append("Reserved metadata Article did not verify")
+        else:
+            if articles[0].get("com_TransferFilterString") != TRANSFER_FILTER:
+                problems.append("Reserved metadata Article transfer filter did not verify")
+            scheme = next((r for r in data["schemes"]
+                           if str(r.get("com_CodeSchemeID")) == str(articles[0].get("com_CodeSchemeID"))), None)
+            if scheme is None or self._key(scheme.get("com_CodeSchemeName")) != self._key(METADATA_CODE):
+                problems.append("Reserved metadata Article does not use the reserved CodeScheme")
+        if not any(str(r.get("com_ClassID")) == cid and self._key(r.get("com_ClassName")) == self._key(METADATA_CODE)
+                   for r in data["classes"]):
+            problems.append("Reserved metadata Class did not verify")
+        links = [r for r in data["article_classes"] if str(r.get("com_ArticleID")) == aid]
+        if [str(r.get("com_ClassID")) for r in links] != [cid]:
+            problems.append("Reserved metadata Article must be linked only to the reserved metadata Class")
+        if any(str(r.get("com_ClassID")) == cid and str(r.get("com_ArticleID")) != aid
+               for r in data["article_classes"]):
+            problems.append("A product Article references the reserved metadata Class")
+        props = [r for r in data["properties"] if str(r.get("com_ClassID")) == cid]
+        names = {self._key(r.get("com_PropName")) for r in props}
+        for name in expected.get("property_names", []):
+            if self._key(name) not in names:
+                problems.append(f"Grouping metadata Property '{name}' did not verify")
+        pids = {str(r.get("com_PropertyID")) for r in props}
+        pairs = {(str(r.get("com_PropertyID")), self._key(r.get("com_PropValueFrom"))) for r in data["values"]}
+        for code in expected.get("base_codes", []):
+            if not any((pid, self._key(code)) in pairs for pid in pids):
+                problems.append(f"Grouping metadata Base Article value '{code}' did not verify")
+        return problems

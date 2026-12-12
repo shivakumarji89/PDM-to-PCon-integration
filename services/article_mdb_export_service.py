@@ -265,12 +265,17 @@ class ArticleMdbExportService(BaseService):
             metadata_plan = MdbGroupingMetadataExportService(self.context).build_plan(
                 snapshot, grouping_entries, session.package_id, session, metadata_data
             )
+            service = MdbGroupingMetadataExportService(self.context)
             if metadata_plan["operations"]:
                 metadata_batch = db.execute_batch(
                     session.mdb_path, metadata_plan["operations"], transaction=True
                 )
                 if not metadata_batch.ok:
                     raise RuntimeError(metadata_batch.first_error() or "MDB grouping metadata transaction failed.")
+            service.persist_recovered_prototypes(session, metadata_plan)
+            problems = service.verify_readback(session.mdb_path, metadata_plan, session.package_id)
+            if problems:
+                raise RuntimeError("read-back validation failed: " + "; ".join(problems))
             result["grouping_metadata"] = metadata_plan["counts"]
         except Exception as exc:
             # Article rows have already been committed and verified. Preserve the

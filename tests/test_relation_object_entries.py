@@ -87,12 +87,39 @@ def test_same_entry_name_with_different_bodies_is_rejected_before_writing():
 
 # 6 -------------------------------------------------------------------------
 def test_two_different_objects_on_one_value_are_a_conflict():
-    rels = [_entry(name="B_ONE", entry="BA_ONE", value_ids=["box:N"]),
-            _entry(name="B_TWO", entry="BA_TWO", value_ids=["box:N"])]
+    rels = [_entry(name="B_ONE", entry="BA_ONE", body="ONE", value_ids=["box:N"]),
+            _entry(name="B_TWO", entry="BA_TWO", body="TWO", value_ids=["box:N"])]
     service, db, session, snapshot = _run(rels)
     result = _export(service, session, snapshot)
     assert not result["ok"] and "both bind" in result["error"]
+    assert result["binding_conflicts"] and "class 'N'" in result["binding_conflicts"][0] or "base(s)" in result["error"]
+    assert "No Relations were written" in result["error"]
     assert db.data["values"][0]["com_RelObjID"] is None
+    assert not db.data["objects"] and not db.data["links"]  # preflight: nothing written
+
+
+def test_logically_identical_objects_sharing_a_value_keep_first_binding_without_duplicates():
+    rels = [_entry(name="B_ONE", entry="BA_ONE", body="SAME", value_ids=["box:N"]),
+            _entry(name="B_TWO", entry="BA_TWO", body="SAME", value_ids=["box:N"])]
+    service, db, session, snapshot = _run(rels)
+    result = _export(service, session, snapshot)
+    assert result["ok"], result
+    bound = db.data["values"][0]["com_RelObjID"]
+    assert bound in {o["com_RelObjID"] for o in db.data["objects"]}
+    assert any("identical relation entries" in w for w in result["warnings"])
+    counts = {k: len(db.data[k]) for k in ("objects", "relations", "links")}
+    assert _export(service, session, snapshot)["ok"]
+    assert {k: len(db.data[k]) for k in counts} == counts
+    assert db.data["values"][0]["com_RelObjID"] == bound  # existing binding never overwritten
+
+
+def test_multiple_conflicting_values_are_all_reported_in_one_preflight():
+    rels = [_entry(name="B_ONE", entry="BA_ONE", body="ONE", value_ids=["box:N"]),
+            _entry(name="B_TWO", entry="BA_TWO", body="TWO", value_ids=["box:N"], order=110),
+            _entry(name="B_THREE", entry="BA_THREE", body="THREE", value_ids=["box:N"], order=120)]
+    service, db, session, snapshot = _run(rels)
+    result = _export(service, session, snapshot)
+    assert not result["ok"] and len(result["binding_conflicts"]) == 2
 
 
 def test_bindings_are_object_level_across_entries():
