@@ -2135,28 +2135,28 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     metadata_groups = {}
             if metadata_groups:
                 metadata_row = self._table.rowCount()
-            self._table.insertRow(metadata_row)
-            metadata_values = {
-                _COL_SOURCE: METADATA_CODE,
-                _COL_SHORT: "Reserved grouping metadata (not a product Article)",
-                _COL_SCHEME: METADATA_CODE,
-            }
-            for column, value in metadata_values.items():
-                cell = QTableWidgetItem(str(value))
-                cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                cell.setToolTip(
-                    "Reserved MDB metadata Article. This display-only row is not "
-                    "a PDM Article and cannot be selected for ordinary Article export."
-                )
-                self._table.setItem(metadata_row, column, cell)
-            # Transfer-filter metadata is intentionally not mapped onto an unrelated
-            # editable Article column; it remains enforced by the MDB exporter.
-            for column in range(self._table.columnCount()):
-                cell = self._table.item(metadata_row, column)
-                if cell is not None:
-                    font = cell.font()
-                    font.setBold(True)
-                    cell.setFont(font)
+                self._table.insertRow(metadata_row)
+                metadata_values = {
+                    _COL_SOURCE: METADATA_CODE,
+                    _COL_SHORT: "Reserved grouping metadata (not a product Article)",
+                    _COL_SCHEME: METADATA_CODE,
+                }
+                for column, value in metadata_values.items():
+                    cell = QTableWidgetItem(str(value))
+                    cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                    cell.setToolTip(
+                        "Reserved MDB metadata Article. This display-only row is not "
+                        "a PDM Article and cannot be selected for ordinary Article export."
+                    )
+                    self._table.setItem(metadata_row, column, cell)
+                # Transfer-filter metadata is intentionally not mapped onto an unrelated
+                # editable Article column; it remains enforced by the MDB exporter.
+                for column in range(self._table.columnCount()):
+                    cell = self._table.item(metadata_row, column)
+                    if cell is not None:
+                        font = cell.font()
+                        font.setBold(True)
+                        cell.setFont(font)
         self._table.setSortingEnabled(False)
         self._populating = False
         self._update_export_header_state()
