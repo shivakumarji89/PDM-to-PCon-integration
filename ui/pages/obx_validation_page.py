@@ -481,8 +481,7 @@ class ObxValidationPage(BasePage):
                 label.setFlat(False)
                 label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 label.setMinimumWidth(0)
-                label.setMinimumHeight(36)
-                label.setText(f"{title}: -")
+                            label.setText(f"{title}: -")
                 background, border_color, foreground = card_colors[key]
                 label.setStyleSheet(
                     "QPushButton { text-align: left; padding: 6px 9px; "
@@ -503,8 +502,7 @@ class ObxValidationPage(BasePage):
                 label = QPushButton(f"{title}: -", panel)
                 label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 label.setMinimumWidth(0)
-                label.setMinimumHeight(44)
-                label.setStyleSheet(neutral_card_style)
+                            label.setStyleSheet(neutral_card_style)
                 label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                 label.setCursor(Qt.CursorShape.ArrowCursor)
             self._metrics[key] = label
