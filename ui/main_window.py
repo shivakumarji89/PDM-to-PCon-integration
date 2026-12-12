@@ -653,7 +653,7 @@ class MainWindow(QMainWindow):
                 # header, which deletes the old button while leaving the Python
                 # attribute behind; recreate it whenever the Qt object is gone.
                 reload_button = DropdownButton(
-                    "↻  Reload", header,
+                    "Reload", header,
                     popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
                 )
                 # Let the split button size to its label and menu arrow; a fixed
@@ -744,7 +744,7 @@ class MainWindow(QMainWindow):
 
                 if step == WorkflowStep.CLASS_CREATION:
                     export_button = DropdownButton(
-                        "⇩  Export to MDB", header,
+                        "Export to MDB", header,
                         popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
                     )
                     export_button.setToolTip(
@@ -774,7 +774,7 @@ class MainWindow(QMainWindow):
                         "Export selected Articles or the current workflow snapshot to MDB"
                     )
                     if step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
-                        export_button.setText("⇩  Export Product Data")
+                        export_button.setText("Export Product Data")
                         export_button.setToolTip(
                             "Export Product data to both OCD and ODB MDBs in one action"
                         )
