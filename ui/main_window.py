@@ -12,6 +12,7 @@ behavior is page navigation.
 from __future__ import annotations
 
 from pathlib import Path
+import multiprocessing
 
 import shiboken6
 
@@ -76,6 +77,28 @@ from ui.widgets.data_table import standardize_table
 from ui.widgets.explorer_tree import standardize_tree
 
 
+def _read_project_in_process(path: str, sender) -> None:
+    """Deserialize a saved project in a separate process.
+
+    Snapshot reconstruction is CPU-heavy Python work. A QThread alone does not
+    keep Qt responsive for this workload because the worker and GUI share the
+    CPython GIL. The child process owns the complete read/deserialization step
+    and sends the reconstructed, picklable domain Project back to the UI worker.
+    """
+    try:
+        from services.project_service import ProjectService
+
+        project = ProjectService(None).read_project(path)
+        sender.send((True, project))
+    except BaseException as error:  # report child-process failures to the parent
+        try:
+            sender.send((False, f"{type(error).__name__}: {error}"))
+        except Exception:
+            pass
+    finally:
+        sender.close()
+
+
 class _ProjectOpenSignals(QObject):
     """Signals emitted by the background saved-project reader."""
 
@@ -84,7 +107,7 @@ class _ProjectOpenSignals(QObject):
 
 
 class _ProjectOpenWorker(QRunnable):
-    """Read and deserialize a saved project without blocking the GUI thread."""
+    """Read and deserialize a saved project outside the GUI process."""
 
     def __init__(self, project_service, path: str, signals: _ProjectOpenSignals) -> None:
         super().__init__()
@@ -93,12 +116,41 @@ class _ProjectOpenWorker(QRunnable):
         self._signals = signals
 
     def run(self) -> None:
+        process = None
+        receiver = sender = None
         try:
-            project = self._project_service.read_project(self._path)
+            # Spawn is required on Windows; the child imports only the pure project
+            # reader and never constructs or touches QApplication / UI objects.
+            context = multiprocessing.get_context("spawn")
+            receiver, sender = context.Pipe(duplex=False)
+            process = context.Process(
+                target=_read_project_in_process,
+                args=(self._path, sender),
+                name="MKProjectReader",
+            )
+            process.start()
+            sender.close()
+            sender = None
+            ok, payload = receiver.recv()
+            process.join()
+            if process.exitcode not in (0, None) and ok:
+                raise RuntimeError(
+                    f"Project reader process exited with code {process.exitcode}."
+                )
+            if not ok:
+                raise RuntimeError(str(payload))
         except Exception as error:  # defensive: report failures on the GUI thread
+            if process is not None and process.is_alive():
+                process.terminate()
+                process.join()
             self._signals.failed.emit(str(error))
         else:
-            self._signals.loaded.emit(project)
+            self._signals.loaded.emit(payload)
+        finally:
+            if receiver is not None:
+                receiver.close()
+            if sender is not None:
+                sender.close()
 
 
 class MainWindow(QMainWindow):
@@ -1166,21 +1218,9 @@ class MainWindow(QMainWindow):
         if not last_path:
             return
 
-        try:
-            project = self._context.project_service.load_project(last_path)
-            if project.selected_product is not None:
-                label = (
-                    project.selected_product.code
-                    or project.selected_product.name
-                    or "Product"
-                )
-                self._product_status.setText(label)
-            self.refresh_workspaces()
-            if project.current_step is not None:
-                self._manager.jump_to(project.current_step)
-        except Exception:  # noqa: BLE001 (silently skip if load fails)
-            # If auto-open fails, just proceed with a new project
-            pass
+        # Use the same process-isolated reader as File > Open Project. Never
+        # deserialize a full saved Snapshot synchronously on the GUI thread.
+        self._start_project_open(last_path)
 
     def _remember_project_dir(self, path: str) -> None:
         """Persist the folder of ``path`` as the last-used project location."""

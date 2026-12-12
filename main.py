@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import multiprocessing
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -38,6 +39,9 @@ def load_stylesheet() -> str:
 
 
 def main() -> int:
+    # Required for child-process project deserialization in Windows/frozen builds.
+    multiprocessing.freeze_support()
+
     # Crisp High-DPI scaling on mixed-DPI / scaled displays.
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
