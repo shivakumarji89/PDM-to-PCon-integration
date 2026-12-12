@@ -175,7 +175,19 @@ QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
 QDateEdit::up-button, QDateEdit::down-button,
 QTimeEdit::up-button, QTimeEdit::down-button,
 QDateTimeEdit::up-button, QDateTimeEdit::down-button {
-    width: 18px; border: none; background: transparent;
+    subcontrol-origin: border;
+    width: 18px;
+    height: 12px;
+    border: none;
+    background: transparent;
+}
+QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button,
+QTimeEdit::up-button, QDateTimeEdit::up-button {
+    subcontrol-position: top right;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button, QDateEdit::down-button,
+QTimeEdit::down-button, QDateTimeEdit::down-button {
+    subcontrol-position: bottom right;
 }
 QSpinBox::up-button:hover, QSpinBox::down-button:hover,
 QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover,

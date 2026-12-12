@@ -112,3 +112,12 @@ def test_split_dropdown_is_the_same_shared_selector_type(app):
     assert button.height() == grouped.height() == DROPDOWN_HEIGHT
     assert button.styleSheet() == grouped.styleSheet()
     assert button.font().pixelSize() == grouped.font().pixelSize()
+
+
+def test_numeric_stepper_buttons_use_twelve_pixel_height():
+    from pathlib import Path
+
+    qss = Path("resources/styles.qss").read_text(encoding="utf-8")
+    assert "height: 12px;" in qss
+    assert "QSpinBox::up-button" in qss
+    assert "QSpinBox::down-button" in qss
