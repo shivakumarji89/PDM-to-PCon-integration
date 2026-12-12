@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from models.mdb_export_session import MdbExportSession
-from models.relation_object import entry_name_of, group_relation_objects
+from models.relation_object import suggest_object_name, entry_name_of, group_relation_objects
 from models.snapshot import Snapshot
 from services.engineering.exported_value_codes import class_property_names, class_value_codes
 from services.relation_link_policy import legacy_session_error
@@ -509,15 +509,33 @@ class RelationMdbExportService(BaseService):
                 for name in names:
                     selected_bases_by_class.setdefault(self._key(name), set()).add(base_code)
 
-        def bind(kind: str, identity: str, obj_id: int, rel_name: str, detail: str = "") -> str | None:
-            """Record a binding; a DIFFERENT relation object on the same entity is collected as a conflict."""
+        slot_members: dict[tuple[str, str], list[int]] = {}
+        slot_token: dict[tuple[str, str], str | None] = {}
+        rel_name_by_obj: dict[int, str] = {}
+
+        def bind(kind: str, identity: str, obj_id: int, rel_name: str, detail: str = "",
+                 token: str | None = None) -> str | None:
+            """Record a binding.
+
+            An entity holds ONE RelObjID. Objects with identical entries are one logical
+            relation (first kept). Different objects binding the same entity under the same
+            scope are combined into one Relation Object that links all their entries, exactly
+            as the Ratio MDB's ``B_clubbed`` does. Different scopes (bases) are a real conflict.
+            """
             slot = (kind, identity)
+            rel_name_by_obj.setdefault(obj_id, rel_name)
             prev = bound_by.get(slot)
             if prev is not None and prev[0] != obj_id:
-                if signature_by_obj.get(prev[0]) == signature_by_obj.get(obj_id):
+                members = slot_members[slot]
+                if obj_id in members:
+                    return None
+                if any(signature_by_obj.get(m) == signature_by_obj.get(obj_id) for m in members):
                     equivalent_shared.append(
                         f"Relation Objects '{prev[1]}' and '{rel_name}' carry identical relation entries "
                         f"and share {kind.replace('_', ' ')} id {identity}; the first binding is kept.")
+                    return None
+                if slot_token.get(slot) == token:
+                    members.append(obj_id)
                     return None
                 where = "; ".join(d for d in (bound_detail.get(slot), detail) if d)
                 binding_conflicts.append(
@@ -525,6 +543,8 @@ class RelationMdbExportService(BaseService):
                     f"id {identity}" + (f" ({where})" if where else "") + ".")
                 return None
             bound_by[slot] = (obj_id, rel_name)
+            slot_members[slot] = [obj_id]
+            slot_token[slot] = token
             if detail:
                 bound_detail[slot] = detail
             ref_updates[slot] = {"com_RelObjID": obj_id}
@@ -687,7 +707,7 @@ class RelationMdbExportService(BaseService):
                                          or selected_bases_by_class.get(class_key, set())))
                     error = bind("value", mdb_value_id, obj_id, rel.name,
                                  f"class '{class_name}', value '{class_prop}={class_code}', base(s) "
-                                 f"{', '.join(affected) or 'unknown'}")
+                                 f"{', '.join(affected) or 'unknown'}", token=scope_base)
                     if error:
                         return {"ok": False, "error": error}
                     if scope_base is None:
@@ -697,6 +717,64 @@ class RelationMdbExportService(BaseService):
 
         # A class shared by several bases holds ONE row per value: a relation scoped to some
         # bases must not silently apply to (or skip) another base carrying the same value.
+        # Combine objects that must share one entity into a single Relation Object
+        # (Ratio ``B_clubbed``: one tCOMd_RelObj, one tCOMd_RelObjRel link per existing entry).
+        club_notes: list[str] = []
+        if not binding_conflicts:
+            group_by_obj = {object_id_by_group[g.key]: g for g in chosen if g.key in object_id_by_group}
+            existing_rel_sets: dict[int, set[int]] = {}
+            for row in data["links"]:
+                existing_rel_sets.setdefault(self._int(row.get("com_RelObjID")), set()).add(
+                    self._int(row.get("com_RelationID")))
+            club_by_members: dict[tuple[int, ...], int] = {}
+            taken_names = {self._key(r.get("com_RelObjName")) for r in data["objects"]} | {
+                self._key(op["rows"][0]["com_RelObjName"]) for op in inserts if op["table"] == "tCOMd_RelObj"}
+            for slot, members in slot_members.items():
+                if len(members) < 2:
+                    continue
+                key = tuple(sorted(members))
+                if key not in club_by_members:
+                    entries: list[tuple[int, int, str, str, int, str]] = []
+                    for index, member in enumerate(members):
+                        for rel in group_by_obj[member].entries:
+                            rid = relation_id_by_entry.get(id(rel))
+                            if rid is None:
+                                continue
+                            entries.append((index, self._int(getattr(rel, "order", 100)),
+                                            str(getattr(rel, "type_code", "1")),
+                                            str(getattr(rel, "domain", "C")), rid, entry_name_of(rel)))
+                    entries.sort(key=lambda e: (e[0], e[1], e[5].casefold()))
+                    unique, seen_rel = [], set()
+                    for e in entries:  # one link per Relation entry; entries are shared, never copied
+                        if e[4] not in seen_rel:
+                            seen_rel.add(e[4]); unique.append(e)
+                    wanted = {e[4] for e in unique}
+                    reuse = next((oid for oid, rels in sorted(existing_rel_sets.items())
+                                  if rels == wanted and oid in object_by_id and oid not in members), None)
+                    if reuse is not None:
+                        club_id = reuse
+                    else:
+                        club_name = suggest_object_name("B", "CLUBBED", taken_names)
+                        taken_names.add(self._key(club_name))
+                        club_id = next_obj
+                        next_obj += 1
+                        inserts.append({"op": "insert", "table": "tCOMd_RelObj",
+                                        "rows": [{"com_RelObjID": club_id, **object_proto,
+                                                  "com_RelObjName": club_name, "com_PackageID": package_id}]})
+                        for position, (_i, _o, type_code, domain, rid, _n) in enumerate(unique):
+                            inserts.append({"op": "insert", "table": "tCOMd_RelObjRel",
+                                            "rows": [{"com_RelObjRelID": next_link, **link_proto,
+                                                      "com_RelObjID": club_id, "com_RelationID": rid,
+                                                      "com_RelObjTypeCode": type_code,
+                                                      "com_RelObjDomainCode": domain,
+                                                      "com_RelationOrder": 100 + 10 * position}]})
+                            next_link += 1
+                        club_notes.append(
+                            f"Relation Objects {', '.join(repr(rel_name_by_obj[m]) for m in members)} share the same "
+                            f"entity; combined into Relation Object '{club_name}' owning all their entries.")
+                    club_by_members[key] = club_id
+                ref_updates[slot] = {"com_RelObjID": club_by_members[key]}
+
         if binding_conflicts:
             return {"ok": False, "binding_conflicts": binding_conflicts, "error": (
                 " ".join(binding_conflicts[:5])
@@ -762,6 +840,7 @@ class RelationMdbExportService(BaseService):
         counts = {"selected_articles": len(selected), "base_articles": len(base_codes),
                   "relation_objects_selected": len(chosen),
                   "relation_entries_selected": len(chosen_entries),
+                  "relation_objects_combined": len(club_notes),
                   "relation_objects_inserted": sum(1 for op in inserts if op["table"] == "tCOMd_RelObj"),
                   "relations_inserted": sum(1 for op in inserts if op["table"] == "tCOMd_Relation"),
                   "relation_links_inserted": sum(1 for op in inserts if op["table"] == "tCOMd_RelObjRel"),
@@ -770,7 +849,7 @@ class RelationMdbExportService(BaseService):
         plan = inserts + updates
         result = {"ok": True, "dry_run": dry_run, "mdb_path": session.mdb_path,
                   "counts": counts, "operations": len(plan), "conflicts": conflicts,
-                  "warnings": merge_warnings + equivalent_shared + [conflict_message(c) for c in conflicts],
+                  "warnings": merge_warnings + equivalent_shared + club_notes + [conflict_message(c) for c in conflicts],
                   "merge_existing": bool(merge_existing)}
         if dry_run:
             return result

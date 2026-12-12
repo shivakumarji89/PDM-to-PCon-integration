@@ -86,16 +86,65 @@ def test_same_entry_name_with_different_bodies_is_rejected_before_writing():
 
 
 # 6 -------------------------------------------------------------------------
-def test_two_different_objects_on_one_value_are_a_conflict():
+def _club(db):
+    return next(o for o in db.data["objects"] if o["com_RelObjName"].startswith("B_CLUBBED"))
+
+
+def test_two_different_objects_on_one_value_are_combined_like_ratio_b_clubbed():
+    # Ratio MDB: B_clubbed (one tCOMd_RelObj) owns BA_ACCESS_DETAIL_A_N_A + BA_CONTROL_BOX_A_A via two
+    # tCOMd_RelObjRel links (order 100/110) and is the single object bound to the entity.
+    rels = [_entry(name="B_ONE", entry="BA_ACCESS_DETAIL_A_N_A", body="ONE", value_ids=["box:N"]),
+            _entry(name="B_TWO", entry="BA_CONTROL_BOX_A_A", body="TWO", value_ids=["box:N"])]
+    service, db, session, snapshot = _run(rels)
+    result = _export(service, session, snapshot)
+    assert result["ok"], result
+    club = _club(db)
+    assert db.data["values"][0]["com_RelObjID"] == club["com_RelObjID"]
+    links = [l for l in db.data["links"] if l["com_RelObjID"] == club["com_RelObjID"]]
+    rel_names = {r["com_RelationID"]: r["com_RelationName"] for r in db.data["relations"]}
+    assert [(rel_names[l["com_RelationID"]], l["com_RelationOrder"]) for l in sorted(
+        links, key=lambda l: l["com_RelationOrder"])] == [
+        ("BA_ACCESS_DETAIL_A_N_A", 100), ("BA_CONTROL_BOX_A_A", 110)]
+    # entries are shared, never copied; the original objects keep their own link
+    assert len(db.data["relations"]) == 2
+    assert len(_links(db, "B_ONE")[1]) == 1 and len(_links(db, "B_TWO")[1]) == 1
+    assert result["counts"]["relation_objects_combined"] == 1
+    assert any("combined into Relation Object" in w for w in result["warnings"])
+
+
+def test_combined_object_is_idempotent_and_reused_from_the_mdb():
     rels = [_entry(name="B_ONE", entry="BA_ONE", body="ONE", value_ids=["box:N"]),
+            _entry(name="B_TWO", entry="BA_TWO", body="TWO", value_ids=["box:N"])]
+    service, db, session, snapshot = _run(rels)
+    assert _export(service, session, snapshot)["ok"]
+    counts = {k: len(db.data[k]) for k in ("objects", "relations", "links")}
+    bound = db.data["values"][0]["com_RelObjID"]
+    second = _export(service, session, snapshot)
+    assert second["ok"], second
+    assert {k: len(db.data[k]) for k in counts} == counts
+    assert db.data["values"][0]["com_RelObjID"] == bound
+    assert second["counts"]["relation_links_inserted"] == 0 and second["counts"]["relation_objects_inserted"] == 0
+
+
+def test_three_conflicting_objects_form_one_combined_object():
+    rels = [_entry(name="B_ONE", entry="BA_ONE", body="ONE", value_ids=["box:N"]),
+            _entry(name="B_TWO", entry="BA_TWO", body="TWO", value_ids=["box:N"], order=110),
+            _entry(name="B_THREE", entry="BA_THREE", body="THREE", value_ids=["box:N"], order=120)]
+    service, db, session, snapshot = _run(rels)
+    assert _export(service, session, snapshot)["ok"]
+    club = _club(db)
+    assert len([l for l in db.data["links"] if l["com_RelObjID"] == club["com_RelObjID"]]) == 3
+    assert len([o for o in db.data["objects"] if o["com_RelObjName"].startswith("B_CLUBBED")]) == 1
+
+
+def test_different_base_scopes_on_one_shared_value_are_a_real_conflict_before_writing():
+    rels = [_entry(name="B_ONE", entry="BA_ONE", body="ONE", base_value_ids=[("RY3XS", "box:N")]),
             _entry(name="B_TWO", entry="BA_TWO", body="TWO", value_ids=["box:N"])]
     service, db, session, snapshot = _run(rels)
     result = _export(service, session, snapshot)
     assert not result["ok"] and "both bind" in result["error"]
-    assert result["binding_conflicts"] and "class 'N'" in result["binding_conflicts"][0] or "base(s)" in result["error"]
     assert "No Relations were written" in result["error"]
-    assert db.data["values"][0]["com_RelObjID"] is None
-    assert not db.data["objects"] and not db.data["links"]  # preflight: nothing written
+    assert db.data["values"][0]["com_RelObjID"] is None and not db.data["objects"]
 
 
 def test_logically_identical_objects_sharing_a_value_keep_first_binding_without_duplicates():
@@ -111,15 +160,6 @@ def test_logically_identical_objects_sharing_a_value_keep_first_binding_without_
     assert _export(service, session, snapshot)["ok"]
     assert {k: len(db.data[k]) for k in counts} == counts
     assert db.data["values"][0]["com_RelObjID"] == bound  # existing binding never overwritten
-
-
-def test_multiple_conflicting_values_are_all_reported_in_one_preflight():
-    rels = [_entry(name="B_ONE", entry="BA_ONE", body="ONE", value_ids=["box:N"]),
-            _entry(name="B_TWO", entry="BA_TWO", body="TWO", value_ids=["box:N"], order=110),
-            _entry(name="B_THREE", entry="BA_THREE", body="THREE", value_ids=["box:N"], order=120)]
-    service, db, session, snapshot = _run(rels)
-    result = _export(service, session, snapshot)
-    assert not result["ok"] and len(result["binding_conflicts"]) == 2
 
 
 def test_bindings_are_object_level_across_entries():
@@ -243,3 +283,14 @@ def test_old_snapshot_dict_loads_and_roundtrips_unchanged():
     assert relation_object_to_dict(again) == relation_object_to_dict(rel)
     legacy = relation_object_from_dict({"name": "B_NEW", "body": "Y"})
     assert legacy.entry_name == "BA_NEW"  # derived exactly as the exporters always did
+
+
+def test_one_object_with_several_entries_is_one_object_and_links_are_unique():
+    rels = [_entry(entry="BA_ONE", body="ONE", value_ids=["box:N"]),
+            _entry(entry="BA_TWO", body="TWO", order=110)]
+    service, db, session, snapshot = _run(rels)
+    assert _export(service, session, snapshot)["ok"]
+    obj, links = _links(db, "B_ControlBoxA_N")
+    assert len(links) == 2 and len(db.data["objects"]) == 1
+    assert db.data["values"][0]["com_RelObjID"] == obj["com_RelObjID"]
+    assert len({(l["com_RelObjID"], l["com_RelationID"]) for l in db.data["links"]}) == len(db.data["links"])
