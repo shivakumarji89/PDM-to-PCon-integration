@@ -1163,14 +1163,26 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             for code in base_codes:
                 value_row = self._attr_values.rowCount()
                 self._attr_values.insertRow(value_row)
-                value_item = QTableWidgetItem(str(code))
+                # Metadata carries Base Article codes as the MDB slice value.
+                # The Value column is reserved for display/text-block content and
+                # stays empty because this metadata has no text-block payload.
+                value_item = QTableWidgetItem("")
                 value_item.setFlags(
                     Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                 )
                 value_item.setToolTip(
-                    f"Base Article value stored under metadata Property '{property_name}'."
+                    f"No display value or text-block is used for metadata Property '{property_name}'."
                 )
                 self._attr_values.setItem(value_row, 0, value_item)
+
+                sliced_item = QTableWidgetItem(str(code))
+                sliced_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                )
+                sliced_item.setToolTip(
+                    f"Base Article code stored as the MDB slice value under metadata Property '{property_name}'."
+                )
+                self._attr_values.setItem(value_row, 1, sliced_item)
             self._populating = False
             return
         prop, group_name, backing = meta
