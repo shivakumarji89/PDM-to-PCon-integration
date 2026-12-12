@@ -186,6 +186,7 @@ def set_button_role(button: QAbstractButton, role: str = "secondary") -> None:
         f"{button_selectors}:pressed {{ background: {pressed_background}; border-color: {pressed_border}; }} "
         f"{disabled_selectors} {{ background: {disabled_background}; color: {disabled_foreground}; "
         f"border-color: {disabled_border}; }} "
+        f"QToolButton {{ text-align: left; }} "
         f"QToolButton::menu-button {{ width: {theme.DROPDOWN_ARROW_WIDTH}px; "
         f"border-left: 1px solid {border}; border-top: none; border-right: none; border-bottom: none; }}"
     )
