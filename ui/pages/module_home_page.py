@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.modules import WorkbenchModule, module_title
+from ui import theme
 from ui.components.dropdown import CONTROL_HEIGHT
 
 _GREEN = "#6DAE1F"
