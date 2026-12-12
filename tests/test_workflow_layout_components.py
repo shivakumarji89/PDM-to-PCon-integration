@@ -207,7 +207,7 @@ def test_shared_toolbar_uses_full_available_width(app):
 
 def test_shared_toolbar_standardizes_all_editor_variants(app):
     from PySide6.QtWidgets import (
-        QDateTimeEdit, QDoubleSpinBox, QLineEdit, QTimeEdit, QSpinBox,
+        QComboBox, QDateEdit, QDateTimeEdit, QDoubleSpinBox, QLineEdit, QTimeEdit, QSpinBox,
     )
     from ui.components.shared_toolbar import SharedToolbar, standardize_toolbar_controls
 
