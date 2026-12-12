@@ -157,6 +157,17 @@ def test_card_row_reflows_without_clipping(app):
     assert row.width() >= 150
 
 
+def test_workflow_headers_share_fixed_height(app):
+    from ui.components.workflow_layout import WorkflowHeader
+
+    standard = WorkflowHeader("Product", "Open and engineer a product from the PDM hierarchy.")
+    articles = WorkflowHeader("Articles", "Reduce articles: split base and remaining, edit reduced article and long text.")
+    assert standard.height() == theme.WORKFLOW_HEADER_HEIGHT
+    assert articles.height() == theme.WORKFLOW_HEADER_HEIGHT
+    assert standard.minimumHeight() == articles.minimumHeight() == theme.WORKFLOW_HEADER_HEIGHT
+    assert standard.maximumHeight() == articles.maximumHeight() == theme.WORKFLOW_HEADER_HEIGHT
+
+
 def test_basepage_uses_shared_page_frame_by_default(app):
     page = BasePage("T", "D", show_placeholder=False)
     assert page.wf is not None

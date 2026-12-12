@@ -102,6 +102,9 @@ class WorkflowHeader(QWidget):
                  glyph: str = "") -> None:
         super().__init__(parent)
         self.setObjectName("wfHeader")
+        # Every workflow header uses one shared physical height, regardless of
+        # whether it is hosted by the standard page frame or Articles shell.
+        self.setFixedHeight(theme.WORKFLOW_HEADER_HEIGHT)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(
             f"QWidget#wfHeader {{ background: #FFFFFF; border: 1px solid {theme.WB_BORDER}; "

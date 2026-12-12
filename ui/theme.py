@@ -113,6 +113,7 @@ RADIUS_LG = 10
 
 # Component dimensions (pixels). Shared category sizes live here.
 CONTROL_HEIGHT = 28
+WORKFLOW_HEADER_HEIGHT = 72
 BORDER_WIDTH = 1
 CONTROL_H = CONTROL_HEIGHT  # Backwards-compatible alias.
 BUTTON_MIN_HEIGHT = 18  # Content minimum; vertical padding brings the button to the shared control rhythm.
