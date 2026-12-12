@@ -107,12 +107,12 @@ class KpiCard(Card):
                  glyph: str | None = None, caption: str = "", compact_value: bool = False,
                  parent: QWidget | None = None) -> None:
         super().__init__(tone, tinted=tone != "neutral", parent=parent)
-        self.setMinimumWidth(180)
-        self.setMinimumHeight(76)
-        self.body.setContentsMargins(10, 8, 10, 8)
-        self.body.setSpacing(5)
+        self.setMinimumWidth(theme.CARD_MIN_WIDTH)
+        self.setMinimumHeight(theme.CARD_MIN_HEIGHT)
+        self.body.setContentsMargins(theme.CARD_PADDING_X, theme.CARD_PADDING_Y, theme.CARD_PADDING_X, theme.CARD_PADDING_Y)
+        self.body.setSpacing(theme.CARD_GAP)
         row = QHBoxLayout()
-        row.setSpacing(10)
+        row.setSpacing(theme.SPACE_3)
         self._badge = IconBadge(glyph or "", tone, 32, self)
         row.addWidget(self._badge, 0, Qt.AlignmentFlag.AlignVCenter)
         text = QVBoxLayout()
