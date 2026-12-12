@@ -191,6 +191,9 @@ def set_button_role(button: QAbstractButton, role: str = "secondary") -> None:
     )
     button.setProperty("wfRole", role)
     button.setStyleSheet(qss)
+    # Re-assert the physical widget height after its per-widget stylesheet is applied.
+    # Qt style-sheet padding/borders can otherwise make QPushButton size hints diverge.
+    button.setFixedHeight(theme.CONTROL_HEIGHT)
 
 
 def style_progress_bar(bar: QProgressBar, tone: str = "success", *, height: int = theme.PROGRESS_COMPACT_H) -> None:

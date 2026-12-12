@@ -127,6 +127,9 @@ def test_button_roles_standardize_push_and_tool_buttons(app):
         assert "max-height: 28px" in style
         assert "padding: 0 12px" in style
         assert "border-radius: 6px" in style
+        assert button.height() == theme.CONTROL_HEIGHT
+        assert button.minimumHeight() == theme.CONTROL_HEIGHT
+        assert button.maximumHeight() == theme.CONTROL_HEIGHT
 
     assert "QPushButton, QToolButton" in push.styleSheet()
     assert "QToolButton::menu-button" in split.styleSheet()
