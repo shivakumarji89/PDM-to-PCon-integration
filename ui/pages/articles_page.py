@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QAbstractItemView,
-    QAbstractSpinBox,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -42,7 +41,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QTableWidget,
     QTableWidgetItem,
-    QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -54,7 +52,7 @@ from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
 from core.enums import WorkflowStep
 from core.engines.status import warnings_text
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QIntValidator
 from services.article_removal_service import ArticleRemovalService
 from services.engineering.base_identity import (
     SOURCE_OVERRIDE,
@@ -79,59 +77,6 @@ from ui.widgets.maintenance_source_tabs import (
     read_only_in_mdb,
 )
 from ui.widgets.busy_popup import BusyPopup
-
-class _InlineStepperSpinBox(QSpinBox):
-    """Compact numeric editor with working arrow controls inside its line edit."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self._line_edit = self.lineEdit()
-        self._line_edit.setTextMargins(0, 0, 20, 0)
-        self._line_edit.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-
-        # Parent the controls to the line edit so they render above the text
-        # editor and cannot be hidden behind its viewport.
-        self._up_button = QToolButton(self._line_edit)
-        self._down_button = QToolButton(self._line_edit)
-        for button, glyph, callback in (
-            (self._up_button, "▲", self.stepUp),
-            (self._down_button, "▼", self.stepDown),
-        ):
-            button.setText(glyph)
-            button.setAutoRepeat(True)
-            button.setAutoRepeatDelay(350)
-            button.setAutoRepeatInterval(90)
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.setCursor(Qt.CursorShape.ArrowCursor)
-            button.setFixedSize(18, 12)
-            button.setStyleSheet(
-                "QToolButton { background: transparent; border: none; "
-                "padding: 0; margin: 0; color: #5b6b7f; font-size: 6pt; "
-                "font-weight: normal; }"
-                "QToolButton:hover { background: #F1F7E8; color: #1B2433; }"
-                "QToolButton:pressed { background: #E4EFD4; }"
-            )
-            button.clicked.connect(callback)
-        self._position_step_buttons()
-
-    def _position_step_buttons(self):
-        if not hasattr(self, "_line_edit"):
-            return
-        x = self._line_edit.width() - self._up_button.width() - 1
-        self._up_button.move(x, 0)
-        self._down_button.move(x, self._line_edit.height() - self._down_button.height())
-        self._up_button.raise_()
-        self._down_button.raise_()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._position_step_buttons()
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        self._position_step_buttons()
-
 
 # Column indices for the articles reduction table.
 _COL_SOURCE = 0      # Article label and export checkbox share this cell
@@ -307,24 +252,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._search, 1)
 
         base_label = QLabel("Base:", box)
-        self._base_len_spin = _InlineStepperSpinBox(box)
-        self._base_len_spin.setRange(0, 999)
-        self._base_len_spin.setValue(0)
+        self._base_len_spin = QLineEdit(box)
+        self._base_len_spin.setValidator(QIntValidator(0, 999, self._base_len_spin))
+        self._base_len_spin.setMaxLength(3)
+        self._base_len_spin.setText("0")
+        self._base_len_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._base_len_spin.setMinimumWidth(72)
         self._base_len_spin.setMaximumWidth(72)
-        self._base_len_spin.setAccelerated(True)
-        self._base_len_spin.setKeyboardTracking(False)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._base_len_spin.setToolTip(
-            "Base length to apply to checked article rows. Type a value or use "
-            "the up/down arrows inside the field, then click Apply."
+            "Enter a base length from 0 to 999, then click Apply. "
+            "The value applies to checked rows and selected rows."
         )
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
 
         self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setFixedWidth(60)
-        self._apply_len_btn.setToolTip("Apply base length to selected article rows only.")
+        self._apply_len_btn.setFixedWidth(52)
+        self._apply_len_btn.setToolTip("Apply the entered base length to checked and/or selected article rows.")
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)
 
@@ -2740,7 +2685,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         that group. Ignore checked IDs that are not currently visible.
         """
         visible_ids = self._visible_export_article_ids()
-        ids = self._export_selected_article_ids & visible_ids
+        checked_ids = self._export_selected_article_ids & visible_ids
+        selected_ids = self._selected_removal_article_ids() & visible_ids
+        ids = checked_ids | selected_ids
         if not ids:
             QMessageBox.information(
                 self,
@@ -2749,7 +2696,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             )
             return
 
-        value = int(self._base_len_spin.value())
+        raw_value = self._base_len_spin.text().strip()
+        if not raw_value:
+            QMessageBox.information(
+                self, "Apply Base Length", "Enter a base length between 0 and 999."
+            )
+            self._base_len_spin.setFocus()
+            return
+        value = int(raw_value)
         self._apply_set(ids, value, persist_user_override=True)
         self._context.snapshot_manager.mark_modified()
 

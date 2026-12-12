@@ -201,3 +201,21 @@ def test_inline_stepper_arrows_are_positioned_inside_line_edit(app):
     assert spin.value() == 1
     spin._down_button.click()
     assert spin.value() == 0
+
+
+def test_articles_base_length_uses_editable_numeric_input_and_compact_apply():
+    from pathlib import Path
+
+    source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
+    assert "QIntValidator(0, 999" in source
+    assert 'self._base_len_spin = QLineEdit(box)' in source
+    assert "self._apply_len_btn.setFixedWidth(52)" in source
+    assert "checked_ids | selected_ids" in source
+
+
+def test_articles_base_length_apply_reads_typed_text():
+    from pathlib import Path
+
+    source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
+    assert 'raw_value = self._base_len_spin.text().strip()' in source
+    assert "value = int(raw_value)" in source
