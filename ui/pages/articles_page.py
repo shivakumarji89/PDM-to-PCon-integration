@@ -2116,6 +2116,38 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._populate_grouped(group_rows)
             else:
                 self._populate_individual(group_rows)
+        # The reserved metadata Article is displayed as an informational row only.
+        # It is not part of the PDM snapshot, export selection, or product Article set.
+        if not self.is_mdb_view():
+            from services.mdb_grouping_metadata_export_service import (
+                METADATA_CODE, TRANSFER_FILTER,
+            )
+            metadata_row = self._table.rowCount()
+            self._table.insertRow(metadata_row)
+            metadata_values = {
+                _COL_SOURCE: METADATA_CODE,
+                _COL_SHORT: "Reserved grouping metadata (not a product Article)",
+                _COL_SCHEME: METADATA_CODE,
+            }
+            for column, value in metadata_values.items():
+                cell = QTableWidgetItem(str(value))
+                cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                cell.setToolTip(
+                    "Reserved MDB metadata Article. This display-only row is not "
+                    "a PDM Article and cannot be selected for ordinary Article export."
+                )
+                self._table.setItem(metadata_row, column, cell)
+            # Keep the transfer rule visible in the normal Article columns.
+            filter_cell = QTableWidgetItem(TRANSFER_FILTER)
+            filter_cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+            filter_cell.setToolTip("Transfer filter applied only to the reserved metadata Article.")
+            self._table.setItem(metadata_row, _COL_RELATION, filter_cell)
+            for column in range(self._table.columnCount()):
+                cell = self._table.item(metadata_row, column)
+                if cell is not None:
+                    font = cell.font()
+                    font.setBold(True)
+                    cell.setFont(font)
         self._table.setSortingEnabled(False)
         self._populating = False
         self._update_export_header_state()

@@ -1020,6 +1020,54 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                             "QComboBox { color: " + color + "; }" if color else ""
                         )
 
+        # Render the reserved MDB metadata Class as a separate, read-only
+        # section. These rows are a projection of the same grouping resolver used
+        # by the MDB exporter; they are not inserted into the editable PDM tree.
+        snapshot = self._context.active_snapshot
+        metadata_groups = {}
+        if snapshot is not None and not self.is_mdb_view():
+            try:
+                xocd = getattr(self._context, "xocd_export_service", None)
+                if xocd is not None:
+                    from services.mdb_grouping_metadata_export_service import (
+                        MdbGroupingMetadataExportService, METADATA_CODE,
+                    )
+                    metadata_entries = xocd.base_code_entries(snapshot)
+                    metadata_groups = MdbGroupingMetadataExportService._groups(
+                        snapshot, metadata_entries
+                    )
+            except Exception as exc:
+                metadata_groups = {}
+                self._metadata_preview_error = str(exc)
+            else:
+                self._metadata_preview_error = ""
+        if metadata_groups:
+            self._insert_master_group_header(
+                self._attr_master, f"MDB METADATA CLASS — {METADATA_CODE}"
+            )
+            for group_name, codes in metadata_groups.items():
+                prop_name = self._context.xocd_export_service._prop_ident(group_name)
+                row = self._attr_master.rowCount()
+                self._attr_master.insertRow(row)
+                prop_item = QTableWidgetItem(prop_name)
+                prop_item.setData(
+                    Qt.ItemDataRole.UserRole,
+                    ("mk_metadata", prop_name, list(codes)),
+                )
+                prop_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                )
+                prop_item.setToolTip(
+                    "Read-only MDB grouping metadata Property. Values are Base Article codes."
+                )
+                self._attr_master.setItem(row, 0, prop_item)
+                display_cells = (str(len(codes)), "C", "Configuration", "", "")
+                for column, value in enumerate(display_cells, start=1):
+                    cell = QTableWidgetItem(value)
+                    cell.setFlags(
+                        Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                    )
+                    self._attr_master.setItem(row, column, cell)
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
         selected = False
@@ -1096,6 +1144,26 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._attr_values.setRowCount(0)
             self._selected_attr_prop = None
             self._selected_attr_value = None
+            return
+        if isinstance(meta, tuple) and meta and meta[0] == "mk_metadata":
+            _kind, property_name, base_codes = meta
+            self._selected_attr_prop = None
+            self._selected_attr_value = None
+            self._selected_attr_group = None
+            self._attr_values.clearContents()
+            self._attr_values.setRowCount(0)
+            for code in base_codes:
+                value_row = self._attr_values.rowCount()
+                self._attr_values.insertRow(value_row)
+                value_item = QTableWidgetItem(str(code))
+                value_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                )
+                value_item.setToolTip(
+                    f"Base Article value stored under metadata Property '{property_name}'."
+                )
+                self._attr_values.setItem(value_row, 0, value_item)
+            self._populating = False
             return
         prop, group_name, backing = meta
         self._active_group_name = group_name or self._active_group_name
