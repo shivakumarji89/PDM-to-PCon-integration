@@ -213,9 +213,53 @@ class ArticleMdbExportService(BaseService):
 
         session.article_map.update(result.pop("_article_map"))
         session.scheme_map.update(result.pop("_scheme_map"))
+
+        # Grouping metadata belongs to the Articles export foundation: once the
+        # Base Article rows exist, persist the Product Range -> Base Article map
+        # in the same product MDB. This is intentionally independent of whether
+        # Class Creation has been run yet.
+        try:
+            from services.mdb_grouping_metadata_export_service import MdbGroupingMetadataExportService
+
+            db = self.context.mdb_service
+            metadata_data = db.read_tables(session.mdb_path, {
+                "articles": "SELECT com_ArticleID, com_ArticleCode, com_PackageID, com_CodeSchemeID, com_TransferFilterString FROM tCOMd_Article",
+                "classes": "SELECT com_ClassID, com_ClassName, com_PackageID FROM tCOMd_Class",
+                "article_classes": "SELECT com_ArticleClassID, com_ArticleID, com_ClassID FROM tCOMd_ArticleClass",
+                "schemes": "SELECT com_CodeSchemeID, com_CodeSchemeName, com_CodeSchemeBody, com_PackageID FROM tCOMd_CodeScheme",
+                "properties": "SELECT com_PropertyID, com_ClassID, com_PropName, com_PropInfoPicPrefix FROM tCOMd_Property",
+                "values": "SELECT com_ValueID, com_PropertyID, com_PropValueFrom FROM tCOMd_PropValue",
+            })
+            grouping_entries = self.context.xocd_export_service.base_code_entries(snapshot)
+            metadata_plan = MdbGroupingMetadataExportService(self.context).build_plan(
+                snapshot, grouping_entries, session.package_id, session, metadata_data
+            )
+            if metadata_plan["operations"]:
+                metadata_batch = db.execute_batch(
+                    session.mdb_path, metadata_plan["operations"], transaction=True
+                )
+                if not metadata_batch.ok:
+                    raise RuntimeError(metadata_batch.first_error() or "MDB grouping metadata transaction failed.")
+            result["grouping_metadata"] = metadata_plan["counts"]
+        except Exception as exc:
+            # Article rows have already been committed and verified. Preserve the
+            # session identity map and report the separate metadata failure clearly.
+            sessions.record_workflow(session, self.WORKFLOW, {
+                "inserted": result["inserted"], "updated": result["updated"],
+                "skipped": result["skipped"], "schemes_created": result["schemes_created"],
+                "grouping_metadata_error": str(exc),
+            })
+            try:
+                sessions.save(session)
+            except OSError:
+                pass
+            return {**result, "ok": False,
+                    "error": f"Articles were exported, but grouping metadata could not be exported: {exc}"}
+
         sessions.record_workflow(session, self.WORKFLOW, {
             "inserted": result["inserted"], "updated": result["updated"],
             "skipped": result["skipped"], "schemes_created": result["schemes_created"],
+            "grouping_metadata": result.get("grouping_metadata", {}),
         })
         try:
             sessions.save(session)
