@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTableWidget
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTableWidget, QToolButton
 
 from models.maintenance_snapshot import MaintenanceAlignment
 from services.maintenance_parity_service import DIFFERENT, MATCH, ParityDifference, ParityReport
@@ -112,6 +112,24 @@ def test_button_roles_and_actionbar_keep_signals(app):
     assert a.property("wfRole") == "primary" and b.property("wfRole") == "danger"
     set_button_role(a, "bogus")
     assert a.property("wfRole") == "secondary"
+
+
+def test_button_roles_standardize_push_and_tool_buttons(app):
+    push = QPushButton("Export")
+    split = QToolButton()
+    set_button_role(push, "secondary")
+    set_button_role(split, "secondary")
+
+    for button in (push, split):
+        style = button.styleSheet()
+        assert button.property("wfRole") == "secondary"
+        assert "min-height: 28px" in style
+        assert "max-height: 28px" in style
+        assert "padding: 0 12px" in style
+        assert "border-radius: 6px" in style
+
+    assert "QPushButton, QToolButton" in push.styleSheet()
+    assert "QToolButton::menu-button" in split.styleSheet()
 
 
 def test_card_row_reflows_without_clipping(app):

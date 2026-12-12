@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QPushButton, QVBoxLayout, QWidget
 
 from ui import theme
+from ui.components.workflow_styles import set_button_role
 
 
 class SubNavigationGroup(QWidget):
@@ -32,13 +33,14 @@ class SubNavigationGroup(QWidget):
             button.setCheckable(True)
             button.setFlat(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            set_button_role(button, "ghost")
             button.setStyleSheet(
-                f"QPushButton {{ text-align: left; border: none; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 8px; "
-                f"color: {theme.WB_TEXT_SECONDARY}; background: transparent; }} "
-                f"QPushButton:hover {{ color: {theme.WB_NAVY}; background: {theme.WB_GREEN_SOFT}; "
-                f"border-radius: 5px; }} "
-                f"QPushButton:checked {{ color: {theme.WB_GREEN_DARK}; font-weight: 600; "
-                f"background: {theme.WB_GREEN_SOFT}; border-radius: 5px; }}"
+                button.styleSheet()
+                + f" QPushButton {{ text-align: left; border: none; padding: 0 {theme.BUTTON_PADDING_X}px; }}"
+                + f" QPushButton:hover {{ color: {theme.WB_NAVY}; background: {theme.WB_GREEN_SOFT}; "
+                  f"border-radius: {theme.BUTTON_BORDER_RADIUS}px; }}"
+                + f" QPushButton:checked {{ color: {theme.WB_GREEN_DARK}; font-weight: 600; "
+                  f"background: {theme.WB_GREEN_SOFT}; border-radius: {theme.BUTTON_BORDER_RADIUS}px; }}"
             )
             button.clicked.connect(lambda _=False, i=index: self.select(i, notify=True))
             self._group.addButton(button, index)

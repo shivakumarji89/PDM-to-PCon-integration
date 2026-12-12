@@ -291,8 +291,8 @@ class ObxValidationPage(BasePage):
             # setFixedHeight also clears the 44px minimum set for the main metric grid.
             metric.setFixedHeight(theme.CONTROL_HEIGHT)
             metric.setStyleSheet(
-                f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 8px; "
-                "border: 1px solid #D7DEE8; border-radius: 4px; "
+                f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; "
+                f"border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
                 "background: #F8FAFC; color: #334155; font-weight: 500; }"
             )
             metric.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -317,7 +317,7 @@ class ObxValidationPage(BasePage):
         self._launch_btn.setObjectName("obxPrimaryAction")
         self._launch_btn.setStyleSheet(
             "QPushButton#obxPrimaryAction { background: #2563EB; color: white; "
-            f"border: 1px solid #1D4ED8; border-radius: 5px; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 14px; font-weight: 600; }}"
+            f"border: 1px solid #1D4ED8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; font-weight: 600; }}"
             "QPushButton#obxPrimaryAction:hover { background: #1D4ED8; }"
             "QPushButton#obxPrimaryAction[actionState='pause'] { background: #D97706; border-color: #B45309; }"
             "QPushButton#obxPrimaryAction[actionState='pause']:hover { background: #B45309; }"
@@ -466,8 +466,8 @@ class ObxValidationPage(BasePage):
             "duplicate": ("#F5F3FF", "#DDD6FE", "#6D28D9"),
         }
         neutral_card_style = (
-            f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 9px; "
-            "border: 1px solid #D7DEE8; border-radius: 5px; "
+            f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; "
+            "border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
             "background: #F8FAFC; color: #334155; }"
         )
         for column in range(6):
@@ -484,8 +484,8 @@ class ObxValidationPage(BasePage):
                 label.setText(f"{title}: -")
                 background, border_color, foreground = card_colors[key]
                 label.setStyleSheet(
-                    f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 9px; "
-                    f"border: 1px solid {border_color}; border-radius: 5px; "
+                    f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; "
+                    f"border: 1px solid {border_color}; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
                     f"background: {background}; color: {foreground}; font-weight: 600; }}"
                     f"QPushButton:hover {{ border: 1px solid {foreground}; }}"
                     f"QPushButton:checked {{ background: {border_color}; "
