@@ -81,35 +81,56 @@ from ui.widgets.maintenance_source_tabs import (
 from ui.widgets.busy_popup import BusyPopup
 
 class _InlineStepperSpinBox(QSpinBox):
-    """Compact numeric editor with clickable arrows inside the value field."""
+    """Compact numeric editor with working arrow controls inside its line edit."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self._up_button = QToolButton(self)
-        self._down_button = QToolButton(self)
+        self._line_edit = self.lineEdit()
+        self._line_edit.setTextMargins(0, 0, 20, 0)
+        self._line_edit.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+        # Parent the controls to the line edit so they render above the text
+        # editor and cannot be hidden behind its viewport.
+        self._up_button = QToolButton(self._line_edit)
+        self._down_button = QToolButton(self._line_edit)
         for button, glyph, callback in (
-            (self._up_button, "▴", self.stepUp),
-            (self._down_button, "▾", self.stepDown),
+            (self._up_button, "▲", self.stepUp),
+            (self._down_button, "▼", self.stepDown),
         ):
             button.setText(glyph)
             button.setAutoRepeat(True)
+            button.setAutoRepeatDelay(350)
+            button.setAutoRepeatInterval(90)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setCursor(Qt.CursorShape.ArrowCursor)
-            button.setFixedSize(16, 12)
+            button.setFixedSize(18, 12)
             button.setStyleSheet(
-                "QToolButton { border: 0; padding: 0; margin: 0; "
-                "background: transparent; color: #5b6b7f; font-size: 7pt; }"
+                "QToolButton { background: transparent; border: none; "
+                "padding: 0; margin: 0; color: #5b6b7f; font-size: 6pt; "
+                "font-weight: normal; }"
                 "QToolButton:hover { background: #F1F7E8; color: #1B2433; }"
+                "QToolButton:pressed { background: #E4EFD4; }"
             )
             button.clicked.connect(callback)
-        self.lineEdit().setTextMargins(0, 0, 18, 0)
+        self._position_step_buttons()
+
+    def _position_step_buttons(self):
+        if not hasattr(self, "_line_edit"):
+            return
+        x = self._line_edit.width() - self._up_button.width() - 1
+        self._up_button.move(x, 0)
+        self._down_button.move(x, self._line_edit.height() - self._down_button.height())
+        self._up_button.raise_()
+        self._down_button.raise_()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        x = self.width() - self._up_button.width() - 2
-        self._up_button.move(x, 1)
-        self._down_button.move(x, self.height() - self._down_button.height() - 1)
+        self._position_step_buttons()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._position_step_buttons()
 
 
 # Column indices for the articles reduction table.

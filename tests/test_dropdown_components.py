@@ -177,3 +177,27 @@ def test_inline_articles_stepper_buttons_are_inside_spinbox(app):
     assert spin.value() == 1
     spin._down_button.click()
     assert spin.value() == 0
+
+
+def test_inline_stepper_arrows_are_positioned_inside_line_edit(app):
+    from ui.pages.articles_page import _InlineStepperSpinBox
+
+    spin = _InlineStepperSpinBox()
+    spin.setRange(0, 999)
+    spin.setValue(0)
+    spin.resize(90, 28)
+    spin.show()
+    app.processEvents()
+
+    edit = spin.lineEdit()
+    for button in (spin._up_button, spin._down_button):
+        assert button.parent() is edit
+        assert button.isVisible()
+        assert button.geometry().right() <= edit.width()
+        assert button.geometry().left() >= edit.width() - 20
+    assert edit.textMargins().right() == 20
+
+    spin._up_button.click()
+    assert spin.value() == 1
+    spin._down_button.click()
+    assert spin.value() == 0
