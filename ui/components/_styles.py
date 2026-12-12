@@ -52,7 +52,8 @@ def secondary_button_qss(name: str) -> str:
     return (
         f"QPushButton#{name} {{ background: {theme.SURFACE}; color: {theme.INK}; "
         f"border: 1px solid {theme.LINE_STRONG}; border-radius: {theme.RADIUS_MD}px; "
-        f"padding: {theme.SPACE_2}px {theme.SPACE_4}px; }} "
+        f"min-height: {theme.CONTROL_HEIGHT}px; max-height: {theme.CONTROL_HEIGHT}px; "
+        f"padding: 0 {theme.BUTTON_PADDING_X}px; }} "
         f"QPushButton#{name}:hover {{ background: {theme.SURFACE_ALT}; }}"
     )
 
