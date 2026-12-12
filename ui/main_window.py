@@ -2619,8 +2619,16 @@ class MainWindow(QMainWindow):
                     f"Export preview: {preview.get('articles', 0)} selected Article(s).\n"
                     f"Existing Articles: {existing}\n"
                     f"New Articles: {new_articles}\n"
-                    f"Ambiguous matches protected: {ambiguous}\n\n"
+                    f"Ambiguous matches protected: {ambiguous}\n"
                 )
+                metadata_preview = preview.get("grouping_metadata_preview") or {}
+                if metadata_preview:
+                    message += (
+                        f"\nReserved __MK_METADATA__ Article: {metadata_preview.get('article', 'Unknown')}\n"
+                        f"Grouping Properties to add: {metadata_preview.get('properties_to_insert', 0)}\n"
+                        f"Base Article values to add: {metadata_preview.get('values_to_insert', 0)}"
+                    )
+                message += "\n\n"
                 if existing:
                     message += (
                         "Overwrite: replace managed data on matching Articles and insert new Articles.\n"
