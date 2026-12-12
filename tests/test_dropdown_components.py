@@ -44,3 +44,4 @@ def test_dropdown_selector_uses_shared_28px_height(app):
     assert selector.minimumHeight() == DROPDOWN_HEIGHT
     assert selector.maximumHeight() == DROPDOWN_HEIGHT
     assert selector.property("sharedDropdown") is True
+    assert selector.font().pixelSize() == 13

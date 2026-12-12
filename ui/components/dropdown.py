@@ -19,6 +19,7 @@ class DropdownButton(QToolButton):
             self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.setPopupMode(popup_mode)
         self.setProperty("sharedDropdown", True)
+        self.setFont(theme.font("button"))
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(DROPDOWN_HEIGHT)
         if object_name: self.setObjectName(object_name)
@@ -32,3 +33,4 @@ class DropdownSelector(QComboBox):
         super().__init__(parent)
         self.setFixedHeight(DROPDOWN_HEIGHT)
         self.setProperty("sharedDropdown", True)
+        self.setFont(theme.font("normal"))

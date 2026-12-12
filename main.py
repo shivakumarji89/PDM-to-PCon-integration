@@ -40,6 +40,8 @@ def load_stylesheet() -> str:
         "@PANEL_GUTTER@": theme.PANEL_GUTTER,
         "@PANEL_INSET@": theme.PANEL_INSET,
         "@CONTROL_HEIGHT@": theme.CONTROL_HEIGHT,
+        "@INPUT_BORDER_RADIUS@": theme.INPUT_BORDER_RADIUS,
+        "@BUTTON_BORDER_RADIUS@": theme.BUTTON_BORDER_RADIUS,
         "@BUTTON_MIN_HEIGHT@": theme.BUTTON_MIN_HEIGHT,
         "@BUTTON_PADDING_X@": theme.BUTTON_PADDING_X,
         "@BUTTON_PADDING_Y@": theme.BUTTON_PADDING_Y,
