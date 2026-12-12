@@ -1029,7 +1029,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if snapshot is not None and self.is_mdb_view():
             metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
         elif snapshot is not None:
-            try
+            try:
                 xocd = getattr(self._context, "xocd_export_service", None)
                 if xocd is not None:
                     from services.mdb_grouping_metadata_export_service import (
