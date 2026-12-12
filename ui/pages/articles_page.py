@@ -2119,10 +2119,22 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # The reserved metadata Article is displayed as an informational row only.
         # It is not part of the PDM snapshot, export selection, or product Article set.
         if not self.is_mdb_view():
-            from services.mdb_grouping_metadata_export_service import (
-                METADATA_CODE, TRANSFER_FILTER,
-            )
-            metadata_row = self._table.rowCount()
+            from services.mdb_grouping_metadata_export_service import METADATA_CODE
+            snapshot = self._context.active_snapshot
+            metadata_groups = {}
+            xocd = getattr(self._context, "xocd_export_service", None)
+            if snapshot is not None and xocd is not None:
+                try:
+                    from services.mdb_grouping_metadata_export_service import (
+                        MdbGroupingMetadataExportService,
+                    )
+                    metadata_groups = MdbGroupingMetadataExportService._groups(
+                        snapshot, xocd.base_code_entries(snapshot)
+                    )
+                except Exception:
+                    metadata_groups = {}
+            if metadata_groups:
+                metadata_row = self._table.rowCount()
             self._table.insertRow(metadata_row)
             metadata_values = {
                 _COL_SOURCE: METADATA_CODE,
@@ -2137,11 +2149,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     "a PDM Article and cannot be selected for ordinary Article export."
                 )
                 self._table.setItem(metadata_row, column, cell)
-            # Keep the transfer rule visible in the normal Article columns.
-            filter_cell = QTableWidgetItem(TRANSFER_FILTER)
-            filter_cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            filter_cell.setToolTip("Transfer filter applied only to the reserved metadata Article.")
-            self._table.setItem(metadata_row, _COL_RELATION, filter_cell)
+            # Transfer-filter metadata is intentionally not mapped onto an unrelated
+            # editable Article column; it remains enforced by the MDB exporter.
             for column in range(self._table.columnCount()):
                 cell = self._table.item(metadata_row, column)
                 if cell is not None:
