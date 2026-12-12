@@ -484,7 +484,7 @@ class ObxValidationPage(BasePage):
                 label.setText(f"{title}: -")
                 background, border_color, foreground = card_colors[key]
                 label.setStyleSheet(
-                    "QPushButton { text-align: left; padding: 6px 9px; "
+                    f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 9px; "
                     f"border: 1px solid {border_color}; border-radius: 5px; "
                     f"background: {background}; color: {foreground}; font-weight: 600; }}"
                     f"QPushButton:hover {{ border: 1px solid {foreground}; }}"
