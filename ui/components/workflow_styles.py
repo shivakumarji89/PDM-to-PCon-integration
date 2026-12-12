@@ -130,8 +130,8 @@ def set_button_role(button: QAbstractButton, role: str = "secondary") -> None:
     if role not in BUTTON_ROLES:
         role = "secondary"
     r = theme.RADIUS_MD
-    pad = (f"padding: {theme.BUTTON_PADDING_Y}px {theme.BUTTON_PADDING_X}px; "
-           f"min-height: {theme.BUTTON_MIN_HEIGHT}px;")
+    pad = (f"min-height: {theme.CONTROL_HEIGHT}px; max-height: {theme.CONTROL_HEIGHT}px; "
+           f"padding: 0 {theme.BUTTON_PADDING_X}px;")
     if role == "primary":
         qss = (
             f"QPushButton {{ background: {theme.WB_GREEN}; color: #FFFFFF; border: 1px solid {theme.WB_GREEN}; "
