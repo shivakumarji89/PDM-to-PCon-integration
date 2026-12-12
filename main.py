@@ -39,6 +39,21 @@ def load_stylesheet() -> str:
     for token, value in {
         "@PANEL_GUTTER@": theme.PANEL_GUTTER,
         "@PANEL_INSET@": theme.PANEL_INSET,
+        "@CONTROL_HEIGHT@": theme.CONTROL_HEIGHT,
+        "@BUTTON_MIN_HEIGHT@": theme.BUTTON_MIN_HEIGHT,
+        "@BUTTON_PADDING_X@": theme.BUTTON_PADDING_X,
+        "@BUTTON_PADDING_Y@": theme.BUTTON_PADDING_Y,
+        "@INPUT_PADDING_X@": theme.INPUT_PADDING_X,
+        "@INPUT_PADDING_Y@": theme.INPUT_PADDING_Y,
+        "@DROPDOWN_ARROW_WIDTH@": theme.DROPDOWN_ARROW_WIDTH,
+        "@TABLE_ROW_PADDING_X@": theme.TABLE_ROW_PADDING_X,
+        "@TABLE_ROW_PADDING_Y@": theme.TABLE_ROW_PADDING_Y,
+        "@TABLE_HEADER_PADDING_X@": theme.TABLE_HEADER_PADDING_X,
+        "@TABLE_HEADER_PADDING_Y@": theme.TABLE_HEADER_PADDING_Y,
+        "@TABLE_HEADER_FONT_SIZE@": theme.TABLE_HEADER_FONT_SIZE,
+        "@CHECK_INDICATOR_SIZE@": theme.CHECK_INDICATOR_SIZE,
+        "@CHECK_SPACING@": theme.CHECK_SPACING,
+        "@DIALOG_BUTTON_MIN_WIDTH@": theme.DIALOG_BUTTON_MIN_WIDTH,
     }.items():
         text = text.replace(token, str(value))
     return text
