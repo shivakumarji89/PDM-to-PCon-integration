@@ -67,7 +67,7 @@ Then run the full existing suite:
 
     pytest -q
 
-The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, audit before/after detail, Excel export/import, pre-import backup creation, validation failures, OCD repository discovery and explicit catalogue refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation should remain on feature/mk-data-centre-foundation until separately reviewed and approved for integration.
+The focused and full test suites must be executed in the project environment before treating this increment as verified. UI smoke testing (open/close, filters, CRUD, audit before/after detail, Excel export/import, pre-import backup creation, validation failures, OCD repository discovery and explicit catalogue refresh, multi-series selection, Full/Incremental mode selection, refresh-scope/source-identity visibility, exact-match indicators and automatic linking, progress/cancellation, and active-Snapshot isolation) is also required. This implementation is integrated on `main` (the former `feature/mk-data-centre-foundation` branch has been retired); further work continues on `main`.
 
 ## OCD Class Coverage / Review
 

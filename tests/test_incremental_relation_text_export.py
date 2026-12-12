@@ -80,6 +80,14 @@ class _FakeMdb:
     def is_available():
         return True
 
+    TEXT_COLUMNS = ("com_TextID", "com_TextName", "com_TextTypeCode", "com_PackageID",
+                    "com_Text_1_en", "com_Text_1_de")
+
+    def read_schema(self, _path):
+        # The Text exporter inspects the real destination schema; the donor
+        # prototype no longer carries (or needs) com_TextID.
+        return {"columns": [{"TABLE_NAME": "tCOMd_Text", "COLUMN_NAME": c} for c in self.TEXT_COLUMNS]}
+
     def read_tables(self, _path, queries):
         return {name: [dict(row) for row in self.rows.get(name, [])] for name in queries}
 

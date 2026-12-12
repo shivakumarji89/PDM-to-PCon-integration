@@ -86,7 +86,7 @@ class PropertyDependencyTests(unittest.TestCase):
 
         rel = rels["B_ControlBoxA_N"]
         self.assertEqual(rel.relation_name, "BA_ControlBoxA_N")
-        self.assertEqual(rel.body, "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
+        self.assertEqual(rel.body, "(SPECIFIED DeskTypeA) AND (DeskTypeA IN ('F'))")
         self.assertEqual((rel.type_code, rel.domain, rel.order), ("1", "C", 100))
         self.assertEqual(rel.value_ids, ["box:N"])
         self.assertEqual((rel.value_id, rel.property_id, rel.property_ids), ("", "", []))
@@ -95,16 +95,16 @@ class PropertyDependencyTests(unittest.TestCase):
         rels = _by_name(_snapshot([_desk_rows()]))
 
         rel = rels["B_ControlBoxA_A_X"]
-        self.assertEqual(rel.body, "(SPECIFIED DeskType_A) AND (DeskType_A IN ('D', 'S'))")
+        self.assertEqual(rel.body, "(SPECIFIED DeskTypeA) AND (DeskTypeA IN ('D', 'S'))")
         self.assertEqual(rel.value_ids, ["box:A", "box:X"])
 
     def test_equivalent_later_property_depends_on_earliest_parent_only(self):
         rels = _by_name(_snapshot([_desk_rows()]))
 
         self.assertEqual(rels["B_ControlSwitchA_N"].body,
-                         "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
+                         "(SPECIFIED DeskTypeA) AND (DeskTypeA IN ('F'))")
         # The parent itself is never restricted by a later property.
-        self.assertFalse([n for n in rels if n.startswith("B_DESK_TYPE")])
+        self.assertFalse([n for n in rels if n.startswith("B_DeskTypeA")])
 
     def test_independent_properties_generate_nothing(self):
         rows = [{"desk": d, "box": b, "switch": s, "width": w}
@@ -139,7 +139,7 @@ class PropertyDependencyTests(unittest.TestCase):
                  _prop("box", "Box", ["A", "X"], 3),
                  _prop("finish", "Finish", ["P", "Q"], 4)]
 
-        rel = _by_name(_snapshot([rows], props))["B_BOX_X"]
+        rel = _by_name(_snapshot([rows], props))["B_Box_X"]
 
         self.assertEqual(rel.body, "(SPECIFIED Desk) AND (Desk IN ('S')) AND "
                                    "(SPECIFIED Width) AND (Width IN ('14'))")
@@ -159,7 +159,7 @@ class PropertyDependencyTests(unittest.TestCase):
         snapshot = _snapshot([_desk_rows()])
         snapshot.relation_objects = [RelationObject(
             name="B_ControlBoxA_N", type_code="1", domain="C", rel_obj_id="7240",
-            body="(SPECIFIED DeskType_A)  AND (DeskType_A IN ('F'))")]
+            body="(SPECIFIED DeskTypeA)  AND (DeskTypeA IN ('F'))")]
 
         rels = _service().build_relation_objects(snapshot)
 
@@ -216,7 +216,7 @@ class PropertyDependencyTests(unittest.TestCase):
         obj = next(o for o in objects if o["com_RelObjName"] == "B_ControlBoxA_N")
         self.assertEqual(value_bindings["box:N"], obj["com_RelObjID"])
         rel = next(r for r in relations if r["com_RelationName"] == "BA_ControlBoxA_N")
-        self.assertEqual(rel["com_RelationBody"], "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
+        self.assertEqual(rel["com_RelationBody"], "(SPECIFIED DeskTypeA) AND (DeskTypeA IN ('F'))")
         link = next(l for l in links if l["com_RelationID"] == rel["com_RelationID"])
         self.assertEqual((link["com_RelObjTypeCode"], link["com_RelObjDomainCode"],
                           link["com_RelationOrder"]), ("1", "C", 100))
@@ -253,7 +253,7 @@ class ClassCreationCodeTests(unittest.TestCase):
         rels = _by_name(snapshot)
 
         self.assertEqual(rels["B_ControlBoxA_N"].body,
-                         "(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))")
+                         "(SPECIFIED DeskTypeA) AND (DeskTypeA IN ('F'))")
         self.assertEqual(rels["B_ControlBoxA_N"].value_ids, ["box:N"])
 
     def test_uncoded_values_without_class_codes_generate_nothing(self):
@@ -271,7 +271,7 @@ class ClassCreationCodeTests(unittest.TestCase):
 
         rels = _by_name(snapshot)
 
-        self.assertFalse([n for n in rels if n.startswith("B_CONTROL_BOX")])
+        self.assertFalse([n for n in rels if n.startswith("B_ControlBoxA")])
 
     def test_class_property_name_is_the_exported_identifier(self):
         snapshot = _uncoded_snapshot_with_classes(
@@ -285,7 +285,7 @@ class ClassCreationCodeTests(unittest.TestCase):
             lambda n, pid, v: v.value, class_names=("A_ATTRIBUTE", "B_ATTRIBUTE"),
             property_name={(1, "desk"): "Desk Kind"})
 
-        self.assertFalse([n for n in _by_name(snapshot) if n.startswith("B_CONTROL_BOX")])
+        self.assertFalse([n for n in _by_name(snapshot) if n.startswith("B_ControlBoxA")])
 
 
 if __name__ == "__main__":

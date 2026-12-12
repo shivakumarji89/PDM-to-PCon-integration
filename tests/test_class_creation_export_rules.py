@@ -276,19 +276,25 @@ def test_hash_collision_blocks_and_writes_nothing(tmp_path):
     assert db.batches == []
 
 
-def test_configuration_property_without_values_blocks_before_any_write(tmp_path):
+def test_configuration_property_without_values_warns_and_retains_the_definition(tmp_path):
+    # Aligned with Generate MDB: a coded-value-less configuration property no longer aborts the
+    # export; its definition is kept, no value rows are written, and a warning is reported.
     codeless = _v("v0", "p1", "")  # the article carries a value, but it has no code
     result, db = _pv_run(tmp_path, [_a("p1", "Type", values=[codeless]), _a("p2", "Colour",
                          values=[_v("v1", "p2", "R")])], pdm_values=[codeless, _v("v1", "p2", "R")])
-    assert result["ok"] is False
-    assert any("Desk_Attribute.Type" in m and "no exportable values" in m for m in result["blocking"])
-    assert db.batches == [] and db.data["properties"] == []
+    assert result["ok"] is True, result
+    assert not result.get("blocking")
+    assert any("Desk_Attribute.Type" in m and "no exportable values" in m for m in result["warnings"])
+    assert len(db.data["properties"]) == 2
+    assert len(db.data["values"]) == 1  # only the coded value of Colour; Type gets no value rows
 
 
-def test_blocking_error_is_reported_by_the_dry_run_too(tmp_path):
+def test_configuration_property_without_values_is_not_blocking_in_the_dry_run(tmp_path):
     codeless = _v("v0", "p1", "")
     result, db = _pv_run(tmp_path, [_a("p1", "Type", values=[codeless])], pdm_values=[codeless], dry_run=True)
-    assert result["ok"] is False and result["dry_run"] is True
+    assert result["ok"] is True and result["dry_run"] is True
+    assert not result.get("blocking")
+    assert db.batches == []
 
 
 def test_graphic_property_without_values_is_allowed(tmp_path):

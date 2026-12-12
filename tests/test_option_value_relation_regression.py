@@ -41,6 +41,15 @@ def pdm():
         CREATE TABLE ProductAttributeValues (ProductId INT, AttributeValueId INT);
         CREATE TABLE DependentAttributeValues (AttributeValueId INT, AdditionalOptionValueId INT);
         CREATE TABLE DependentOptionValues (OptionValueId INT, AdditionalOptionValueId INT);
+        -- The single-product query only counts ACTIVE (Status = 1) parent values, so every
+        -- option value a test assigns is registered as active automatically.
+        CREATE TABLE OptionValue (OptionValueId INT PRIMARY KEY, Status INT);
+        CREATE TRIGGER pov_active AFTER INSERT ON ProductOptionValues BEGIN
+            INSERT OR IGNORE INTO OptionValue VALUES (NEW.OptionValueId, 1); END;
+        CREATE TRIGGER prov_active AFTER INSERT ON ProductRangeOptionValues BEGIN
+            INSERT OR IGNORE INTO OptionValue VALUES (NEW.OptionValueId, 1); END;
+        CREATE TRIGGER dav_active AFTER INSERT ON DependentAttributeValues BEGIN
+            INSERT OR IGNORE INTO OptionValue VALUES (NEW.AdditionalOptionValueId, 1); END;
         INSERT INTO Product VALUES (61741, 5410), (61742, 5410), (70000, 9999);
     """)
     repository = PDMRepository.__new__(PDMRepository)

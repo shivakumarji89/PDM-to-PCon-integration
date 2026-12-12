@@ -296,7 +296,7 @@ def test_apply_only_approved_changes_and_no_removal():
 
 def test_apply_reports_progress_for_each_approved_change():
     snap = _snapshot()
-    plan = _plan(snap, applier.OVERWRITE, "NV100\\tColour\\t\\t\\tRed\\tR\\t", "\\t\\t\\t\\tBlack\\tBK\\t")
+    plan = _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tRed\tR\t", "\t\t\t\tBlack\tBK\t")
     approved = {change.id for change in plan if change.default_checked}
     updates = []
 
@@ -338,8 +338,8 @@ def test_merge_fills_blank_code_even_when_description_also_differs():
     snap = _snapshot()
     _assign(snap).values[1].code = ""
 
-    # Excel's description differs from PDM, while its code identifies the PDM value.
-    plan = _plan(snap, applier.MERGE, "NV100\\tColour\\t\\t\\tJet Black\\tBK\\t")
+    # Excel's description differs from PDM, while its code ("B") identifies the PDM value.
+    plan = _plan(snap, applier.MERGE, "NV100\tColour\t\t\tJet Black\tB\t")
     rename = next(c for c in plan if c.action == "set_value_name")
     fill_code = next(c for c in plan if c.action == "set_value_code")
 
@@ -351,7 +351,7 @@ def test_merge_fills_blank_code_even_when_description_also_differs():
 
     value = next(v for v in _assign(snap).values if v.value_id == "V2")
     assert value.value == "Black"  # Merge fills the missing code, not the differing description.
-    assert value.code == "BK"
+    assert value.code == "B"
     assert value.source == "comparison"
     assert result.applied == [fill_code.description]
 
@@ -360,13 +360,13 @@ def test_overwrite_applies_description_and_code_differences_together():
     snap = _snapshot()
     _assign(snap).values[1].code = ""
 
-    plan = _plan(snap, applier.OVERWRITE, "NV100\\tColour\\t\\t\\tJet Black\\tBK\\t")
+    plan = _plan(snap, applier.OVERWRITE, "NV100\tColour\t\t\tJet Black\tB\t")
     approved = {c.id for c in plan if c.default_checked}
     result = applier.apply_changes(snap, EngineeringClassService(None), plan, approved)
 
     value = next(v for v in _assign(snap).values if v.value_id == "V2")
     assert value.value == "Jet Black"
-    assert value.code == "BK"
+    assert value.code == "B"
     assert len(result.applied) == 2
 
 

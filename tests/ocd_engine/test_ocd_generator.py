@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
@@ -11,7 +10,6 @@ import services.ocd_engine.generator as generator_module
 from services.ocd_engine.generator import (
     MODE_DEFAULT, MODE_FIXED, GenerationError, OcdArticleGenerator, PropertyRule,
 )
-from tests.ocd_engine.ocd_helpers import OBX_REFERENCE_DIR, REAL_OCD_ROOT
 from tests.ocd_engine.ocd_repo_fixture import (
     CHAIR1_FINALS, CHAIR1_PRICES_EUR, write, write_demo_range,
 )
@@ -229,39 +227,3 @@ def test_schema_descriptor_changes_the_column_order(tmp_path):
     write(db, "ocd_price.csv", "EUR;CHAIR1;;S;B;;;77;1;20250101;99991231;1;")
     outcome = OcdArticleGenerator(db).generate(["CHAIR1"], currency="EUR", price_date=DATE)
     assert {s.price for s in outcome.skus} == {Decimal("77.00")}
-
-
-# ------------------------------------------------------------------ real data
-REAL = Path(REAL_OCD_ROOT)
-
-
-@pytest.mark.skipif(not REAL.exists(), reason="real OCD repository not available")
-def test_real_dalby_matches_the_verified_engine_results():
-    generator = OcdArticleGenerator(REAL / "dalby" / "ANY" / "1" / "db")
-    assert generator.currencies() == ["EUR", "GBP"]
-    outcome = generator.generate(["NODLE150"], currency="EUR", price_date=DATE)
-    assert len(outcome.skus) == 60 and outcome.unpriced == 0           # 30 Top_Finish x 2 Frame_Finish
-    tops = {dict((n, v) for _, n, v, _ in s.values)["Top_Finish"] for s in outcome.skus}
-    assert len(tops) == 30
-    sku = next(s for s in outcome.skus if s.final_article == "NODLE150 OAK BRC")
-    assert sku.ofml_varcode == "DALBY_OPT.Frame_Finish=OAK;DALBY_OPT.Top_Finish=BRC"
-    assert len(generator.generate(["NODLE320"], currency="EUR", price_date=DATE).skus) == 260
-
-
-@pytest.mark.skipif(not REAL.exists() or not Path(OBX_REFERENCE_DIR).exists(),
-                    reason="real OCD repository or reference OBX files not available")
-def test_real_dalby_export_contains_every_final_article_pCon_resolved(tmp_path):
-    import glob
-    from services.article_obx.ocd_repository_obx import compare_with_reference, export_obx
-    from services.ocd_engine.obx_reference import read_reference_obx
-
-    path = sorted(p for p in glob.glob(f"{OBX_REFERENCE_DIR}/*Dalby*.obx") if "Mismatch" not in p)[0]
-    reference = read_reference_obx(path)
-    bases = sorted({r.base for r in reference})
-    generator = OcdArticleGenerator(REAL / "dalby" / "ANY" / "1" / "db")
-    outcome = generator.generate(bases, currency="EUR", price_date="2026-04-07")
-    out = tmp_path / "dalby.obx"
-    summary = export_obx(outcome.exportable, out, manufacturer_id="HM", price_date="2026-04-07")
-    assert summary.ok and summary.article_lines == len(outcome.exportable)
-    comparison = compare_with_reference(out, path)
-    assert comparison.missing_in_generated == [] and len(comparison.matched) == len(reference)

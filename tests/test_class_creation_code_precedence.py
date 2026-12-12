@@ -157,11 +157,9 @@ def _set_existing_class_codes(cls):
 
 
 def _rebuild(page):
-    page._populating = True          # the page itself always guards a rebuild this way
-    try:
-        page._populate_attributes()
-    finally:
-        page._populating = False
+    # The page rebuilds the tree AND the tables that hold references to its items; rebuilding
+    # only the tree leaves the tables pointing at deleted items.
+    page._rebuild_attribute_views()
 
 
 def _tree_rows(page):
@@ -235,9 +233,9 @@ def test_value_text_block_defaults_to_property_key_plus_effective_sliced_code():
         value = page._attr_values.item(row, 0).data(Qt.ItemDataRole.UserRole)[1]
         actual[str(value.id)] = page._attr_values.item(row, 2).text()
     assert actual == {
-        "g1": "Prop_PG_08",
-        "g2": "Prop_PG_06",
-        "g3": "Prop_PG_04",
+        "g1": "PropPG_08",
+        "g2": "PropPG_06",
+        "g3": "PropPG_04",
     }
 
 
@@ -259,7 +257,9 @@ def test_explicit_value_text_block_override_is_preserved_in_visible_table():
 def test_newly_created_class_assignments_show_pdm_codes():
     ctx, snap, page, cls = _page_with_values()
     snap.engineering.classes.clear()
-    ctx.engineering_class_service.ensure_standard_classes(snap, "Cat")
+    # Create the classes under the token the page resolves (its category label); the page
+    # looks the active class up by that token.
+    ctx.engineering_class_service.ensure_standard_classes(snap, page._category_label())
     _rebuild(page)
     rows = _tree_rows(page)
     assert [rows[v][0] for v in ("g1", "g2", "g3")] == ["08", "06", "04"]
@@ -342,7 +342,9 @@ def test_non_genuine_values_remain_editable_through_the_handlers():
 def test_value_status_ticks_populated_values_even_when_width_needs_review(
     description, code, width, expected_status, expected_tick,
 ):
-    status, tick = _attribute_value_status(description, code, "", width)
+    # "PDM" means the sliced code equals the PDM code; a differing/absent PDM code reads "Corrected".
+    pdm_code = code if expected_status == "PDM" else ""
+    status, tick = _attribute_value_status(description, code, pdm_code, width)
     assert status == expected_status
     assert tick is expected_tick
 

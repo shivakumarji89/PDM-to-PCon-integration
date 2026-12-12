@@ -10,12 +10,12 @@ def test_mdb_classification_suggests_explicit_name_tokens():
     assert MdbClassificationService.suggest("ALWAYS_OPT") == "Option"
     assert MdbClassificationService.suggest("ALWAYS_OPTION_STOOL") == "Option"
     assert MdbClassificationService.suggest("GRAPHIC_LABELS") == "Misc"
-    assert MdbClassificationService.suggest("SOMETHING_UNKNOWN") == "Unclassified"
+    assert MdbClassificationService.suggest("SOMETHING_UNKNOWN") == "Misc"  # no token: falls back to Misc (e89fdbea)
 
 
 def test_mdb_classification_is_token_based_not_substring_based():
-    assert MdbClassificationService.suggest("OPTIONAL_FEATURE") == "Unclassified"
-    assert MdbClassificationService.suggest("ATTRIBUTELESS") == "Unclassified"
+    assert MdbClassificationService.suggest("OPTIONAL_FEATURE") == "Misc"  # not "Option": tokens, not substrings
+    assert MdbClassificationService.suggest("ATTRIBUTELESS") == "Misc"  # not "Attribute"
 
 
 def test_mdb_classification_returns_property_ids_for_class_type():

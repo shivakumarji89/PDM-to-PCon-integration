@@ -324,6 +324,10 @@ def test_compute_paths_preserve_lookup_and_target(monkeypatch, streaming, progra
         )]
 
     monkeypatch.setattr(PDMRepository, "fetch_global_option_increment_prices", fetch_global)
+    monkeypatch.setattr(
+        PDMRepository, "fetch_global_option_increment_prices_by_item",
+        lambda self, items, *a, **kw: {i: fetch_global(self, [i], *a, **kw) for i in items},
+    )
     service = PricingService(MagicMock())
     batches = []
     params = PriceParams(mydate="16-Oct-2026")

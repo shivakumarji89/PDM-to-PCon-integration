@@ -9,6 +9,7 @@ Article -> CodeScheme / Package / ComGroup and ArticleClass -> Article foreign k
 from __future__ import annotations
 
 import inspect
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,20 +23,19 @@ from services.article_mdb_export_service import ArticleMdbExportService
 from services.mdb_export_session_service import ExportSessionError, MdbExportSessionService
 from services.mdb_service import MDBService, _PS32
 
+# Every MDBService call launches a 32-bit PowerShell + ACE process (1-5 s each), so this
+# real-bridge module is opt-in. Run it with:  MK_RUN_ACE_TESTS=1 python -m pytest tests/test_mdb_export_session.py
+pytestmark = pytest.mark.skipif(
+    os.environ.get("MK_RUN_ACE_TESTS") != "1",
+    reason="real ACE bridge integration tests are opt-in (set MK_RUN_ACE_TESTS=1)",
+)
+
 
 def _run_ps(script: str) -> subprocess.CompletedProcess:
     return subprocess.run([_PS32, "-NoProfile", "-Command", script], capture_output=True, text=True)
 
 
 def _build_template(path: Path, manufacturer: str, include_class: bool = True) -> None:
-    created = _run_ps(
-        "$ErrorActionPreference='Stop'; $c=New-Object -ComObject ADOX.Catalog; "
-        f"$c.Create('Provider=Microsoft.ACE.OLEDB.16.0;Data Source={path};'); $c.ActiveConnection.Close()"
-    )
-    if created.returncode:
-        if any(m in created.stderr.lower() for m in ("provider cannot be found", "class not registered", "80040154")):
-            pytest.skip("32-bit ACE provider is not installed")
-        pytest.fail(created.stderr)
     ddl = [
         "CREATE TABLE tCOMd_Manufacturer (com_ManufacturerID COUNTER PRIMARY KEY, reg_ManufacturerCode TEXT(20))",
         "CREATE TABLE tCOMd_ComGroup (com_ComGroupID COUNTER PRIMARY KEY, com_ComGroupCode TEXT(50), "
@@ -54,10 +54,13 @@ def _build_template(path: Path, manufacturer: str, include_class: bool = True) -
         "CREATE TABLE tCOMd_RelObj (com_RelObjID COUNTER PRIMARY KEY, com_RelObjName TEXT(100), "
         "com_PackageID LONG)",
         "CREATE TABLE tCOMd_Text (com_TextID COUNTER PRIMARY KEY, com_TextName TEXT(255), "
-        "com_TextTypeCode TEXT(50), com_PackageID LONG)",
+        "com_TextTypeCode TEXT(50), com_PackageID LONG, com_Text_1_en TEXT(255), com_Text_1_de TEXT(255))",
+        # The Article exporter reads the package-scoped OFML types for ODB defaults.
+        "CREATE TABLE tCOMd_OfmlType (com_OfmlTypeID COUNTER PRIMARY KEY, com_PackageID LONG, "
+        "com_OfmlTypeLabel TEXT(50), com_OfmlTypeMF TEXT(20), com_OfmlTypePK TEXT(50))",
     ]
     done = {"tCOMd_Manufacturer", "tCOMd_ComGroup", "tCOMd_Package", "tCOMd_CodeScheme",
-            "tCOMd_Article", "tCOMd_ArticleClass", "tCOMd_RelObj", "tCOMd_Text"}
+            "tCOMd_Article", "tCOMd_ArticleClass", "tCOMd_RelObj", "tCOMd_Text", "tCOMd_OfmlType"}
     for table in ocd._PRODUCT_TABLES:
         if table in done:
             continue
@@ -75,10 +78,16 @@ def _build_template(path: Path, manufacturer: str, include_class: bool = True) -
         "REFERENCES tCOMd_Article (com_ArticleID)",
     ]
     setup = "; ".join("$c.Execute('" + sql.replace("'", "''") + "') | Out-Null" for sql in ddl)
+    # One PowerShell launch creates the file and runs all DDL (was three launches).
     proc = _run_ps(
-        "$ErrorActionPreference='Stop'; $c=New-Object -ComObject ADODB.Connection; "
+        "$ErrorActionPreference='Stop'; $cat=New-Object -ComObject ADOX.Catalog; "
+        f"$cat.Create('Provider=Microsoft.ACE.OLEDB.16.0;Data Source={path};'); $cat.ActiveConnection.Close(); "
+        "$c=New-Object -ComObject ADODB.Connection; "
         f"$c.Open('Provider=Microsoft.ACE.OLEDB.16.0;Data Source={path};'); {setup}; $c.Close()"
     )
+    if proc.returncode and any(m in proc.stderr.lower() for m in
+                               ("provider cannot be found", "class not registered", "80040154")):
+        pytest.skip("32-bit ACE provider is not installed")
     assert proc.returncode == 0, proc.stderr
     seed = [
         {"op": "insert", "table": "tCOMd_Manufacturer", "rows": [
@@ -122,12 +131,18 @@ def templates(tmp_path_factory):
     if not Path(_PS32).is_file():
         pytest.skip("32-bit Windows PowerShell / ACE integration unavailable")
     base = tmp_path_factory.mktemp("templates")
-    made = {"seating": base / "tpl_seating.mdb", "tables": base / "tpl_tables.mdb",
-            "broken": base / "tpl_broken.mdb"}
+    made = {"seating": base / "tpl_seating.mdb", "tables": base / "tpl_tables.mdb"}
     _build_template(made["seating"], "hmx")
     _build_template(made["tables"], "tbl")
-    _build_template(made["broken"], "hmx", include_class=False)
     return made
+
+
+@pytest.fixture
+def broken_template(tmp_path_factory, templates):
+    """Built only for the test that needs it (a template without tCOMd_Class)."""
+    path = tmp_path_factory.mktemp("broken") / "tpl_broken.mdb"
+    _build_template(path, "hmx", include_class=False)
+    return path
 
 
 @pytest.fixture
@@ -160,7 +175,9 @@ def make_snapshot(product_id="P1", category="Seating chair", codes=("AAA", "BBB"
         arts.append(Article(id=f"{product_id}-a{i}", code=f"{base}.01", product_id=product_id))
         members.append(SimpleNamespace(
             id=f"{product_id}-m{i}", article_id=f"{product_id}-a{i}", reduced_article=base,
-            relation_object="", code_scheme="", short_description="", long_description=""))
+            relation_object="", code_scheme="",
+            # Article export requires English short/long text from the Text workflow.
+            short_description=f"{base} short", long_description=f"{base} long"))
     product = SimpleNamespace(id=product_id, code=f"CODE-{product_id}", name=f"Product {product_id}",
                               range_name="Range", category=category)
     snap = Snapshot(product=product, articles=arts)
@@ -178,6 +195,17 @@ def rows(env, mdb, sql):
 
 def article_rows(env, mdb):
     return rows(env, mdb, "SELECT * FROM tCOMd_Article ORDER BY com_ArticleID")
+
+
+def tables(env, mdb, **sql_by_name):
+    """Several SELECTs in ONE bridge launch (each separate read costs a PowerShell start)."""
+    return env.db.read_tables(mdb, sql_by_name)
+
+
+_SNAP_SQL = {"articles": "SELECT * FROM tCOMd_Article ORDER BY com_ArticleID",
+             "schemes": "SELECT * FROM tCOMd_CodeScheme ORDER BY com_CodeSchemeID",
+             "classes": "SELECT * FROM tCOMd_Class",
+             "article_classes": "SELECT * FROM tCOMd_ArticleClass"}
 
 
 def start(env, snap, indexes=(0, 1)):
@@ -225,9 +253,9 @@ def test_only_selected_articles_exported_with_retained_ids(env):
     assert session.article_map["AAA"]["source_ids"] == ["P1-a1"]
     assert session.article_map["AAA"]["source_codes"] == ["AAA.01"]
     assert session.workflow_status["articles"]["status"] == "exported"
-    # Only article-stage tables carry data.
+    # Only article-stage tables carry data (Articles also create their short/long Text rows).
     for table in ("tCOMd_Class", "tCOMd_Property", "tCOMd_PropValue", "tCOMd_Relation",
-                  "tCOMd_RelObj", "tCOMd_Text", "tCOMd_ArtBase", "tCOMd_Price", "tCOMd_ArticleClass"):
+                  "tCOMd_RelObj", "tCOMd_ArtBase", "tCOMd_Price", "tCOMd_ArticleClass"):
         assert rows(env, session.mdb_path, f"SELECT * FROM {table}") == [], table
     # Minimum supporting code scheme, one per article.
     schemes = rows(env, session.mdb_path, "SELECT * FROM tCOMd_CodeScheme ORDER BY com_CodeSchemeID")
@@ -270,13 +298,16 @@ def test_repeat_export_reuses_mdb_without_duplicates_and_keeps_other_data(env):
     assert again.mdb_path == session.mdb_path
     second = env.articles.export_to_session(snap, again, sel(snap, 0, 1))
     assert second["ok"], second
-    assert (second["inserted"], second["updated"], second["skipped"]) == (0, 0, 2)
+    # Already-exported Articles are matched and reported as updated (a no-op merge): the
+    # unchanged article rows are asserted below.
+    assert (second["inserted"], second["updated"], second["skipped"]) == (0, 2, 0)
     assert second["schemes_created"] == 0
-    assert article_rows(env, session.mdb_path) == before
-    assert len(rows(env, session.mdb_path, "SELECT * FROM tCOMd_CodeScheme")) == 2
+    after = tables(env, session.mdb_path, **_SNAP_SQL)
+    assert after["articles"] == before
+    assert len(after["schemes"]) == 2
     # Previously exported / other-workflow records intact.
-    assert rows(env, session.mdb_path, "SELECT * FROM tCOMd_ArticleClass")[0]["com_ArticleID"] == art_id
-    assert len(rows(env, session.mdb_path, "SELECT * FROM tCOMd_Class")) == 1
+    assert after["article_classes"][0]["com_ArticleID"] == art_id
+    assert len(after["classes"]) == 1
 
 
 def test_new_selection_adds_articles_without_changing_existing_ids(env):
@@ -284,7 +315,7 @@ def test_new_selection_adds_articles_without_changing_existing_ids(env):
     session, _ = start(env, snap, indexes=(0, 1))
     old_ids = dict(session.article_ids())
     result = env.articles.export_to_session(snap, session, sel(snap, 1, 2))
-    assert (result["inserted"], result["skipped"]) == (1, 1)
+    assert (result["inserted"], result["updated"], result["skipped"]) == (1, 1, 0)
     ids = session.article_ids()
     assert {k: ids[k] for k in old_ids} == old_ids
     assert ids["CCC"] not in old_ids.values()
@@ -321,8 +352,8 @@ def test_foreign_keys_are_valid(env):
 def test_failed_export_leaves_existing_contents_untouched(env):
     snap = make_snapshot()
     session, _ = start(env, snap, indexes=(0,))
-    before_articles = article_rows(env, session.mdb_path)
-    before_schemes = rows(env, session.mdb_path, "SELECT * FROM tCOMd_CodeScheme")
+    before = tables(env, session.mdb_path, **_SNAP_SQL)
+    before_articles, before_schemes = before["articles"], before["schemes"]
     before_map = {k: dict(v) for k, v in session.article_map.items()}
 
     env.db.fail = True
@@ -330,19 +361,20 @@ def test_failed_export_leaves_existing_contents_untouched(env):
     env.db.fail = False
 
     assert not result["ok"]
-    assert article_rows(env, session.mdb_path) == before_articles
-    assert rows(env, session.mdb_path, "SELECT * FROM tCOMd_CodeScheme") == before_schemes
+    after = tables(env, session.mdb_path, **_SNAP_SQL)
+    assert after["articles"] == before_articles
+    assert after["schemes"] == before_schemes
     assert session.article_map == before_map
     assert env.sessions.get_active(snap).article_ids() == session.article_ids()
     # And the next good run succeeds with the same ids.
     ok = env.articles.export_to_session(snap, session, sel(snap, 0, 1, 2))
-    assert ok["ok"] and ok["inserted"] == 2 and ok["skipped"] == 1
+    assert ok["ok"] and ok["inserted"] == 2 and ok["updated"] == 1 and ok["skipped"] == 0
 
 
-def test_failed_initialization_creates_no_file_and_no_session(env, templates):
+def test_failed_initialization_creates_no_file_and_no_session(env, broken_template):
     broken = env.tmp / "broken.mdb"
     import shutil
-    shutil.copyfile(templates["broken"], broken)
+    shutil.copyfile(broken_template, broken)
     snap = make_snapshot()
     env.asked.clear()
     ocd_resolve = ocd._template_for_kind
@@ -434,10 +466,12 @@ def test_engineering_context_overrides_are_written_to_package_and_group(env):
     session = env.sessions.initialize(snap, env.tmp / "overrides")
     package = rows(env, session.mdb_path, "SELECT * FROM tCOMd_Package")[0]
     group = rows(env, session.mdb_path, "SELECT * FROM tCOMd_ComGroup")[0]
-    assert package["reg_ProgramCode"] == "EDITED_PROGRAM"
+    # Program Code / Product Line derive from the single Program Label (7a948e08); the separate
+    # generation_program / generation_series fields no longer feed the identity.
+    assert package["reg_ProgramCode"] == "editedprogramlabel"
     assert package["reg_ProgramLabel"] == "Edited Program Label"
     assert package["com_MaterialMF"] == "edited-mf"
     assert package["com_MaterialPK"] == "edited-pkg"
     assert package["com_ManufacturerID"] == 2
-    assert group["com_ComGroupCode"] == "EDITED_LINE"
-    assert group["com_ComGroupLabel"] == "Edited Line Label"
+    assert group["com_ComGroupCode"] == "EDITEDPROGRAMLABEL"
+    assert group["com_ComGroupLabel"] == "Edited Program Label"

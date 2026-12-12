@@ -137,8 +137,8 @@ def test_product_lifecycle_is_owned_by_workflow_coordinator(monkeypatch, tmp_pat
         def __init__(self, _context):
             self.template_path = None
 
-        def default_template(self, snapshot, repository):
-            calls.append(("resolve_defaults", repository))
+        def default_template(self, snapshot, repository, exclude=None, scan=True):
+            calls.append(("resolve_defaults", repository, exclude))
             return "template.mdb"
 
         def describe_target(self, snapshot, sessions, repository):
@@ -165,6 +165,11 @@ def test_product_lifecycle_is_owned_by_workflow_coordinator(monkeypatch, tmp_pat
         "services.product_mdb_export_service.ProductMdbExportService", ProductOwner
     )
     coordinator, snapshot, _ = _coordinator(tmp_path)
+    # The ODB package export is a separate database (own tests); here only its sequencing matters.
+    odb_outcome = {"ok": True, "attempted": True}
+    monkeypatch.setattr(
+        coordinator, "export_product_odb",
+        lambda mdb_path, wanted_identity, wanted_plan: calls.append(("odb", mdb_path)) or odb_outcome)
     snapshot.product = SimpleNamespace(id="p-1", code="RD1", name="Desk", range_name="Ratio Desks", series_id="RATIODESKS")
     snapshot.generation_program = ""
     snapshot.generation_series = ""
@@ -183,10 +188,13 @@ def test_product_lifecycle_is_owned_by_workflow_coordinator(monkeypatch, tmp_pat
         "outcome": {"ok": True, "inserted": 2},
         "session": session,
         "bind_error": None,
+        "odb": odb_outcome,
     }
     assert [item if isinstance(item, str) else item[0] for item in calls] == [
-        "resolve_defaults", "describe_target", "prepare_target", "preview", "write", "bind",
+        "describe_target", "resolve_defaults", "prepare_target", "preview", "write", "odb", "bind",
     ]
+    # The target MDB is never a discovered donor of its own defaults.
+    assert next(c for c in calls if c[0] == "resolve_defaults")[2] == "workspace.mdb"
 
 
 def test_path_based_articles_export_uses_workflow_owner(monkeypatch, tmp_path):

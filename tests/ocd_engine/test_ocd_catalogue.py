@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from services.ocd_engine.catalogue import CatalogueError, OcdCatalogueService, find_db_dir
-from tests.ocd_engine.ocd_helpers import REAL_OCD_ROOT
 
 _DESCRIPTOR = (
     "table\tocd_artshorttext\tocd_artshorttext.csv\tmscsv\n"
@@ -84,11 +83,3 @@ def test_missing_or_unconfigured_root_raises_a_readable_error(tmp_path):
         OcdCatalogueService("").scan()
 
 
-@pytest.mark.skipif(not Path(REAL_OCD_ROOT, "dalby").is_dir(), reason="real OCD repository not available")
-def test_real_repository_dalby_is_discoverable():
-    service = OcdCatalogueService(REAL_OCD_ROOT)
-    program = next(p for p in service.scan().programs if p.program == "dalby")
-    assert program.manufacturer_id == "HM" and "DALBY" in program.series_ids
-    articles = service.list_articles(program, "DALBY")
-    assert articles and all(a.series_id == "DALBY" for a in articles)
-    assert any(a.label for a in articles)

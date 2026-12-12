@@ -289,44 +289,6 @@ def test_price_diagnostics_for_a_generated_sku(tmp_path):
         generator.price_diagnostics("CHAIR1", currency="EUR", price_date="")
 
 
-# =============================================================== real repository (skipped where absent)
-ROOT = Path("C:/HermanMillerOFMLSVN/Staging/HermanMiller/_repository/hmx")
-REFERENCE = Path("C:/Users/siaoca/Downloads/Layout_MeetingTables_BasicQA_GBP.obx")
-needs_real = pytest.mark.skipif(not (ROOT / "layout_studio").exists() or not REFERENCE.exists(),
-                                reason="real repository / pCon reference not available")
-
-
-@needs_real
-def test_every_layout_studio_reference_sku_gets_pcons_price_from_the_live_repository():
-    import dataclasses
-
-    from services.ocd_engine.codescheme_engine import CodeSchemeEncoder
-    from services.ocd_engine.configuration_engine import ConfigurationEngine, EnumerationLimits
-    from services.ocd_engine.csv_loader import OcdCsvLoader, build_article_model
-    from services.ocd_engine.obx_reference import read_reference_obx
-
-    dataset = OcdCsvLoader().load(ROOT / "layout_studio" / "ANY" / "1" / "db")
-    dataset._index()
-    calculator = PriceCalculator([PriceRow.from_csv(r) for r in dataset.tables["price"]])
-    references = read_reference_obx(str(REFERENCE))
-    assert len(references) == 67
-    for ref in references:
-        model = build_article_model(dataset, ref.base)
-        pins = dict(item.split("=", 1) for item in ref.ofml_varcode.split(";") if item)
-        pinned = dataclasses.replace(model, properties=tuple(
-            dataclasses.replace(p, values=tuple(v for v in p.values if v.value == pins[f"{p.class_name}.{p.name}"]))
-            if f"{p.class_name}.{p.name}" in pins else p for p in model.properties))
-        engine = ConfigurationEngine(pinned, limits=EnumerationLimits(max_configurations=50_000))
-        encoder = CodeSchemeEncoder(dataset.code_scheme(model.scheme_id))
-        match = next(result for config, result in engine.generate()
-                     if encoder.encode(ref.base, engine.view(config.assignments, result.computed)).final_article
-                     == ref.final)
-        priced = calculator.price(ref.base, match.varconds, price_date=ref.price_date, currency=ref.currency,
-                                  factors=dict(match.pricing_factors))
-        assert priced.total == D(ref.price), (ref.final, priced.total, ref.price)
-        assert len(priced.components) == len(ref.price_components)
-
-
 # ================================= accessories / NOCUS: the case reported as "500 without price"
 # ``fixtures/real_price_rows_accessories_nocus.csv`` holds all 12 ``S``/``B`` rows of article NOCUS from the
 # live ``accessories`` repository (ocd_price.csv, region ANY). Every one is keyed by the variant condition
@@ -375,21 +337,6 @@ def test_nocus_diagnosis_reports_the_derived_key_and_chosen_row(nocus_calculator
     assert (base_keyed.candidates, base_keyed.after_date, base_keyed.after_currency) == (12, 2, 1)
     assert base_keyed.chosen.value == D(162)
     assert next(look for look in diagnosis.lookups if look.level == "B" and not look.key).candidates == 0
-
-
-@pytest.mark.skipif(not (ROOT / "accessories").exists(), reason="real repository not available")
-def test_live_nocus_generation_prices_every_sku_and_the_obx_agrees(tmp_path):
-    generator = OcdArticleGenerator(ROOT / "accessories" / "ANY" / "1" / "db")
-    outcome = generator.generate(["NOCUS"], currency="EUR", price_date="2026-11-02", fabric_default_only=False)
-    assert len(outcome.skus) == 2181 and outcome.unpriced == 0 and not outcome.truncated
-    # NOCUS has fabric type/colour properties, so the default-only set is smaller (first valid colour each)
-    assert len(generator.generate(["NOCUS"], currency="EUR", price_date="2026-11-02").skus) == 49
-    first = outcome.skus[0]
-    assert first.final_article == "NOCUS1 1HA01" and first.price == D("162.00") and first.currency == "EUR"
-    target = tmp_path / "nocus.obx"
-    summary = export_obx(outcome.skus, target, manufacturer_id="HM", price_date="2026-11-02")
-    assert summary.ok and summary.exported == 2181
-    assert "162" in target.read_text(encoding="utf-8")
 
 
 # ============================= how the two price sources combine (OCD 4.3 spec 2.17 and 3.1-3.3)

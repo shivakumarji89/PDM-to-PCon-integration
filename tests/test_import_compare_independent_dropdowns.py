@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -26,6 +27,11 @@ class _Stub(ImportCompareDialog):
         QDialog.__init__(self)
         self._table = QTableWidget(0, 6)
         self._property_mappings, self._value_mappings = {}, {}
+        # State the real dialog initialises in __init__ and the renderer reads.
+        self._apply_row_annotations, self._class_property_names = {}, {}
+        self._class_values, self._mapping_values = {}, {}
+        # No active snapshot: the rebuild after a mapping change then sees no Class Creation details.
+        self._context, self._entries = SimpleNamespace(active_snapshot=None), []
         self._active_set_id, self._comparison_base, self._comparison_base_name = "", "B", "B"
 
         class _Lbl:

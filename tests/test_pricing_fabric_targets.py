@@ -474,6 +474,10 @@ def test_normal_and_streaming_keep_identical_order_prices_and_relationships(monk
         return rows
 
     monkeypatch.setattr(PDMRepository, "fetch_global_option_increment_prices", fetch)
+    monkeypatch.setattr(
+        PDMRepository, "fetch_global_option_increment_prices_by_item",
+        lambda self, items, *a, **kw: {i: fetch(self, [i], *a, **kw) for i in items},
+    )
     service = PricingService(MagicMock())
     normal_snapshot = Snapshot(product=Product(catalogue_id="658"), generation_program=program)
     normal_snapshot.article_components = {

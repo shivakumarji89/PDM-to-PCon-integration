@@ -53,8 +53,8 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
 
         [rel] = _preconditions(snapshot)
 
-        self.assertEqual(rel.name, "B_FABRIC_COLOUR_V26")
-        self.assertEqual(rel.relation_name, "BA_FABRIC_COLOUR_V26")
+        self.assertEqual(rel.name, "B_FabricColour_V26")
+        self.assertEqual(rel.relation_name, "BA_FabricColour_V26")
         self.assertEqual((rel.type_code, rel.domain, rel.order), ("1", "C", 100))
         self.assertEqual(rel.body, "(SPECIFIED Fabric) AND (Fabric IN ('V26'))")
         self.assertEqual(rel.value_ids, ["V2601"])
@@ -81,8 +81,8 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
         self.assertEqual(
             [(r.name, r.value_ids) for r in rels],
             [
-                ("B_FABRIC_COLOUR_V26", ["V2601", "V2602"]),
-                ("B_FABRIC_COLOUR_V27", ["V2701", "V2702"]),
+                ("B_FabricColour_V26", ["V2601", "V2602"]),
+                ("B_FabricColour_V27", ["V2701", "V2702"]),
             ],
         )
         self.assertEqual(rels[1].body, "(SPECIFIED Fabric) AND (Fabric IN ('V27'))")
@@ -95,7 +95,7 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
 
         rels = _preconditions(snapshot)
 
-        self.assertEqual([r.name for r in rels], ["B_FABRIC_COLOUR_V26"])
+        self.assertEqual([r.name for r in rels], ["B_FabricColour_V26"])
         self.assertEqual(rels[0].value_ids, ["V2601", "V2602"])
 
     def test_no_dependency_rows_generate_no_preconditions(self):
@@ -115,7 +115,7 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
 
         [rel] = _preconditions(snapshot)
 
-        self.assertEqual(rel.name, "B_FABRIC_COLOUR_1HA")
+        self.assertEqual(rel.name, "B_FabricColour_1HA")
         self.assertEqual(rel.body, "(SPECIFIED Fabric) AND (Fabric IN ('1HA'))")
 
     def test_secondary_fabric_options_stay_distinct(self):
@@ -137,10 +137,10 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
         self.assertEqual(
             [(r.name, r.body, r.value_ids) for r in rels],
             [
-                ("B_FABRIC_COLOUR_V26",
-                 "(SPECIFIED Fabric_Type) AND (Fabric_Type IN ('V26'))", ["V2601"]),
-                ("B_FABRIC_COLOUR_SECONDARY_V26",
-                 "(SPECIFIED Fabric_Type_Secondary) AND (Fabric_Type_Secondary IN ('V26'))",
+                ("B_FabricColour_V26",
+                 "(SPECIFIED FabricType) AND (FabricType IN ('V26'))", ["V2601"]),
+                ("B_FabricColourSecondary_V26",
+                 "(SPECIFIED FabricTypeSecondary) AND (FabricTypeSecondary IN ('V26'))",
                  ["V2601S"]),
             ],
         )
@@ -164,12 +164,12 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
         self.assertEqual(
             [(r.name, r.relation_name, r.body, r.value_ids) for r in rels],
             [
-                ("B_CHASSIS_FINISH_G1", "BA_CHASSIS_FINISH_G1",
-                 "(SPECIFIED Frame_Finish) AND (Frame_Finish IN ('G1'))", ["G1C"]),
-                ("B_CHASSIS_FINISH_G1_BK", "BA_CHASSIS_FINISH_G1_BK",
-                 "(SPECIFIED Frame_Finish) AND (Frame_Finish IN ('G1', 'BK'))", ["BLX"]),
-                ("B_CHASSIS_FINISH_BK_CRB", "BA_CHASSIS_FINISH_BK_CRB",
-                 "(SPECIFIED Frame_Finish) AND (Frame_Finish IN ('BK', 'CRB'))", ["SNC"]),
+                ("B_ChassisFinish_G1", "BA_ChassisFinish_G1",
+                 "(SPECIFIED FrameFinish) AND (FrameFinish IN ('G1'))", ["G1C"]),
+                ("B_ChassisFinish_G1_BK", "BA_ChassisFinish_G1_BK",
+                 "(SPECIFIED FrameFinish) AND (FrameFinish IN ('G1', 'BK'))", ["BLX"]),
+                ("B_ChassisFinish_BK_CRB", "BA_ChassisFinish_BK_CRB",
+                 "(SPECIFIED FrameFinish) AND (FrameFinish IN ('BK', 'CRB'))", ["SNC"]),
             ],
         )
         bound = [v for r in rels for v in r.value_ids]
@@ -193,7 +193,7 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
             )
         ]
         imported = RelationObject(
-            name="B_FABRIC_COLOUR_V26", type_code="1", domain="C",
+            name="B_FabricColour_V26", type_code="1", domain="C",
             body="(SPECIFIED Fabric) AND (Fabric IN ('V26')) AND $BAN IN ('X')",
             value_ids=["V2601"], rel_obj_id="885", relation_id="900",
         )
@@ -202,7 +202,7 @@ class OptionDependencyPreconditionTests(unittest.TestCase):
 
         relations = service.build_relation_objects(snapshot)
 
-        self.assertEqual([r.name for r in relations], ["B_FABRIC_COLOUR_V26", "A_Code_Width"])
+        self.assertEqual([r.name for r in relations], ["B_FabricColour_V26", "A_Code_Width"])
         self.assertIs(relations[0], imported)
 
 

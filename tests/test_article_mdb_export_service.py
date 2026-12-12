@@ -214,11 +214,9 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(inserted["com_OfmlTypeID"], 701)
         self.assertEqual(inserted["com_ODBMF"], "hmx")
         self.assertEqual(inserted["com_ODBPK"], "ratiodesks")
-        self.assertIsNone(inserted["com_ODBName"])
-        self.assertTrue(any(
-            "com_ODBName was left blank for new Articles" in warning
-            for warning in result["warnings"]
-        ))
+        # Geometry names are never derived from Article codes: without an Articles-grid mapping
+        # a new Article gets no invented com_ODBName.
+        self.assertIsNone(inserted.get("com_ODBName"))
 
     def test_empty_text_table_uses_destination_schema_without_row_prototype(self):
         self.db.rows["text_proto"] = []
@@ -408,7 +406,9 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
             self.assertTrue(again["ok"], again)
             self.assertEqual((again["inserted"], again["updated"]), (0, 1))
         self.assertEqual(self.db.rows["articles"], before)
-        self.assertEqual(sum(op["op"] == "update" and op["table"] == "tCOMd_Article" for op in self.db.ops), 4)
+        # Only the first export writes: the repeats find nothing left to change (Merge updates
+        # only changed fields), so no further Article update operations are issued.
+        self.assertEqual(sum(op["op"] == "update" and op["table"] == "tCOMd_Article" for op in self.db.ops), 1)
         self.assertEqual(first["links_preserved"], 0)
 
     def test_missing_link_is_created(self):
@@ -659,8 +659,8 @@ class ArticleMdbExportServiceTests(unittest.TestCase):
         self.assertEqual(update["set"]["com_ArticleTypeCode"], "C")
         self.assertTrue(update["set"]["com_Discountable"])
         self.assertEqual(update["set"]["com_OrderUnitCode"], "C62")
-        # Overwrite uses the destination package's ComGroup default.
-        self.assertEqual(update["set"]["com_ComGroupID"], 99)
+        # Overwrite uses the destination package's ComGroup default (20), not the Article's old 99.
+        self.assertEqual(update["set"]["com_ComGroupID"], 20)
 
 
     def test_article_readback_verifies_type_discountable_and_order_unit(self):

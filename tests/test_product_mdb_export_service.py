@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -21,8 +22,16 @@ class FakeMdb:
     def read_tables(self, _path, queries):
         out = {}
         for name, sql in queries.items():
-            table = sql.split("[")[1].split("]")[0]
-            out[name] = copy.deepcopy(self.tables[table])
+            # Full-table reads use "[Table]"; keyed lookups (manufacturer resolution) are plain
+            # "FROM Table WHERE column = value" statements.
+            table = re.search(r"FROM\s+\[?(\w+)\]?", sql).group(1)
+            rows = copy.deepcopy(self.tables[table])
+            where = re.search(r"WHERE\s+(\w+)\s*=\s*('(?:[^']|'')*'|-?\d+)", sql)
+            if where:
+                column, raw = where.groups()
+                wanted = raw[1:-1].replace("''", "'") if raw.startswith("'") else int(raw)
+                rows = [row for row in rows if row.get(column) == wanted]
+            out[name] = rows
         return out
 
     def execute_batch(self, _path, ops, transaction=True):
@@ -285,10 +294,12 @@ def _bound_service(mdb, sessions):
     return ProductMdbExportService(SimpleNamespace(mdb_service=mdb, mdb_export_session_service=sessions))
 
 
-def _snapshot(program="ratio_rebuild", series="RATIO_REBUILD", manufacturer=""):
+def _snapshot(label="Ratio Rebuild", manufacturer=""):
+    # Product Line and Program Code both derive from the one Program Label (7a948e08):
+    # "Ratio Rebuild" -> program "ratiorebuild", product line "RATIOREBUILD".
     product = SimpleNamespace(range_name="Ratio Rebuild", name="Ratio Rebuild", code="X")
     return SimpleNamespace(
-        product=product, generation_program=program, generation_series=series,
+        product=product, generation_program_label=label,
         export_manufacturer_override=manufacturer, material_manufacturer_code="hmx",
         material_package_code="basics")
 
@@ -315,7 +326,7 @@ def test_coordinator_export_needs_overwrite_for_differences_and_never_inserts():
     assert mdb.batches == 0 and sessions.recorded == []          # nothing approved, nothing recorded
     done = svc.export_to_session(_snapshot(), _session(), overwrite_existing=True)
     assert done["ok"] and done["inserted"] == 0 and done["pending_overwrite"] == 0
-    assert mdb.tables[T_GRP][0]["com_ComGroupLabel"] == "RATIO_REBUILD"
+    assert mdb.tables[T_GRP][0]["com_ComGroupLabel"] == "Ratio Rebuild"
     assert mdb.tables[T_GRP][1]["com_ComGroupLabel"] == "Other"      # other product line untouched
     assert len(mdb.tables[T_PKG]) == 2 and len(mdb.tables[T_GRP]) == 2
     assert sessions.recorded[0][0] == "product" and sessions.saved == 1
@@ -326,7 +337,7 @@ def test_coordinator_export_needs_overwrite_for_differences_and_never_inserts():
 def test_coordinator_renames_the_session_package_by_id_not_by_code():
     mdb, sessions = FakeMdb(_tables()), _Sessions()
     out = _bound_service(mdb, sessions).export_to_session(
-        _snapshot(program="renamed", series="RENAMED"), _session(), overwrite_existing=True)
+        _snapshot(label="Renamed"), _session(), overwrite_existing=True)
     assert out["ok"] and out["inserted"] == 0
     assert mdb.tables[T_PKG][0]["reg_ProgramCode"] == "renamed" and mdb.tables[T_PKG][0]["com_PackageID"] == 242
     assert mdb.tables[T_GRP][0]["com_ComGroupCode"] == "RENAMED"
@@ -347,7 +358,8 @@ def test_workflow_coordinator_routes_product_to_this_exporter():
 
 def test_external_donor_region_is_remapped_to_target_manufacturer_and_new_id(tmp_path, monkeypatch):
     target = _empty_target()
-    target[T_MF] = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx"}]
+    target[T_MF] = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "hmx",
+                     "reg_SalesManufacturerCode": "HM", "reg_ManufacturerLabel": "Herman Miller"}]
     target[T_REGION] = [{
         "com_DistributionRegionID": 5, "com_ManufacturerID": 9,
         "reg_DistributionRegionCode": "EURO", "reg_DistributionRegionLabel": "Europe",
@@ -397,7 +409,9 @@ def test_snapshot_identity_uses_editable_labels_and_knoll_material_defaults():
     snapshot.generation_series_label = "Knoll Range"
     snapshot.generation_program_label = "Knoll Collection"
     identity = ProductIdentity.from_snapshot(snapshot)
-    assert identity.comgroup_label == "Knoll Range"
+    # Product Line and Program both derive from the single Program Label (7a948e08); a separate
+    # series label no longer feeds the identity.
+    assert identity.comgroup_label == "Knoll Collection"
     assert identity.program_label == "Knoll Collection"
     assert identity.material_mf == "kno"
     assert identity.material_pk == "os_basics"

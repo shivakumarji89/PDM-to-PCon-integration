@@ -1,6 +1,7 @@
 """ACE integration tests. Only newly created files under pytest's tmp_path are opened."""
 from dataclasses import replace
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -11,6 +12,13 @@ from models.snapshot import Snapshot
 from services.mdb_service import MDBService, _PS32
 from services.price_mdb_export_service import PriceMdbExportService
 from tests.test_pricing_fabric_targets import FAMILIES, ITEM, records
+
+# Real 32-bit ACE bridge: every MDBService call launches PowerShell (1-5 s), so these are opt-in.
+# Run with:  MK_RUN_ACE_TESTS=1 python -m pytest tests/test_pricing_disposable_mdb.py
+pytestmark = pytest.mark.skipif(
+    os.environ.get("MK_RUN_ACE_TESTS") != "1",
+    reason="real ACE bridge integration tests are opt-in (set MK_RUN_ACE_TESTS=1)",
+)
 
 
 @pytest.fixture

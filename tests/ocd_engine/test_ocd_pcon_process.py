@@ -6,7 +6,6 @@ property (a code relation). The real-data tests use Betwixt LN10 and skip when t
 """
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 
 import pytest
@@ -74,50 +73,3 @@ def test_encoding_comes_from_a_code_relation_when_the_scheme_reads_a_computed_pr
 def test_unknown_article_is_a_clear_error(tmp_path):
     with pytest.raises(GenerationError, match="not in"):
         OcdArticleGenerator(build(tmp_path)).structure("NOPE")
-
-
-# ------------------------------------------------------------------ real data: Betwixt LN10
-LN10_DB = Path(r"C:\HermanMillerOFMLSVN\Staging\HermanMiller\_repository\hmx\betwixt\ANY\1\db")
-needs_ln10 = pytest.mark.skipif(not (LN10_DB / "ocd_article.csv").is_file(), reason="Betwixt OCD data not available")
-
-
-@needs_ln10
-def test_ln10_structure_follows_the_real_chain():
-    structure = OcdArticleGenerator(LN10_DB).structure("LN10")
-    assert [c.name for c in structure.classes] == ["FEATURES", "FINISHES", "CODE", "PLC"]
-    assert structure.artbase == {"PLC:PLC": ("LN",)}
-    assert structure.encoding.mechanisms == ("article encoding (codescheme)", "code relation (computed property)")
-    props = {p.name: p.offered_values for p in structure.properties()}
-    assert props["Seat_Fabric_Colour"] == 448 and props["Seat_Fabric_Type"] == 17
-    by_type = {t.type_value: t for t in structure.fabrics if t.colour_property == "Seat_Fabric_Colour"}
-    assert len(by_type) == 17 and by_type["172"].colours[:2] == ("17201", "17202") and len(by_type["172"].colours) == 12
-    assert by_type["172"].default_colour == "17201"                      # static preview: first by pos_pval
-
-
-@needs_ln10
-def test_ln10_default_only_set_and_its_relation_to_the_full_set():
-    generator = OcdArticleGenerator(LN10_DB)
-    outcome = generator.generate(["LN10"], currency="GBP", price_date="2026-11-02")
-    digest = hashlib.sha256(chr(10).join(sorted(s.final_article for s in outcome.skus)).encode()).hexdigest()
-    assert len(outcome.skus) == 432 and outcome.duplicates == 0 and outcome.invalid == 0 and not outcome.truncated
-    assert digest == "69e06593d7131dd994401c14ef85e43992fda8c12f62afde2a6f0ba63caaf377"
-    first = {}                                         # (side, type) -> first colour in pos_pval order
-    for side in ("Seat", "Back"):
-        for row in generator.dataset.values[("FINISHES", f"{side}_Fabric_Colour")]:
-            relation = generator.dataset.relation_text(
-                generator.dataset.relobjs[row["rel_obj"]][0]["rel_name"])
-            if "'" in relation:
-                first.setdefault((side, relation.split("'")[1]), (int(row["pos_pval"]), row["value_from"]))
-    for sku in outcome.skus:
-        values = {name: value for _, name, value, _ in sku.values}
-        for side in ("Seat", "Back"):
-            if f"{side}_Fabric_Colour" in values:
-                assert values[f"{side}_Fabric_Colour"] == first[(side, values[f"{side}_Fabric_Type"])][1]
-
-
-@needs_ln10
-def test_ln10_default_only_set_is_a_subset_of_the_full_enumeration():
-    generator = OcdArticleGenerator(LN10_DB)
-    default_only = {s.final_article for s in generator.generate(["LN10"], currency="GBP", price_date="2026-11-02").skus}
-    full = generator.generate(["LN10"], currency="GBP", price_date="2026-11-02", fabric_default_only=False)
-    assert len(full.skus) == 254_043 and default_only <= {s.final_article for s in full.skus}

@@ -40,14 +40,14 @@ def _world(class_code="N", pdm_code="", two_values=False, second_class_empty=Fal
         values=[ClassValue(value_id="box:N", code=class_code, value="Not applicable")])])
     classes = [cls]
     mdb_classes = [{"com_ClassID": 1, "com_ClassName": "RY3XS_ATTRIBUTE", "com_PackageID": 10}]
-    mdb_properties = [{"com_PropertyID": 5, "com_ClassID": 1, "com_PropName": "Control_Box_A", "com_RelObjID": None}]
+    mdb_properties = [{"com_PropertyID": 5, "com_ClassID": 1, "com_PropName": "ControlBoxA", "com_RelObjID": None}]
     if second_class_empty:
         empty_cls = EngineeringClass(id="c2", name="RY3XS_OPTION", properties=[ClassPropertyAssignment(
             property_id="box", property_name="Control Box (A)",
             values=[ClassValue(value_id="box:N", code="", value="Not applicable")])])
         classes.append(empty_cls)
         mdb_classes.append({"com_ClassID": 2, "com_ClassName": "RY3XS_OPTION", "com_PackageID": 10})
-        mdb_properties.append({"com_PropertyID": 6, "com_ClassID": 2, "com_PropName": "Control_Box_A", "com_RelObjID": None})
+        mdb_properties.append({"com_PropertyID": 6, "com_ClassID": 2, "com_PropName": "ControlBoxA", "com_RelObjID": None})
     snapshot = SimpleNamespace(
         product=SimpleNamespace(id="p1"), properties=[box], options=[], property_values=[],
         option_values=[], engineering=SimpleNamespace(classes=classes))
@@ -77,7 +77,7 @@ def _world(class_code="N", pdm_code="", two_values=False, second_class_empty=Fal
         relation_value_ids.append("box:OTHER")
     rel = RelationObject(
         name="B_ControlBoxA_N", relation_name="BA_ControlBoxA_N", type_code="1", domain="C", order=100,
-        body="(SPECIFIED DeskType_A) AND (DeskType_A IN ('F'))", value_ids=relation_value_ids)
+        body="(SPECIFIED DeskTypeA) AND (DeskTypeA IN ('F'))", value_ids=relation_value_ids)
     context = SimpleNamespace(
         mdb_service=db, mdb_export_session_service=sessions,
         xocd_export_service=SimpleNamespace(

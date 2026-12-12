@@ -92,10 +92,10 @@ class AttributeToOptionTests(unittest.TestCase):
 
         [rel] = _pre(snap)
 
-        self.assertEqual(rel.name, "B_TOP_FINISH_A")
-        self.assertEqual(rel.relation_name, "BA_TOP_FINISH_A")
+        self.assertEqual(rel.name, "B_TopFinish_A")
+        self.assertEqual(rel.relation_name, "BA_TopFinish_A")
         self.assertEqual((rel.type_code, rel.domain, rel.order), ("1", "C", 100))
-        self.assertEqual(rel.body, "(SPECIFIED End_Leg_Type) AND (End_Leg_Type IN ('A'))")
+        self.assertEqual(rel.body, "(SPECIFIED EndLegType) AND (EndLegType IN ('A'))")
         self.assertEqual(rel.value_ids, ["top:T1", "top:T2"])
 
     def test_multiple_parent_values_of_one_attribute_share_one_object_with_in_list(self):
@@ -114,8 +114,8 @@ class AttributeToOptionTests(unittest.TestCase):
         self.assertEqual(
             [(r.name, r.body, r.value_ids) for r in rels],
             [
-                ("B_TOP_A", "(SPECIFIED Leg) AND (Leg IN ('A'))", ["top:T2"]),
-                ("B_TOP_A_B", "(SPECIFIED Leg) AND (Leg IN ('A', 'B'))", ["top:T1"]),
+                ("B_Top_A", "(SPECIFIED Leg) AND (Leg IN ('A'))", ["top:T2"]),
+                ("B_Top_A_B", "(SPECIFIED Leg) AND (Leg IN ('A', 'B'))", ["top:T1"]),
             ],
         )
         bound = [v for r in rels for v in r.value_ids]
@@ -173,7 +173,7 @@ class OptionToOptionTests(unittest.TestCase):
 
         [rel] = _pre(snap)
 
-        self.assertEqual(rel.name, "B_FABRIC_COLOUR_V26")
+        self.assertEqual(rel.name, "B_FabricColour_V26")
         self.assertEqual(rel.body, "(SPECIFIED Fabric) AND (Fabric IN ('V26'))")
         self.assertEqual(rel.value_ids, ["col:V2601", "col:V2602"])
 
@@ -333,7 +333,7 @@ class PreservationTests(unittest.TestCase):
 
         rebuilt = service.rebuild_relation_objects(snap)
 
-        self.assertEqual(sorted(r.name for r in rebuilt), ["B_Free", "B_TOP_A"])
+        self.assertEqual(sorted(r.name for r in rebuilt), ["B_Free", "B_Top_A"])
 
     def test_authored_flag_round_trips_through_serialization(self):
         rel = RelationObject(name="B_M", authored=True)
@@ -359,15 +359,15 @@ class ExportBindingTests(unittest.TestCase):
         )
 
         by_name = {row[3]: row[1] for row in obj_rows}
-        self.assertEqual(set(by_name), {"B_TOP_A", "B_TOP_B"})
-        self.assertEqual(value_relobj["top:T1"], by_name["B_TOP_A"])
-        self.assertEqual(value_relobj["top:T2"], by_name["B_TOP_A"])
-        self.assertEqual(value_relobj["top:T3"], by_name["B_TOP_B"])
+        self.assertEqual(set(by_name), {"B_Top_A", "B_Top_B"})
+        self.assertEqual(value_relobj["top:T1"], by_name["B_Top_A"])
+        self.assertEqual(value_relobj["top:T2"], by_name["B_Top_A"])
+        self.assertEqual(value_relobj["top:T3"], by_name["B_Top_B"])
         self.assertNotIn("leg:A", value_relobj)  # parents carry no precondition
         self.assertEqual(property_relobj, {})
         self.assertTrue(all(row[4:] == ["1", "C"] for row in obj_rows))
         bodies = {row[1]: row[3] for row in rel_rows}
-        self.assertEqual(bodies["B_TOP_A"], "(SPECIFIED Leg) AND (Leg IN ('A'))")
+        self.assertEqual(bodies["B_Top_A"], "(SPECIFIED Leg) AND (Leg IN ('A'))")
 
 
 class DisplayTests(unittest.TestCase):
@@ -381,11 +381,11 @@ class DisplayTests(unittest.TestCase):
         service, _ = _service()
 
         # Before anything is stored, the display reflects what export will bind.
-        self.assertEqual(service.relation_names_by_value(snap), {"top:T1": "B_TOP_A"})
+        self.assertEqual(service.relation_names_by_value(snap), {"top:T1": "B_Top_A"})
         self.assertEqual(snap.relation_objects, [])  # read-only
 
         service.rebuild_relation_objects(snap)
-        self.assertEqual(service.relation_names_by_value(snap), {"top:T1": "B_TOP_A"})
+        self.assertEqual(service.relation_names_by_value(snap), {"top:T1": "B_Top_A"})
 
     def test_imported_binding_wins_over_a_guess(self):
         top = _opt("top", "Top", ["T1"])

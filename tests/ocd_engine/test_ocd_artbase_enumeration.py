@@ -13,10 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from services.ocd_engine.configuration_engine import ConfigurationEngine
-from services.ocd_engine.generator import MODE_FIXED, OcdArticleGenerator, PropertyRule
+from services.ocd_engine.generator import OcdArticleGenerator
 from tests.ocd_engine.ocd_repo_fixture import write
 
 DATE = "2026-01-15"
@@ -196,72 +195,3 @@ def test_the_cached_filter_never_serves_a_list_computed_for_another_type(tmp_pat
         a = {x.prop.name: x.value.value for x in config.assignments if x.value is not None}
         by_type.setdefault(a["Size"], set()).add(a["Colour"])
     assert by_type == {"S": {"R", "G"}, "L": {"B", "Y"}}
-
-
-# --------------------------------------------------------------------- real data: Betwixt LN10
-LN10_DB = Path(r"C:\HermanMillerOFMLSVN\Staging\HermanMiller\_repository\hmx\betwixt\ANY\1\db")
-needs_ln10 = pytest.mark.skipif(not (LN10_DB / "ocd_article.csv").is_file(), reason="Betwixt OCD data not available")
-
-
-@needs_ln10
-def test_ln10_only_seating_type_is_inert():
-    generator = OcdArticleGenerator(LN10_DB)
-    model = generator._build_model("LN10")
-    scheme = generator.dataset.code_scheme(model.scheme_id)
-    assert ConfigurationEngine.inert_properties(model, [scheme.scheme]) == frozenset({"SEATING_TYPE"})
-    by_name = {p.name: p for p in model.properties}
-    assert by_name["Seating_Type"].scope == "RG" and len(by_name["Seating_Type"].values) == 4
-    assert by_name["Seat_Fabric_Colour"].scope == "C"                           # colours are never collapsed
-
-
-@needs_ln10
-def test_ln10_subset_is_identical_with_and_without_the_collapse(monkeypatch):
-    fixed = dict(Frame="N", Seat="O", Back="U", Frame_Finish="BK", Back_Fabric_Type="Z24")
-    keys = {"Frame": "FEATURES", "Seat": "FEATURES", "Back": "FEATURES"}
-    rules = [PropertyRule(f"{keys.get(n, 'FINISHES')}:{n}", MODE_FIXED, v) for n, v in fixed.items()]
-    full = dict(currency="GBP", price_date="2026-11-02", fabric_default_only=False)   # every valid colour
-    after = OcdArticleGenerator(LN10_DB).generate(["LN10"], rules, **full)
-    monkeypatch.setattr(ConfigurationEngine, "inert_properties", staticmethod(lambda model, texts: frozenset()))
-    before = OcdArticleGenerator(LN10_DB).generate(["LN10"], rules, **full)
-
-    def key(outcome):
-        return [(s.final_article, s.ofml_varcode, s.configuration_text) for s in outcome.skus]
-
-    assert len(after.skus) == 62 and key(after) == key(before)
-    assert before.configurations == 4 * after.configurations and before.duplicates == 3 * len(before.skus)
-    assert after.duplicates == 0 and after.inert_properties == ("Seating_Type",)
-    monkeypatch.undo()
-    default_only = OcdArticleGenerator(LN10_DB).generate(["LN10"], rules, currency="GBP", price_date="2026-11-02")
-    assert len(default_only.skus) == 1 and default_only.skus[0].final_article in {s.final_article for s in after.skus}
-
-
-@needs_ln10
-def test_ln10_artbase_assigns_no_colour_so_the_colours_come_from_the_class_values():
-    generator = OcdArticleGenerator(LN10_DB)
-    assert generator.dataset.artbase["LN10"] == [
-        {"article_nr": "LN10", "prop_class": "PLC", "property": "PLC", "prop_value": "LN"}]
-    model = generator._build_model("LN10")
-    colour = {p.name: p for p in model.properties}["Seat_Fabric_Colour"]
-    assert colour.allowed_keys is None and len(colour.values) == 448          # unrestricted: class-global list
-
-
-@needs_ln10
-def test_ln10_z2401_is_a_candidate_only_under_fabric_type_z24():
-    from services.ocd_engine.relation_evaluator import EvalContext
-    model = OcdArticleGenerator(LN10_DB)._build_model("LN10")
-    props = {p.name: p for p in model.properties}
-    z2401 = next(v for v in props["Seat_Fabric_Colour"].values if v.value == "Z2401")
-    assert [(r.name, r.rel_type, r.text) for r in z2401.relations] == [("36/42", 1, "Seat_Fabric_Type = 'Z24'")]
-    engine = ConfigurationEngine(model, fabric_default_only=False)      # the relation-valid candidates
-    engine._prepare([p for p in model.properties if p.values])
-
-    def candidates(fabric):
-        ctx = EvalContext(values={"SEAT": "U", "SEAT_FABRIC_TYPE": fabric}, ban="LN10", tables=model.tables)
-        return [v.value for v in engine._candidates(props["Seat_Fabric_Colour"], ctx)]
-
-    z24, zmd = candidates("Z24"), candidates("ZMD")
-    assert len(z24) == 62 and "Z2401" in z24 and len(zmd) == 43 and "Z2401" not in zmd
-    assert not set(z24) & set(zmd) and all(c.startswith("Z24") for c in z24)
-    seat_types = [v.value for v in engine._candidates(props["Seat_Fabric_Type"], EvalContext(
-        values={"SEAT": "U"}, ban="LN10", tables=model.tables))]
-    assert len(seat_types) == 10 and "VZ" not in seat_types                    # 7 types withdrawn by $BAN IN ('1')

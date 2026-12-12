@@ -41,7 +41,7 @@ def test_workspace_and_engineering_context_share_one_panel():
     assert page._repository_workspace._repository_status.maximumHeight() <= 24
     assert page._repository_workspace._repository_status.text().startswith("Not connected")
     assert page._repository_workspace._clear_repository_btn.isHidden()
-    assert page._product_context_empty.isVisible()
+    assert not page._product_context_empty.isHidden()  # page itself is never shown in tests
     assert page._product_context_form.isHidden()
     assert page._required_defaults_section.isHidden()
     assert page._repository_workspace._open_repository_btn.text() == "Open Workspace..."
@@ -240,7 +240,10 @@ def test_mdb_values_take_precedence_and_missing_values_use_marked_pdm_fallback()
     mdb_snapshot = Snapshot(product=mdb_product)
     mdb_snapshot.generation_program_label = "MDB Program"
     mdb_snapshot.export_manufacturer_override = "mdb-mf"
-    # Material is absent in MDB, so the PDM value is used as fallback.
+    # Snapshot defaults material to hmx/basics, so mark it explicitly absent in the MDB
+    # for the PDM fallback to apply.
+    mdb_snapshot.material_manufacturer_code = ""
+    mdb_snapshot.material_package_code = ""
 
     page._context.register_pdm_snapshot(pdm_snapshot)
     page._context.register_mdb_import_snapshot(mdb_snapshot)

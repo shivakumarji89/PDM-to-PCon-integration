@@ -55,6 +55,8 @@ def _service(monkeypatch, captured, target_for):
         def fetch_global_option_increment_prices(self, *a, program_code="", **k):
             captured.append(program_code)
             return [_row(target_for(program_code))]
+        def fetch_global_option_increment_prices_by_item(self, items, *a, **k):
+            return {i: self.fetch_global_option_increment_prices([i], *a, **k) for i in items}
 
     monkeypatch.setattr("services.pricing_service.PDMRepository", Repo)
     return service

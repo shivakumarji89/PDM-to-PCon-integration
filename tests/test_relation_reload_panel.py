@@ -26,24 +26,31 @@ def _record_loads(panel, monkeypatch):
     return calls
 
 
-def test_reload_button_is_shown_only_for_maintenance(app, monkeypatch):
+def test_reload_is_requested_only_in_maintenance(app, monkeypatch):
+    # The Reload action is a standard workflow header action (the panel has no button of its
+    # own); Pricing Relations calls the panel's _on_reload_relations. Development never reads PDM.
     fakes.install(monkeypatch)
     development = VarCondGenerationPanel(fakes.build_context(), maintenance_check=lambda: False)
-
-    assert development._reload_button.isHidden()
+    assert not hasattr(development, "_reload_button")
+    development_calls = _record_loads(development, monkeypatch)
+    development._on_reload_relations()
+    assert development_calls == []
 
     maintenance = _maintenance_panel(monkeypatch)
-    _record_loads(maintenance, monkeypatch)
+    maintenance_calls = _record_loads(maintenance, monkeypatch)
     maintenance.refresh_from_snapshot()
-    assert not maintenance._reload_button.isHidden()
+    assert maintenance._article_rows, "the Maintenance panel needs parent articles to reload"
+    maintenance._on_reload_relations()
+    assert maintenance_calls == [True]
 
 
-def test_clicking_reload_requests_a_refresh_from_pdm(app, monkeypatch):
+def test_reload_action_requests_a_refresh_from_pdm(app, monkeypatch):
     fakes.install(monkeypatch)
     panel = _maintenance_panel(monkeypatch)
     calls = _record_loads(panel, monkeypatch)
+    panel.refresh_from_snapshot()
 
-    panel._reload_button.click()
+    panel._on_reload_relations()
 
     assert calls == [True]
 
@@ -56,7 +63,8 @@ def test_navigation_never_requests_a_refresh(app, monkeypatch):
     panel.refresh_from_snapshot()
     panel.refresh_from_snapshot()
 
-    assert calls and not any(calls)           # only "load what is missing"
+    # Generation is user-triggered, so navigation neither refreshes nor loads anything.
+    assert not any(calls)
 
 
 def test_failed_reload_keeps_the_previous_relations_and_says_so(app, monkeypatch):

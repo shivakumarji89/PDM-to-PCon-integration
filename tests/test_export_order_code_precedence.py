@@ -152,9 +152,10 @@ def test_duplicate_code_collision_and_existing_dedup(tmp_path):                 
     assert [r["com_PropValPosition"] for r in data["values"]] == [100]
 
 
-def test_hash_code_is_written_as_the_pdm_code(tmp_path):
+def test_hash_flag_is_stripped_from_the_pdm_code_on_export(tmp_path):
+    # The trailing "#" is a PDM flag, not part of the exported code (normalize_value_code, Class Creation export rules).
     data, _ = _export(tmp_path, [_pv("v1", "1FD#", OC)], [_cv("v1", "ZZ")])
-    assert _codes(data) == ["1FD#"]
+    assert _codes(data) == ["1FD"]
 
 
 def test_class_values_are_not_modified_by_export(tmp_path):

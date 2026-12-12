@@ -165,12 +165,27 @@ class Dialogs:
 
     def __init__(self, monkeypatch):
         self.messages = []
+        self.prompts = []       # modal QMessageBox instances answered by ``_answer_modal``
         for kind in ("information", "warning", "critical"):
             monkeypatch.setattr(
                 QMessageBox, kind,
                 staticmethod(lambda parent, title, text, *a, _kind=kind, **k:
                              self.messages.append((_kind, title, text))),
             )
+        # The article export asks two modal ``QMessageBox.exec()`` questions: "Continue to
+        # preview" (first export) and the post-preview write choice. Accept each
+        # immediately so neither can block the GUI thread.
+        monkeypatch.setattr(QMessageBox, "exec", lambda box: self._answer_modal(box))
+
+    ACCEPT = ("Continue to preview", "Export Articles", "Overwrite")
+
+    def _answer_modal(self, box):
+        self.prompts.append(box.text())
+        for button in box.buttons():
+            if button.text() in self.ACCEPT:
+                button.click()
+                break
+        return 0
 
     def last(self):
         return self.messages[-1] if self.messages else None
@@ -480,8 +495,12 @@ def _articles_window(window, monkeypatch, tmp_path, *, template=True):
     info = {"ocd_path": str(source), "is_template": template, "name": "seating"}
     monkeypatch.setattr(type(window._context), "maintenance_repository_info", property(lambda self: info))
     events = []
-    session = SimpleNamespace(mdb_path=str(tmp_path / "out" / "pcr_data_com_ocd.mdb"))
+    out_mdb = tmp_path / "out" / "pcr_data_com_ocd.mdb"
+    out_mdb.parent.mkdir(exist_ok=True)
+    out_mdb.write_bytes(b"x")           # WorkflowMdbExportService validates that the session MDB exists
+    session = SimpleNamespace(mdb_path=str(out_mdb), product_key="p1", package_id="pkg")
     sessions = SimpleNamespace(
+        product_key=lambda snapshot: "p1",
         get_active=lambda snapshot: None,
         discard=lambda snapshot: None,
         initialize=lambda snapshot, directory, template_path: events.append(
@@ -490,13 +509,28 @@ def _articles_window(window, monkeypatch, tmp_path, *, template=True):
             ("attach", on_gui_thread(), source_mdb, template_kind)) or session,
     )
 
-    def export_to_session(snapshot, active_session, ids):
-        events.append(("export", on_gui_thread(), snapshot, active_session, set(ids)))
+    window.export_order = order = []     # every stage, including the read-only preview
+
+    def export_to_session(snapshot, active_session, ids=None, selected_article_ids=None, dry_run=False, **options):
+        chosen = set(selected_article_ids if selected_article_ids is not None else ids or ())
+        if dry_run:                      # read-only destination preview before the write
+            order.append("preview")
+            return {"ok": True, "articles": len(chosen), "existing": 0, "inserted": len(chosen)}
+        order.append("export")
+        events.append(("export", on_gui_thread(), snapshot, active_session, chosen))
         return {"ok": True, "inserted": 2, "updated": 1, "skipped": 0, "schemes_created": 2, "warnings": ["w1"]}
 
     articles = SimpleNamespace(export_to_session=export_to_session)
     _install(monkeypatch, window, "mdb_export_session_service", sessions)
     _install(monkeypatch, window, "article_mdb_export_service", articles)
+    # The window drives the exporter through WorkflowMdbExportService, which builds its own
+    # specialist service: hand it the stub instead of a real ArticleMdbExportService.
+    from services.workflow_mdb_export_service import WorkflowMdbExportService
+    monkeypatch.setattr(WorkflowMdbExportService, "_service", lambda self, workflow: articles)
+    # The Product page refreshes its "required defaults" panel from the (fake) repository MDB
+    # above, which starts a real MDB-reading worker the Articles export does not care about.
+    from services.product_mdb_export_service import ProductMdbExportService
+    monkeypatch.setattr(ProductMdbExportService, "required_default_items", lambda self, *a, **k: [])
     return events, session
 
 
@@ -509,7 +543,10 @@ def test_article_export_prepares_then_exports_in_the_original_order(window, monk
     window._on_export_articles_to_mdb({"a1", "a2"})
     assert pump(lambda: dialogs.messages and not window._exports().busy)
 
-    kinds = [e[0] for e in events] + [c[0] for c in window.calls]
+    assert len(dialogs.prompts) == 2, dialogs.messages
+    assert "No active product MDB session" in dialogs.prompts[0] and "Export preview" in dialogs.prompts[1]
+    # prepare -> (standardise) -> read-only preview -> write, in that order
+    assert [e[0] for e in events][0] == "initialize" and window.export_order == ["preview", "export"]
     assert [e[:2] for e in events] == [("initialize", False), ("export", False)]
     assert events[0][2:] == (str(tmp_path / "out"), str(tmp_path / "ocd.mdb"))
     # standardisation happens between preparing the MDB and exporting, on the GUI thread
