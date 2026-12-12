@@ -110,9 +110,20 @@ QGroupBox::title {
 }
 
 /* ---- Inputs ---- */
+/* Every standard interactive control shares one physical height.
+ * Widths remain contextual; height never varies by page or toolbar. */
+QPushButton,
+QToolButton,
 QLineEdit,
-QComboBox {
-    padding: @INPUT_PADDING_Y@px @INPUT_PADDING_X@px;
+QComboBox,
+QSpinBox,
+QDoubleSpinBox,
+QDateEdit,
+QTimeEdit,
+QDateTimeEdit {
+    min-height: @CONTROL_HEIGHT@px;
+    max-height: @CONTROL_HEIGHT@px;
+    padding: 0 @INPUT_PADDING_X@px;
     border: 1px solid #D4DCE4;
     border-radius: 6px;
     background-color: #ffffff;
@@ -153,13 +164,14 @@ QComboBox QAbstractItemView {
 
 /* ---- Buttons ---- */
 QPushButton {
-    padding: @BUTTON_PADDING_Y@px @BUTTON_PADDING_X@px;
+    min-height: @CONTROL_HEIGHT@px;
+    max-height: @CONTROL_HEIGHT@px;
+    padding: 0 @BUTTON_PADDING_X@px;
     border: 1px solid #D4DCE4;
     border-radius: 6px;
     background-color: #ffffff;
     color: #1B2433;
     font-weight: 600;
-    min-height: @BUTTON_MIN_HEIGHT@px;
 }
 
 QPushButton:hover {
