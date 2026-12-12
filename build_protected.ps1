@@ -23,7 +23,7 @@ if ($LASTEXITCODE -ne 0) { throw "Unsupported Python version. Use Python 3.12.x.
 
 python -c "import nuitka, PySide6, pyodbc"
 if ($LASTEXITCODE -ne 0) {
-    throw "Build dependencies are missing. Run: python -m pip install -r requirements.txt -r requirements-build.txt"
+    throw "Build dependencies are missing. Run: python -m pip install -r requirements.txt -r requirements-protected-build.txt"
 }
 
 $OutputDir = Join-Path $Root "build/nuitka/$Mode"
