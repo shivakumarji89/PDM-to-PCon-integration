@@ -631,7 +631,7 @@ class ModuleHomePage(QWidget):
         selector.setParent(self)
         selector.setMinimumWidth(112)
         selector.setMaximumWidth(150)
-        selector.setFixedHeight(28)
+        selector.setFixedHeight(CONTROL_HEIGHT)
         selector.setToolTip("Select the active PDM database")
         self._pdm_controls_layout.insertWidget(0, selector)
 
