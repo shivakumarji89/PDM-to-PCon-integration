@@ -1058,11 +1058,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     Qt.ItemDataRole.UserRole,
                     ("mk_metadata", prop_name, list(codes)),
                 )
+                # Reserved metadata is mandatory in every MDB export. Show it
+                # as included by default, but do not allow the user to exclude it.
                 prop_item.setFlags(
-                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                    Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable
                 )
+                prop_item.setCheckState(Qt.CheckState.Checked)
                 prop_item.setToolTip(
-                    "Read-only MDB grouping metadata Property. Values are Base Article codes."
+                    "Mandatory MDB grouping metadata. Always included in MDB export; "
+                    "this selection cannot be cleared. Values are Base Article codes."
                 )
                 self._attr_master.setItem(row, 0, prop_item)
                 display_cells = (str(len(codes)), "C", "Configuration", "", "")
