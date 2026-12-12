@@ -57,7 +57,7 @@ class _HeaderIcon(QWidget):
     def __init__(self, kind: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._kind = kind
-        self.setFixedSize(22, 22)
+        self.setFixedSize(theme.ICON_STATUS, theme.ICON_STATUS)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         p = QPainter(self)
@@ -103,7 +103,7 @@ class StatusIndicator(QWidget):
         top = QHBoxLayout()
         top.setSpacing(5)
         self._dot = QFrame(self)
-        self._dot.setFixedSize(8, 8)
+        self._dot.setFixedSize(theme.STATUS_DOT_SIZE, theme.STATUS_DOT_SIZE)
         self.name_label = label(name, "helper", theme.WB_NAVY, weight=700, parent=self)
         top.addWidget(self._dot, 0, Qt.AlignmentFlag.AlignVCenter)
         top.addWidget(self.name_label)
@@ -144,7 +144,7 @@ class AppHeaderBar(QFrame):
         title = label("MK Product Workbench", "app_title", theme.WB_NAVY, size=19, parent=self)
         rule = QFrame(self)
         rule.setObjectName("wfBrandRule")
-        rule.setFixedSize(34, 3)
+        rule.setFixedSize(theme.HEADER_RULE_WIDTH, theme.HEADER_RULE_HEIGHT)
         rule.setStyleSheet(f"QFrame#wfBrandRule {{ background: {theme.WB_GREEN}; border: none; border-radius: 1px; }}")
         brand.addWidget(title)
         brand.addWidget(rule)
@@ -244,7 +244,7 @@ class _StepRow(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(self._height_for(230))  # rows never compress; the list scrolls instead
+        self.setFixedHeight(self._height_for(theme.NAV_SIDEBAR_BASE_HEIGHT))  # rows never compress; the list scrolls instead
         self.setAccessibleName(title)
 
     @property
@@ -496,7 +496,7 @@ class _BulbIcon(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(30, 30)
+        self.setFixedSize(theme.ICON_ACTION, theme.ICON_ACTION)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         p = QPainter(self)
@@ -712,7 +712,7 @@ class DetailTabs(QTabWidget):
         self.setStyleSheet(
             f"QTabWidget#wfDetailTabs::pane {{ border: none; border-top: 1px solid {theme.WB_BORDER}; "
             f"background: {theme.WB_SURFACE}; top: -1px; }} "
-            f"QTabBar::tab {{ background: transparent; color: {theme.WB_TEXT_SECONDARY}; padding: 7px 16px; "
+            f"QTabBar::tab {{ background: transparent; color: {theme.WB_TEXT_SECONDARY}; padding: {theme.TAB_PADDING_Y}px {theme.TAB_PADDING_X}px; "
             f"border: none; border-bottom: 2px solid transparent; font-weight: 600; font-size: 13px; }} "
             f"QTabBar::tab:selected {{ color: {theme.WB_GREEN_DARK}; border-bottom: 2px solid {theme.WB_GREEN}; }} "
             f"QTabBar::tab:hover:!selected {{ color: {theme.WB_NAVY}; }}"
