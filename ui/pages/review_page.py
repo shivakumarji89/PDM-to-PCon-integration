@@ -655,8 +655,10 @@ class ReviewPage(BasePage):
         return box
 
     def _on_check_mdb(self) -> None:
-        from PySide6.QtWidgets import QFileDialog, QInputDialog
+        from PySide6.QtWidgets import QFileDialog
 
+        if getattr(self, "_recon_task", None) is not None:
+            return  # a check is already running
         xocd = QFileDialog.getExistingDirectory(
             self, "Select your XOCD package folder (source of truth)"
         )
@@ -668,10 +670,23 @@ class ReviewPage(BasePage):
         if not repo:
             return
         svc = self._context.mdb_reconcile_service
-        # The XOCD holds ALL products; scope to the one series this repo folder is
-        # for, so other series are never flagged as removed.
-        programs = svc.xocd_programs(xocd)
-        program = svc._detect_program(xocd, repo) or (programs[0] if programs else None)
+
+        def detect(emit):
+            # The XOCD holds ALL products; scope to the one series this repo folder is
+            # for, so other series are never flagged as removed. (Reads xocd_price.csv.)
+            emit("Reading the XOCD series list...")
+            programs = svc.xocd_programs(xocd)
+            emit("Matching the repository folder to an XOCD series...")
+            program = svc._detect_program(xocd, repo) or (programs[0] if programs else None)
+            return programs, program
+
+        self._run_reconcile_stage(
+            "Check MDB for changes", detect,
+            lambda found: self._reconcile_after_detect(xocd, repo, *found))
+
+    def _reconcile_after_detect(self, xocd, repo, programs, program) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
         if len(programs) > 1:
             idx = programs.index(program) if program in programs else 0
             chosen, ok = QInputDialog.getItem(
@@ -682,16 +697,46 @@ class ReviewPage(BasePage):
             if not ok:
                 return
             program = chosen
-        try:
-            report = svc.reconcile_repo(xocd, repo, program=program)
-        except Exception as error:  # read failure
-            self._recon_status.setText(f"Reconcile failed: {error}")
+        svc = self._context.mdb_reconcile_service
+
+        def reconcile(emit):
+            emit("Comparing the repository output with the XOCD package...")
+            return svc.reconcile_repo(xocd, repo, program=program)
+
+        def show(report) -> None:
+            note = ("  " + " ".join(report.notes)) if report.notes else ""
+            self._recon_status.setText(f"[{report.program or '?'}] {report.summary()}{note}")
+            self._recon_status.setStyleSheet("")
+            self._show_recon_dialog(xocd, report)
+
+        self._run_reconcile_stage("Check MDB for changes", reconcile, show)
+
+    def _run_reconcile_stage(self, title: str, work, done) -> None:
+        """Run one file-reading stage of the MDB check on a worker behind a status popup."""
+        from ui.widgets.busy_popup import BusyPopup
+        from ui.workers.background_task import ReportedTask
+
+        popup = BusyPopup(title, self)
+        popup.show_centered()
+        self._recon_btn.setEnabled(False)
+        task = self._recon_task = ReportedTask(self)
+
+        def end() -> None:
+            self._recon_task = None
+            popup.close()
+            popup.deleteLater()
+            self._recon_btn.setEnabled(True)
+
+        def finished(result) -> None:
+            end()
+            done(result)
+
+        def failed(message: str) -> None:
+            end()
+            self._recon_status.setText(f"Reconcile failed: {message}")
             self._recon_status.setStyleSheet(f"color: {theme.COLOR_WARNING};")
-            return
-        note = ("  " + " ".join(report.notes)) if report.notes else ""
-        self._recon_status.setText(f"[{report.program or '?'}] {report.summary()}{note}")
-        self._recon_status.setStyleSheet("")
-        self._show_recon_dialog(xocd, report)
+
+        task.start(work, finished=finished, failed=failed, cancelled=failed, progress=popup.set_status)
 
     def _show_recon_dialog(self, folder, report) -> None:
         from PySide6.QtWidgets import (

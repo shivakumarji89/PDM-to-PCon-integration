@@ -208,14 +208,94 @@ class ArticleMdbExportService(BaseService):
             merge_existing=merge_existing,
             odb_values_by_base=odb_values_by_base,
         )
-        if not result.get("ok") or dry_run:
+        if not result.get("ok"):
+            return result
+
+        # The read-only Articles preview must include the reserved metadata
+        # Article as a separate system record. It is not one of the user's
+        # selected product Articles and must not affect their selected/new counts.
+        if dry_run:
+            try:
+                from services.mdb_grouping_metadata_export_service import MdbGroupingMetadataExportService
+
+                metadata_data = self.context.mdb_service.read_tables(session.mdb_path, {
+                    "articles": "SELECT com_ArticleID, com_ArticleCode, com_PackageID, com_CodeSchemeID, com_TransferFilterString FROM tCOMd_Article",
+                    "classes": "SELECT com_ClassID, com_ClassName, com_PackageID FROM tCOMd_Class",
+                    "article_classes": "SELECT com_ArticleClassID, com_ArticleID, com_ClassID FROM tCOMd_ArticleClass",
+                    "schemes": "SELECT com_CodeSchemeID, com_CodeSchemeName, com_CodeSchemeBody, com_PackageID FROM tCOMd_CodeScheme",
+                    "properties": "SELECT com_PropertyID, com_ClassID, com_PropName, com_PropInfoPicPrefix FROM tCOMd_Property",
+                    "values": "SELECT com_ValueID, com_PropertyID, com_PropValueFrom FROM tCOMd_PropValue",
+                })
+                grouping_entries = self.context.xocd_export_service.base_code_entries(snapshot)
+                metadata_plan = MdbGroupingMetadataExportService(self.context).build_plan(
+                    snapshot, grouping_entries, session.package_id, session, metadata_data
+                )
+                result["grouping_metadata"] = metadata_plan["counts"]
+                result["grouping_metadata_preview"] = {
+                    "article": "Existing" if not metadata_plan["counts"].get("metadata_article_created", 0) else "New",
+                    "groups": metadata_plan["counts"].get("groups", 0),
+                    "properties_to_insert": metadata_plan["counts"].get("properties_inserted", 0),
+                    "values_to_insert": metadata_plan["counts"].get("values_inserted", 0),
+                }
+            except Exception as exc:
+                return {**result, "ok": False,
+                        "error": f"Could not preview reserved grouping metadata Article: {exc}"}
             return result
 
         session.article_map.update(result.pop("_article_map"))
         session.scheme_map.update(result.pop("_scheme_map"))
+
+        # Grouping metadata belongs to the Articles export foundation: once the
+        # Base Article rows exist, persist the Product Range -> Base Article map
+        # in the same product MDB. This is intentionally independent of whether
+        # Class Creation has been run yet.
+        try:
+            from services.mdb_grouping_metadata_export_service import MdbGroupingMetadataExportService
+
+            db = self.context.mdb_service
+            metadata_data = db.read_tables(session.mdb_path, {
+                "articles": "SELECT com_ArticleID, com_ArticleCode, com_PackageID, com_CodeSchemeID, com_TransferFilterString FROM tCOMd_Article",
+                "classes": "SELECT com_ClassID, com_ClassName, com_PackageID FROM tCOMd_Class",
+                "article_classes": "SELECT com_ArticleClassID, com_ArticleID, com_ClassID FROM tCOMd_ArticleClass",
+                "schemes": "SELECT com_CodeSchemeID, com_CodeSchemeName, com_CodeSchemeBody, com_PackageID FROM tCOMd_CodeScheme",
+                "properties": "SELECT com_PropertyID, com_ClassID, com_PropName, com_PropInfoPicPrefix FROM tCOMd_Property",
+                "values": "SELECT com_ValueID, com_PropertyID, com_PropValueFrom FROM tCOMd_PropValue",
+            })
+            grouping_entries = self.context.xocd_export_service.base_code_entries(snapshot)
+            metadata_plan = MdbGroupingMetadataExportService(self.context).build_plan(
+                snapshot, grouping_entries, session.package_id, session, metadata_data
+            )
+            service = MdbGroupingMetadataExportService(self.context)
+            if metadata_plan["operations"]:
+                metadata_batch = db.execute_batch(
+                    session.mdb_path, metadata_plan["operations"], transaction=True
+                )
+                if not metadata_batch.ok:
+                    raise RuntimeError(metadata_batch.first_error() or "MDB grouping metadata transaction failed.")
+            service.persist_recovered_prototypes(session, metadata_plan)
+            problems = service.verify_readback(session.mdb_path, metadata_plan, session.package_id)
+            if problems:
+                raise RuntimeError("read-back validation failed: " + "; ".join(problems))
+            result["grouping_metadata"] = metadata_plan["counts"]
+        except Exception as exc:
+            # Article rows have already been committed and verified. Preserve the
+            # session identity map and report the separate metadata failure clearly.
+            sessions.record_workflow(session, self.WORKFLOW, {
+                "inserted": result["inserted"], "updated": result["updated"],
+                "skipped": result["skipped"], "schemes_created": result["schemes_created"],
+                "grouping_metadata_error": str(exc),
+            })
+            try:
+                sessions.save(session)
+            except OSError:
+                pass
+            return {**result, "ok": False,
+                    "error": f"Articles were exported, but grouping metadata could not be exported: {exc}"}
+
         sessions.record_workflow(session, self.WORKFLOW, {
             "inserted": result["inserted"], "updated": result["updated"],
             "skipped": result["skipped"], "schemes_created": result["schemes_created"],
+            "grouping_metadata": result.get("grouping_metadata", {}),
         })
         try:
             sessions.save(session)

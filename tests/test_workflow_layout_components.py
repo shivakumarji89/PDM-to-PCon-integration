@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTableWidget
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTableWidget, QToolButton
 
 from models.maintenance_snapshot import MaintenanceAlignment
 from services.maintenance_parity_service import DIFFERENT, MATCH, ParityDifference, ParityReport
@@ -114,6 +114,27 @@ def test_button_roles_and_actionbar_keep_signals(app):
     assert a.property("wfRole") == "secondary"
 
 
+def test_button_roles_standardize_push_and_tool_buttons(app):
+    push = QPushButton("Export")
+    split = QToolButton()
+    set_button_role(push, "secondary")
+    set_button_role(split, "secondary")
+
+    for button in (push, split):
+        style = button.styleSheet()
+        assert button.property("wfRole") == "secondary"
+        assert "min-height: 28px" in style
+        assert "max-height: 28px" in style
+        assert "padding: 0 12px" in style
+        assert "border-radius: 6px" in style
+        assert button.height() == theme.CONTROL_HEIGHT
+        assert button.minimumHeight() == theme.CONTROL_HEIGHT
+        assert button.maximumHeight() == theme.CONTROL_HEIGHT
+
+    assert "QPushButton, QToolButton" in push.styleSheet()
+    assert "QToolButton::menu-button" in split.styleSheet()
+
+
 def test_card_row_reflows_without_clipping(app):
     from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -134,6 +155,17 @@ def test_card_row_reflows_without_clipping(app):
     app.processEvents()
     assert row.columns() == 1
     assert row.width() >= 150
+
+
+def test_workflow_headers_share_fixed_height(app):
+    from ui.components.workflow_layout import WorkflowHeader
+
+    standard = WorkflowHeader("Product", "Open and engineer a product from the PDM hierarchy.")
+    articles = WorkflowHeader("Articles", "Reduce articles: split base and remaining, edit reduced article and long text.")
+    assert standard.height() == theme.WORKFLOW_HEADER_HEIGHT
+    assert articles.height() == theme.WORKFLOW_HEADER_HEIGHT
+    assert standard.minimumHeight() == articles.minimumHeight() == theme.WORKFLOW_HEADER_HEIGHT
+    assert standard.maximumHeight() == articles.maximumHeight() == theme.WORKFLOW_HEADER_HEIGHT
 
 
 def test_basepage_uses_shared_page_frame_by_default(app):
@@ -171,6 +203,30 @@ def test_shared_toolbar_uses_full_available_width(app):
 
     row = SharedSourceToolbarRow(None, toolbar)
     assert row.layout().stretch(0) == 1
+
+
+def test_shared_toolbar_standardizes_all_editor_variants(app):
+    from PySide6.QtWidgets import (
+        QComboBox, QDateEdit, QDateTimeEdit, QDoubleSpinBox, QLineEdit, QTimeEdit, QSpinBox,
+    )
+    from ui.components.shared_toolbar import SharedToolbar, standardize_toolbar_controls
+
+    toolbar = SharedToolbar()
+    controls = [
+        QLineEdit(toolbar), QComboBox(toolbar), QSpinBox(toolbar),
+        QDoubleSpinBox(toolbar), QDateEdit(toolbar), QTimeEdit(toolbar),
+        QDateTimeEdit(toolbar), QPushButton("Apply", toolbar), QToolButton(toolbar),
+    ]
+    for control in controls:
+        toolbar.controls_layout.addWidget(control)
+    standardize_toolbar_controls(toolbar)
+
+    assert all(control.height() == theme.CONTROL_HEIGHT for control in controls)
+    assert all(
+        control.minimumHeight() == theme.CONTROL_HEIGHT
+        and control.maximumHeight() == theme.CONTROL_HEIGHT
+        for control in controls
+    )
 
 
 def test_workflow_page_toolbar_expands_to_shared_width(app):

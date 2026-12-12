@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QAbstractItemView,
-    QAbstractSpinBox,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -42,7 +41,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QTableWidget,
     QTableWidgetItem,
-    QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -54,7 +52,7 @@ from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
 from core.enums import WorkflowStep
 from core.engines.status import warnings_text
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QIntValidator
 from services.article_removal_service import ArticleRemovalService
 from services.engineering.base_identity import (
     SOURCE_OVERRIDE,
@@ -254,46 +252,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._search, 1)
 
         base_label = QLabel("Base:", box)
-        self._base_len_spin = QSpinBox(box)
-        self._base_len_spin.setRange(0, 999)
-        self._base_len_spin.setValue(0)
+        self._base_len_spin = QLineEdit(box)
+        self._base_len_spin.setValidator(QIntValidator(0, 999, self._base_len_spin))
+        self._base_len_spin.setMaxLength(3)
+        self._base_len_spin.setText("0")
+        self._base_len_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._base_len_spin.setMinimumWidth(72)
         self._base_len_spin.setMaximumWidth(72)
-        self._base_len_spin.setAccelerated(True)
-        self._base_len_spin.setKeyboardTracking(False)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._base_len_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         self._base_len_spin.setToolTip(
-            "Base length to apply to checked article rows. Type a value or use "
-            "the adjacent up/down controls, then click Apply."
+            "Enter a base length from 0 to 999, then click Apply. "
+            "The value applies to checked rows and selected rows."
         )
-        self._base_len_stepper = QWidget(box)
-        self._base_len_stepper.setFixedSize(20, CONTROL_HEIGHT)
-        step_layout = QVBoxLayout(self._base_len_stepper)
-        step_layout.setContentsMargins(0, 0, 0, 0)
-        step_layout.setSpacing(0)
-        self._base_len_up = QToolButton(self._base_len_stepper)
-        self._base_len_up.setText("▴")
-        self._base_len_up.setToolTip("Increase base length")
-        self._base_len_up.setAutoRepeat(True)
-        self._base_len_up.clicked.connect(self._base_len_spin.stepUp)
-        self._base_len_down = QToolButton(self._base_len_stepper)
-        self._base_len_down.setText("▾")
-        self._base_len_down.setToolTip("Decrease base length")
-        self._base_len_down.setAutoRepeat(True)
-        self._base_len_down.clicked.connect(self._base_len_spin.stepDown)
-        for step_button in (self._base_len_up, self._base_len_down):
-            step_button.setProperty("toolbarControlHeightExempt", True)
-            step_button.setFixedSize(20, CONTROL_HEIGHT // 2)
-            step_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        step_layout.addWidget(self._base_len_up)
-        step_layout.addWidget(self._base_len_down)
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
-        layout.addWidget(self._base_len_stepper)
 
         self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setToolTip("Apply base length to selected article rows only.")
+        self._apply_len_btn.setFixedWidth(52)
+        self._apply_len_btn.setToolTip("Apply the entered base length to checked and/or selected article rows.")
         self._apply_len_btn.clicked.connect(self._on_apply_base_length)
         layout.addWidget(self._apply_len_btn)
 
@@ -776,7 +752,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         base_label = loose[loose.index(self._base_len_spin) - 1]
         group_defs = (
             [self._search],
-            [base_label, self._base_len_spin, self._base_len_stepper, self._apply_len_btn],
+            [base_label, self._base_len_spin, self._apply_len_btn],
             [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
@@ -1236,7 +1212,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             getattr(self, name, None)
             for name in (
                 "_apply_len_btn", "_components_btn", "_base_len_spin",
-                "_base_len_up", "_base_len_down", "_table",
+                "_table",
             )
         ]
 
@@ -1257,6 +1233,139 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = snapshot or self._context.active_snapshot
         if snapshot is not None:
             self._validation_cache.pop(id(snapshot), None)
+
+    def _on_grouping_metadata_preview(self) -> None:
+        """Show the exact grouping metadata that the MDB exporter will persist.
+
+        This is a read-only PDM-side preview. It deliberately shares the
+        metadata export service's grouping resolver so the preview and export
+        cannot drift into separate interpretations of the grouping settings.
+        """
+        from PySide6.QtWidgets import QAbstractItemView
+        from services.mdb_grouping_metadata_export_service import (
+            MdbGroupingMetadataExportService,
+        )
+
+        snapshot = self._context.active_snapshot
+        if snapshot is None or snapshot.product is None:
+            QMessageBox.information(
+                self, "Grouping Metadata Preview", "Load a PDM product first."
+            )
+            return
+
+        xocd = getattr(self._context, "xocd_export_service", None)
+        if xocd is None:
+            QMessageBox.warning(
+                self, "Grouping Metadata Preview",
+                "The Base Article resolver is not available.",
+            )
+            return
+
+        try:
+            entries = xocd.base_code_entries(snapshot)
+            groups = MdbGroupingMetadataExportService._groups(snapshot, entries)
+            article_ids = {
+                str(article.id) for article in (getattr(snapshot, "articles", []) or [])
+                if getattr(article, "id", None) is not None
+            }
+            missing_articles = [
+                str(article_id) for article_id, _base in entries
+                if str(article_id) not in article_ids
+            ]
+            unresolved = [
+                str(article_id) for article_id, base in entries
+                if not str(base or "").strip()
+            ]
+            normalized: dict[str, str] = {}
+            collisions: list[str] = []
+            for group_name in groups:
+                prop_name = xocd._prop_ident(group_name)
+                key = prop_name.casefold()
+                previous = normalized.get(key)
+                if previous is not None and previous != group_name:
+                    collisions.append(
+                        f"'{previous}' and '{group_name}' both normalize to '{prop_name}'."
+                    )
+                normalized[key] = group_name
+            value_count = sum(len(codes) for codes in groups.values())
+            unique_codes = {
+                code for codes in groups.values() for code in codes
+            }
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Grouping Metadata Preview",
+                f"Could not build the grouping preview: {exc}",
+            )
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Grouping Metadata Preview — PDM")
+        dialog.resize(900, 620)
+        layout = QVBoxLayout(dialog)
+        summary = QLabel(
+            f"<b>{len(groups):,}</b> grouping Properties"
+            f" &nbsp; | &nbsp; <b>{value_count:,}</b> Base Article values"
+            f" &nbsp; | &nbsp; <b>{len(unique_codes):,}</b> unique Base Articles",
+            dialog,
+        )
+        layout.addWidget(summary)
+
+        table = QTableWidget(len(groups), 3, dialog)
+        table.setHorizontalHeaderLabels(
+            ["Grouping Property", "Base Article Count", "Base Article Codes"]
+        )
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setAlternatingRowColors(True)
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.Stretch
+        )
+        for row, (group_name, codes) in enumerate(groups.items()):
+            prop_name = xocd._prop_ident(group_name)
+            cells = (
+                QTableWidgetItem(prop_name),
+                QTableWidgetItem(f"{len(codes):,}"),
+                QTableWidgetItem(", ".join(codes)),
+            )
+            for column, item in enumerate(cells):
+                table.setItem(row, column, item)
+        layout.addWidget(table, 1)
+
+        issues = []
+        if not groups:
+            issues.append("No grouping Properties were generated.")
+        if missing_articles:
+            issues.append(
+                f"{len(missing_articles)} source Article reference(s) do not exist "
+                f"in the active PDM snapshot: {', '.join(missing_articles[:8])}."
+            )
+        if unresolved:
+            issues.append(
+                f"{len(unresolved)} source Article(s) have no resolved Base Article: "
+                f"{', '.join(unresolved[:8])}."
+            )
+        if collisions:
+            issues.extend(collisions)
+        if not issues:
+            issues.append("Validation passed. No duplicate normalized names or missing Base Articles found.")
+        validation = QLabel("\n".join(issues), dialog)
+        validation.setWordWrap(True)
+        validation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(validation)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        buttons.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dialog.accept)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def _collect_rows(self) -> list[tuple]:
         """Build (family, member, article) rows from the engineering hierarchy.
@@ -1923,6 +2032,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
     def _populate(self, rows: list[tuple]) -> None:
+        # Reconcile Text once per populate instead of once per row (was O(rows x snapshot)
+        # on the GUI thread and froze large project opens).
+        self._artshort_batch = self._context.engineering_text_service.begin_artshort_batch(
+            self._context.active_snapshot)
+        self._english_candidate_index = self._build_english_candidate_index(
+            self._context.active_snapshot)
+        try:
+            self._populate_rows(rows)
+        finally:
+            self._artshort_batch = None
+            self._english_candidate_index = None
+
+    def _populate_rows(self, rows: list[tuple]) -> None:
         self._populating = True
         self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
@@ -1970,6 +2092,49 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._populate_grouped(group_rows)
             else:
                 self._populate_individual(group_rows)
+        # The reserved metadata Article is displayed as an informational row only.
+        # It is not part of the PDM snapshot, export selection, or product Article set.
+        from services.mdb_grouping_metadata_export_service import METADATA_CODE
+        snapshot = self._context.active_snapshot
+        metadata_groups = {}
+        if snapshot is not None and self.is_mdb_view():
+            metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
+        elif snapshot is not None:
+            xocd = getattr(self._context, "xocd_export_service", None)
+            if xocd is not None:
+                try:
+                    from services.mdb_grouping_metadata_export_service import (
+                        MdbGroupingMetadataExportService,
+                    )
+                    metadata_groups = MdbGroupingMetadataExportService._groups(
+                        snapshot, xocd.base_code_entries(snapshot)
+                    )
+                except Exception:
+                    metadata_groups = {}
+        if metadata_groups:
+            metadata_row = self._table.rowCount()
+            self._table.insertRow(metadata_row)
+            metadata_values = {
+                _COL_SOURCE: METADATA_CODE,
+                _COL_SHORT: "Reserved grouping metadata (not a product Article)",
+                _COL_SCHEME: METADATA_CODE,
+            }
+            for column, value in metadata_values.items():
+                cell = QTableWidgetItem(str(value))
+                cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                cell.setToolTip(
+                    "Reserved MDB metadata Article. This display-only row is not "
+                    "a PDM Article and cannot be selected for ordinary Article export."
+                )
+                self._table.setItem(metadata_row, column, cell)
+            # Transfer-filter metadata is intentionally not mapped onto an unrelated
+            # editable Article column; it remains enforced by the MDB exporter.
+            for column in range(self._table.columnCount()):
+                cell = self._table.item(metadata_row, column)
+                if cell is not None:
+                    font = cell.font()
+                    font.setBold(True)
+                    cell.setFont(font)
         self._table.setSortingEnabled(False)
         self._populating = False
         self._update_export_header_state()
@@ -2520,7 +2685,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         that group. Ignore checked IDs that are not currently visible.
         """
         visible_ids = self._visible_export_article_ids()
-        ids = self._export_selected_article_ids & visible_ids
+        checked_ids = self._export_selected_article_ids & visible_ids
+        selected_ids = self._selected_removal_article_ids() & visible_ids
+        ids = checked_ids | selected_ids
         if not ids:
             QMessageBox.information(
                 self,
@@ -2529,7 +2696,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             )
             return
 
-        value = int(self._base_len_spin.value())
+        raw_value = self._base_len_spin.text().strip()
+        if not raw_value:
+            QMessageBox.information(
+                self, "Apply Base Length", "Enter a base length between 0 and 999."
+            )
+            self._base_len_spin.setFocus()
+            return
+        value = int(raw_value)
         self._apply_set(ids, value, persist_user_override=True)
         self._context.snapshot_manager.mark_modified()
 
@@ -2553,7 +2727,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         key = str(base or "").strip()
         block = service.ensure_artshort_block(
             snapshot, key, self._english_candidates(snapshot, key),
-            seed=key.casefold() not in self._english_cleared)
+            seed=key.casefold() not in self._english_cleared,
+            batch=getattr(self, "_artshort_batch", None))
         item = QTableWidgetItem(block.get_language("en") if block else "")
         if block is not None:
             item.setData(Qt.ItemDataRole.UserRole, block)
@@ -2570,6 +2745,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         out: list[str] = []
         if snapshot is None or snapshot.engineering is None or not key:
             return out
+        index = getattr(self, "_english_candidate_index", None)
+        if index is not None:
+            return list(index.get(key, ()))
         identities = self._identities()
         article_index = {str(a.id): a for a in snapshot.articles if a.id is not None}
         for family in snapshot.engineering.families:
@@ -2583,6 +2761,28 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                     str(getattr(article, "description", "") or "").strip(),
                 ]
         return out
+
+    def _build_english_candidate_index(self, snapshot) -> dict[str, list[str]]:
+        """One pass equivalent of calling ``_english_candidates`` for every base."""
+        index: dict[str, list[str]] = {}
+        if snapshot is None or snapshot.engineering is None:
+            return index
+        identities = self._identities()
+        article_index = {str(a.id): a for a in snapshot.articles if a.id is not None}
+        for family in snapshot.engineering.families:
+            for member in family.members:
+                article = article_index.get(str(member.article_id))
+                if article is None:
+                    continue
+                base = identities.base_of(str(article.id))
+                if not base:
+                    continue
+                index.setdefault(base, []).extend([
+                    str(getattr(member, "short_description", "") or "").strip(),
+                    self._context.product_type_name(article.product_id),
+                    str(getattr(article, "description", "") or "").strip(),
+                ])
+        return index
 
     def _on_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating:

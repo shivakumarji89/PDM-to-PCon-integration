@@ -26,11 +26,9 @@ snapshot (no database access).
 """
 from __future__ import annotations
 
-import json
-import re
 from types import SimpleNamespace
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -39,7 +37,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFrame,
-    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -58,7 +55,6 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTreeWidget,
     QTreeWidgetItem,
-    QToolButton,
     QProgressDialog,
     QApplication,
     QVBoxLayout,
@@ -76,10 +72,6 @@ from services.engineering.engineering_reduction_service import (
 from models.property_value import class_creation_code_status, display_value_code, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
-from services.class_creation_mapping import (
-    apply_class_creation_mapping,
-    build_class_creation_mapping,
-)
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.components.dropdown import CONTROL_HEIGHT
@@ -373,7 +365,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._search.setPlaceholderText("Search attributes, options or values...")
         self._search.setClearButtonEnabled(True)
         self._search.setMaximumWidth(320)
-        self._search.textChanged.connect(self._apply_filter)
+        # Debounce typing so a burst of keystrokes filters once, shortly after
+        # the last one; Enter or clearing applies immediately.
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(150)
+        self._search_timer.timeout.connect(self._apply_filter)
+        self._search.textChanged.connect(self._on_search_text_changed)
+        self._search.returnPressed.connect(self._apply_filter_now)
         layout.addWidget(self._search)
 
         self._manage_classifications_btn = QPushButton("Manage Classifications", box)
@@ -392,12 +391,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._import_compare_btn.clicked.connect(self._open_import_compare)
         layout.addWidget(self._import_compare_btn)
 
-        self._import_mapping_btn = QPushButton("Import Mapping", box)
-        self._import_mapping_btn.setToolTip(
-            "Restore a previously exported Class Creation mapping for this PDM product."
+        self._grouping_preview_btn = QPushButton("Grouping Preview", box)
+        self._grouping_preview_btn.setToolTip(
+            "Preview the grouping metadata that will be written into the MDB."
         )
-        self._import_mapping_btn.clicked.connect(self._on_import_mapping)
-        layout.addWidget(self._import_mapping_btn)
+        self._grouping_preview_btn.clicked.connect(self._show_grouping_metadata_preview)
+        layout.addWidget(self._grouping_preview_btn)
 
         box.add_divider()
 
@@ -1006,6 +1005,67 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                             "QComboBox { color: " + color + "; }" if color else ""
                         )
 
+        # Render the reserved MDB metadata Class as a separate, read-only
+        # section. These rows are a projection of the same grouping resolver used
+        # by the MDB exporter; they are not inserted into the editable PDM tree.
+        from services.mdb_grouping_metadata_export_service import METADATA_CODE
+        snapshot = self._context.active_snapshot
+        metadata_groups = {}
+        if snapshot is not None and self.is_mdb_view():
+            metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
+        elif snapshot is not None:
+            try:
+                xocd = getattr(self._context, "xocd_export_service", None)
+                if xocd is not None:
+                    from services.mdb_grouping_metadata_export_service import (
+                        MdbGroupingMetadataExportService, METADATA_CODE,
+                    )
+                    metadata_entries = xocd.base_code_entries(snapshot)
+                    metadata_groups = MdbGroupingMetadataExportService._groups(
+                        snapshot, metadata_entries
+                    )
+            except Exception as exc:
+                metadata_groups = {}
+                self._metadata_preview_error = str(exc)
+            else:
+                self._metadata_preview_error = ""
+        if metadata_groups:
+            self._insert_master_group_header(
+                self._attr_master, f"MDB METADATA CLASS — {METADATA_CODE}"
+            )
+            for group_name, codes in metadata_groups.items():
+                prop_name = (str(group_name) if self.is_mdb_view() else
+                             self._context.xocd_export_service._prop_ident(group_name))
+                row = self._attr_master.rowCount()
+                self._attr_master.insertRow(row)
+                prop_item = QTableWidgetItem(prop_name)
+                prop_item.setData(
+                    Qt.ItemDataRole.UserRole,
+                    ("mk_metadata", prop_name, list(codes)),
+                )
+                # Reserved metadata is mandatory in every MDB export. Show it
+                # as included by default, but do not allow the user to exclude it.
+                prop_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsUserCheckable
+                )
+                prop_item.setCheckState(Qt.CheckState.Checked)
+                prop_item.setToolTip(
+                    "Mandatory MDB grouping metadata. Always included in MDB export; "
+                    "this selection cannot be cleared. Values are Base Article codes."
+                )
+                self._attr_master.setItem(row, 0, prop_item)
+                # Width is the character length required by the longest Base Article code.
+                # These codes are displayed in the Sliced column below.
+                code_width = max((len(str(code)) for code in codes), default=0)
+                display_cells = (str(code_width), "C", "Configuration", "", "")
+                for column, value in enumerate(display_cells, start=1):
+                    cell = QTableWidgetItem(value)
+                    cell.setFlags(
+                        Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                    )
+                    self._attr_master.setItem(row, column, cell)
         self._attr_master.resizeRowsToContents()
         self._attr_values.setRowCount(0)
         selected = False
@@ -1082,6 +1142,38 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._attr_values.setRowCount(0)
             self._selected_attr_prop = None
             self._selected_attr_value = None
+            return
+        if isinstance(meta, tuple) and meta and meta[0] == "mk_metadata":
+            _kind, property_name, base_codes = meta
+            self._selected_attr_prop = None
+            self._selected_attr_value = None
+            self._selected_attr_group = None
+            self._attr_values.clearContents()
+            self._attr_values.setRowCount(0)
+            for code in base_codes:
+                value_row = self._attr_values.rowCount()
+                self._attr_values.insertRow(value_row)
+                # Metadata carries Base Article codes as the MDB slice value.
+                # The Value column is reserved for display/text-block content and
+                # stays empty because this metadata has no text-block payload.
+                value_item = QTableWidgetItem("")
+                value_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                )
+                value_item.setToolTip(
+                    f"No display value or text-block is used for metadata Property '{property_name}'."
+                )
+                self._attr_values.setItem(value_row, 0, value_item)
+
+                sliced_item = QTableWidgetItem(str(code))
+                sliced_item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                )
+                sliced_item.setToolTip(
+                    f"Base Article code stored as the MDB slice value under metadata Property '{property_name}'."
+                )
+                self._attr_values.setItem(value_row, 1, sliced_item)
+            self._populating = False
             return
         prop, group_name, backing = meta
         self._active_group_name = group_name or self._active_group_name
@@ -1384,6 +1476,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         meta = item.data(Qt.ItemDataRole.UserRole)
         if not meta:
             return
+        if isinstance(meta, tuple) and meta and meta[0] == "mk_metadata":
+            # Mandatory metadata rows remain selectable, but their export tick
+            # cannot be cleared by the user.
+            if item.checkState() != Qt.CheckState.Checked:
+                was_blocked = self._attr_master.blockSignals(True)
+                item.setCheckState(Qt.CheckState.Checked)
+                self._attr_master.blockSignals(was_blocked)
+            return
         prop, group_name, backing = meta
         if item.column() == 0:
             self._on_mdb_export_toggled(
@@ -1589,110 +1689,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 for editor in view.findChildren(kind):
                     editor.setEnabled(False)
 
-    def _on_import_mapping(self) -> None:
-        """Restore a saved mapping onto the currently loaded PDM product."""
-        if self.is_mdb_view():
-            QMessageBox.information(
-                self, "Import Mapping",
-                "Switch to the PDM view before importing a Class Creation mapping.",
-            )
-            return
-        snapshot = self._context.active_snapshot
-        if snapshot is None or getattr(snapshot, "product", None) is None:
-            QMessageBox.information(
-                self, "Import Mapping", "Load the target PDM product before importing a mapping."
-            )
-            return
-        path, _selected_filter = QFileDialog.getOpenFileName(
-            self, "Import Class Creation Mapping", "",
-            "JSON mapping files (*.json)",
-        )
-        if not path:
-            return
-        try:
-            with open(path, "r", encoding="utf-8-sig") as stream:
-                payload = json.load(stream)
-            file_product = (payload.get("product") or {}).get("code", "Unknown")
-            current_product = str(snapshot.product.code or "")
-            answer = QMessageBox.question(
-                self, "Confirm Mapping Import",
-                "Restore the saved Class Creation decisions onto the current PDM product?\n\n"
-                f"Mapping file: {file_product}\n"
-                f"Current product: {current_product}\n\n"
-                "PDM source data will not be replaced. Saved Class Creation assignments "
-                "and matching selection settings will be restored.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            summary = apply_class_creation_mapping(snapshot, payload)
-        except Exception as error:
-            QMessageBox.warning(
-                self, "Import Mapping",
-                f"Could not import the Class Creation mapping:\n{error}",
-            )
-            return
-
-        self._context.snapshot_manager.mark_modified()
-        self._sync_development_article_sets()
-        self.refresh()
-        window = self.window()
-        save_project = getattr(window, "_on_file_save", None)
-        if callable(save_project):
-            save_project()
-        QMessageBox.information(
-            self, "Import Mapping",
-            "Class Creation mapping imported successfully.\n\n"
-            f"Classes restored: {summary['classes']}\n"
-            f"Visual/Misc properties restored: {summary['engineering_properties']}\n"
-            f"Properties matched: {summary['properties_matched']}\n"
-            f"Property values matched: {summary['property_values_matched']}\n"
-            f"Options matched: {summary['options_matched']}\n"
-            f"Option values matched: {summary['option_values_matched']}",
-        )
-
-    def _on_export_mapping(self) -> None:
-        """Save the current Class Creation decisions as a portable JSON file."""
-        if self.is_mdb_view():
-            QMessageBox.information(
-                self, "Export Mapping",
-                "Switch to the PDM view before exporting a Class Creation mapping.",
-            )
-            return
-        snapshot = self._context.active_snapshot
-        if snapshot is None:
-            QMessageBox.information(
-                self, "Export Mapping", "Load a PDM product before exporting its mapping."
-            )
-            return
-        product = getattr(snapshot, "product", None)
-        product_code = str(getattr(product, "code", "") or "Product").strip()
-        safe_code = re.sub(r"[^A-Za-z0-9._-]+", "_", product_code).strip("._") or "Product"
-        default_name = f"{safe_code}_ClassCreation_Mapping.json"
-        path, _selected_filter = QFileDialog.getSaveFileName(
-            self, "Export Class Creation Mapping", default_name,
-            "JSON mapping files (*.json)",
-        )
-        if not path:
-            return
-        if not path.lower().endswith(".json"):
-            path += ".json"
-        try:
-            payload = build_class_creation_mapping(snapshot)
-            with open(path, "w", encoding="utf-8") as stream:
-                json.dump(payload, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-        except Exception as error:
-            QMessageBox.warning(
-                self, "Export Mapping", f"Could not export the Class Creation mapping:\n{error}"
-            )
-            return
-        QMessageBox.information(
-            self, "Export Mapping",
-            f"Class Creation mapping exported successfully:\n{path}",
-        )
-
     def refresh(self) -> None:
         """Rebuild the cards from the active snapshot.
 
@@ -1703,8 +1699,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             return
         # The base-article groups are identical for every call inside one refresh; compute
         # them once (see EngineeringClassService.base_groups_memo). The memo dies with the refresh.
-        with self._context.engineering_class_service.base_groups_memo(self._context.active_snapshot):
-            self._refresh_impl()
+        # Likewise the class groups and the article index are read dozens of times by the populate
+        # passes with identical inputs; ``_refresh_cache`` holds them for this refresh only.
+        self._refresh_cache = {"snapshot": id(self._context.active_snapshot)}
+        try:
+            with self._context.engineering_class_service.base_groups_memo(self._context.active_snapshot):
+                self._refresh_impl()
+        finally:
+            self._refresh_cache = None
 
     def _refresh_impl(self) -> None:
         self._populating = True
@@ -1712,6 +1714,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         snap = self._context.active_snapshot
         self._manage_classifications_btn.setVisible(
             MdbClassificationService.is_mdb_snapshot(snap)
+        )
+        self._grouping_preview_btn.setVisible(
+            snap is not None and not self.is_mdb_view()
         )
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
@@ -1736,17 +1741,22 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             # The imported MDB baseline is displayed as-is: no standard-class
             # creation and no Development article-set synchronisation.
             service.ensure_classes_for_basis(snap, category)
-            self._sync_development_article_sets()
-            # Article-set materialisation changes base identities: nothing memoised before it
-            # may be reused.
-            service.invalidate_base_groups_memo()
-            # The sync can rename/merge bases (e.g. a trailing "." or a base-length change), so the
-            # groups resolved below may have no class yet and would be skipped until the next
-            # refresh. Class creation is idempotent: run it again for the post-sync groups.
-            service.ensure_classes_for_basis(snap, category)
+            if self._sync_development_article_sets():
+                # Article-set materialisation changes base identities: nothing memoised before it
+                # may be reused.
+                service.invalidate_base_groups_memo()
+                # The sync can rename/merge bases (e.g. a trailing "." or a base-length change), so the
+                # groups resolved below may have no class yet and would be skipped until the next
+                # refresh. Class creation is idempotent: run it again for the post-sync groups.
+                service.ensure_classes_for_basis(snap, category)
+            # (Without a sync nothing changed, so the second pass would only recompute the identical
+            # base identities - ~20% of a refresh on a 21k-article product.)
 
         self._active_article_scope = self._selected_article_scope()
         groups = service.resolve_class_groups(snap, category) if snap else []
+        cache = getattr(self, "_refresh_cache", None)
+        if cache is not None and snap is not None and cache.get("snapshot") == id(snap):
+            cache["groups"] = groups        # unfiltered, exactly what _active_groups() resolves
         scope = self._active_article_scope
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
@@ -1834,6 +1844,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         snap = self._context.active_snapshot
         if snap is None:
             return []
+        cache = getattr(self, "_refresh_cache", None)
+        if cache is not None and cache.get("snapshot") == id(snap) and "groups" in cache:
+            return cache["groups"]
         return self._context.engineering_class_service.resolve_class_groups(
             snap, self._category_label()
         )
@@ -1916,6 +1929,104 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             sum(len(m) for m in overrides.values()),
             tuple(sorted(getattr(snapshot, "ignored_ranges", None) or [])),
         )
+
+    def _show_grouping_metadata_preview(self) -> None:
+        """Show the exact Base Article grouping plan intended for MDB metadata."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self.is_mdb_view():
+            return
+
+        from services.mdb_grouping_metadata_export_service import (
+            MdbGroupingMetadataExportService,
+        )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Grouping Metadata Preview")
+        dialog.resize(1050, 680)
+        layout = QVBoxLayout(dialog)
+        standard_layout(layout, "compact")
+
+        try:
+            entries = self._context.xocd_export_service.base_code_entries(snapshot)
+            groups = MdbGroupingMetadataExportService._groups(snapshot, entries)
+            prop_ident = self._context.xocd_export_service._prop_ident
+            warnings = []
+            missing_bases = sum(1 for _article_id, base in entries if not str(base or "").strip())
+            if missing_bases:
+                warnings.append(f"{missing_bases} source article(s) have no resolved Base Article code.")
+
+            normalized_names = {}
+            total_values = 0
+            for group_name, codes in groups.items():
+                prop_name = prop_ident(group_name)
+                if not prop_name:
+                    warnings.append(f"'{group_name}' produces an empty MDB Property name.")
+                elif len(prop_name) > 50:
+                    warnings.append(f"'{group_name}' produces a Property name over 50 characters.")
+                key = str(prop_name or "").casefold()
+                if key in normalized_names and normalized_names[key] != group_name:
+                    warnings.append(
+                        f"'{normalized_names[key]}' and '{group_name}' produce the same MDB Property name."
+                    )
+                normalized_names[key] = group_name
+                long_codes = [code for code in codes if len(str(code)) > 30]
+                if long_codes:
+                    warnings.append(
+                        f"Group '{group_name}' contains {len(long_codes)} Base Article code(s) over 30 characters."
+                    )
+                total_values += len(codes)
+
+            summary = QLabel(
+                f"{len(groups):,} grouping Properties   |   {total_values:,} Base Article values"
+            )
+            summary.setFont(theme.font("card_title"))
+            layout.addWidget(summary)
+
+            if warnings:
+                warning_label = QLabel("Validation warnings:\n• " + "\n• ".join(dict.fromkeys(warnings)))
+                warning_label.setWordWrap(True)
+                warning_label.setStyleSheet("color: #b22222;")
+                layout.addWidget(warning_label)
+            else:
+                status = QLabel("No grouping-name or Base Article value validation issues detected.")
+                status.setStyleSheet("color: #2e7d32;")
+                layout.addWidget(status)
+
+            table = QTableWidget(len(groups), 3, dialog)
+            table.setHorizontalHeaderLabels(["Grouping Property", "Base Articles", "Base Article codes"])
+            table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            table.setAlternatingRowColors(True)
+            table.setWordWrap(True)
+            table.verticalHeader().setVisible(False)
+            table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+
+            for row, (group_name, codes) in enumerate(groups.items()):
+                code_text = "\n".join(str(code) for code in codes)
+                name_item = QTableWidgetItem(str(group_name))
+                name_item.setToolTip(f"MDB Property name: {prop_ident(group_name)}")
+                count_item = QTableWidgetItem(f"{len(codes):,}")
+                count_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                codes_item = QTableWidgetItem(code_text)
+                codes_item.setToolTip(code_text)
+                table.setItem(row, 0, name_item)
+                table.setItem(row, 1, count_item)
+                table.setItem(row, 2, codes_item)
+                table.setRowHeight(row, min(160, max(30, 22 * min(len(codes), 6))))
+
+            layout.addWidget(table, 1)
+        except Exception as error:
+            message = QLabel(f"Could not build the grouping preview:\n{error}")
+            message.setWordWrap(True)
+            layout.addWidget(message)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=dialog)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def _open_import_compare(self) -> None:
         """Open the Product Owner Excel Import & Compare window (changes only on confirm)."""
@@ -2090,7 +2201,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if snapshot is None or snapshot.engineering is None:
             return []
         member_service = self._context.engineering_member_service
-        article_index = member_service.index_articles(snapshot)
+        cache = getattr(self, "_refresh_cache", None)
+        if cache is not None and cache.get("snapshot") == id(snapshot):
+            article_index = cache.get("index")
+            if article_index is None:
+                article_index = cache["index"] = member_service.index_articles(snapshot)
+        else:
+            article_index = member_service.index_articles(snapshot)
         selected_ids = None
         scope = getattr(self, "_active_article_scope", None)
         if scope is not None and scope.article_ids:
@@ -2892,12 +3009,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             None,
         )
 
-    def _sync_development_article_sets(self) -> None:
+    def _sync_development_article_sets(self) -> bool:
+        """Materialise the Development article sets; True only when it ran (the snapshot may have changed)."""
         snapshot = self._context.active_snapshot
         window = self.window()
         if snapshot is None or getattr(window, "_active_module", None) != WorkbenchModule.DEVELOPMENT:
-            return
+            return False
         self._context.engineering_reduction_service.materialize_class_creation_article_sets(snapshot)
+        return True
 
     def _selected_article_scope(self):
         """Selection shared with the Articles page's Export-column checkboxes."""
@@ -3639,6 +3758,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             selected_meta = selected_item.data(Qt.ItemDataRole.UserRole) if selected_item else None
             if selected_meta:
                 selected_option_id = str(getattr(selected_meta[0], "id", ""))
+        if getattr(self, "_reload_options_task", None) is not None:
+            return  # a reload is already running: never start a duplicate
         progress = QProgressDialog("Preparing option reload...", "Cancel", 0, 4, self)
         progress.setWindowTitle("Reload Options")
         progress.setWindowModality(Qt.WindowModality.WindowModal)
@@ -3647,43 +3768,65 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         progress.setAutoReset(False)
         progress.setValue(0)
         progress.show()
-        QApplication.processEvents()
 
-        def report_progress(message: str, value: int) -> None:
+        from ui.workers.background_task import ReportedTask
+
+        pdm_service = self._context.pdm_service
+        task = ReportedTask(self)
+        self._reload_options_task = task
+
+        def work(emit):
+            # Runs on a worker thread: no widget access. The merge step (progress 4) is the point of
+            # no return, so the progress callback - the only cancellation checkpoint - stops there.
+            return pdm_service.reload_options_for_articles(
+                snapshot, selected_ids,
+                progress_callback=lambda message, value: emit((message, value)),
+            )
+
+        def on_progress(update) -> None:
+            message, value = update
             progress.setLabelText(message)
             progress.setValue(value)
-            QApplication.processEvents()
+            if value >= 4:
+                progress.setCancelButton(None)
 
-        try:
-            result = self._context.pdm_service.reload_options_for_articles(
-                snapshot, selected_ids, progress_callback=report_progress
-            )
-        except Exception as exc:
+        def release() -> None:
+            self._reload_options_task = None
             progress.close()
-            QMessageBox.warning(
-                self, "Reload Options", f"Could not reload options from PDM:\\n{exc}"
+            progress.deleteLater()
+
+        def finished(result) -> None:
+            release()
+            if not result.get("ok"):
+                QMessageBox.warning(
+                    self, "Reload Options",
+                    result.get("message", "PDM option reload failed."),
+                )
+                return
+            self._context.snapshot_manager.mark_modified()
+            self.refresh()
+            if selected_option_id:
+                for row in range(self._opt_master.rowCount()):
+                    item = self._opt_master.item(row, 0)
+                    meta = item.data(Qt.ItemDataRole.UserRole) if item else None
+                    if meta and str(getattr(meta[0], "id", "")) == selected_option_id:
+                        self._opt_master.selectRow(row)
+                        break
+            QMessageBox.information(
+                self, "Reload Options", result.get("message", "Options reloaded from PDM.")
             )
-            return
-        finally:
-            progress.close()
-        if not result.get("ok"):
+
+        def failed(message: str) -> None:
+            release()
             QMessageBox.warning(
-                self, "Reload Options",
-                result.get("message", "PDM option reload failed."),
+                self, "Reload Options", f"Could not reload options from PDM:\n{message}"
             )
-            return
-        self._context.snapshot_manager.mark_modified()
-        self.refresh()
-        if selected_option_id:
-            for row in range(self._opt_master.rowCount()):
-                item = self._opt_master.item(row, 0)
-                meta = item.data(Qt.ItemDataRole.UserRole) if item else None
-                if meta and str(getattr(meta[0], "id", "")) == selected_option_id:
-                    self._opt_master.selectRow(row)
-                    break
-        QMessageBox.information(
-            self, "Reload Options", result.get("message", "Options reloaded from PDM.")
-        )
+
+        def cancelled(_message: str) -> None:
+            release()  # cancelled before the merge started: the snapshot is untouched
+
+        progress.canceled.connect(task.reporter.request_cancel)
+        task.start(work, finished=finished, failed=failed, cancelled=cancelled, progress=on_progress)
 
     def _on_option_master_selected(self) -> None:
         if self._populating:
@@ -4707,6 +4850,16 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         return False
 
     # -- filtering ---------------------------------------------------------
+    def _on_search_text_changed(self, text: str) -> None:
+        if not text.strip():
+            self._apply_filter_now()  # clearing should feel instant
+        else:
+            self._search_timer.start()
+
+    def _apply_filter_now(self, *_args) -> None:
+        self._search_timer.stop()
+        self._apply_filter()
+
     def _apply_filter(self, *_args) -> None:
         """Filter the visible master/detail tables shown in the current workspace.
 

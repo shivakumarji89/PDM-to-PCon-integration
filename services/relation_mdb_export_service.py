@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from models.mdb_export_session import MdbExportSession
+from models.relation_object import suggest_object_name, entry_name_of, group_relation_objects
 from models.snapshot import Snapshot
 from services.engineering.exported_value_codes import class_property_names, class_value_codes
 from services.relation_link_policy import legacy_session_error
@@ -110,13 +111,15 @@ class RelationMdbExportService(BaseService):
         }
 
         all_relations = self.context.engineering_relation_service.ensure_relation_objects(snapshot)
+        pricing = workflow_name == "pricing_relations"
+        workflow_entries = [
+            rel for rel in all_relations
+            if (str(getattr(rel, "domain", "") or "").upper() == "P") == pricing
+        ]
+        # One Relation Object may own several entries (tCOMd_RelObjRel links); an entity
+        # holds a single RelObjID, so bindings and scope are evaluated per OBJECT.
         chosen = []
-        for rel in all_relations:
-            is_price_relation = str(getattr(rel, "domain", "") or "").upper() == "P"
-            if workflow_name == "pricing_relations" and not is_price_relation:
-                continue
-            if workflow_name != "pricing_relations" and is_price_relation:
-                continue
+        for rel in group_relation_objects(workflow_entries):
             article_bindings = {str(v) for v in (getattr(rel, "article_codes", []) or [])}
             class_bindings = {
                 (str(code), str(name))
@@ -167,9 +170,10 @@ class RelationMdbExportService(BaseService):
         if not chosen:
             return {"ok": False, "error": "No Relation Objects are related to the selected articles."}
         from services.pricing_relation_service import PricingRelationService
+        chosen_entries = [entry for group in chosen for entry in group.entries]
         over_limit = [
             (str(getattr(rel, "name", "") or ""), len(str(getattr(rel, "body", "") or "")))
-            for rel in chosen
+            for rel in chosen_entries
             if len(str(getattr(rel, "body", "") or "")) > PricingRelationService.PCON_RELATION_CHAR_LIMIT
         ]
         if over_limit:
@@ -294,15 +298,21 @@ class RelationMdbExportService(BaseService):
         }
         inserts: list[dict[str, Any]] = []
         updates: list[dict[str, Any]] = []
-        object_id_by_name: dict[str, int] = {}
-        relation_id_by_name: dict[str, int] = {}
-        selected_names = {self._key(r.name) for r in chosen}
-        for rel in chosen:
-            name = str(getattr(rel, "name", "") or "").strip()
+        object_id_by_group: dict[str, int] = {}
+        object_group_by_name: dict[str, str] = {}
+        relation_id_by_entry: dict[int, int] = {}
+        # entry (tCOMd_Relation) name -> (group key, body, relation id) planned in this run
+        planned_entries: dict[str, tuple[str, str, int]] = {}
+
+        for group in chosen:
+            name = str(group.name or "").strip()
             if not name:
                 continue
             name_key = self._key(name)
-            retained_obj_id = self._int(getattr(rel, "rel_obj_id", ""))
+            planned_owner = object_group_by_name.get(name_key)
+            if planned_owner is not None and planned_owner != group.key:
+                return {"ok": False, "error": f"Duplicate Relation Object name '{name}' in the selection."}
+            retained_obj_id = self._int(group.rel_obj_id)
             retained_object = object_by_id.get(retained_obj_id) if retained_obj_id else None
             object_matches = object_by_name.get(name_key, [])
             if len(object_matches) > 1:
@@ -331,76 +341,87 @@ class RelationMdbExportService(BaseService):
                 inserts.append({"op": "insert", "table": "tCOMd_RelObj",
                                 "rows": [{"com_RelObjID": obj_id, **object_proto,
                                           "com_RelObjName": name, "com_PackageID": package_id}]})
-            object_id_by_name[name_key] = obj_id
+            object_id_by_group[group.key] = obj_id
+            object_group_by_name[name_key] = group.key
 
-            relation_name = str(getattr(rel, "relation_name", "") or
-                                OcdExportService._relation_name(name)).strip()
-            retained_relation_id = self._int(getattr(rel, "relation_id", ""))
-            retained_relation = relation_by_id.get(retained_relation_id) if retained_relation_id else None
-            relation_matches = relation_by_name.get(self._key(relation_name), [])
-            if len(relation_matches) > 1:
-                return {"ok": False, "error": f"Duplicate MDB Relation name '{relation_name}'."}
-            body = str(getattr(rel, "body", "") or "")
-            if retained_relation is not None:
-                if relation_matches and self._int(relation_matches[0].get("com_RelationID")) != retained_relation_id:
+            for rel in group.entries:
+                relation_name = entry_name_of(rel)
+                entry_key = self._key(relation_name)
+                body = str(getattr(rel, "body", "") or "")
+                planned = planned_entries.get(entry_key)
+                if planned is not None and planned[1] != body:
                     return {"ok": False, "error": (
-                        f"Renaming Relation to '{relation_name}' would collide with an existing relation."
+                        f"Relation entry name '{relation_name}' is used by entries with different bodies "
+                        f"(Relation Object '{name}'). Entry names must be unique within the package."
                     )}
-                relation_id = retained_relation_id
-                changed = {}
-                if self._key(retained_relation.get("com_RelationName")) != self._key(relation_name):
-                    if merge_existing:
-                        merge_warnings.append(
-                            f"Relation id {relation_id}: existing name "
-                            f"'{retained_relation.get('com_RelationName')}' preserved."
-                        )
-                    else:
-                        changed["com_RelationName"] = relation_name
-                if str(retained_relation.get("com_RelationBody") or "") != body:
-                    if merge_existing:
-                        merge_warnings.append(
-                            f"Relation '{relation_name}': existing body preserved; incoming body not applied."
-                        )
-                    else:
-                        changed["com_RelationBody"] = body
-                if changed:
-                    updates.append({"op": "update", "table": "tCOMd_Relation",
-                                    "set": changed, "where": {"com_RelationID": relation_id}})
-            elif relation_matches:
-                relation_id = self._int(relation_matches[0].get("com_RelationID"))
-                if str(relation_matches[0].get("com_RelationBody") or "") != body:
-                    if merge_existing:
-                        merge_warnings.append(
-                            f"Relation '{relation_name}': existing body preserved; incoming body not applied."
-                        )
-                    else:
+                retained_relation_id = self._int(getattr(rel, "relation_id", ""))
+                retained_relation = relation_by_id.get(retained_relation_id) if retained_relation_id else None
+                relation_matches = relation_by_name.get(entry_key, [])
+                if len(relation_matches) > 1:
+                    return {"ok": False, "error": f"Duplicate MDB Relation name '{relation_name}'."}
+                if planned is not None:
+                    relation_id = planned[2]
+                elif retained_relation is not None:
+                    if relation_matches and self._int(relation_matches[0].get("com_RelationID")) != retained_relation_id:
+                        return {"ok": False, "error": (
+                            f"Renaming Relation to '{relation_name}' would collide with an existing relation."
+                        )}
+                    relation_id = retained_relation_id
+                    changed = {}
+                    if self._key(retained_relation.get("com_RelationName")) != entry_key:
+                        if merge_existing:
+                            merge_warnings.append(
+                                f"Relation id {relation_id}: existing name "
+                                f"'{retained_relation.get('com_RelationName')}' preserved."
+                            )
+                        else:
+                            changed["com_RelationName"] = relation_name
+                    if str(retained_relation.get("com_RelationBody") or "") != body:
+                        if merge_existing:
+                            merge_warnings.append(
+                                f"Relation '{relation_name}': existing body preserved; incoming body not applied."
+                            )
+                        else:
+                            changed["com_RelationBody"] = body
+                    if changed:
                         updates.append({"op": "update", "table": "tCOMd_Relation",
-                                        "set": {"com_RelationBody": body},
-                                        "where": {"com_RelationID": relation_id}})
-            else:
-                relation_id = next_relation
-                next_relation += 1
-                inserts.append({"op": "insert", "table": "tCOMd_Relation",
-                                "rows": [{"com_RelationID": relation_id, **relation_proto,
-                                          "com_RelationName": relation_name,
-                                          "com_RelationBody": body,
-                                          "com_PackageID": package_id}]})
-            relation_id_by_name[name_key] = relation_id
+                                        "set": changed, "where": {"com_RelationID": relation_id}})
+                elif relation_matches:
+                    relation_id = self._int(relation_matches[0].get("com_RelationID"))
+                    if str(relation_matches[0].get("com_RelationBody") or "") != body:
+                        if merge_existing:
+                            merge_warnings.append(
+                                f"Relation '{relation_name}': existing body preserved; incoming body not applied."
+                            )
+                        else:
+                            updates.append({"op": "update", "table": "tCOMd_Relation",
+                                            "set": {"com_RelationBody": body},
+                                            "where": {"com_RelationID": relation_id}})
+                else:
+                    relation_id = next_relation
+                    next_relation += 1
+                    inserts.append({"op": "insert", "table": "tCOMd_Relation",
+                                    "rows": [{"com_RelationID": relation_id, **relation_proto,
+                                              "com_RelationName": relation_name,
+                                              "com_RelationBody": body,
+                                              "com_PackageID": package_id}]})
+                planned_entries[entry_key] = (group.key, body, relation_id)
+                relation_id_by_entry[id(rel)] = relation_id
 
-            # A RelObjRel link is unique by object/relation/type/domain/order.
-            link_key = (
-                str(obj_id), str(relation_id), str(getattr(rel, "type_code", "1")),
-                str(getattr(rel, "domain", "C")), str(self._int(getattr(rel, "order", 100))),
-            )
-            if link_key not in existing_link_keys:
-                inserts.append({"op": "insert", "table": "tCOMd_RelObjRel",
-                                "rows": [{"com_RelObjRelID": next_link, **link_proto,
-                                          "com_RelObjID": obj_id, "com_RelationID": relation_id,
-                                          "com_RelObjTypeCode": str(getattr(rel, "type_code", "1")),
-                                          "com_RelObjDomainCode": str(getattr(rel, "domain", "C")),
-                                          "com_RelationOrder": self._int(getattr(rel, "order", 100))}]})
-                existing_link_keys.add(link_key)
-                next_link += 1
+                # A RelObjRel link is unique by object/relation/type/domain/order.
+                link_key = (
+                    str(obj_id), str(relation_id), str(getattr(rel, "type_code", "1")),
+                    str(getattr(rel, "domain", "C")), str(self._int(getattr(rel, "order", 100))),
+                )
+                if link_key not in existing_link_keys:
+                    inserts.append({"op": "insert", "table": "tCOMd_RelObjRel",
+                                    "rows": [{"com_RelObjRelID": next_link, **link_proto,
+                                              "com_RelObjID": obj_id, "com_RelationID": relation_id,
+                                              "com_RelObjTypeCode": str(getattr(rel, "type_code", "1")),
+                                              "com_RelObjDomainCode": str(getattr(rel, "domain", "C")),
+                                              "com_RelationOrder": self._int(getattr(rel, "order", 100))}]})
+                    existing_link_keys.add(link_key)
+                    next_link += 1
 
         # Apply relation-object references only to entities in the selected scope.
         # Resolve source IDs once; relation objects often share the same property/value graph.
@@ -467,16 +488,65 @@ class RelationMdbExportService(BaseService):
             for value in getattr(source_option, "values", []) or []:
                 value_parent.setdefault(str(getattr(value, "id", "") or ""), str(getattr(source_option, "id", "") or ""))
         bound_by: dict[tuple[str, str], tuple[int, str]] = {}
+        bound_detail: dict[tuple[str, str], str] = {}
+        binding_conflicts: list[str] = []
+        equivalent_shared: list[str] = []
+        # The MDB holds ONE com_RelObjID per PropValue/ArticleClass/Article. Two Relation
+        # Objects are logically the same relation when they carry the identical ordered set
+        # of (body, type, domain, order) entries; in that case the first binding is kept
+        # (nothing is merged or deleted). Genuinely different objects are a structural
+        # conflict reported with the affected bases BEFORE anything is written.
+        def _signature(group) -> tuple:
+            return tuple(sorted(
+                (str(getattr(r, "body", "") or ""), str(getattr(r, "type_code", "1")),
+                 str(getattr(r, "domain", "C")), self._int(getattr(r, "order", 100)))
+                for r in group.entries))
+        signature_by_obj = {object_id_by_group[g.key]: _signature(g)
+                            for g in chosen if g.key in object_id_by_group}
+        selected_bases_by_class: dict[str, set[str]] = {}
+        for base_code, names in selected_class_names.items():
+            if base_code in base_codes:
+                for name in names:
+                    selected_bases_by_class.setdefault(self._key(name), set()).add(base_code)
 
-        def bind(kind: str, identity: str, obj_id: int, rel_name: str) -> str | None:
-            """Record a binding; a DIFFERENT relation object on the same entity is an error."""
+        slot_members: dict[tuple[str, str], list[int]] = {}
+        slot_token: dict[tuple[str, str], str | None] = {}
+        rel_name_by_obj: dict[int, str] = {}
+
+        def bind(kind: str, identity: str, obj_id: int, rel_name: str, detail: str = "",
+                 token: str | None = None) -> str | None:
+            """Record a binding.
+
+            An entity holds ONE RelObjID. Objects with identical entries are one logical
+            relation (first kept). Different objects binding the same entity under the same
+            scope are combined into one Relation Object that links all their entries, exactly
+            as the Ratio MDB's ``B_clubbed`` does. Different scopes (bases) are a real conflict.
+            """
             slot = (kind, identity)
+            rel_name_by_obj.setdefault(obj_id, rel_name)
             prev = bound_by.get(slot)
             if prev is not None and prev[0] != obj_id:
-                return (f"Relation Objects '{prev[1]}' and '{rel_name}' both bind {kind.replace('_', ' ')} "
-                        f"id {identity}. Resolve the conflicting relations "
-                        "(a class shared by several bases cannot hold different relations for one value).")
+                members = slot_members[slot]
+                if obj_id in members:
+                    return None
+                if any(signature_by_obj.get(m) == signature_by_obj.get(obj_id) for m in members):
+                    equivalent_shared.append(
+                        f"Relation Objects '{prev[1]}' and '{rel_name}' carry identical relation entries "
+                        f"and share {kind.replace('_', ' ')} id {identity}; the first binding is kept.")
+                    return None
+                if slot_token.get(slot) == token:
+                    members.append(obj_id)
+                    return None
+                where = "; ".join(d for d in (bound_detail.get(slot), detail) if d)
+                binding_conflicts.append(
+                    f"Relation Objects '{prev[1]}' and '{rel_name}' both bind {kind.replace('_', ' ')} "
+                    f"id {identity}" + (f" ({where})" if where else "") + ".")
+                return None
             bound_by[slot] = (obj_id, rel_name)
+            slot_members[slot] = [obj_id]
+            slot_token[slot] = token
+            if detail:
+                bound_detail[slot] = detail
             ref_updates[slot] = {"com_RelObjID": obj_id}
             return None
 
@@ -494,8 +564,7 @@ class RelationMdbExportService(BaseService):
         exported_codes = class_value_codes(snapshot)
         exported_names = class_property_names(snapshot)
         for rel in chosen:
-            key = self._key(getattr(rel, "name", ""))
-            obj_id = object_id_by_name.get(key)
+            obj_id = object_id_by_group.get(rel.key)
             if obj_id is None:
                 continue
             for code in (getattr(rel, "article_codes", []) or []):
@@ -633,7 +702,12 @@ class RelationMdbExportService(BaseService):
                             "Export Properties & Values first."
                         )}
                     mdb_value_id = str(mdb_values[0].get("com_ValueID"))
-                    error = bind("value", mdb_value_id, obj_id, rel.name)
+                    affected = sorted(selected_bases_by_class.get(class_key, set())
+                                      & ({scope_base} if scope_base else carrier_bases.get(str(source_value_id), set())
+                                         or selected_bases_by_class.get(class_key, set())))
+                    error = bind("value", mdb_value_id, obj_id, rel.name,
+                                 f"class '{class_name}', value '{class_prop}={class_code}', base(s) "
+                                 f"{', '.join(affected) or 'unknown'}", token=scope_base)
                     if error:
                         return {"ok": False, "error": error}
                     if scope_base is None:
@@ -643,11 +717,71 @@ class RelationMdbExportService(BaseService):
 
         # A class shared by several bases holds ONE row per value: a relation scoped to some
         # bases must not silently apply to (or skip) another base carrying the same value.
-        selected_bases_by_class: dict[str, set[str]] = {}
-        for base_code, names in selected_class_names.items():
-            if base_code in base_codes:
-                for name in names:
-                    selected_bases_by_class.setdefault(self._key(name), set()).add(base_code)
+        # Combine objects that must share one entity into a single Relation Object
+        # (Ratio ``B_clubbed``: one tCOMd_RelObj, one tCOMd_RelObjRel link per existing entry).
+        club_notes: list[str] = []
+        if not binding_conflicts:
+            group_by_obj = {object_id_by_group[g.key]: g for g in chosen if g.key in object_id_by_group}
+            existing_rel_sets: dict[int, set[int]] = {}
+            for row in data["links"]:
+                existing_rel_sets.setdefault(self._int(row.get("com_RelObjID")), set()).add(
+                    self._int(row.get("com_RelationID")))
+            club_by_members: dict[tuple[int, ...], int] = {}
+            taken_names = {self._key(r.get("com_RelObjName")) for r in data["objects"]} | {
+                self._key(op["rows"][0]["com_RelObjName"]) for op in inserts if op["table"] == "tCOMd_RelObj"}
+            for slot, members in slot_members.items():
+                if len(members) < 2:
+                    continue
+                key = tuple(sorted(members))
+                if key not in club_by_members:
+                    entries: list[tuple[int, int, str, str, int, str]] = []
+                    for index, member in enumerate(members):
+                        for rel in group_by_obj[member].entries:
+                            rid = relation_id_by_entry.get(id(rel))
+                            if rid is None:
+                                continue
+                            entries.append((index, self._int(getattr(rel, "order", 100)),
+                                            str(getattr(rel, "type_code", "1")),
+                                            str(getattr(rel, "domain", "C")), rid, entry_name_of(rel)))
+                    entries.sort(key=lambda e: (e[0], e[1], e[5].casefold()))
+                    unique, seen_rel = [], set()
+                    for e in entries:  # one link per Relation entry; entries are shared, never copied
+                        if e[4] not in seen_rel:
+                            seen_rel.add(e[4]); unique.append(e)
+                    wanted = {e[4] for e in unique}
+                    reuse = next((oid for oid, rels in sorted(existing_rel_sets.items())
+                                  if rels == wanted and oid in object_by_id and oid not in members), None)
+                    if reuse is not None:
+                        club_id = reuse
+                    else:
+                        club_name = suggest_object_name("B", "CLUBBED", taken_names)
+                        taken_names.add(self._key(club_name))
+                        club_id = next_obj
+                        next_obj += 1
+                        inserts.append({"op": "insert", "table": "tCOMd_RelObj",
+                                        "rows": [{"com_RelObjID": club_id, **object_proto,
+                                                  "com_RelObjName": club_name, "com_PackageID": package_id}]})
+                        for position, (_i, _o, type_code, domain, rid, _n) in enumerate(unique):
+                            inserts.append({"op": "insert", "table": "tCOMd_RelObjRel",
+                                            "rows": [{"com_RelObjRelID": next_link, **link_proto,
+                                                      "com_RelObjID": club_id, "com_RelationID": rid,
+                                                      "com_RelObjTypeCode": type_code,
+                                                      "com_RelObjDomainCode": domain,
+                                                      "com_RelationOrder": 100 + 10 * position}]})
+                            next_link += 1
+                        club_notes.append(
+                            f"Relation Objects {', '.join(repr(rel_name_by_obj[m]) for m in members)} share the same "
+                            f"entity; combined into Relation Object '{club_name}' owning all their entries.")
+                    club_by_members[key] = club_id
+                ref_updates[slot] = {"com_RelObjID": club_by_members[key]}
+
+        if binding_conflicts:
+            return {"ok": False, "binding_conflicts": binding_conflicts, "error": (
+                " ".join(binding_conflicts[:5])
+                + (f" (+{len(binding_conflicts) - 5} more)" if len(binding_conflicts) > 5 else "")
+                + " The MDB allows one Relation Object per value: give the listed bases separate Classes "
+                "(use Base Article grouping for them) or make their Relation Objects identical. "
+                "No Relations were written; earlier export stages are preserved.")}
         for (class_key, value_key), bound_bases in scoped_bound.items():
             if (class_key, value_key) in unscoped_bound:
                 continue
@@ -705,6 +839,8 @@ class RelationMdbExportService(BaseService):
 
         counts = {"selected_articles": len(selected), "base_articles": len(base_codes),
                   "relation_objects_selected": len(chosen),
+                  "relation_entries_selected": len(chosen_entries),
+                  "relation_objects_combined": len(club_notes),
                   "relation_objects_inserted": sum(1 for op in inserts if op["table"] == "tCOMd_RelObj"),
                   "relations_inserted": sum(1 for op in inserts if op["table"] == "tCOMd_Relation"),
                   "relation_links_inserted": sum(1 for op in inserts if op["table"] == "tCOMd_RelObjRel"),
@@ -713,7 +849,7 @@ class RelationMdbExportService(BaseService):
         plan = inserts + updates
         result = {"ok": True, "dry_run": dry_run, "mdb_path": session.mdb_path,
                   "counts": counts, "operations": len(plan), "conflicts": conflicts,
-                  "warnings": merge_warnings + [conflict_message(c) for c in conflicts],
+                  "warnings": merge_warnings + equivalent_shared + club_notes + [conflict_message(c) for c in conflicts],
                   "merge_existing": bool(merge_existing)}
         if dry_run:
             return result
@@ -735,36 +871,43 @@ class RelationMdbExportService(BaseService):
             return {**result, "ok": False, "error": "Relations read-back count verification failed."}
         verified_objects = {self._int(row.get("com_RelObjID")): row for row in verified["objects"]}
         verified_relations = {self._int(row.get("com_RelationID")): row for row in verified["relations"]}
-        for rel in chosen:
-            name = str(getattr(rel, "name", "") or "").strip()
-            name_key = self._key(name)
-            obj_id = object_id_by_name.get(name_key)
-            relation_id = relation_id_by_name.get(name_key)
-            if obj_id is None or relation_id is None:
+        for group in chosen:
+            name = str(group.name or "").strip()
+            obj_id = object_id_by_group.get(group.key)
+            if obj_id is None:
                 continue
-            object_row = verified_objects.get(obj_id)
-            relation_row = verified_relations.get(relation_id)
-            expected_relation_name = str(getattr(rel, "relation_name", "") or
-                                         OcdExportService._relation_name(name)).strip()
             expected_object_name = name
-            expected_body = str(getattr(rel, "body", "") or "")
             if merge_existing:
                 existing_object = object_by_id.get(obj_id)
                 if existing_object is not None:
                     expected_object_name = str(existing_object.get("com_RelObjName") or name)
-                existing_relation = relation_by_id.get(relation_id)
-                if existing_relation is None:
-                    matches = relation_by_name.get(self._key(expected_relation_name), [])
-                    existing_relation = matches[0] if matches else None
-                if existing_relation is not None:
-                    expected_relation_name = str(existing_relation.get("com_RelationName") or expected_relation_name)
-                    expected_body = str(existing_relation.get("com_RelationBody") or "")
+            object_row = verified_objects.get(obj_id)
             if object_row is None or self._key(object_row.get("com_RelObjName")) != self._key(expected_object_name):
                 return {**result, "ok": False, "error": f"Relation Object read-back verification failed for '{expected_object_name}'."}
-            if (relation_row is None
-                    or self._key(relation_row.get("com_RelationName")) != self._key(expected_relation_name)
-                    or str(relation_row.get("com_RelationBody") or "") != expected_body):
-                return {**result, "ok": False, "error": f"Relation read-back verification failed for '{expected_relation_name}'."}
+            for rel in group.entries:
+                relation_id = relation_id_by_entry.get(id(rel))
+                if relation_id is None:
+                    continue
+                relation_row = verified_relations.get(relation_id)
+                expected_relation_name = entry_name_of(rel)
+                expected_body = str(getattr(rel, "body", "") or "")
+                if merge_existing:
+                    existing_relation = relation_by_id.get(relation_id)
+                    if existing_relation is None:
+                        matches = relation_by_name.get(self._key(expected_relation_name), [])
+                        existing_relation = matches[0] if matches else None
+                    if existing_relation is not None:
+                        expected_relation_name = str(existing_relation.get("com_RelationName") or expected_relation_name)
+                        expected_body = str(existing_relation.get("com_RelationBody") or "")
+                if (relation_row is None
+                        or self._key(relation_row.get("com_RelationName")) != self._key(expected_relation_name)
+                        or str(relation_row.get("com_RelationBody") or "") != expected_body):
+                    return {**result, "ok": False, "error": f"Relation read-back verification failed for '{expected_relation_name}'."}
+                link_present = any(
+                    self._int(row.get("com_RelObjID")) == obj_id and self._int(row.get("com_RelationID")) == relation_id
+                    for row in verified["links"])
+                if not link_present:
+                    return {**result, "ok": False, "error": f"Relation link read-back verification failed for '{expected_relation_name}'."}
         pk_by_table = {
             "tCOMd_RelObj": ("objects", "com_RelObjID"),
             "tCOMd_Relation": ("relations", "com_RelationID"),

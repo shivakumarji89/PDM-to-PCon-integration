@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 
 from models.snapshot import Snapshot
+from models.relation_object import entry_name_of, relation_object_key  # noqa: F401  (re-exported; defined in the model)
 
 # OCD identifiers (text-block names, relation objects, code scheme) are
 # alphanumeric + underscore; article codes also allow the '.' separator and '-'.
@@ -158,15 +159,17 @@ def _scan_relations(snapshot: Snapshot, out: list[ExportFinding]) -> None:
     _, _, conflicts = resolve_entity_bindings(relations)
     for entity, message in conflicts:
         out.append(ExportFinding(KIND_RELATION, entity, "RelObjID", ERROR, message))
-
-
-def relation_object_key(relation) -> str:
-    """Identity of the OCD relation object a RelationObject row belongs to.
-
-    Rows sharing an imported ``rel_obj_id`` are one container; a generated row
-    (no id) is its own object. Matches the exporters' RelObj grouping."""
-    raw = str(getattr(relation, "rel_obj_id", "") or "").strip()
-    return raw or f"generated:{id(relation)}"
+    # Entry (tCOMd_Relation) names are package-unique; a shared name must be one relation.
+    seen_entries: dict[str, tuple[str, str]] = {}
+    for relation in relations:
+        entry = entry_name_of(relation)
+        if not (getattr(relation, "name", "") or "").strip():
+            continue
+        body = str(getattr(relation, "body", "") or "")
+        prior = seen_entries.setdefault(entry.casefold(), (relation_object_key(relation), body))
+        if prior[1] != body:
+            out.append(ExportFinding(KIND_RELATION, entry, "Entry name", ERROR,
+                                     "relation entry name is used by entries with different bodies"))
 
 
 def resolve_entity_bindings(relations) -> tuple[

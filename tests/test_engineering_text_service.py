@@ -107,3 +107,41 @@ def test_option_text_uses_current_pdm_label_and_supplier_code():
 
     value_block = next(block for block in blocks if block.type_code == "optionvalue")
     assert value_block.en == "Current option (SUP-7) - P"
+
+
+def test_batched_artshort_lookup_matches_per_call_and_reconciles_once():
+    from models.text_block import TextBlock
+
+    def make():
+        snap = Snapshot()
+        snap.text_blocks = [TextBlock(name="BASE_A", type_code="artshort", en="kept")]
+        return snap
+
+    calls = {"n": 0}
+    ctx = SimpleNamespace(engineering_class_service=SimpleNamespace(resolve_config_codes=lambda _s: {}),
+                          product_type_name=lambda _p: "")
+    svc = EngineeringTextService(ctx)
+    real = svc.rebuild_text_blocks
+    svc.rebuild_text_blocks = lambda s: (calls.__setitem__("n", calls["n"] + 1), real(s))[1]
+
+    plain = make()
+    expect = [svc.ensure_artshort_block(plain, k, ["seed"]) for k in ("BASE_A", "base_b", "BASE_C")]
+    per_call = calls["n"]
+
+    calls["n"] = 0
+    batched = make()
+    batch = svc.begin_artshort_batch(batched)
+    got = [svc.ensure_artshort_block(batched, k, ["seed"], batch=batch) for k in ("BASE_A", "base_b", "BASE_C")]
+    assert calls["n"] == 1 and per_call == 3
+    assert [(b.name, b.get_language("en")) for b in got] == [(b.name, b.get_language("en")) for b in expect]
+    assert {b.name for b in batched.text_blocks if b.type_code == "artshort"} == {"BASE_A", "base_b", "BASE_C"}
+    # A repeat lookup returns the same block, never a duplicate.
+    again = svc.ensure_artshort_block(batched, "BASE_B", ["x"], batch=batch)
+    assert again is got[1]
+
+
+def test_format_option_value_text_memoization_is_transparent():
+    from services.engineering.engineering_text_service import format_option_value_text as f
+    assert f("Polished (ACME) P", "ACME", "P") == "Polished (ACME) - P"
+    assert f("Polished (ACME) P", "ACME", "P") == "Polished (ACME) - P"
+    assert f("", "S", "C") == "" and f(None, None, None) == ""

@@ -93,3 +93,71 @@ def test_sif_export_keeps_its_existing_single_currency_headers(tmp_path):
         "SKU", "Category (PLC)", "PDM List Price (EUR)",
         "SIF List Price (EUR)", "SIF Qty", "Result",
     ]
+
+
+def test_append_row_keeps_seq_order_for_out_of_order_and_tied_results():
+    """Workers finish out of order; rows must still land before the first greater seq (ties after)."""
+    _app()
+    page = SimpleNamespace(
+        _table=QTableWidget(0, 11),
+        _seq_key=ObxValidationPage._seq_key,
+        _price_difference_text=ObxValidationPage._price_difference_text,
+        _file_of_seq={},
+        _source_path="",
+    )
+    page._put_row = lambda row, r: ObxValidationPage._put_row(page, row, r)
+    page._row_seq_keys = lambda: ObxValidationPage._row_seq_keys(page)
+    for seq, sku in [(3, "c"), (1, "a"), (2, "b1"), (2, "b2"), (5, "e"), (4, "d")]:
+        ObxValidationPage._append_row(page, SifResult(seq=seq, sku=sku, currency="GBP", sif_price=1.0,
+                                                      pdm_price=1.0, status="ok"))
+    table = page._table
+    assert [table.item(i, 1).text() for i in range(table.rowCount())] == ["a", "b1", "b2", "c", "d", "e"]
+    assert page._row_seqs == [1, 2, 2, 3, 4, 5]
+    table.setRowCount(0)                                   # a reset (filter/new run) rebuilds the key list
+    ObxValidationPage._append_row(page, SifResult(seq=9, sku="z", currency="GBP", sif_price=1.0,
+                                                  pdm_price=1.0, status="ok"))
+    assert page._row_seqs == [9] and table.rowCount() == 1
+
+
+def _checkpoint_page(tmp_path):
+    import threading
+    from PySide6.QtCore import QDate
+    return SimpleNamespace(
+        _checkpoint_path=lambda: tmp_path / "cp.json",
+        _results=[SifResult(seq=i, sku=f"s{i}", currency="GBP", sif_price=1.0, pdm_price=1.0, status="ok")
+                  for i in range(3)],
+        _paths=[], _validation_date=SimpleNamespace(date=lambda: QDate(2026, 1, 1)),
+        _current_validation_elapsed=lambda: 0,
+        _checkpoint_lock=threading.Lock(), _checkpoint_generation=0, _checkpoint_in_flight=False,
+    )
+
+
+def _wait_idle(page):
+    import time
+    from PySide6.QtCore import QThreadPool
+    end = time.monotonic() + 5
+    while page._checkpoint_in_flight and time.monotonic() < end:
+        time.sleep(0.005)
+    QThreadPool.globalInstance().waitForDone(2000)
+
+
+def test_periodic_checkpoint_is_written_off_the_calling_thread(tmp_path):
+    import json
+    _app()
+    page = _checkpoint_page(tmp_path)
+    ObxValidationPage._write_checkpoint(page, background=True)
+    _wait_idle(page)
+    assert [r["seq"] for r in json.loads((tmp_path / "cp.json").read_text())["results"]] == [0, 1, 2]
+    (tmp_path / "cp.json").unlink()
+    ObxValidationPage._write_checkpoint(page)                  # the synchronous (pause) path still works
+    assert (tmp_path / "cp.json").exists()
+
+
+def test_background_checkpoint_never_recreates_a_deleted_checkpoint(tmp_path):
+    _app()
+    page = _checkpoint_page(tmp_path)
+    with page._checkpoint_lock:                                # the worker is parked at the lock ...
+        ObxValidationPage._write_checkpoint(page, background=True)
+        page._checkpoint_generation += 1                       # ... while the run finishes and deletes
+    _wait_idle(page)
+    assert not (tmp_path / "cp.json").exists()

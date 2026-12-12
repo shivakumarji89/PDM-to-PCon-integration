@@ -441,7 +441,15 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
             Qt.ItemDataRole.UserRole
         ) == "__product_range_header__"
     ]
-    data_rows = page._table.rowCount() - len(header_rows)
+    from services.mdb_grouping_metadata_export_service import METADATA_CODE
+    # the reserved metadata Article is a separate informational system row
+    metadata_rows = [
+        row for row in range(page._table.rowCount())
+        if page._table.item(row, 1) is not None and page._table.item(row, 1).text() == METADATA_CODE
+        or any(page._table.item(row, c) is not None and page._table.item(row, c).text() == METADATA_CODE
+               for c in range(page._table.columnCount()))
+    ]
+    data_rows = page._table.rowCount() - len(header_rows) - len(metadata_rows)
     assert len(header_rows) == 2
     assert data_rows == len(page._rows)
 

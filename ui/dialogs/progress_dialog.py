@@ -33,7 +33,7 @@ class ProgressDialog(DialogTemplate):
         # alive across loads (closing is a hide, not a destroy).
         self.setModal(False)
         self.set_title("Working...")
-        self.setFixedWidth(430)
+        self.setFixedWidth(theme.DIALOG_WIDTH_STANDARD)
         self._finished = False
         self._reporter = None
         self._elapsed_str = "00:00"

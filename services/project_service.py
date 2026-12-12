@@ -126,8 +126,10 @@ class ProjectService(BaseService):
             "mdb_export_session": session_payload,
             "maintenance_repository_info": repository_payload,
         }
+        # Compact JSON: ``indent=`` forces the pure-Python encoder, which made saving a 7,000-article
+        # project block the GUI for ~1.6 s (0.14 s compact) and tripled the file size. Readers are unchanged.
         target.write_text(
-            json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8"
+            json.dumps(document, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
 
         self._name = name

@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
 )
 
 from core.modules import WorkbenchModule, module_title
+from ui import theme
+from ui.components.dropdown import CONTROL_HEIGHT
 
 _GREEN = "#6DAE1F"
 _GREEN_LIGHT = "#8CC63F"
@@ -541,10 +543,12 @@ class ModuleHomePage(QWidget):
         self._pdm_changes_button = QPushButton("Check PDM Changes", self)
         self._pdm_changes_button.setObjectName("pdmChangesHomeButton")
         self._pdm_changes_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._pdm_changes_button.setMinimumHeight(38)
+        self._pdm_changes_button.setMinimumWidth(0)
+        self._pdm_changes_button.setFixedHeight(CONTROL_HEIGHT)
         self._pdm_changes_button.setStyleSheet(
-            "QPushButton { color:#1B2433; background:#FFFFFF; border:1px solid #C9D3DF; "
-            "border-radius:7px; padding:8px 14px; font-size:12px; font-weight:600; } "
+            f"QPushButton {{ color:#1B2433; background:#FFFFFF; border:1px solid #C9D3DF; "
+            f"border-radius:{theme.RADIUS_MD}px; min-height:{CONTROL_HEIGHT}px; "
+            f"max-height:{CONTROL_HEIGHT}px; padding:0 14px; font-size:12px; font-weight:600; }} "
             "QPushButton:hover { background:#F3F7FB; border-color:#9AAABD; } "
             "QPushButton:pressed { background:#E8EEF5; }"
         )
@@ -629,7 +633,7 @@ class ModuleHomePage(QWidget):
         selector.setParent(self)
         selector.setMinimumWidth(112)
         selector.setMaximumWidth(150)
-        selector.setFixedHeight(28)
+        selector.setFixedHeight(CONTROL_HEIGHT)
         selector.setToolTip("Select the active PDM database")
         self._pdm_controls_layout.insertWidget(0, selector)
 

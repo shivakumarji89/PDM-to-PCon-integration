@@ -247,6 +247,10 @@ class Snapshot:
     # group (e.g. two screen ranges -> 'Screen'). Absent = the raw range name.
     class_group_names: dict[str, str] = field(default_factory=dict)
 
+    # Grouping metadata recovered from the reserved __MK_METADATA__ MDB Article.
+    # Maps each stored metadata Property name to its Base Article codes.
+    grouping_metadata: dict[str, list[str]] = field(default_factory=dict)
+
     # Attribute functional group = its ProductCategory name (Attribute.
     # ProductCategoryId): attribute/property id -> category (e.g. 'Nevi',
     # 'Screens Components', 'Wire Management'). Class Creation groups properties

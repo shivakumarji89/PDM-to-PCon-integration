@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QSizePolicy,
     QStatusBar,
+    QStyle,
     QTableWidget,
     QTreeWidget,
     QWidget,
@@ -40,7 +41,7 @@ from core.config import AppConfig
 from core.workflow import WORKFLOW_ITEMS, WorkflowStep
 from ui import theme
 from ui.components.workflow_footer import WorkflowFooterNav
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import SplitDropdownButton
 from core.modules import MODULE_ITEMS, WorkbenchModule, is_active_module, module_title, module_workflows
 from ui.pages.articles_page import ArticlesPage
 from ui.pages.base_page import BasePage
@@ -81,20 +82,29 @@ class _ProjectOpenSignals(QObject):
 
     loaded = Signal(object)
     failed = Signal(str)
+    cancelled = Signal()
 
 
 class _ProjectOpenWorker(QRunnable):
-    """Read and deserialize a saved project without blocking the GUI thread."""
+    """Read and deserialize a saved project outside the GUI process (see project_reader_process)."""
 
     def __init__(self, project_service, path: str, signals: _ProjectOpenSignals) -> None:
         super().__init__()
         self._project_service = project_service
         self._path = path
         self._signals = signals
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
 
     def run(self) -> None:
+        from services.project_reader_process import ProjectOpenCancelled, read_project_isolated
+
         try:
-            project = self._project_service.read_project(self._path)
+            project = read_project_isolated(self._path, is_cancelled=lambda: self._cancelled)
+        except ProjectOpenCancelled:
+            self._signals.cancelled.emit()
         except Exception as error:  # defensive: report failures on the GUI thread
             self._signals.failed.emit(str(error))
         else:
@@ -643,10 +653,7 @@ class MainWindow(QMainWindow):
                 # Header layouts own inserted widgets. A page can rebuild its
                 # header, which deletes the old button while leaving the Python
                 # attribute behind; recreate it whenever the Qt object is gone.
-                reload_button = DropdownButton(
-                    "↻  Reload", header,
-                    popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
-                )
+                reload_button = SplitDropdownButton("Reload", header)
                 # Let the split button size to its label and menu arrow; a fixed
                 # minimum left an unnecessary blank gap before the arrow.
                 reload_button.setToolTip(
@@ -705,7 +712,7 @@ class MainWindow(QMainWindow):
                 # after its menu is attached. Use that shared size hint so the
                 # complete Reload label remains visible without a magic width.
                 reload_button.ensurePolished()
-                reload_button.setMinimumWidth(reload_button.sizeHint().width())
+                reload_button.adjustSize()
                 page._workflow_reload_button = reload_button
                 page._workflow_reload_menu = menu
 
@@ -724,43 +731,18 @@ class MainWindow(QMainWindow):
                 if not callable(export_handler):
                     export_handler = self._on_export_mdb
 
-                if step == WorkflowStep.CLASS_CREATION:
-                    export_button = DropdownButton(
-                        "⇩  Export to MDB", header,
-                        popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
-                    )
+                export_button = QPushButton("Export MDB", header)
+                export_button.setToolTip(
+                    "Export Class Creation data to MDB"
+                    if step == WorkflowStep.CLASS_CREATION
+                    else "Export selected Articles or the current workflow snapshot to MDB"
+                )
+                if step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
+                    export_button.setText("Export MDB")
                     export_button.setToolTip(
-                        "Export Class Creation data to MDB. Use the arrow for other export actions."
+                        "Export Product data to both OCD and ODB MDBs in one action"
                     )
-                    export_button.clicked.connect(
-                        lambda _checked=False, handler=export_handler: handler()
-                    )
-                    export_menu = QMenu(export_button)
-                    export_mdb_action = export_menu.addAction("Export to MDB")
-                    export_mdb_action.triggered.connect(
-                        lambda _checked=False, handler=export_handler: handler()
-                    )
-                    export_menu.addSeparator()
-                    export_mapping_action = export_menu.addAction("Export Mapping")
-                    export_mapping_action.setToolTip(
-                        "Save Class Creation decisions to a reusable JSON mapping file."
-                    )
-                    export_mapping_action.triggered.connect(page._on_export_mapping)
-                    export_button.setMenu(export_menu)
-                    export_button.ensurePolished()
-                    export_button.setMinimumWidth(export_button.sizeHint().width())
-                    page._maintenance_export_menu = export_menu
-                else:
-                    export_button = QPushButton("⇩  Export to MDB", header)
-                    export_button.setToolTip(
-                        "Export selected Articles or the current workflow snapshot to MDB"
-                    )
-                    if step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
-                        export_button.setText("⇩  Export Product Data")
-                        export_button.setToolTip(
-                            "Export Product data to both OCD and ODB MDBs in one action"
-                        )
-                    export_button.clicked.connect(export_handler)
+                export_button.clicked.connect(export_handler)
 
                 page._maintenance_export_mdb_button = export_button
                 if step == WorkflowStep.PRICING and hasattr(page, "_restore_export_buttons"):
@@ -773,8 +755,10 @@ class MainWindow(QMainWindow):
                 step in maintenance_steps
                 and getattr(page, "_maintenance_export_header", None) is not header
             ):
-                header.add_action(page._maintenance_export_mdb_button, "secondary")
-                page._maintenance_export_header = header
+                export_button = getattr(page, "_maintenance_export_mdb_button", None)
+                if export_button is not None and shiboken6.isValid(export_button):
+                    header.add_action(export_button, "secondary")
+                    page._maintenance_export_header = header
 
     def _reload_workflow(self, page: BasePage) -> None:
         """Run the page's non-destructive reload contract and report failures."""
@@ -890,23 +874,52 @@ class MainWindow(QMainWindow):
         The config is changed only if a live connection to the chosen database succeeds; otherwise the previous
         database stays active, the selector goes back to it and the failure is reported.
         """
-        from PySide6.QtWidgets import QApplication, QMessageBox
+        from PySide6.QtWidgets import QMessageBox
         from core.pdm_connection import switch_pdm_database
 
         if name == self._context.config.active_pdm_preset():
             return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            result = switch_pdm_database(self._context, name)
-        finally:
-            QApplication.restoreOverrideCursor()
+        # The connection check can wait for the SQL Server connect timeout: run it on a worker behind
+        # the shared busy popup (one slot with the exports) so the window never freezes.
+        title = "Switch PDM Database"
+        runner = self._exports()
+        if not runner.begin(title):
+            QMessageBox.information(
+                self, title, "Another operation (an export or a database switch) is still running. "
+                             "Wait for it to finish first.")
+            self._restore_database_selector()
+            return
+        context = self._context
+
+        def work(emit):
+            emit(f"Connecting to {name}...")
+            return switch_pdm_database(context, name)
+
+        def done(result) -> None:
+            runner.end()
+            self._after_database_switch(name, result)
+
+        def failed(message: str) -> None:
+            runner.end()
+            self._restore_database_selector()
+            QMessageBox.warning(self, "PDM database", f"Could not switch to {name}.\n\n{message}")
+
+        runner.run(work, finished=done, failed=failed)
+
+    def _restore_database_selector(self) -> None:
+        active = self._context.config.active_pdm_preset()
+        if active:
+            self._database_selector.blockSignals(True)
+            self._database_selector.setCurrentText(active)
+            self._database_selector.blockSignals(False)
+
+    def _after_database_switch(self, name: str, result) -> None:
+        """GUI-thread follow-up of a finished database switch."""
+        from PySide6.QtWidgets import QMessageBox
+
         cfg = self._context.config
         if not result.ok:
-            active = cfg.active_pdm_preset()
-            if active:
-                self._database_selector.blockSignals(True)
-                self._database_selector.setCurrentText(active)
-                self._database_selector.blockSignals(False)
+            self._restore_database_selector()
             self._module_home.refresh_status()
             self.statusBar().showMessage(
                 f"PDM database not switched; still on {cfg.pdm_server}/{cfg.pdm_database}", 8000)
@@ -1137,21 +1150,9 @@ class MainWindow(QMainWindow):
         if not last_path:
             return
 
-        try:
-            project = self._context.project_service.load_project(last_path)
-            if project.selected_product is not None:
-                label = (
-                    project.selected_product.code
-                    or project.selected_product.name
-                    or "Product"
-                )
-                self._product_status.setText(label)
-            self.refresh_workspaces()
-            if project.current_step is not None:
-                self._manager.jump_to(project.current_step)
-        except Exception:  # noqa: BLE001 (silently skip if load fails)
-            # If auto-open fails, just proceed with a new project
-            pass
+        # Use the same process-isolated reader as File > Open Project. Never
+        # deserialize a full saved Snapshot synchronously on the GUI thread.
+        self._start_project_open(last_path)
 
     def _remember_project_dir(self, path: str) -> None:
         """Persist the folder of ``path`` as the last-used project location."""
@@ -1231,9 +1232,16 @@ class MainWindow(QMainWindow):
         signals = _ProjectOpenSignals(self)
         signals.loaded.connect(self._on_project_open_loaded)
         signals.failed.connect(self._on_project_open_failed)
+        signals.cancelled.connect(self._on_project_open_cancelled)
         self._project_open_signals = signals
         worker = _ProjectOpenWorker(self._context.project_service, path, signals)
         self._project_open_worker = worker
+        # Cancel is offered only while the reader process runs; once the project is being
+        # activated and workspaces refreshed on the GUI thread it can no longer be abandoned safely.
+        from PySide6.QtWidgets import QPushButton
+        cancel_button = QPushButton("Cancel")
+        cancel_button.clicked.connect(worker.cancel)
+        progress.setCancelButton(cancel_button)
         QThreadPool.globalInstance().start(worker)
 
     def _on_project_open_loaded(self, project) -> None:
@@ -1254,6 +1262,8 @@ class MainWindow(QMainWindow):
             return
 
         self._project_open_project = project
+        if self._project_open_progress is not None:
+            self._project_open_progress.setCancelButton(None)
         self._project_open_pages = list(self._refreshable_pages)
         self._project_open_page_index = 0
         progress = self._project_open_progress
@@ -1320,6 +1330,11 @@ class MainWindow(QMainWindow):
                     "file to this path before continuing:\n\n" + mdb_path,
                 )
         self._finish_project_open()
+
+    def _on_project_open_cancelled(self) -> None:
+        """The user cancelled while reading; nothing was activated."""
+        self._finish_project_open()
+        self.statusBar().showMessage("Opening the project was cancelled.")
 
     def _on_project_open_failed(self, message: str) -> None:
         """Close the progress surface and report a project-open failure."""
@@ -2550,8 +2565,16 @@ class MainWindow(QMainWindow):
                     f"Export preview: {preview.get('articles', 0)} selected Article(s).\n"
                     f"Existing Articles: {existing}\n"
                     f"New Articles: {new_articles}\n"
-                    f"Ambiguous matches protected: {ambiguous}\n\n"
+                    f"Ambiguous matches protected: {ambiguous}\n"
                 )
+                metadata_preview = preview.get("grouping_metadata_preview") or {}
+                if metadata_preview:
+                    message += (
+                        f"\nReserved __MK_METADATA__ Article: {metadata_preview.get('article', 'Unknown')}\n"
+                        f"Grouping Properties to add: {metadata_preview.get('properties_to_insert', 0)}\n"
+                        f"Base Article values to add: {metadata_preview.get('values_to_insert', 0)}"
+                    )
+                message += "\n\n"
                 if existing:
                     message += (
                         "Overwrite: replace managed data on matching Articles and insert new Articles.\n"

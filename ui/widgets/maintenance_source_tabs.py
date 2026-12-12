@@ -333,51 +333,74 @@ class MaintenanceSourceMixin:
             return
         from services.properties_values_mdb_export_service import PropertiesValuesMdbExportService
         service = PropertiesValuesMdbExportService(self._context)
-        preview = service.export_to_session(
-            snapshot, session, selected_article_ids=selected_article_ids, dry_run=True
-        )
-        if not preview.get("ok"):
-            QMessageBox.warning(
-                self, "Export Properties and Values",
-                preview.get("error", "Preview failed."),
-            )
+        title = "Export Properties and Values"
+        runner = window._exports()
+        if not runner.begin(title):
+            window._export_already_running(title)
             return
-        counts = preview.get("counts", {})
-        summary = (
-            f"Destination: {session.mdb_path}\n\n"
-            + "\n".join(
-                f"{name.replace('_', ' ').title()}: {count}"
-                for name, count in counts.items()
+
+        def preview_work(emit):
+            emit("Checking selected Properties and Values against the MDB...")
+            return service.export_to_session(
+                snapshot, session, selected_article_ids=selected_article_ids, dry_run=True
             )
-            + "\n\nOnly missing Properties and Values will be inserted. "
-              "Existing IDs and unrelated MDB rows will be preserved."
-        )
-        if preview.get("warnings"):
-            summary += "\n\nWarnings:\n" + "\n".join(preview["warnings"][:8])
-        if QMessageBox.question(
-            self, "Confirm Properties and Values Export", summary,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        ) != QMessageBox.StandardButton.Yes:
-            return
-        result = service.export_to_session(
-            snapshot, session, selected_article_ids=selected_article_ids
-        )
-        if not result.get("ok"):
-            QMessageBox.critical(
-                self, "Export Properties and Values",
-                result.get("error", "Export failed."),
+
+        def previewed(preview) -> None:
+            if not preview.get("ok"):
+                runner.end()
+                QMessageBox.warning(self, title, preview.get("error", "Preview failed."))
+                return
+            counts = preview.get("counts", {})
+            summary = (
+                f"Destination: {session.mdb_path}\n\n"
+                + "\n".join(
+                    f"{name.replace('_', ' ').title()}: {count}"
+                    for name, count in counts.items()
+                )
+                + "\n\nOnly missing Properties and Values will be inserted. "
+                  "Existing IDs and unrelated MDB rows will be preserved."
             )
-            return
-        QMessageBox.information(
-            self, "Export Properties and Values",
-            "Properties and Values export completed.\n\n"
-            + "\n".join(
-                f"{name.replace('_', ' ').title()}: {count}"
-                for name, count in result.get("counts", {}).items()
+            if preview.get("warnings"):
+                summary += "\n\nWarnings:\n" + "\n".join(preview["warnings"][:8])
+            runner.end()  # close the popup before the confirmation dialog
+            if QMessageBox.question(
+                self, "Confirm Properties and Values Export", summary,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                return
+            if not runner.begin(title):
+                window._export_already_running(title)
+                return
+
+            def write_work(emit):
+                emit("Writing Properties and Values to the MDB...")
+                return service.export_to_session(
+                    snapshot, session, selected_article_ids=selected_article_ids
+                )
+
+            runner.run(write_work, finished=written, failed=failed)
+
+        def written(result) -> None:
+            runner.end()
+            if not result.get("ok"):
+                QMessageBox.critical(self, title, result.get("error", "Export failed."))
+                return
+            QMessageBox.information(
+                self, title,
+                "Properties and Values export completed.\n\n"
+                + "\n".join(
+                    f"{name.replace('_', ' ').title()}: {count}"
+                    for name, count in result.get("counts", {}).items()
+                )
+                + f"\n\nRead-back verified: {'Yes' if result.get('verified') else 'No changes required'}",
             )
-            + f"\n\nRead-back verified: {'Yes' if result.get('verified') else 'No changes required'}",
-        )
+
+        def failed(message: str) -> None:
+            runner.end()
+            QMessageBox.critical(self, title, message)
+
+        runner.run(preview_work, finished=previewed, failed=failed)
 
     def _on_export_component_mdb(self) -> None:
         """Run a component-specific, non-destructive Maintenance MDB export."""

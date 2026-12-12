@@ -223,11 +223,26 @@ def _wire_page(monkeypatch, env, cls):
     page = cls(ctx)
     page._active_module = WorkbenchModule.MAINTENANCE
     page._pages = {"articles": SimpleNamespace(selected_export_article_ids=lambda: {"a1"})}
+    from ui.workers.export_runner import ExportRunner
+    runner = ExportRunner(page)
+    page._exports = lambda: runner
+    page._export_already_running = lambda title: None
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
     return page
+
+
+def _settle(page, timeout=5.0):
+    """Exports run on a worker: pump the event loop until the page's runner is idle again."""
+    import time
+    from PySide6.QtCore import QCoreApplication
+    end = time.monotonic() + timeout
+    while page._exports().busy:
+        assert time.monotonic() < end, "export did not finish"
+        QCoreApplication.processEvents()
+        time.sleep(0.002)
 
 
 def _record_exports(monkeypatch, module_path, cls):
@@ -264,6 +279,7 @@ def test_legacy_cancel_performs_no_export_and_keeps_metadata(
     calls = _record_exports(monkeypatch, module_path, service)
     asked = _ask(monkeypatch, None)
     getattr(page, handler)()
+    _settle(page)
     assert asked == [1] and calls == []
     assert _persisted(env) == before
 
@@ -278,10 +294,12 @@ def test_legacy_choice_is_recorded_then_export_proceeds_without_reprompt(
     calls = _record_exports(monkeypatch, module_path, service)
     asked = _ask(monkeypatch, answer)
     getattr(page, handler)()
+    _settle(page)
     assert asked == [1]
     assert calls and all(c["known"] for c in calls)           # preview ran only after the decision
     assert _persisted(env)["attached_existing"] is answer
-    getattr(page, handler)()                                   # next stage / restarted app: same file
+    getattr(page, handler)()
+    _settle(page)                                   # next stage / restarted app: same file
     assert asked == [1]
 
 
@@ -294,6 +312,7 @@ def test_known_and_new_sessions_do_not_prompt(
     calls = _record_exports(monkeypatch, module_path, service)
     asked = _ask(monkeypatch, True)
     getattr(page, handler)()
+    _settle(page)
     assert asked == [] and calls
 
 

@@ -17,7 +17,7 @@ import re
 
 from models.property import Property
 from models.property_value import normalize_value_code
-from models.relation_object import RelationObject
+from models.relation_object import RelationObject, relation_object_key, suggest_entry_name
 from models.snapshot import Snapshot
 from services.mdb_classification_service import MdbClassificationService
 from services.base_service import BaseService
@@ -47,12 +47,14 @@ def _squash(text: str) -> str:
     return re.sub(r"[^0-9a-z]", "", (text or "").casefold())
 
 
-def logical_key(rel: RelationObject) -> tuple[str, str, str, str]:
-    """Identity of a relation's logic, ignoring naming style: type, domain and the
-    squashed name and body. Two objects with the same key are the same relation
-    spelled differently (an older generated name vs the current one)."""
+def logical_key(rel: RelationObject) -> tuple[str, str, str, str, str]:
+    """Identity of a relation entry's logic, ignoring naming style: type, domain and the
+    squashed object name, entry name and body. Two entries with the same key are the same
+    relation spelled differently (an older generated name vs the current one). The entry
+    name is part of the key: same-body entries of one object stay distinct."""
     return (
-        str(rel.type_code), str(rel.domain), _squash(rel.name), _squash(rel.body),
+        str(rel.type_code), str(rel.domain), _squash(rel.name), _squash(rel.entry_name),
+        _squash(rel.body),
     )
 
 
@@ -97,7 +99,10 @@ class EngineeringRelationService(BaseService):
         self.clear_property_level_relations(snapshot)
         existing = list(snapshot.relation_objects or [])
         derived = self.build_relation_objects(snapshot)
-        by_name = {rel.name.casefold(): rel for rel in existing if rel.name}
+        by_name: dict[str, RelationObject] = {}
+        for rel in existing:
+            if rel.name:
+                by_name.setdefault(rel.name.casefold(), rel)  # first entry of a multi-entry object
         by_logic = {logical_key(rel): rel for rel in existing if rel.name}
 
         for candidate in derived:
@@ -864,8 +869,8 @@ class EngineeringRelationService(BaseService):
         domain: str = "C",
         body: str = "",
     ) -> RelationObject | None:
-        """Add a manual relation object. Returns it, or None if the snapshot is
-        missing or the name is blank/already used."""
+        """Add a manual Relation Object with its first entry. Returns it, or None if the
+        snapshot is missing or the object name is blank/already used."""
         if snapshot is None or not name:
             return None
         if any(r.name == name for r in snapshot.relation_objects):
@@ -877,16 +882,112 @@ class EngineeringRelationService(BaseService):
         snapshot.relation_objects.append(relation)
         return relation
 
+    # -- entries of one Relation Object ------------------------------------
+    @staticmethod
+    def entries_of(snapshot: Snapshot | None, relation: RelationObject | None) -> list[RelationObject]:
+        """Every entry of ``relation``'s Relation Object, in evaluation order."""
+        if snapshot is None or relation is None:
+            return []
+        key = relation_object_key(relation)
+        members = [r for r in snapshot.relation_objects if relation_object_key(r) == key]
+        if not any(r is relation for r in members):
+            members.append(relation)
+        return sorted(members, key=lambda e: (int(e.order or 0), e.entry_name.casefold()))
+
+    def add_entry(
+        self,
+        snapshot: Snapshot | None,
+        relation: RelationObject | None,
+        purpose: str = "",
+        type_code: str = "1",
+        domain: str = "C",
+        body: str = "",
+        order: int | None = None,
+        entry_name: str = "",
+    ) -> RelationObject | None:
+        """Add another entry to ``relation``'s Relation Object (same object name / RelObjID,
+        same bindings via the object, own name/body/type/domain/order). The entry name is
+        ``entry_name`` or a deterministic suggestion; it must be unique in the package."""
+        if snapshot is None or relation is None or not relation.name:
+            return None
+        members = self.entries_of(snapshot, relation)
+        taken = {r.entry_name for r in snapshot.relation_objects}
+        name = (entry_name or "").strip() or suggest_entry_name(relation.name, purpose, taken)
+        if name.casefold() in {t.casefold() for t in taken}:
+            return None
+        next_order = (max(int(e.order or 0) for e in members) + 10) if members else 100
+        entry = RelationObject(
+            name=relation.name, relation_name=name, type_code=type_code, domain=domain,
+            order=next_order if order is None else int(order), body=body,
+            rel_obj_id=relation.rel_obj_id, authored=True,
+        )
+        snapshot.relation_objects.append(entry)
+        return entry
+
+    @staticmethod
+    def set_entry_name(
+        snapshot: Snapshot | None, relation: RelationObject | None, entry_name: str
+    ) -> bool:
+        """Rename one entry's tCOMd_Relation (unique in the package). Its relation_id is kept."""
+        entry_name = (entry_name or "").strip()
+        if snapshot is None or relation is None or not entry_name or entry_name == relation.entry_name:
+            return False
+        if any(r is not relation and r.entry_name.casefold() == entry_name.casefold()
+               for r in snapshot.relation_objects):
+            return False
+        relation.relation_name = entry_name
+        return True
+
+    @staticmethod
+    def set_order(relation: RelationObject | None, order: int) -> bool:
+        """Set one entry's evaluation order. Returns True on change."""
+        if relation is None:
+            return False
+        order = int(order)
+        if order == relation.order:
+            return False
+        relation.order = order
+        return True
+
+    def validate_object(self, snapshot: Snapshot | None, relation: RelationObject | None) -> list[str]:
+        """Problems that would block export of ``relation``'s object (empty = ok)."""
+        issues: list[str] = []
+        members = self.entries_of(snapshot, relation)
+        seen: dict[str, RelationObject] = {}
+        for entry in members:
+            key = entry.entry_name.casefold()
+            if key in seen:
+                issues.append(f"Entry name '{entry.entry_name}' is used twice in '{entry.name}'.")
+            seen[key] = entry
+        return issues
+
     def remove_relation(
         self, snapshot: Snapshot | None, relation: RelationObject | None
     ) -> bool:
-        """Remove a relation object from the snapshot. Returns True on removal."""
+        """Remove ONE entry. Its Relation Object (and the other entries) remain; the object
+        disappears only with its last entry. Bindings are object-level, so when the removed
+        entry is the last carrier of them they are moved to a surviving entry first.
+        Returns True on removal."""
         if snapshot is None or relation is None:
             return False
         try:
             snapshot.relation_objects.remove(relation)
         except ValueError:
             return False
+        key = relation_object_key(relation)
+        survivors = sorted(
+            (r for r in snapshot.relation_objects if relation_object_key(r) == key),
+            key=lambda e: (int(e.order or 0), e.entry_name.casefold()))
+        if survivors:
+            heir = survivors[0]
+            for attr in ("article_codes", "article_classes", "property_ids", "value_ids", "base_value_ids"):
+                merged = list(dict.fromkeys(
+                    [tuple(p) if isinstance(p, list) else p for p in getattr(heir, attr)]
+                    + [tuple(p) if isinstance(p, list) else p for p in getattr(relation, attr)]))
+                setattr(heir, attr, merged)
+            for attr in ("property_id", "value_id"):
+                if not getattr(heir, attr) and getattr(relation, attr):
+                    setattr(heir, attr, getattr(relation, attr))
         return True
 
     def set_name(
@@ -895,13 +996,21 @@ class EngineeringRelationService(BaseService):
         relation: RelationObject | None,
         name: str,
     ) -> bool:
-        """Rename a relation object. Returns True on change; rejects a blank or
-        duplicate name."""
+        """Rename a Relation Object (all of its entries). Rejects a blank name or one used
+        by another object. Each entry keeps its own tCOMd_Relation name: a derived entry
+        name is frozen to the old derived value so renaming the object never renames (or
+        orphans) an existing relation."""
         if relation is None or not name or name == relation.name:
             return False
+        key = relation_object_key(relation)
         others = snapshot.relation_objects if snapshot is not None else []
-        if any(r is not relation and r.name == name for r in others):
+        if any(r.name.casefold() == name.casefold() and relation_object_key(r) != key for r in others):
             return False
+        members = self.entries_of(snapshot, relation)
+        for entry in members:
+            if entry.relation_id and not entry.relation_name:
+                entry.relation_name = entry.entry_name
+            entry.name = name
         relation.name = name
         return True
 

@@ -225,6 +225,16 @@ def test_stale_check_cannot_overwrite_a_newer_selection(odbc):
     assert context.pdm_connection_state is None
 
 
+def _wait_for_switch(window, app):
+    """The database switch runs on a worker behind the export slot: pump until it has finished."""
+    import time
+    end = time.monotonic() + 5
+    while window._exports().busy:
+        assert time.monotonic() < end, "database switch did not finish"
+        app.processEvents()
+        time.sleep(0.002)
+
+
 def test_main_window_selector_switches_and_reverts_on_failure(app, odbc, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
     from ui.main_window import MainWindow
@@ -237,12 +247,14 @@ def test_main_window_selector_switches_and_reverts_on_failure(app, odbc, monkeyp
     monkeypatch.setattr(window._product_page, "reset_for_database_switch", lambda: resets.append(1))
     try:
         window._database_selector.setCurrentText("PDM Test")
+        _wait_for_switch(window, app)
         assert window._context.config.pdm_database == "PDMTEST"
         assert "DBCHIP11V/PDMTEST · Connected" == _status_text(window._module_home._pdm_status)
         assert resets == [1]
 
         odbc.unreachable.add("PDMFrozen")
         window._database_selector.setCurrentText("PDM Frozen")
+        _wait_for_switch(window, app)
         assert window._context.config.pdm_database == "PDMTEST"          # unchanged
         assert window._database_selector.currentText() == "PDM Test"     # selector reverted
         assert "DBCHIP11V/PDMTEST · Connected" == _status_text(window._module_home._pdm_status)

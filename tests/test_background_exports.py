@@ -819,3 +819,65 @@ def test_product_header_export_button_uses_product_exporter_not_full_export(wind
     window._configure_maintenance_page_actions(tuple(window._pages))
     page._maintenance_export_mdb_button.click()
     assert product == [1] and full == []
+
+
+# -- Review page: "Check MDB for changes" reads the XOCD/repo CSVs on a worker ----------------------
+
+def _review_host(service):
+    from PySide6.QtWidgets import QLabel, QPushButton
+    from ui.pages.review_page import ReviewPage
+
+    class Host(QWidget):
+        _on_check_mdb = ReviewPage._on_check_mdb
+        _reconcile_after_detect = ReviewPage._reconcile_after_detect
+        _run_reconcile_stage = ReviewPage._run_reconcile_stage
+
+        def __init__(self):
+            super().__init__()
+            self._recon_btn, self._recon_status = QPushButton(self), QLabel(self)
+            self._context = SimpleNamespace(mdb_reconcile_service=service)
+            self.shown = []
+
+        def _show_recon_dialog(self, folder, report):
+            self.shown.append(report)
+
+    return Host()
+
+
+def test_check_mdb_reads_on_a_worker_blocks_duplicates_and_reports(app, monkeypatch):
+    gui, threads, release = threading.get_ident(), [], threading.Event()
+    report = SimpleNamespace(program="P", notes=[], summary=lambda: "1 change")
+
+    def detect(xocd, repo):
+        threads.append(threading.get_ident())
+        release.wait(3)
+        return "P"
+
+    service = SimpleNamespace(
+        xocd_programs=lambda xocd: ["P"], _detect_program=detect,
+        reconcile_repo=lambda xocd, repo, program=None: threads.append(threading.get_ident()) or report)
+    host = _review_host(service)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: "C:/x"))
+    host._on_check_mdb()
+    assert host._recon_task is not None and not host._recon_btn.isEnabled()
+    host._on_check_mdb()                                   # duplicate click while running: ignored
+    release.set()
+    pump(lambda: host.shown)
+    assert host.shown == [report] and host._recon_btn.isEnabled() and host._recon_task is None
+    assert host._recon_status.text() == "[P] 1 change"
+    assert threads and all(t != gui for t in threads) and len(threads) == 2   # detect + reconcile, both off-thread
+    QThreadPool.globalInstance().waitForDone(2000)
+
+
+def test_check_mdb_failure_is_reported_in_the_status_and_unlocks_the_button(app, monkeypatch):
+    def broken(xocd, repo, program=None):
+        raise OSError("price file locked")
+
+    service = SimpleNamespace(xocd_programs=lambda x: ["P"], _detect_program=lambda x, r: "P",
+                              reconcile_repo=broken)
+    host = _review_host(service)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: "C:/x"))
+    host._on_check_mdb()
+    pump(lambda: host._recon_task is None and host._recon_btn.isEnabled())
+    assert host._recon_status.text() == "Reconcile failed: price file locked" and host.shown == []
+    QThreadPool.globalInstance().waitForDone(2000)

@@ -10,11 +10,14 @@ from PySide6.QtWidgets import (
     QToolButton,
     QComboBox,
     QDateEdit,
+    QDateTimeEdit,
     QFrame,
     QHBoxLayout,
     QLineEdit,
     QSizePolicy,
     QSpinBox,
+    QDoubleSpinBox,
+    QTimeEdit,
     QWidget,
 )
 from ui import theme
@@ -33,7 +36,7 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
     for edit in toolbar.findChildren(QLineEdit):
         edit.setFixedHeight(control_height)
         configured_minimum = edit.property("toolbarMinimumWidth")
-        minimum_width = int(configured_minimum) if configured_minimum is not None else 240
+        minimum_width = int(configured_minimum) if configured_minimum is not None else theme.TOOLBAR_SEARCH_WIDTH
         edit.setMinimumWidth(minimum_width)
         edit.setMaximumWidth(16777215)
         edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -43,10 +46,13 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
             if button.property("toolbarControlHeightExempt"):
                 continue
             button.setFixedHeight(control_height)
-            button.setMinimumWidth(max(96, button.minimumWidth()))
+            button.setMinimumWidth(max(theme.TOOLBAR_MIN_BUTTON_WIDTH, button.minimumWidth()))
             button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
 
-    for control_type in (QComboBox, QSpinBox, QDateEdit):
+    # Keep every standard selector and numeric/date editor on the same
+    # control-height rhythm. Include the less common variants as well so a
+    # page cannot drift simply because it uses a different Qt editor class.
+    for control_type in (QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit):
         for control in toolbar.findChildren(control_type):
             control.setFixedHeight(control_height)
             control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -77,8 +83,8 @@ class SharedToolbar(QFrame):
         self.setStyleSheet(
             surface_style + " "
             "QLabel, QCheckBox { background: transparent; } "
-            f"QCheckBox::indicator {{ width: 16px; height: 16px; "
-            f"border: 1px solid {theme.LINE_STRONG}; border-radius: 4px; "
+            f"QCheckBox::indicator {{ width: {theme.CHECK_INDICATOR_SIZE}px; height: {theme.CHECK_INDICATOR_SIZE}px; "
+            f"border: 1px solid {theme.LINE_STRONG}; border-radius: {theme.CHECK_BORDER_RADIUS}px; "
             f"background: {theme.WB_SURFACE}; }} "
             f"QCheckBox::indicator:checked {{ background: {theme.WB_GREEN}; "
             f"border-color: {theme.WB_GREEN}; }}"
@@ -95,7 +101,7 @@ class SharedToolbar(QFrame):
         """Insert the shared vertical separator between logical control groups."""
         divider = QFrame(self)
         divider.setObjectName("wfToolbarDivider")
-        divider.setFixedSize(1, 24)
+        divider.setFixedSize(theme.BORDER_WIDTH, theme.TOOLBAR_DIVIDER_HEIGHT)
         divider.setStyleSheet(
             f"QFrame#wfToolbarDivider {{ background: {theme.WB_DIVIDER}; border: none; }}"
         )
