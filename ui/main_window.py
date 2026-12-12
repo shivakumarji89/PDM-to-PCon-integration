@@ -755,8 +755,10 @@ class MainWindow(QMainWindow):
                 step in maintenance_steps
                 and getattr(page, "_maintenance_export_header", None) is not header
             ):
-                header.add_action(page._maintenance_export_mdb_button, "secondary")
-                page._maintenance_export_header = header
+                export_button = getattr(page, "_maintenance_export_mdb_button", None)
+                if export_button is not None and shiboken6.isValid(export_button):
+                    header.add_action(export_button, "secondary")
+                    page._maintenance_export_header = header
 
     def _reload_workflow(self, page: BasePage) -> None:
         """Run the page's non-destructive reload contract and report failures."""
