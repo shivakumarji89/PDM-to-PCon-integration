@@ -41,7 +41,7 @@ from core.config import AppConfig
 from core.workflow import WORKFLOW_ITEMS, WorkflowStep
 from ui import theme
 from ui.components.workflow_footer import WorkflowFooterNav
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import DropdownButton, SplitDropdownButton
 from core.modules import MODULE_ITEMS, WorkbenchModule, is_active_module, module_title, module_workflows
 from ui.pages.articles_page import ArticlesPage
 from ui.pages.base_page import BasePage
@@ -653,10 +653,7 @@ class MainWindow(QMainWindow):
                 # Header layouts own inserted widgets. A page can rebuild its
                 # header, which deletes the old button while leaving the Python
                 # attribute behind; recreate it whenever the Qt object is gone.
-                reload_button = DropdownButton(
-                    "Reload", header,
-                    popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
-                )
+                reload_button = SplitDropdownButton("Reload", header)
                 # Let the split button size to its label and menu arrow; a fixed
                 # minimum left an unnecessary blank gap before the arrow.
                 reload_button.setToolTip(
@@ -715,19 +712,7 @@ class MainWindow(QMainWindow):
                 # after its menu is attached. Use that shared size hint so the
                 # complete Reload label remains visible without a magic width.
                 reload_button.ensurePolished()
-                # Match the Grouped selector's text inset and dedicated arrow
-                # segment, without leaving unused width after the label.
-                reload_label_width = reload_button.fontMetrics().horizontalAdvance(
-                    reload_button.text()
-                )
-                menu_indicator_width = reload_button.style().pixelMetric(
-                    QStyle.PixelMetric.PM_MenuButtonIndicator, None, reload_button
-                )
-                reload_button.setFixedWidth(
-                    reload_label_width + (2 * theme.INPUT_PADDING_X)
-                    + theme.DROPDOWN_ARROW_WIDTH + menu_indicator_width
-                    + (2 * theme.BORDER_WIDTH)
-                )
+                reload_button.adjustSize()
                 page._workflow_reload_button = reload_button
                 page._workflow_reload_menu = menu
 

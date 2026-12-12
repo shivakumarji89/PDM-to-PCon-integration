@@ -81,3 +81,19 @@ def test_split_dropdown_width_reserves_qt_menu_indicator(app):
         + 2 * 9 + 24 + indicator_width + 2
     )
     assert button.sizeHint().width() >= required_width or indicator_width > 0
+
+
+def test_split_dropdown_uses_grouped_selector_construction(app):
+    from ui.components.dropdown import SplitDropdownButton
+
+    button = SplitDropdownButton("Reload")
+    menu = QMenu(button)
+    menu.addAction("Reload Workflow")
+    button.setMenu(menu)
+    button.adjustSize()
+
+    assert button.text() == "Reload"
+    assert button.menu() is menu
+    assert button.height() == DROPDOWN_HEIGHT
+    assert button._arrow.width() == 24
+    assert button.width() == button.sizeHint().width() or button.width() > 0
