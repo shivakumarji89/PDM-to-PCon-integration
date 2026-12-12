@@ -41,7 +41,9 @@ QMenu {
 }
 
 QMenu::item {
-    padding: 0 24px 0 12px;
+    /* Popup rows are not 28px controls: give menu commands comfortable
+     * vertical breathing room while keeping the shared horizontal inset. */
+    padding: 6px 24px 6px 12px;
     border-radius: 4px;
 }
 

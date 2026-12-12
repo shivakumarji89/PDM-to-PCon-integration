@@ -274,3 +274,12 @@ def test_stylesheet_base_font_size_is_not_pixel_based():
     assert base, "base QWidget rule missing"
     size = re.search(r"font-size:\s*([\d.]+)(px|pt)", base.group(1))
     assert size and size.group(2) == "pt"
+
+
+def test_shared_menu_items_keep_readable_vertical_spacing():
+    qss = (Path(__file__).resolve().parents[1] / "resources" / "styles.qss").read_text(encoding="utf-8")
+    menu_item = re.search(r"(?m)^QMenu::item\\s*\\{(.*?)\\}", qss, re.S)
+    assert menu_item, "shared QMenu item rule missing"
+    padding = re.search(r"padding:\\s*(\\d+)px\\s+(\\d+)px\\s+(\\d+)px\\s+(\\d+)px", menu_item.group(1))
+    assert padding, "QMenu items must define explicit vertical and horizontal padding"
+    assert padding.groups() == ("6", "24", "6", "12")
