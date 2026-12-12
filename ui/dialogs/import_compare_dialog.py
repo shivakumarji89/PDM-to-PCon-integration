@@ -116,6 +116,7 @@ class ImportCompareDialog(QDialog):
         super().__init__(parent)
         self._context = context
         self._on_applied = on_applied
+        self._applying = False
         self.setWindowTitle("Import & Compare - Product Owner Excel")
         self.resize(1180, 760)
         self._sheet = None
@@ -1090,7 +1091,20 @@ class ImportCompareDialog(QDialog):
         QMessageBox.information(self, "Save mappings", "Manual mappings saved with this Configuration Set.")
 
     # -- decisions ---------------------------------------------------------
+    def reject(self) -> None:
+        if self._applying:
+            return  # closing mid-apply would stop it half-way through the snapshot
+        super().reject()
+
+    def closeEvent(self, event) -> None:
+        if self._applying:
+            event.ignore()
+            return
+        super().closeEvent(event)
+
     def _decide(self, action: str) -> None:
+        if self._applying:
+            return  # an apply is already running: never start a second one on the same snapshot
         snap = self._snapshot
         if snap is None or not self._rows or self._compared_text != self._active_compare_text:
             QMessageBox.information(self, "Import & Compare", "Compare the current Excel data first.")
@@ -1105,42 +1119,87 @@ class ImportCompareDialog(QDialog):
             QMessageBox.information(self, action, "There is nothing to apply: no change can be made to the "
                                     "Class Creation data from this comparison.")
             return
-        if action in (applier.MERGE, applier.OVERWRITE):
-            # Both actions apply their pre-approved plan directly. The comparison
-            # table is the review surface; Merge defaults to additions/code fills,
-            # while Overwrite defaults to all eligible differences and additions.
-            approved = {c.id for c in actionable if c.default_checked}
-            if not approved:
-                QMessageBox.information(self, action, "There is nothing eligible to apply from this comparison.")
-                return
-            progress = QProgressDialog(
-                f"Preparing {action.lower()}...", "", 0, len(approved), self)
-            progress.setWindowTitle(f"{action} - Class Creation")
-            progress.setWindowModality(Qt.WindowModality.WindowModal)
-            progress.setMinimumDuration(0)
-            progress.setCancelButton(None)
-            progress.setAutoClose(False)
-            progress.setAutoReset(False)
+        if action not in (applier.MERGE, applier.OVERWRITE):
+            return
+        # Both actions apply their pre-approved plan directly. The comparison
+        # table is the review surface; Merge defaults to additions/code fills,
+        # while Overwrite defaults to all eligible differences and additions.
+        approved = {c.id for c in actionable if c.default_checked}
+        if not approved:
+            QMessageBox.information(self, action, "There is nothing eligible to apply from this comparison.")
+            return
+        self._start_apply(action, snap, plan, approved, actionable, base)
 
-            def update_progress(current: int, total: int, description: str) -> None:
-                progress.setMaximum(max(1, total))
-                progress.setValue(min(current, max(1, total)))
-                progress.setLabelText(
-                    f"{action}: {current} of {total} changes\n{description}")
-                QApplication.processEvents()
+    def _start_apply(self, action, snap, plan, approved, actionable, base) -> None:
+        """Run ``applier.apply_changes`` on a worker behind a progress dialog.
 
+        The apply edits the live snapshot item by item with no rollback, so it offers no Cancel and the
+        dialog cannot be closed while it runs: a stop half-way would leave an arbitrary subset applied.
+        Only the GUI-bound follow-up (history, Class Creation refresh, re-comparison) runs on the GUI thread.
+        """
+        from PySide6.QtCore import QTimer
+        from ui.workers.background_task import ReportedTask
+
+        progress = QProgressDialog(f"Preparing {action.lower()}...", "", 0, len(approved), self)
+        progress.setWindowTitle(f"{action} - Class Creation")
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setCancelButton(None)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.show()
+        self._applying = True
+        self._overwrite_btn.setEnabled(False)
+        self._merge_btn.setEnabled(False)
+        class_service = self._context.engineering_class_service
+
+        def work(emit):
+            return applier.apply_changes(
+                snap, class_service, plan, approved,
+                on_progress=lambda current, total, description: emit((current, total, description)))
+
+        def on_progress(update) -> None:
+            current, total, description = update
+            progress.setMaximum(max(1, total))
+            progress.setValue(min(current, max(1, total)))
+            progress.setLabelText(f"{action}: {current} of {total} changes\n{description}")
+
+        def release() -> None:
+            self._applying = False
+            progress.close()
+            progress.deleteLater()
+            self._update_buttons()
+
+        def complete(result) -> None:
             try:
-                result = applier.apply_changes(
-                    snap, self._context.engineering_class_service, plan, approved,
-                    on_progress=update_progress)
-                if result.applied:
-                    progress.setRange(0, 0)
-                    progress.setLabelText(
-                        f"{action} completed. Refreshing Class Creation and comparison...")
-                    QApplication.processEvents()
-            except Exception:
-                progress.close()
-                raise
+                self._finish_apply(action, snap, plan, approved, actionable, base, result)
+            finally:
+                release()
+
+        def finished(result) -> None:
+            if result.applied:
+                progress.setRange(0, 0)
+                progress.setLabelText(f"{action} completed. Refreshing Class Creation and comparison...")
+            # Return to the event loop first so the status text is painted before the (GUI-bound) refresh.
+            QTimer.singleShot(0, lambda: complete(result))
+
+        def failed(message: str) -> None:
+            # The snapshot may hold the changes applied before the error: say so and refresh the views.
+            try:
+                self._touch()
+                if self._on_applied:
+                    self._on_applied()
+            finally:
+                release()
+            QMessageBox.critical(
+                self, action,
+                f"{action} stopped with an error:\n{message}\n\n"
+                "Changes applied before the error were kept; Class Creation has been refreshed.")
+
+        task = ReportedTask(self)
+        task.start(work, finished=finished, failed=failed, cancelled=failed, progress=on_progress)
+
+    def _finish_apply(self, action, snap, plan, approved, actionable, base, result) -> None:
         if result.applied:
             # Keep the user's property/value mapping decisions with the saved
             # Configuration Set so the same Excel input can be compared again.
@@ -1171,8 +1230,6 @@ class ImportCompareDialog(QDialog):
             self._apply_row_annotations = self._build_apply_row_annotations(
                 plan, approved, result, action)
             self._render_rows(self._rows)
-        if 'progress' in locals():
-            progress.close()
         self._refresh_history()
         if action == applier.MERGE:
             blocked = [(c.description, c.blocked) for c in plan if c.blocked]

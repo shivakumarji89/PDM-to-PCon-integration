@@ -5,9 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import uuid
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
-from openpyxl.utils import get_column_letter
+# openpyxl (and numpy behind it) is imported inside the two Excel methods: importing it here cost ~1-4 s on the
+# GUI thread at application start, because the Text page imports this module while it is being built.
 
 from data_centre.domains.text_master.models import TextCategory, TextMasterStatus
 from data_centre.domains.text_master.repository import TextMasterRepository
@@ -69,6 +68,10 @@ class TextMasterExchangeService:
         self.repository = TextMasterRepository(database)
 
     def export_excel(self, path: str | Path) -> Path:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+        from openpyxl.utils import get_column_letter
+
         destination = Path(path)
         destination.parent.mkdir(parents=True, exist_ok=True)
         entries = self.repository.list_entries()
@@ -96,6 +99,8 @@ class TextMasterExchangeService:
         return destination
 
     def preview_import(self, path: str | Path) -> TextMasterImportPreview:
+        from openpyxl import load_workbook
+
         source = Path(path)
         workbook = load_workbook(source, read_only=True, data_only=False)
         try:

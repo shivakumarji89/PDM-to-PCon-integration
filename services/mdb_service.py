@@ -41,6 +41,10 @@ _PROBE_SCRIPT = (
     "exit 0"
 )
 _PROBE_TIMEOUT_SECONDS = 60
+#: Upper bounds that only guard against a hung PowerShell/ADODB child (a read normally takes seconds, a
+#: large export minutes). subprocess.run kills the child on expiry, so the worker never hangs forever.
+_READ_TIMEOUT_SECONDS = 600
+_WRITE_TIMEOUT_SECONDS = 3600
 
 PROVIDER_MISSING_TITLE = "MDB Reader Dependency Missing"
 PROVIDER_MISSING_MESSAGE = (
@@ -177,20 +181,29 @@ class MDBService(BaseService):
             )
 
         payload = {"mdb": str(Path(mdb_path)), "ops": ops, "transaction": bool(transaction)}
+        read_only = all(op.get("op") == "query" for op in ops)
+        timeout = _READ_TIMEOUT_SECONDS if read_only else _WRITE_TIMEOUT_SECONDS
         tmp_path = Path(tempfile.mkdtemp(prefix="mdb_bridge_"))
         in_path = tmp_path / "in.json"
         out_path = tmp_path / "out.json"
         try:
             in_path.write_text(json.dumps(payload), encoding="utf-8")
 
-            proc = subprocess.run(
-                [
-                    _PS32, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", str(_BRIDGE), "-InputPath", str(in_path),
-                    "-OutputPath", str(out_path),
-                ],
-                capture_output=True, text=True,
-            )
+            try:
+                proc = subprocess.run(
+                    [
+                        _PS32, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        "-File", str(_BRIDGE), "-InputPath", str(in_path),
+                        "-OutputPath", str(out_path),
+                    ],
+                    capture_output=True, text=True, timeout=timeout,
+                )
+            except subprocess.TimeoutExpired:
+                return MDBBatchResult(
+                    ok=False,
+                    results=[MDBOpResult(op="bridge", ok=False,
+                                         error=f"MDB bridge timed out after {timeout} s and was stopped.")],
+                )
 
             # The PowerShell/ADODB process can keep the output file handle
             # alive briefly after exiting. Read the file before cleanup and let

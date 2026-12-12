@@ -225,9 +225,9 @@ class PdmChangesDialog(DialogTemplate):
         QApplication.clipboard().setText("\n".join(self._lines))
 
     def closeEvent(self, event) -> None:
-        if self._worker.isRunning():
-            self._worker.quit()
-            self._worker.wait(2000)
+        # The worker is a QRunnable (no isRunning/quit/wait): ask it to stop at its next
+        # checkpoint. Its signal object is host-owned, so a late result is simply dropped.
+        self._worker.cancel()
         super().closeEvent(event)
 
     @staticmethod

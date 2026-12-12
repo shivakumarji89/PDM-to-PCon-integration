@@ -890,23 +890,52 @@ class MainWindow(QMainWindow):
         The config is changed only if a live connection to the chosen database succeeds; otherwise the previous
         database stays active, the selector goes back to it and the failure is reported.
         """
-        from PySide6.QtWidgets import QApplication, QMessageBox
+        from PySide6.QtWidgets import QMessageBox
         from core.pdm_connection import switch_pdm_database
 
         if name == self._context.config.active_pdm_preset():
             return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            result = switch_pdm_database(self._context, name)
-        finally:
-            QApplication.restoreOverrideCursor()
+        # The connection check can wait for the SQL Server connect timeout: run it on a worker behind
+        # the shared busy popup (one slot with the exports) so the window never freezes.
+        title = "Switch PDM Database"
+        runner = self._exports()
+        if not runner.begin(title):
+            QMessageBox.information(
+                self, title, "Another operation (an export or a database switch) is still running. "
+                             "Wait for it to finish first.")
+            self._restore_database_selector()
+            return
+        context = self._context
+
+        def work(emit):
+            emit(f"Connecting to {name}...")
+            return switch_pdm_database(context, name)
+
+        def done(result) -> None:
+            runner.end()
+            self._after_database_switch(name, result)
+
+        def failed(message: str) -> None:
+            runner.end()
+            self._restore_database_selector()
+            QMessageBox.warning(self, "PDM database", f"Could not switch to {name}.\n\n{message}")
+
+        runner.run(work, finished=done, failed=failed)
+
+    def _restore_database_selector(self) -> None:
+        active = self._context.config.active_pdm_preset()
+        if active:
+            self._database_selector.blockSignals(True)
+            self._database_selector.setCurrentText(active)
+            self._database_selector.blockSignals(False)
+
+    def _after_database_switch(self, name: str, result) -> None:
+        """GUI-thread follow-up of a finished database switch."""
+        from PySide6.QtWidgets import QMessageBox
+
         cfg = self._context.config
         if not result.ok:
-            active = cfg.active_pdm_preset()
-            if active:
-                self._database_selector.blockSignals(True)
-                self._database_selector.setCurrentText(active)
-                self._database_selector.blockSignals(False)
+            self._restore_database_selector()
             self._module_home.refresh_status()
             self.statusBar().showMessage(
                 f"PDM database not switched; still on {cfg.pdm_server}/{cfg.pdm_database}", 8000)

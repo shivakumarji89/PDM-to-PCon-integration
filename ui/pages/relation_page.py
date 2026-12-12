@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -61,7 +62,8 @@ _GROUP_PROPERTY = "Group by property"
 
 
 @read_only_in_mdb(
-    "_on_name_edited", "_on_type_changed", "_on_domain_changed", "_on_body_changed",
+    "_on_name_edited", "_on_entry_name_edited", "_on_order_changed", "_on_add_entry",
+    "_on_type_changed", "_on_domain_changed", "_on_body_changed",
     "_on_new", "_on_delete", "_on_rebuild", "_on_view_value_table",
 )
 class RelationPage(MaintenanceSourceMixin, BasePage):
@@ -140,8 +142,16 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self._new_btn.setToolTip("Add a manual relation object.")
         self._new_btn.clicked.connect(self._on_new)
         layout.addWidget(self._new_btn)
-        self._delete_btn = QPushButton("Delete", box)
-        self._delete_btn.setToolTip("Delete the selected relation object.")
+        self._add_entry_btn = QPushButton("Add Entry", box)
+        self._add_entry_btn.setToolTip(
+            "Add another relation entry to the selected Relation Object "
+            "(same object, own name / body / type / domain / order).")
+        self._add_entry_btn.clicked.connect(self._on_add_entry)
+        layout.addWidget(self._add_entry_btn)
+        self._delete_btn = QPushButton("Remove Entry", box)
+        self._delete_btn.setToolTip(
+            "Remove the selected relation entry. The Relation Object and its other "
+            "entries are kept; the object goes with its last entry.")
         self._delete_btn.clicked.connect(self._on_delete)
         layout.addWidget(self._delete_btn)
 
@@ -230,7 +240,16 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         form = QFormLayout()
         self._name_edit = QLineEdit(box)
         self._name_edit.editingFinished.connect(self._on_name_edited)
-        form.addRow("Name:", self._name_edit)
+        form.addRow("Relation Object:", self._name_edit)
+        self._entry_edit = QLineEdit(box)
+        self._entry_edit.setObjectName("relationEntryName")
+        self._entry_edit.editingFinished.connect(self._on_entry_name_edited)
+        form.addRow("Entry name:", self._entry_edit)
+        self._order_spin = QSpinBox(box)
+        self._order_spin.setObjectName("relationEntryOrder")
+        self._order_spin.setRange(0, 999999)
+        self._order_spin.valueChanged.connect(self._on_order_changed)
+        form.addRow("Order:", self._order_spin)
         self._type_combo = QComboBox(box)
         for code, label in RELATION_TYPE_LABELS.items():
             self._type_combo.addItem(label, code)
@@ -274,8 +293,8 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_rebuild_btn", "_new_btn", "_delete_btn", "_value_table_btn",
-                "_name_edit", "_type_combo", "_domain_combo", "_body_edit",
+                "_rebuild_btn", "_new_btn", "_add_entry_btn", "_delete_btn", "_value_table_btn",
+                "_name_edit", "_entry_edit", "_order_spin", "_type_combo", "_domain_combo", "_body_edit",
             )
         ]
 
@@ -490,15 +509,21 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self._current = None  # suppress the field handlers while loading
         enabled = rel is not None
         self._name_edit.setEnabled(enabled)
+        self._entry_edit.setEnabled(enabled)
+        self._order_spin.setEnabled(enabled)
         self._type_combo.setEnabled(enabled)
         self._domain_combo.setEnabled(enabled)
         self._body_edit.setEnabled(enabled)
         if rel is None:
             self._name_edit.clear()
+            self._entry_edit.clear()
+            self._order_spin.setValue(0)
             self._body_edit.setPlainText("")
             self._body_status.setText("")
             return
         self._name_edit.setText(rel.name)
+        self._entry_edit.setText(rel.entry_name)
+        self._order_spin.setValue(int(rel.order or 0))
         self._type_combo.setCurrentIndex(max(0, self._type_combo.findData(rel.type_code)))
         self._domain_combo.setCurrentIndex(max(0, self._domain_combo.findData(rel.domain)))
         self._body_edit.setPlainText(rel.body)
@@ -515,6 +540,40 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             self._context.snapshot_manager.mark_modified()
             self._apply_filter()
             self._select_relation(rel)
+
+    def _on_entry_name_edited(self) -> None:
+        if self._current is None:
+            return
+        rel = self._current
+        text = self._entry_edit.text().strip()
+        if self._context.engineering_relation_service.set_entry_name(
+            self._context.active_snapshot, rel, text
+        ):
+            self._context.snapshot_manager.mark_modified()
+            self._apply_filter()
+            self._select_relation(rel)
+        else:
+            self._entry_edit.setText(rel.entry_name)  # blank / duplicate: keep the old name
+
+    def _on_order_changed(self, value: int) -> None:
+        if self._current is None:
+            return
+        rel = self._current
+        if self._context.engineering_relation_service.set_order(rel, value):
+            self._context.snapshot_manager.mark_modified()
+            self._apply_filter()
+            self._select_relation(rel)
+
+    def _on_add_entry(self) -> None:
+        if self._current is None:
+            return
+        snapshot = self._context.active_snapshot
+        created = self._context.engineering_relation_service.add_entry(snapshot, self._current)
+        if created is None:
+            return
+        self._context.snapshot_manager.mark_modified()
+        self.refresh()
+        self._select_relation(created)
 
     def _on_type_changed(self, _index: int = -1) -> None:
         if self._current is None:

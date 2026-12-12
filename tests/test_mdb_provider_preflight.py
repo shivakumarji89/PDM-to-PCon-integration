@@ -32,6 +32,19 @@ class ProviderPreflightTests(unittest.TestCase):
         self.files.start(); self.bridge.start()
         self.addCleanup(self.files.stop); self.addCleanup(self.bridge.stop)
 
+
+    def test_hung_bridge_times_out_instead_of_blocking_forever(self):
+        MDBService._provider_ok = True
+        expired = subprocess.TimeoutExpired(cmd="ps", timeout=1)
+        with mock.patch.object(mod.subprocess, "run", side_effect=expired) as run:
+            batch = self.svc.execute_batch("x.mdb", [{"op": "query", "sql": "SELECT 1"}])
+        self.assertFalse(batch.ok)
+        self.assertIn("timed out", batch.first_error())
+        self.assertEqual(run.call_args.kwargs["timeout"], mod._READ_TIMEOUT_SECONDS)
+        with mock.patch.object(mod.subprocess, "run", side_effect=expired) as run:
+            self.svc.execute_batch("x.mdb", [{"op": "insert"}])
+        self.assertEqual(run.call_args.kwargs["timeout"], mod._WRITE_TIMEOUT_SECONDS)
+
     def test_provider_available(self):
         with mock.patch.object(mod.subprocess, "run", return_value=_completed(0)) as run:
             self.assertEqual(self.svc.check_provider(), (True, ""))
@@ -220,6 +233,38 @@ class ProviderErrorNotMisclassifiedTests(unittest.TestCase):
         with self.assertRaises(manufacturer_mod.ManufacturerLookupError) as caught:
             manufacturer_mod.read_package_manufacturer(Broken(), "x.mdb")
         self.assertIn("Template schema is not usable", str(caught.exception))
+
+
+
+class OcdVerifyCountsTests(unittest.TestCase):
+    """The read-back verification asks the bridge once for all tables (each spawn is ~1.8 s)."""
+
+    @staticmethod
+    def _result(**counts):
+        return SimpleNamespace(table_counts=counts)
+
+    def test_all_tables_are_verified_in_one_bridge_session(self):
+        from services.ocd_export_service import OcdExportService
+        svc = mock.Mock()
+        svc.read_tables.return_value = {"A": [{"n": 2}], "B": [{"n": 5}]}
+        self.assertIsNone(OcdExportService._verify_counts(svc, Path("x.mdb"), self._result(A=2, B=5)))
+        svc.read_tables.assert_called_once()
+        svc.read_table.assert_not_called()
+
+    def test_a_count_mismatch_is_still_reported(self):
+        from services.ocd_export_service import OcdExportService
+        svc = mock.Mock()
+        svc.read_tables.return_value = {"A": [{"n": 2}], "B": [{"n": 4}]}
+        message = OcdExportService._verify_counts(svc, Path("x.mdb"), self._result(A=2, B=5))
+        self.assertIn("B holds 4 row(s), expected 5", message)
+
+    def test_a_failed_batch_falls_back_to_per_table_reads(self):
+        from services.ocd_export_service import OcdExportService
+        svc = mock.Mock()
+        svc.read_tables.side_effect = RuntimeError("bridge failed")
+        svc.read_table.return_value = [{"n": 1}]
+        self.assertIsNone(OcdExportService._verify_counts(svc, Path("x.mdb"), self._result(A=1, B=1)))
+        self.assertEqual(svc.read_table.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ from services.engineering.engineering_reduction_service import collapse_duplicat
 from services.engineering.engineering_text_service import text_block_name
 from services.price_update_service import _mdb_date_literal
 from core.export_readiness import relation_object_key, resolve_entity_bindings
+from models.relation_object import default_relation_name
 from services.mdb_manufacturer import (
     ManufacturerLookupError, read_package_manufacturer, resolve_package_manufacturer, manufacturer_id_for_code)
 from services.xocd_export_service import XocdExportService
@@ -291,8 +292,18 @@ class OcdExportService(BaseService):
     @staticmethod
     def _verify_counts(mdb_svc, mdb: Path, result: OcdExportResult) -> str | None:
         """Read the written file back: every planned table must hold exactly its planned rows."""
+        # One bridge session for all tables (each separate read starts a ~1.8 s PowerShell/ADODB process).
+        # Any problem with the batch falls back to the per-table reads below, which word the failures.
+        batched: dict[str, list] = {}
+        if len(result.table_counts) > 1:
+            try:
+                batched = mdb_svc.read_tables(
+                    mdb, {t: f"SELECT COUNT(*) AS n FROM [{t}]" for t in result.table_counts})
+            except Exception:
+                batched = {}
         for table, expected in result.table_counts.items():
-            rows = mdb_svc.read_table(mdb, f"SELECT COUNT(*) AS n FROM [{table}]")
+            rows = (batched[table] if table in batched
+                    else mdb_svc.read_table(mdb, f"SELECT COUNT(*) AS n FROM [{table}]"))
             actual = next(iter(rows[0].values()), None) if rows else None
             try:
                 actual = int(actual)
@@ -878,8 +889,7 @@ class OcdExportService(BaseService):
     def _relation_name(name: str) -> str:
         """MDB relation name: insert an ``A`` after the domain letter
         (``A_Code_Type`` -> ``AA_Code_Type``, ``B_X`` -> ``BA_X``)."""
-        parts = name.split("_", 1)
-        return f"{parts[0]}A_{parts[1]}" if len(parts) == 2 else name
+        return default_relation_name(name)
 
     def _relations(
         self, snapshot: Snapshot, package_id: Any, protos: dict[str, dict[str, Any]],
@@ -939,7 +949,7 @@ class OcdExportService(BaseService):
 
         for rel in relation_objects:
             raw_obj_id = str(getattr(rel, "rel_obj_id", "") or "").strip()
-            obj_key = raw_obj_id or f"generated:{id(rel)}"
+            obj_key = relation_object_key(rel)  # imported id, else the object name
             obj_id = obj_ids.get(obj_key)
             if obj_id is None:
                 obj_id = _numeric_id(raw_obj_id)
