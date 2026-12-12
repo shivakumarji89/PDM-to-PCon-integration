@@ -1,6 +1,8 @@
 """Compact completion summary for the combined Class Creation MDB export."""
 from __future__ import annotations
 
+from ui import theme
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
@@ -96,7 +98,7 @@ class ExportCompletionDialog(QDialog):
             toggle.setCheckable(True)
             toggle.setChecked(False)
             toggle.setStyleSheet(
-                "QToolButton { text-align: left; padding: 9px 10px; "
+                f"QToolButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 10px; "
                 "border: 1px solid #e2e8f0; border-radius: 5px; "
                 "background: #f8fafc; font-weight: 600; }"
                 "QToolButton:hover { background: #f1f5f9; }"
@@ -145,7 +147,7 @@ class ExportCompletionDialog(QDialog):
             warning_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             warning_toggle.setArrowType(Qt.ArrowType.RightArrow)
             warning_toggle.setStyleSheet(
-                "QToolButton { text-align: left; color: #9a6700; padding: 7px 5px; }"
+                f"QToolButton {{ text-align: left; color: #9a6700; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 5px; }}"
             )
             warning_details = QLabel(
                 "\\n".join(f"• {warning}" for warning in unique_warnings), warning_section
