@@ -292,7 +292,7 @@ class ObxValidationPage(BasePage):
             metric.setFixedHeight(theme.CONTROL_HEIGHT)
             metric.setStyleSheet(
                 f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; "
-                ff"border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
+                f"border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
                 "background: #F8FAFC; color: #334155; font-weight: 500; }"
             )
             metric.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -467,7 +467,7 @@ class ObxValidationPage(BasePage):
         }
         neutral_card_style = (
             f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; "
-            "border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
+            f"border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
             "background: #F8FAFC; color: #334155; }"
         )
         for column in range(6):
