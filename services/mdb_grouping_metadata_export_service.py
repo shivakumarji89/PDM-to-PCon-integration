@@ -220,12 +220,22 @@ class MdbGroupingMetadataExportService(BaseService):
                     "com_PropPosition": 100 + len(property_inserts) * 10,
                     "com_TextID": None, "com_RelObjID": None, "com_HintTextID": None,
                     "com_PropDigits": max(1, max((len(v) for v in base_codes), default=1)),
-                    "com_PropDecDigits": 0, "com_PropInfoPicPrefix": "",
+                    "com_PropDecDigits": 0, "com_PropInfoPicPrefix": group_name,
                 }
                 property_inserts.append(prop_row)
                 row = prop_row
                 prop_by_name[key] = row
             property_id = self._int(row.get("com_PropertyID"))
+            # The reserved metadata Class has no product-facing picture prefix;
+            # use this otherwise-unused field to retain the exact original group
+            # label when the OFML-safe Property name has been normalized.
+            if str(row.get("com_PropInfoPicPrefix") or "") != group_name:
+                operations.append({
+                    "op": "update", "table": "tCOMd_Property",
+                    "set": {"com_PropInfoPicPrefix": group_name},
+                    "where": {"com_PropertyID": property_id},
+                })
+                row["com_PropInfoPicPrefix"] = group_name
             for position, code in enumerate(base_codes):
                 if not code or len(code) > 30:
                     raise ValueError(f"Base Article code '{code}' is blank or exceeds the 30-character metadata value limit.")

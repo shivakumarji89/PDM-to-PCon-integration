@@ -682,7 +682,7 @@ class MdbReverseEngineeringService(BaseService):
             property_id = str(row.get("com_PropertyID") or "")
             if property_id not in metadata_property_ids:
                 continue
-            property_name = str(row.get("com_PropName") or "").strip()
+            property_name = str(row.get("com_PropInfoPicPrefix") or row.get("com_PropName") or "").strip()
             if not property_name:
                 continue
             codes = sorted({
