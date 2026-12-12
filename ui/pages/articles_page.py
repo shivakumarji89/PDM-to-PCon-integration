@@ -323,6 +323,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         layout.addWidget(self._view_combo)
 
+        self._grouping_metadata_preview_btn = QPushButton("Grouping Metadata", box)
+        self._grouping_metadata_preview_btn.setToolTip(
+            "Preview the grouping names and Base Article codes that Class Creation will persist in the MDB."
+        )
+        self._grouping_metadata_preview_btn.clicked.connect(
+            self._on_grouping_metadata_preview
+        )
+        layout.addWidget(self._grouping_metadata_preview_btn)
+
         self._maintenance_export_component = "Articles"
         return box
 
@@ -777,7 +786,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         group_defs = (
             [self._search],
             [base_label, self._base_len_spin, self._base_len_stepper, self._apply_len_btn],
-            [self._components_btn, self._view_combo],
+            [self._components_btn, self._view_combo, self._grouping_metadata_preview_btn],
         )
         self._toolbar_groups = []
         for index, widgets in enumerate(group_defs):
@@ -921,6 +930,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Maintenance layout so the article workspace stays focused.
         maintenance = module == WorkbenchModule.MAINTENANCE
         self._apply_shell(maintenance)
+        if hasattr(self, "_grouping_metadata_preview_btn"):
+            # The preview is intentionally a PDM-source action; the MDB tab is
+            # for inspecting persisted repository data, not regenerating it.
+            self._grouping_metadata_preview_btn.setVisible(not self.is_mdb_view())
         if hasattr(self, "_sets_box"):
             self._sets_box.setVisible(not maintenance)
         if hasattr(self, "_status_box"):
@@ -1257,6 +1270,139 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = snapshot or self._context.active_snapshot
         if snapshot is not None:
             self._validation_cache.pop(id(snapshot), None)
+
+    def _on_grouping_metadata_preview(self) -> None:
+        """Show the exact grouping metadata that the MDB exporter will persist.
+
+        This is a read-only PDM-side preview. It deliberately shares the
+        metadata export service's grouping resolver so the preview and export
+        cannot drift into separate interpretations of the grouping settings.
+        """
+        from PySide6.QtWidgets import QAbstractItemView
+        from services.mdb_grouping_metadata_export_service import (
+            MdbGroupingMetadataExportService,
+        )
+
+        snapshot = self._context.active_snapshot
+        if snapshot is None or snapshot.product is None:
+            QMessageBox.information(
+                self, "Grouping Metadata Preview", "Load a PDM product first."
+            )
+            return
+
+        xocd = getattr(self._context, "xocd_export_service", None)
+        if xocd is None:
+            QMessageBox.warning(
+                self, "Grouping Metadata Preview",
+                "The Base Article resolver is not available.",
+            )
+            return
+
+        try:
+            entries = xocd.base_code_entries(snapshot)
+            groups = MdbGroupingMetadataExportService._groups(snapshot, entries)
+            article_ids = {
+                str(article.id) for article in (getattr(snapshot, "articles", []) or [])
+                if getattr(article, "id", None) is not None
+            }
+            missing_articles = [
+                str(article_id) for article_id, _base in entries
+                if str(article_id) not in article_ids
+            ]
+            unresolved = [
+                str(article_id) for article_id, base in entries
+                if not str(base or "").strip()
+            ]
+            normalized: dict[str, str] = {}
+            collisions: list[str] = []
+            for group_name in groups:
+                prop_name = xocd._prop_ident(group_name)
+                key = prop_name.casefold()
+                previous = normalized.get(key)
+                if previous is not None and previous != group_name:
+                    collisions.append(
+                        f"'{previous}' and '{group_name}' both normalize to '{prop_name}'."
+                    )
+                normalized[key] = group_name
+            value_count = sum(len(codes) for codes in groups.values())
+            unique_codes = {
+                code for codes in groups.values() for code in codes
+            }
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Grouping Metadata Preview",
+                f"Could not build the grouping preview: {exc}",
+            )
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Grouping Metadata Preview — PDM")
+        dialog.resize(900, 620)
+        layout = QVBoxLayout(dialog)
+        summary = QLabel(
+            f"<b>{len(groups):,}</b> grouping Properties"
+            f" &nbsp; | &nbsp; <b>{value_count:,}</b> Base Article values"
+            f" &nbsp; | &nbsp; <b>{len(unique_codes):,}</b> unique Base Articles",
+            dialog,
+        )
+        layout.addWidget(summary)
+
+        table = QTableWidget(len(groups), 3, dialog)
+        table.setHorizontalHeaderLabels(
+            ["Grouping Property", "Base Article Count", "Base Article Codes"]
+        )
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setAlternatingRowColors(True)
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        table.horizontalHeader().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.Stretch
+        )
+        for row, (group_name, codes) in enumerate(groups.items()):
+            prop_name = xocd._prop_ident(group_name)
+            cells = (
+                QTableWidgetItem(prop_name),
+                QTableWidgetItem(f"{len(codes):,}"),
+                QTableWidgetItem(", ".join(codes)),
+            )
+            for column, item in enumerate(cells):
+                table.setItem(row, column, item)
+        layout.addWidget(table, 1)
+
+        issues = []
+        if not groups:
+            issues.append("No grouping Properties were generated.")
+        if missing_articles:
+            issues.append(
+                f"{len(missing_articles)} source Article reference(s) do not exist "
+                f"in the active PDM snapshot: {', '.join(missing_articles[:8])}."
+            )
+        if unresolved:
+            issues.append(
+                f"{len(unresolved)} source Article(s) have no resolved Base Article: "
+                f"{', '.join(unresolved[:8])}."
+            )
+        if collisions:
+            issues.extend(collisions)
+        if not issues:
+            issues.append("Validation passed. No duplicate normalized names or missing Base Articles found.")
+        validation = QLabel("\\n".join(issues), dialog)
+        validation.setWordWrap(True)
+        validation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(validation)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        buttons.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dialog.accept)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def _collect_rows(self) -> list[tuple]:
         """Build (family, member, article) rows from the engineering hierarchy.
