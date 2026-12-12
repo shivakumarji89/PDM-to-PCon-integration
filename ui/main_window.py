@@ -714,7 +714,16 @@ class MainWindow(QMainWindow):
                 # after its menu is attached. Use that shared size hint so the
                 # complete Reload label remains visible without a magic width.
                 reload_button.ensurePolished()
-                reload_button.setMinimumWidth(reload_button.sizeHint().width())
+                # QToolButton's sizeHint can omit the split-menu subcontrol width
+                # for styled buttons, clipping the final character ("Reload").
+                # Budget explicitly for the full label, horizontal insets and arrow.
+                reload_label_width = reload_button.fontMetrics().horizontalAdvance(
+                    reload_button.text()
+                )
+                reload_button.setMinimumWidth(
+                    reload_label_width + (2 * theme.BUTTON_PADDING_X)
+                    + theme.DROPDOWN_ARROW_WIDTH + (2 * theme.BORDER_WIDTH)
+                )
                 page._workflow_reload_button = reload_button
                 page._workflow_reload_menu = menu
 
