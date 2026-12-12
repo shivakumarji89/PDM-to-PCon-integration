@@ -1069,7 +1069,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     "this selection cannot be cleared. Values are Base Article codes."
                 )
                 self._attr_master.setItem(row, 0, prop_item)
-                display_cells = (str(len(codes)), "C", "Configuration", "", "")
+                # Width is the character length required by the longest Base Article code.
+                # These codes are displayed in the Sliced column below.
+                code_width = max((len(str(code)) for code in codes), default=0)
+                display_cells = (str(code_width), "C", "Configuration", "", "")
                 for column, value in enumerate(display_cells, start=1):
                     cell = QTableWidgetItem(value)
                     cell.setFlags(
