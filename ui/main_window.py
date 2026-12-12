@@ -744,7 +744,7 @@ class MainWindow(QMainWindow):
 
                 if step == WorkflowStep.CLASS_CREATION:
                     export_button = DropdownButton(
-                        "Export to MDB", header,
+                        "Export MDB", header,
                         popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
                     )
                     export_button.setToolTip(
@@ -754,7 +754,7 @@ class MainWindow(QMainWindow):
                         lambda _checked=False, handler=export_handler: handler()
                     )
                     export_menu = QMenu(export_button)
-                    export_mdb_action = export_menu.addAction("Export to MDB")
+                    export_mdb_action = export_menu.addAction("Export MDB")
                     export_mdb_action.triggered.connect(
                         lambda _checked=False, handler=export_handler: handler()
                     )
@@ -769,12 +769,12 @@ class MainWindow(QMainWindow):
                     export_button.setMinimumWidth(export_button.sizeHint().width())
                     page._maintenance_export_menu = export_menu
                 else:
-                    export_button = QPushButton("⇩  Export to MDB", header)
+                    export_button = QPushButton("Export MDB", header)
                     export_button.setToolTip(
                         "Export selected Articles or the current workflow snapshot to MDB"
                     )
                     if step == WorkflowStep.PRODUCT and hasattr(page, "_on_export_product_to_mdb"):
-                        export_button.setText("Export Product Data")
+                        export_button.setText("Export MDB")
                         export_button.setToolTip(
                             "Export Product data to both OCD and ODB MDBs in one action"
                         )
