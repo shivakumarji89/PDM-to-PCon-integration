@@ -545,8 +545,9 @@ class ModuleHomePage(QWidget):
         self._pdm_changes_button.setMinimumWidth(0)
         self._pdm_changes_button.setFixedHeight(CONTROL_HEIGHT)
         self._pdm_changes_button.setStyleSheet(
-            "QPushButton { color:#1B2433; background:#FFFFFF; border:1px solid #C9D3DF; "
-            "border-radius:7px; padding:3px 14px; font-size:12px; font-weight:600; } "
+            f"QPushButton {{ color:#1B2433; background:#FFFFFF; border:1px solid #C9D3DF; "
+            f"border-radius:{theme.RADIUS_MD}px; min-height:{CONTROL_HEIGHT}px; "
+            f"max-height:{CONTROL_HEIGHT}px; padding:0 14px; font-size:12px; font-weight:600; }} "
             "QPushButton:hover { background:#F3F7FB; border-color:#9AAABD; } "
             "QPushButton:pressed { background:#E8EEF5; }"
         )
