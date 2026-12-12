@@ -181,6 +181,20 @@ QDateTimeEdit::up-button, QDateTimeEdit::down-button {
     border: none;
     background: transparent;
 }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow,
+QDateEdit::up-arrow, QTimeEdit::up-arrow, QDateTimeEdit::up-arrow {
+    image: none; width: 0; height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid #5b6b7f;
+}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow,
+QDateEdit::down-arrow, QTimeEdit::down-arrow, QDateTimeEdit::down-arrow {
+    image: none; width: 0; height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid #5b6b7f;
+}
 QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button,
 QTimeEdit::up-button, QDateTimeEdit::up-button {
     subcontrol-position: top right;

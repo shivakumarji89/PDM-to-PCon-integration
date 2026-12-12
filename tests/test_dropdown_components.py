@@ -121,3 +121,13 @@ def test_numeric_stepper_buttons_use_twelve_pixel_height():
     assert "height: 12px;" in qss
     assert "QSpinBox::up-button" in qss
     assert "QSpinBox::down-button" in qss
+
+
+def test_articles_base_length_uses_native_in_field_spinbox_arrows():
+    from pathlib import Path
+
+    source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
+    qss = Path("resources/styles.qss").read_text(encoding="utf-8")
+    assert "ButtonSymbols.UpDownArrows" in source
+    assert "_base_len_stepper" not in source
+    assert "QSpinBox::up-arrow" in qss

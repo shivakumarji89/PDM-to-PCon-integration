@@ -262,35 +262,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setAccelerated(True)
         self._base_len_spin.setKeyboardTracking(False)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._base_len_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        # Native QSpinBox arrows stay inside the value field at its right edge.
+        self._base_len_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         self._base_len_spin.setToolTip(
             "Base length to apply to checked article rows. Type a value or use "
-            "the adjacent up/down controls, then click Apply."
+            "the up/down arrows inside the field, then click Apply."
         )
-        self._base_len_stepper = QWidget(box)
-        self._base_len_stepper.setFixedSize(20, CONTROL_HEIGHT)
-        step_layout = QVBoxLayout(self._base_len_stepper)
-        step_layout.setContentsMargins(0, 0, 0, 0)
-        step_layout.setSpacing(0)
-        self._base_len_up = QToolButton(self._base_len_stepper)
-        self._base_len_up.setText("▴")
-        self._base_len_up.setToolTip("Increase base length")
-        self._base_len_up.setAutoRepeat(True)
-        self._base_len_up.clicked.connect(self._base_len_spin.stepUp)
-        self._base_len_down = QToolButton(self._base_len_stepper)
-        self._base_len_down.setText("▾")
-        self._base_len_down.setToolTip("Decrease base length")
-        self._base_len_down.setAutoRepeat(True)
-        self._base_len_down.clicked.connect(self._base_len_spin.stepDown)
-        for step_button in (self._base_len_up, self._base_len_down):
-            step_button.setProperty("toolbarControlHeightExempt", True)
-            step_button.setFixedSize(20, CONTROL_HEIGHT // 2)
-            step_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        step_layout.addWidget(self._base_len_up)
-        step_layout.addWidget(self._base_len_down)
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
-        layout.addWidget(self._base_len_stepper)
 
         self._apply_len_btn = QPushButton("Apply", box)
         self._apply_len_btn.setToolTip("Apply base length to selected article rows only.")
@@ -776,7 +755,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         base_label = loose[loose.index(self._base_len_spin) - 1]
         group_defs = (
             [self._search],
-            [base_label, self._base_len_spin, self._base_len_stepper, self._apply_len_btn],
+            [base_label, self._base_len_spin, self._apply_len_btn],
             [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
@@ -1236,7 +1215,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             getattr(self, name, None)
             for name in (
                 "_apply_len_btn", "_components_btn", "_base_len_spin",
-                "_base_len_up", "_base_len_down", "_table",
+                "_table",
             )
         ]
 
