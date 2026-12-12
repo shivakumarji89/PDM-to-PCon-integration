@@ -205,6 +205,30 @@ def test_shared_toolbar_uses_full_available_width(app):
     assert row.layout().stretch(0) == 1
 
 
+def test_shared_toolbar_standardizes_all_editor_variants(app):
+    from PySide6.QtWidgets import (
+        QDateTimeEdit, QDoubleSpinBox, QLineEdit, QTimeEdit, QSpinBox,
+    )
+    from ui.components.shared_toolbar import SharedToolbar, standardize_toolbar_controls
+
+    toolbar = SharedToolbar()
+    controls = [
+        QLineEdit(toolbar), QComboBox(toolbar), QSpinBox(toolbar),
+        QDoubleSpinBox(toolbar), QDateEdit(toolbar), QTimeEdit(toolbar),
+        QDateTimeEdit(toolbar), QPushButton("Apply", toolbar), QToolButton(toolbar),
+    ]
+    for control in controls:
+        toolbar.controls_layout.addWidget(control)
+    standardize_toolbar_controls(toolbar)
+
+    assert all(control.height() == theme.CONTROL_HEIGHT for control in controls)
+    assert all(
+        control.minimumHeight() == theme.CONTROL_HEIGHT
+        and control.maximumHeight() == theme.CONTROL_HEIGHT
+        for control in controls
+    )
+
+
 def test_workflow_page_toolbar_expands_to_shared_width(app):
     from PySide6.QtWidgets import QSizePolicy
     from ui.components.shared_toolbar import SharedToolbar

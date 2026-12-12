@@ -10,11 +10,14 @@ from PySide6.QtWidgets import (
     QToolButton,
     QComboBox,
     QDateEdit,
+    QDateTimeEdit,
     QFrame,
     QHBoxLayout,
     QLineEdit,
     QSizePolicy,
     QSpinBox,
+    QDoubleSpinBox,
+    QTimeEdit,
     QWidget,
 )
 from ui import theme
@@ -46,7 +49,10 @@ def standardize_toolbar_controls(toolbar: QWidget) -> None:
             button.setMinimumWidth(max(theme.TOOLBAR_MIN_BUTTON_WIDTH, button.minimumWidth()))
             button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
 
-    for control_type in (QComboBox, QSpinBox, QDateEdit):
+    # Keep every standard selector and numeric/date editor on the same
+    # control-height rhythm. Include the less common variants as well so a
+    # page cannot drift simply because it uses a different Qt editor class.
+    for control_type in (QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit):
         for control in toolbar.findChildren(control_type):
             control.setFixedHeight(control_height)
             control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
