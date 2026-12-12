@@ -33,7 +33,7 @@ class SubNavigationGroup(QWidget):
             button.setFlat(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(
-                f"QPushButton {{ text-align: left; border: none; padding: 5px 8px; "
+                f"QPushButton {{ text-align: left; border: none; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 8px; "
                 f"color: {theme.WB_TEXT_SECONDARY}; background: transparent; }} "
                 f"QPushButton:hover {{ color: {theme.WB_NAVY}; background: {theme.WB_GREEN_SOFT}; "
                 f"border-radius: 5px; }} "
