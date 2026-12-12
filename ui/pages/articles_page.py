@@ -1392,7 +1392,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             issues.extend(collisions)
         if not issues:
             issues.append("Validation passed. No duplicate normalized names or missing Base Articles found.")
-        validation = QLabel("\\n".join(issues), dialog)
+        validation = QLabel("\n".join(issues), dialog)
         validation.setWordWrap(True)
         validation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(validation)
