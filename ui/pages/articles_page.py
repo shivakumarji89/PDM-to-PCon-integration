@@ -323,15 +323,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         layout.addWidget(self._view_combo)
 
-        self._grouping_metadata_preview_btn = QPushButton("Grouping Metadata", box)
-        self._grouping_metadata_preview_btn.setToolTip(
-            "Preview the grouping names and Base Article codes that Class Creation will persist in the MDB."
-        )
-        self._grouping_metadata_preview_btn.clicked.connect(
-            self._on_grouping_metadata_preview
-        )
-        layout.addWidget(self._grouping_metadata_preview_btn)
-
         self._maintenance_export_component = "Articles"
         return box
 
@@ -786,7 +777,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         group_defs = (
             [self._search],
             [base_label, self._base_len_spin, self._base_len_stepper, self._apply_len_btn],
-            [self._components_btn, self._view_combo, self._grouping_metadata_preview_btn],
+            [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
         for index, widgets in enumerate(group_defs):
@@ -930,10 +921,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Maintenance layout so the article workspace stays focused.
         maintenance = module == WorkbenchModule.MAINTENANCE
         self._apply_shell(maintenance)
-        if hasattr(self, "_grouping_metadata_preview_btn"):
-            # The preview is intentionally a PDM-source action; the MDB tab is
-            # for inspecting persisted repository data, not regenerating it.
-            self._grouping_metadata_preview_btn.setVisible(not self.is_mdb_view())
         if hasattr(self, "_sets_box"):
             self._sets_box.setVisible(not maintenance)
         if hasattr(self, "_status_box"):
