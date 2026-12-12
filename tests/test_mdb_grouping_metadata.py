@@ -190,3 +190,47 @@ def test_old_snapshot_without_grouping_metadata_loads():
     data = snapshot_to_dict(Snapshot(product=Product(id="p", code="c", name="n")))
     data.pop("grouping_metadata", None)
     assert snapshot_from_dict(data).grouping_metadata == {}
+
+
+def test_legacy_session_with_empty_prototypes_recovers_from_its_own_repository_mdb(monkeypatch, tmp_path):
+    """Regression: a session attached while the tables were empty (template_kind is a repository
+    name such as 'Ratio', not a template) recovers from the repository MDB it points at."""
+    monkeypatch.setattr(ocd, "_template_for_kind", lambda kind: None)   # 'Ratio' resolves to nothing
+    repo = tmp_path / "pcr_data_com_ocd.mdb"; repo.write_text("x")
+    donor = {t: {pk: 9, "sys_tmpZ": 1, "com_NotNull": "d"} for t, pk in TABLE_PK.items()}
+
+    class RepoDb(FakeDb):
+        def read_tables(self, path, queries):
+            self.read_paths.append(str(path))
+            if str(path) == str(repo) and all(k in PROTOS for k in queries):
+                self.queries = dict(queries)
+                return {k: [dict(donor[k])] for k in queries}
+            return super().read_tables(path, queries)
+
+    db = RepoDb(); svc = _svc(db)
+    session = _session(protos={}, kind="Ratio"); session.mdb_path = str(repo)
+    plan = _plan(svc, db, session=session)
+    assert set(plan["recovered_prototypes"]) == set(PROTOS)
+    assert all(r == {"com_NotNull": "d"} for r in plan["recovered_prototypes"].values())
+    assert session.prototypes == {}                                   # preview never mutates the session
+    # donor rows must never be the reserved metadata structures themselves
+    assert all(METADATA_CODE in q for t, q in db.queries.items()
+               if t in ("tCOMd_Article", "tCOMd_Class", "tCOMd_CodeScheme", "tCOMd_ArticleClass",
+                        "tCOMd_Property", "tCOMd_PropValue"))
+    assert Svc.persist_recovered_prototypes(session, plan) and set(session.prototypes) == set(PROTOS)
+
+
+def test_recovery_is_all_or_nothing_when_repository_lacks_a_donor(monkeypatch, tmp_path):
+    monkeypatch.setattr(ocd, "_template_for_kind", lambda kind: None)
+    repo = tmp_path / "r.mdb"; repo.write_text("x")
+
+    class PartialDb(FakeDb):
+        def read_tables(self, path, queries):
+            if str(path) == str(repo):
+                return {k: ([{"com_X": 1}] if k != "tCOMd_PropValue" else []) for k in queries}
+            return super().read_tables(path, queries)
+
+    db = PartialDb(); session = _session(protos={}, kind="Ratio"); session.mdb_path = str(repo)
+    with pytest.raises(ValueError, match="no donor row for tCOMd_PropValue"):
+        _plan(_svc(db), db, session=session)
+    assert session.prototypes == {} and not any(db.tables.values())
