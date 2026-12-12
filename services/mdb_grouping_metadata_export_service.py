@@ -100,12 +100,52 @@ class MdbGroupingMetadataExportService(BaseService):
             result[clean] = sorted(groups[label], key=lambda v: (v.casefold(), v))
         return result
 
+    def _ensure_required_prototypes(self, session):
+        """Backfill legacy session prototypes from its matching bundled template.
+
+        Older export sessions may predate grouping metadata and therefore lack
+        boilerplate rows for tables that were empty when the session was created.
+        Never infer those rows from unrelated live product records: use the same
+        category template recorded by the session.
+        """
+        required = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
+                    "tCOMd_CodeScheme")
+        missing = [table for table in required if not session.prototypes.get(table)]
+        if not missing:
+            return
+        from services import ocd_export_service as ocd
+
+        template = ocd._template_for_kind(getattr(session, "template_kind", ""))
+        if template is None or not template.is_file():
+            raise ValueError(
+                "The MDB session lacks grouping metadata prototypes and its original "
+                "category template could not be resolved. Reopen the product using its "
+                "original template, then retry."
+            )
+        queries = {table: f"SELECT TOP 1 * FROM [{table}]" for table in missing}
+        rows_by_table = self.context.mdb_service.read_tables(template, queries)
+        recovered = {}
+        for table in missing:
+            rows = rows_by_table.get(table) or []
+            if not rows:
+                raise ValueError(
+                    f"The category template has no donor row for {table}; "
+                    "cannot safely construct mandatory MDB defaults."
+                )
+            row = dict(rows[0])
+            row.pop(ocd._PK.get(table, ""), None)
+            for column in [name for name in row if str(name).startswith("sys_tmp")]:
+                row.pop(column, None)
+            recovered[table] = row
+        session.prototypes.update(recovered)
+
     def build_plan(self, snapshot, entries, package_id, session, data):
         """Return operations, expected identifiers and counts; never writes the MDB."""
         groups = self._groups(snapshot, entries)
         if not groups:
             return {"operations": [], "counts": {"groups": 0, "values": 0}, "expected": {}}
 
+        self._ensure_required_prototypes(session)
         proto = session.prototypes
         required = ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass",
                     "tCOMd_CodeScheme")
