@@ -26,8 +26,6 @@ snapshot (no database access).
 """
 from __future__ import annotations
 
-import json
-import re
 from types import SimpleNamespace
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
@@ -39,7 +37,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFrame,
-    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -58,7 +55,6 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTreeWidget,
     QTreeWidgetItem,
-    QToolButton,
     QProgressDialog,
     QApplication,
     QVBoxLayout,
@@ -76,10 +72,6 @@ from services.engineering.engineering_reduction_service import (
 from models.property_value import class_creation_code_status, display_value_code, is_genuine_order_code
 from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
-from services.class_creation_mapping import (
-    apply_class_creation_mapping,
-    build_class_creation_mapping,
-)
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.components.dropdown import CONTROL_HEIGHT
@@ -405,13 +397,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         )
         self._grouping_preview_btn.clicked.connect(self._show_grouping_metadata_preview)
         layout.addWidget(self._grouping_preview_btn)
-
-        self._import_mapping_btn = QPushButton("Import Mapping", box)
-        self._import_mapping_btn.setToolTip(
-            "Restore a previously exported Class Creation mapping for this PDM product."
-        )
-        self._import_mapping_btn.clicked.connect(self._on_import_mapping)
-        layout.addWidget(self._import_mapping_btn)
 
         box.add_divider()
 
@@ -1703,110 +1688,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             for kind in (QComboBox, QCheckBox):
                 for editor in view.findChildren(kind):
                     editor.setEnabled(False)
-
-    def _on_import_mapping(self) -> None:
-        """Restore a saved mapping onto the currently loaded PDM product."""
-        if self.is_mdb_view():
-            QMessageBox.information(
-                self, "Import Mapping",
-                "Switch to the PDM view before importing a Class Creation mapping.",
-            )
-            return
-        snapshot = self._context.active_snapshot
-        if snapshot is None or getattr(snapshot, "product", None) is None:
-            QMessageBox.information(
-                self, "Import Mapping", "Load the target PDM product before importing a mapping."
-            )
-            return
-        path, _selected_filter = QFileDialog.getOpenFileName(
-            self, "Import Class Creation Mapping", "",
-            "JSON mapping files (*.json)",
-        )
-        if not path:
-            return
-        try:
-            with open(path, "r", encoding="utf-8-sig") as stream:
-                payload = json.load(stream)
-            file_product = (payload.get("product") or {}).get("code", "Unknown")
-            current_product = str(snapshot.product.code or "")
-            answer = QMessageBox.question(
-                self, "Confirm Mapping Import",
-                "Restore the saved Class Creation decisions onto the current PDM product?\n\n"
-                f"Mapping file: {file_product}\n"
-                f"Current product: {current_product}\n\n"
-                "PDM source data will not be replaced. Saved Class Creation assignments "
-                "and matching selection settings will be restored.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            summary = apply_class_creation_mapping(snapshot, payload)
-        except Exception as error:
-            QMessageBox.warning(
-                self, "Import Mapping",
-                f"Could not import the Class Creation mapping:\n{error}",
-            )
-            return
-
-        self._context.snapshot_manager.mark_modified()
-        self._sync_development_article_sets()
-        self.refresh()
-        window = self.window()
-        save_project = getattr(window, "_on_file_save", None)
-        if callable(save_project):
-            save_project()
-        QMessageBox.information(
-            self, "Import Mapping",
-            "Class Creation mapping imported successfully.\n\n"
-            f"Classes restored: {summary['classes']}\n"
-            f"Visual/Misc properties restored: {summary['engineering_properties']}\n"
-            f"Properties matched: {summary['properties_matched']}\n"
-            f"Property values matched: {summary['property_values_matched']}\n"
-            f"Options matched: {summary['options_matched']}\n"
-            f"Option values matched: {summary['option_values_matched']}",
-        )
-
-    def _on_export_mapping(self) -> None:
-        """Save the current Class Creation decisions as a portable JSON file."""
-        if self.is_mdb_view():
-            QMessageBox.information(
-                self, "Export Mapping",
-                "Switch to the PDM view before exporting a Class Creation mapping.",
-            )
-            return
-        snapshot = self._context.active_snapshot
-        if snapshot is None:
-            QMessageBox.information(
-                self, "Export Mapping", "Load a PDM product before exporting its mapping."
-            )
-            return
-        product = getattr(snapshot, "product", None)
-        product_code = str(getattr(product, "code", "") or "Product").strip()
-        safe_code = re.sub(r"[^A-Za-z0-9._-]+", "_", product_code).strip("._") or "Product"
-        default_name = f"{safe_code}_ClassCreation_Mapping.json"
-        path, _selected_filter = QFileDialog.getSaveFileName(
-            self, "Export Class Creation Mapping", default_name,
-            "JSON mapping files (*.json)",
-        )
-        if not path:
-            return
-        if not path.lower().endswith(".json"):
-            path += ".json"
-        try:
-            payload = build_class_creation_mapping(snapshot)
-            with open(path, "w", encoding="utf-8") as stream:
-                json.dump(payload, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-        except Exception as error:
-            QMessageBox.warning(
-                self, "Export Mapping", f"Could not export the Class Creation mapping:\n{error}"
-            )
-            return
-        QMessageBox.information(
-            self, "Export Mapping",
-            f"Class Creation mapping exported successfully:\n{path}",
-        )
 
     def refresh(self) -> None:
         """Rebuild the cards from the active snapshot.
