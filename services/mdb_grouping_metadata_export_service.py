@@ -35,11 +35,19 @@ class MdbGroupingMetadataExportService(BaseService):
 
     @classmethod
     def _groups(cls, snapshot, entries: list[tuple[str, str]]) -> dict[str, list[str]]:
-        """Resolve configured groups to canonical Base Article codes."""
+        """Resolve Product Range groups to canonical Base Article codes.
+
+        This reserved metadata Article always uses Product Range grouping; it
+        must not inherit the user's active Class Creation grouping mode.
+        """
         base_codes = list(dict.fromkeys(str(base).strip() for _, base in entries if str(base or "").strip()))
         by_article = {str(article.id): article for article in (getattr(snapshot, "articles", []) or [])}
-        basis = str(getattr(snapshot, "class_group_basis", "range") or "range").strip().lower()
-        split = bool(getattr(snapshot, "split_classes_by_group", False))
+        # Reserved metadata always represents Product Range membership, regardless
+        # of the grouping mode currently selected for ordinary Class Creation.
+        # The __MK_METADATA__ Article is intentionally exempt from Base Article
+        # grouping so switching the UI mode cannot rewrite its metadata structure.
+        basis = "range"
+        split = True
         groups: dict[str, set[str]] = {}
 
         if not split:
