@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QSizePolicy,
     QStatusBar,
+    QStyle,
     QTableWidget,
     QTreeWidget,
     QWidget,
@@ -719,9 +720,13 @@ class MainWindow(QMainWindow):
                 reload_label_width = reload_button.fontMetrics().horizontalAdvance(
                     reload_button.text()
                 )
+                menu_indicator_width = reload_button.style().pixelMetric(
+                    QStyle.PixelMetric.PM_MenuButtonIndicator, None, reload_button
+                )
                 reload_button.setFixedWidth(
                     reload_label_width + (2 * theme.INPUT_PADDING_X)
-                    + theme.DROPDOWN_ARROW_WIDTH + (2 * theme.BORDER_WIDTH)
+                    + theme.DROPDOWN_ARROW_WIDTH + menu_indicator_width
+                    + (2 * theme.BORDER_WIDTH)
                 )
                 page._workflow_reload_button = reload_button
                 page._workflow_reload_menu = menu

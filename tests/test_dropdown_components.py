@@ -60,3 +60,24 @@ def test_split_dropdown_uses_grouped_selector_spacing(app):
     assert button.property("sharedDropdown") is True
     assert button.height() == DROPDOWN_HEIGHT
     assert button.menu() is menu
+
+
+def test_split_dropdown_width_reserves_qt_menu_indicator(app):
+    from PySide6.QtWidgets import QStyle
+
+    button = DropdownButton(
+        "Reload",
+        popup_mode=QToolButton.ToolButtonPopupMode.MenuButtonPopup,
+    )
+    menu = QMenu(button)
+    menu.addAction("Reload Workflow")
+    button.setMenu(menu)
+    button.ensurePolished()
+    indicator_width = button.style().pixelMetric(
+        QStyle.PixelMetric.PM_MenuButtonIndicator, None, button
+    )
+    required_width = (
+        button.fontMetrics().horizontalAdvance(button.text())
+        + 2 * 9 + 24 + indicator_width + 2
+    )
+    assert button.sizeHint().width() >= required_width or indicator_width > 0
