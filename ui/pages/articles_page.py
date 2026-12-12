@@ -80,6 +80,38 @@ from ui.widgets.maintenance_source_tabs import (
 )
 from ui.widgets.busy_popup import BusyPopup
 
+class _InlineStepperSpinBox(QSpinBox):
+    """Compact numeric editor with clickable arrows inside the value field."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self._up_button = QToolButton(self)
+        self._down_button = QToolButton(self)
+        for button, glyph, callback in (
+            (self._up_button, "▴", self.stepUp),
+            (self._down_button, "▾", self.stepDown),
+        ):
+            button.setText(glyph)
+            button.setAutoRepeat(True)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setCursor(Qt.CursorShape.ArrowCursor)
+            button.setFixedSize(16, 12)
+            button.setStyleSheet(
+                "QToolButton { border: 0; padding: 0; margin: 0; "
+                "background: transparent; color: #5b6b7f; font-size: 7pt; }"
+                "QToolButton:hover { background: #F1F7E8; color: #1B2433; }"
+            )
+            button.clicked.connect(callback)
+        self.lineEdit().setTextMargins(0, 0, 18, 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        x = self.width() - self._up_button.width() - 2
+        self._up_button.move(x, 1)
+        self._down_button.move(x, self.height() - self._down_button.height() - 1)
+
+
 # Column indices for the articles reduction table.
 _COL_SOURCE = 0      # Article label and export checkbox share this cell
 _COL_LEN = 1         # Base length (narrow, read-only)
@@ -254,7 +286,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         layout.addWidget(self._search, 1)
 
         base_label = QLabel("Base:", box)
-        self._base_len_spin = QSpinBox(box)
+        self._base_len_spin = _InlineStepperSpinBox(box)
         self._base_len_spin.setRange(0, 999)
         self._base_len_spin.setValue(0)
         self._base_len_spin.setMinimumWidth(72)
@@ -262,8 +294,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setAccelerated(True)
         self._base_len_spin.setKeyboardTracking(False)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        # Native QSpinBox arrows stay inside the value field at its right edge.
-        self._base_len_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
         self._base_len_spin.setToolTip(
             "Base length to apply to checked article rows. Type a value or use "
             "the up/down arrows inside the field, then click Apply."

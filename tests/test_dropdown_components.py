@@ -157,3 +157,23 @@ def test_spinbox_keeps_native_clickable_arrows():
     assert "QSpinBox::up-button" in qss
     assert "QSpinBox::down-button" in qss
     assert "QSpinBox::up-arrow" not in qss
+
+
+def test_inline_articles_stepper_buttons_are_inside_spinbox(app):
+    from ui.pages.articles_page import _InlineStepperSpinBox
+
+    spin = _InlineStepperSpinBox()
+    spin.setRange(0, 999)
+    spin.setValue(0)
+    spin.resize(72, DROPDOWN_HEIGHT)
+    spin.show()
+    app.processEvents()
+
+    assert spin._up_button.parent() is spin
+    assert spin._down_button.parent() is spin
+    assert spin._up_button.geometry().right() < spin.width()
+    assert spin._down_button.geometry().right() < spin.width()
+    spin._up_button.click()
+    assert spin.value() == 1
+    spin._down_button.click()
+    assert spin.value() == 0
