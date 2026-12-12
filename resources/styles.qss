@@ -252,7 +252,9 @@ QTableCornerButton::section {
 
 /* ---- PDM explorer ---- */
 #pdmSearch {
-    padding: 6px 10px;
+    min-height: @CONTROL_HEIGHT@px;
+    max-height: @CONTROL_HEIGHT@px;
+    padding: 0 @INPUT_PADDING_X@px;
     border: 1px solid #D4DCE4;
     border-radius: 6px;
     background-color: #ffffff;
