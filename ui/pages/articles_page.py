@@ -2118,12 +2118,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._populate_individual(group_rows)
         # The reserved metadata Article is displayed as an informational row only.
         # It is not part of the PDM snapshot, export selection, or product Article set.
-        if not self.is_mdb_view():
-            from services.mdb_grouping_metadata_export_service import METADATA_CODE
-            snapshot = self._context.active_snapshot
-            metadata_groups = {}
+        from services.mdb_grouping_metadata_export_service import METADATA_CODE
+        snapshot = self._context.active_snapshot
+        metadata_groups = {}
+        if snapshot is not None and self.is_mdb_view():
+            metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
+        elif snapshot is not None:
             xocd = getattr(self._context, "xocd_export_service", None)
-            if snapshot is not None and xocd is not None:
+            if xocd is not None:
                 try:
                     from services.mdb_grouping_metadata_export_service import (
                         MdbGroupingMetadataExportService,

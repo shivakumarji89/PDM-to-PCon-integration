@@ -1023,10 +1023,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # Render the reserved MDB metadata Class as a separate, read-only
         # section. These rows are a projection of the same grouping resolver used
         # by the MDB exporter; they are not inserted into the editable PDM tree.
+        from services.mdb_grouping_metadata_export_service import METADATA_CODE
         snapshot = self._context.active_snapshot
         metadata_groups = {}
-        if snapshot is not None and not self.is_mdb_view():
-            try:
+        if snapshot is not None and self.is_mdb_view():
+            metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
+        elif snapshot is not None:
+            try
                 xocd = getattr(self._context, "xocd_export_service", None)
                 if xocd is not None:
                     from services.mdb_grouping_metadata_export_service import (
@@ -1046,7 +1049,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 self._attr_master, f"MDB METADATA CLASS — {METADATA_CODE}"
             )
             for group_name, codes in metadata_groups.items():
-                prop_name = self._context.xocd_export_service._prop_ident(group_name)
+                prop_name = (str(group_name) if self.is_mdb_view() else
+                             self._context.xocd_export_service._prop_ident(group_name))
                 row = self._attr_master.rowCount()
                 self._attr_master.insertRow(row)
                 prop_item = QTableWidgetItem(prop_name)

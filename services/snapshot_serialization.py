@@ -1009,6 +1009,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "split_classes_by_group": snapshot.split_classes_by_group,
         "class_group_basis": snapshot.class_group_basis,
         "class_group_names": snapshot.class_group_names,
+        "grouping_metadata": snapshot.grouping_metadata,
         "attribute_category": snapshot.attribute_category,
         "attribute_range": snapshot.attribute_range,
         "value_range": snapshot.value_range,
@@ -1199,6 +1200,10 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         class_group_names={
             str(k): str(v)
             for k, v in (data.get("class_group_names") or {}).items()
+        },
+        grouping_metadata={
+            str(k): [str(v) for v in vals]
+            for k, vals in (data.get("grouping_metadata") or {}).items()
         },
         attribute_category={
             str(k): str(v)

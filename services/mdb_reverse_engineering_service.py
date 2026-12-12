@@ -658,6 +658,75 @@ class MdbReverseEngineeringService(BaseService):
                 valid_to=self._mdb_date(row.get("com_PriceValidTo")),
                 text_id=str(row.get("com_TextID") or ""),
             ))
+        # Recover the reserved grouping metadata before returning the ordinary
+        # engineering snapshot. These rows are transport metadata, not product
+        # Articles, Classes, Properties or Values.
+        metadata_code = "__MK_METADATA__"
+        metadata_article_ids = {
+            str(row.get("com_ArticleID") or "")
+            for row in data.rows("tCOMd_Article")
+            if str(row.get("com_ArticleCode") or "").strip().casefold() == metadata_code.casefold()
+        }
+        metadata_class_ids = {
+            str(row.get("com_ClassID") or "")
+            for row in data.rows("tCOMd_Class")
+            if str(row.get("com_ClassName") or "").strip().casefold() == metadata_code.casefold()
+        }
+        metadata_property_ids = {
+            str(row.get("com_PropertyID") or "")
+            for row in data.rows("tCOMd_Property")
+            if str(row.get("com_ClassID") or "") in metadata_class_ids
+        }
+        recovered_groups: dict[str, list[str]] = {}
+        for row in data.rows("tCOMd_Property"):
+            property_id = str(row.get("com_PropertyID") or "")
+            if property_id not in metadata_property_ids:
+                continue
+            property_name = str(row.get("com_PropName") or "").strip()
+            if not property_name:
+                continue
+            codes = sorted({
+                str(value_row.get("com_PropValueFrom") or "").strip()
+                for value_row in data.rows("tCOMd_PropValue")
+                if str(value_row.get("com_PropertyID") or "") == property_id
+                and str(value_row.get("com_PropValueFrom") or "").strip()
+            }, key=lambda value: (value.casefold(), value))
+            recovered_groups[property_name] = codes
+        snapshot.grouping_metadata = recovered_groups
+
+        # Strip reserved metadata rows from the normal MDB engineering model.
+        metadata_class_keys = {f"mdb:class:{value}" for value in metadata_class_ids}
+        metadata_property_keys = {f"mdb:property:{value}" for value in metadata_property_ids}
+        metadata_value_keys = {
+            f"mdb:value:{row.get('com_ValueID')}"
+            for row in data.rows("tCOMd_PropValue")
+            if str(row.get("com_PropertyID") or "") in metadata_property_ids
+        }
+        metadata_article_keys = {f"mdb:article:{value}" for value in metadata_article_ids}
+        snapshot.engineering.classes = [
+            cls for cls in snapshot.engineering.classes
+            if str(cls.id or "") not in metadata_class_keys
+        ]
+        snapshot.properties = [
+            prop for prop in snapshot.properties
+            if str(prop.id or "") not in metadata_property_keys
+        ]
+        snapshot.property_values = [
+            value for value in snapshot.property_values
+            if str(value.id or "") not in metadata_value_keys
+        ]
+        snapshot.articles = [
+            article for article in snapshot.articles
+            if str(article.id or "") not in metadata_article_keys
+        ]
+        product.articles = [
+            article for article in product.articles
+            if str(article.id or "") not in metadata_article_keys
+        ]
+        for article_key in metadata_article_keys:
+            snapshot.article_class_ids.pop(article_key, None)
+            snapshot.article_code_scheme_ids.pop(article_key, None)
+
         return snapshot
 
     @staticmethod
