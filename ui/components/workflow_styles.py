@@ -126,44 +126,69 @@ def label(text: str = "", role: str = "normal", color: str = theme.WB_NAVY,
 
 
 def set_button_role(button: QAbstractButton, role: str = "secondary") -> None:
-    """Give a button the shared primary / secondary / danger / ghost look."""
+    """Apply the same token-driven button system to push and tool buttons.
+
+    QToolButton is used for split/dropdown actions. It must receive the same
+    typography, padding, height, border and interaction states as QPushButton;
+    the menu subcontrol gets a fixed-width separator so its label area remains
+    predictable across every workflow header and action bar.
+    """
     if role not in BUTTON_ROLES:
         role = "secondary"
-    r = theme.RADIUS_MD
-    pad = (f"min-height: {theme.CONTROL_HEIGHT}px; max-height: {theme.CONTROL_HEIGHT}px; "
-           f"padding: 0 {theme.BUTTON_PADDING_X}px;")
+
+    radius = theme.BUTTON_BORDER_RADIUS
+    common = (
+        f"min-height: {theme.CONTROL_HEIGHT}px; "
+        f"max-height: {theme.CONTROL_HEIGHT}px; "
+        f"padding: 0 {theme.BUTTON_PADDING_X}px; "
+        f"font-family: '{theme.FONT_FAMILY}'; "
+        f"font-size: {theme._ROLES['button'][0]}px;"
+    )
+    button_selectors = "QPushButton, QToolButton"
+    hover_selectors = "QPushButton:hover, QToolButton:hover"
+    disabled_selectors = "QPushButton:disabled, QToolButton:disabled"
+
     if role == "primary":
-        qss = (
-            f"QPushButton {{ background: {theme.WB_GREEN}; color: #FFFFFF; border: 1px solid {theme.WB_GREEN}; "
-            f"border-radius: {r}px; font-weight: 700; {pad} }} "
-            f"QPushButton:hover {{ background: {theme.WB_GREEN_DARK}; border-color: {theme.WB_GREEN_DARK}; }} "
-            f"QPushButton:disabled {{ background: {theme.WB_NEUTRAL_SOFT}; color: {theme.WB_NEUTRAL}; "
-            f"border-color: {theme.WB_BORDER}; }}"
+        background, foreground, border = theme.WB_GREEN, "#FFFFFF", theme.WB_GREEN
+        hover_background, hover_border = theme.WB_GREEN_DARK, theme.WB_GREEN_DARK
+        pressed_background, pressed_border = theme.WB_GREEN_DARK, theme.WB_GREEN_DARK
+        disabled_background, disabled_foreground, disabled_border = (
+            theme.WB_NEUTRAL_SOFT, theme.WB_NEUTRAL, theme.WB_BORDER
         )
     elif role == "danger":
-        qss = (
-            f"QPushButton {{ background: {theme.WB_SURFACE}; color: {theme.WB_RED}; "
-            f"border: 1px solid {theme.WB_RED_BORDER}; border-radius: {r}px; font-weight: 600; {pad} }} "
-            f"QPushButton:hover {{ background: {theme.WB_RED_SOFT}; border-color: {theme.WB_RED}; }} "
-            f"QPushButton:disabled {{ color: {theme.WB_NEUTRAL}; background: {theme.WB_NEUTRAL_SOFT}; "
-            f"border-color: {theme.WB_BORDER}; }}"
+        background, foreground, border = theme.WB_SURFACE, theme.WB_RED, theme.WB_RED_BORDER
+        hover_background, hover_border = theme.WB_RED_SOFT, theme.WB_RED
+        pressed_background, pressed_border = theme.WB_RED_SOFT, theme.WB_RED
+        disabled_background, disabled_foreground, disabled_border = (
+            theme.WB_NEUTRAL_SOFT, theme.WB_NEUTRAL, theme.WB_BORDER
         )
     elif role == "ghost":
-        qss = (
-            f"QPushButton {{ background: transparent; color: {theme.WB_TEXT_SECONDARY}; border: 1px solid transparent; "
-            f"border-radius: {r}px; font-weight: 600; {pad} }} "
-            f"QPushButton:hover {{ background: {theme.WB_SURFACE_ALT}; color: {theme.WB_NAVY}; }} "
-            f"QPushButton:disabled {{ color: {theme.WB_NEUTRAL}; }}"
+        background, foreground, border = "transparent", theme.WB_TEXT_SECONDARY, "transparent"
+        hover_background, hover_border = theme.WB_SURFACE_ALT, "transparent"
+        pressed_background, pressed_border = theme.WB_SURFACE_ALT, "transparent"
+        disabled_background, disabled_foreground, disabled_border = (
+            "transparent", theme.WB_NEUTRAL, "transparent"
         )
     else:
-        qss = (
-            f"QPushButton {{ background: {theme.WB_SURFACE}; color: {theme.WB_NAVY}; "
-            f"border: 1px solid {theme.WB_BORDER}; border-radius: {r}px; font-weight: 600; {pad} }} "
-            f"QPushButton:hover {{ background: {theme.WB_GREEN_SOFT}; border-color: {theme.WB_GREEN_BORDER}; }} "
-            f"QPushButton:pressed {{ background: {theme.WB_GREEN_BORDER}; }} "
-            f"QPushButton:disabled {{ color: {theme.WB_NEUTRAL}; background: {theme.WB_NEUTRAL_SOFT}; "
-            f"border-color: {theme.WB_BORDER}; }}"
+        background, foreground, border = theme.WB_SURFACE, theme.WB_NAVY, theme.WB_BORDER
+        hover_background, hover_border = theme.WB_GREEN_SOFT, theme.WB_GREEN_BORDER
+        pressed_background, pressed_border = theme.WB_GREEN_BORDER, theme.WB_GREEN_BORDER
+        disabled_background, disabled_foreground, disabled_border = (
+            theme.WB_NEUTRAL_SOFT, theme.WB_NEUTRAL, theme.WB_BORDER
         )
+
+    weight = 700 if role == "primary" else 600
+    qss = (
+        f"{button_selectors} {{ background: {background}; color: {foreground}; "
+        f"border: 1px solid {border}; border-radius: {radius}px; "
+        f"font-weight: {weight}; {common} }} "
+        f"{hover_selectors} {{ background: {hover_background}; border-color: {hover_border}; }} "
+        f"{button_selectors}:pressed {{ background: {pressed_background}; border-color: {pressed_border}; }} "
+        f"{disabled_selectors} {{ background: {disabled_background}; color: {disabled_foreground}; "
+        f"border-color: {disabled_border}; }} "
+        f"QToolButton::menu-button {{ width: {theme.DROPDOWN_ARROW_WIDTH}px; "
+        f"border-left: 1px solid {border}; border-top: none; border-right: none; border-bottom: none; }}"
+    )
     button.setProperty("wfRole", role)
     button.setStyleSheet(qss)
 
