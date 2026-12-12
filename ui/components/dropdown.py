@@ -1,8 +1,8 @@
 """Shared dropdown controls for the MK Product Workbench."""
 from __future__ import annotations
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolButton, QWidget
+from PySide6.QtCore import Qt, Signal, QPoint
+from PySide6.QtGui import QIcon, QMouseEvent
+from PySide6.QtWidgets import QComboBox, QMenu, QSizePolicy, QToolButton, QWidget
 from ui import theme
 
 CONTROL_HEIGHT = theme.CONTROL_HEIGHT
@@ -28,70 +28,64 @@ class DropdownButton(QToolButton):
         self.style().unpolish(self)
         self.style().polish(self)
 
-class SplitDropdownButton(QFrame):
-    """Two-part action dropdown using the same geometry as shared selectors."""
+class SplitDropdownButton(QComboBox):
+    """Action dropdown rendered by the exact shared QComboBox design.
+
+    The main text area triggers the default action; the native selector arrow
+    opens the attached QMenu. This keeps the Grouped selector's geometry,
+    padding, arrow, border, radius and interaction states identical.
+    """
     clicked = Signal()
 
-    def __init__(self, text: str = "", parent: QWidget | None = None, *, menu: QMenu | None = None, tooltip: str = "", object_name: str = "") -> None:
+    def __init__(
+        self, text: str = "", parent: QWidget | None = None, *,
+        menu: QMenu | None = None, tooltip: str = "", object_name: str = "",
+    ) -> None:
         super().__init__(parent)
         self.setObjectName(object_name or "sharedSplitDropdown")
+        self.setProperty("sharedDropdown", True)
+        self.setFont(theme.font("normal"))
         self.setFixedHeight(DROPDOWN_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
-        self._action = QPushButton(text, self)
-        self._action.setObjectName("splitDropdownAction")
-        self._action.setFont(theme.font("button"))
-        self._action.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._action.setFixedHeight(DROPDOWN_HEIGHT)
-        self._action.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self._action.clicked.connect(self.clicked.emit)
-        self._arrow = QToolButton(self)
-        self._arrow.setObjectName("splitDropdownArrow")
-        self._arrow.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._arrow.setFixedSize(theme.DROPDOWN_ARROW_WIDTH, DROPDOWN_HEIGHT)
-        self._arrow.setCursor(Qt.CursorShape.PointingHandCursor)
-        row.addWidget(self._action)
-        row.addWidget(self._arrow)
-        if menu is not None:
-            self.setMenu(menu)
-        border = theme.WB_BORDER
-        self.setStyleSheet(
-            "QFrame#sharedSplitDropdown { background: #ffffff; border: 1px solid " + border
-            + "; border-radius: " + str(theme.INPUT_BORDER_RADIUS) + "px; }"
-            + "QPushButton#splitDropdownAction { background: transparent; color: " + theme.WB_NAVY
-            + "; border: none; border-radius: 0px; padding: 0 " + str(theme.INPUT_PADDING_X)
-            + "px; text-align: left; font-size: " + str(theme._ROLES["button"][0]) + "px; }"
-            + "QPushButton#splitDropdownAction:hover { background: " + theme.WB_GREEN_SOFT + "; }"
-            + "QToolButton#splitDropdownArrow { background: #ffffff; color: " + theme.WB_NAVY
-            + "; border: none; border-left: 1px solid " + border + "; border-radius: 0px; padding: 0; }"
-            + "QToolButton#splitDropdownArrow:hover { background: " + theme.WB_GREEN_SOFT + "; }"
-            + "QToolButton#splitDropdownArrow::menu-indicator { image: none; }"
-            + "QToolButton#splitDropdownArrow::down-arrow { image: none; width: 0; height: 0; "
-            + "border-left: 4px solid transparent; border-right: 4px solid transparent; "
-            + "border-top: 5px solid #5b6b7f; }"
-        )
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.addItem(text)
+        self._menu = menu
         if tooltip:
             self.setToolTip(tooltip)
-            self._action.setToolTip(tooltip)
-            self._arrow.setToolTip(tooltip)
 
     def setMenu(self, menu: QMenu) -> None:
-        self._arrow.setMenu(menu)
+        self._menu = menu
 
     def menu(self) -> QMenu | None:
-        return self._arrow.menu()
+        return self._menu
 
     def setText(self, text: str) -> None:
-        self._action.setText(text)
+        if self.count():
+            self.setItemText(0, text)
+        else:
+            self.addItem(text)
 
     def text(self) -> str:
-        return self._action.text()
+        return self.currentText()
 
     def adjustSize(self) -> None:
-        self._action.adjustSize()
-        self.setFixedWidth(self._action.sizeHint().width() + theme.DROPDOWN_ARROW_WIDTH + 2)
+        self.setFixedWidth(self.sizeHint().width())
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            arrow_left = self.width() - theme.DROPDOWN_ARROW_WIDTH - 2
+            if event.position().toPoint().x() >= arrow_left:
+                if self._menu is not None:
+                    self._menu.popup(
+                        self.mapToGlobal(QPoint(0, self.height()))
+                    )
+                event.accept()
+                return
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
 
 class DropdownSelector(QComboBox):
     """Shared choice selector used for every application dropdown."""

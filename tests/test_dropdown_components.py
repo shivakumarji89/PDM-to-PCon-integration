@@ -97,3 +97,18 @@ def test_split_dropdown_uses_grouped_selector_construction(app):
     assert button.height() == DROPDOWN_HEIGHT
     assert button._arrow.width() == 24
     assert button.width() == button.sizeHint().width() or button.width() > 0
+
+def test_split_dropdown_is_the_same_shared_selector_type(app):
+    from ui.components.dropdown import SplitDropdownButton
+
+    button = SplitDropdownButton("Reload")
+    grouped = DropdownSelector()
+    grouped.addItem("Grouped")
+    button.ensurePolished()
+    grouped.ensurePolished()
+
+    assert isinstance(button, QComboBox)
+    assert button.property("sharedDropdown") is True
+    assert button.height() == grouped.height() == DROPDOWN_HEIGHT
+    assert button.styleSheet() == grouped.styleSheet()
+    assert button.font().pixelSize() == grouped.font().pixelSize()
