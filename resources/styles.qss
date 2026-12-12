@@ -84,7 +84,7 @@ QGroupBox::title {
 }
 
 #pageSubtitle {
-    font-size: 12px;
+    font-size: @TABLE_HEADER_FONT_SIZE@px;
     color: #63707e;
 }
 
@@ -112,7 +112,7 @@ QGroupBox::title {
 /* ---- Inputs ---- */
 QLineEdit,
 QComboBox {
-    padding: 5px 9px;
+    padding: @INPUT_PADDING_Y@px @INPUT_PADDING_X@px;
     border: 1px solid #D4DCE4;
     border-radius: 6px;
     background-color: #ffffff;
@@ -123,7 +123,7 @@ QComboBox {
 /* One shared dropdown design for choice selectors and action-menu controls. */
 QComboBox,
 QToolButton[sharedDropdown="true"] {
-    min-height: 28px; max-height: 28px; padding: 0 8px;
+    min-height: @CONTROL_HEIGHT@px; max-height: @CONTROL_HEIGHT@px; padding: 0 8px;
     border: 1px solid #D4DCE4; border-radius: 6px;
     background-color: #ffffff; color: #1f2733; font-weight: 400;
     selection-background-color: #95C11F; selection-color: #ffffff;
@@ -136,7 +136,7 @@ QComboBox:disabled, QToolButton[sharedDropdown="true"]:disabled { color: #a9b3bf
 QComboBox::drop-down, QToolButton[sharedDropdown="true"]::menu-button {
     subcontrol-origin: padding; subcontrol-position: top right; border: 0;
     border-left: 1px solid #D4DCE4; border-top-right-radius: 6px;
-    border-bottom-right-radius: 6px; width: 24px; background-color: #ffffff;
+    border-bottom-right-radius: 6px; width: @DROPDOWN_ARROW_WIDTH@px; background-color: #ffffff;
 }
 QComboBox::down-arrow, QToolButton[sharedDropdown="true"]::menu-arrow {
     image: none; width: 0; height: 0; border-left: 4px solid transparent;
@@ -153,13 +153,13 @@ QComboBox QAbstractItemView {
 
 /* ---- Buttons ---- */
 QPushButton {
-    padding: 5px 12px;
+    padding: @BUTTON_PADDING_Y@px @BUTTON_PADDING_X@px;
     border: 1px solid #D4DCE4;
     border-radius: 6px;
     background-color: #ffffff;
     color: #1B2433;
     font-weight: 600;
-    min-height: 18px;
+    min-height: @BUTTON_MIN_HEIGHT@px;
 }
 
 QPushButton:hover {
@@ -197,7 +197,7 @@ QTableView::item,
 QTableWidget::item,
 QTreeView::item,
 QTreeWidget::item {
-    padding: 3px 7px;
+    padding: @TABLE_ROW_PADDING_Y@px @TABLE_ROW_PADDING_X@px;
     border: 0;
     border-bottom: 1px solid #EEF1F4;
 }
@@ -218,11 +218,11 @@ QTableWidget::item:focus {
 QHeaderView::section {
     background-color: #F0F3F7;
     color: #273449;
-    padding: 5px 8px;
+    padding: @TABLE_HEADER_PADDING_Y@px @TABLE_HEADER_PADDING_X@px;
     border: 0;
     border-right: 1px solid #E1E7EE;
     border-bottom: 1px solid #DDE4EC;
-    font-size: 12px;
+    font-size: @TABLE_HEADER_FONT_SIZE@px;
     font-weight: 650;
 }
 
@@ -362,7 +362,7 @@ QTabWidget::pane {
 QTabBar::tab {
     background: #F6F8FA;
     color: #5E6B7D;
-    padding: 5px 12px;
+    padding: @BUTTON_PADDING_Y@px @BUTTON_PADDING_X@px;
     margin-right: 2px;
     border: 1px solid #e1e6ec;
     border-bottom: 0;
@@ -420,14 +420,14 @@ QTreeView::item {
 /* ---- Checkboxes / radio buttons ---- */
 QCheckBox,
 QRadioButton {
-    spacing: 6px;
+    spacing: @CHECK_SPACING@px;
     color: #1f2733;
 }
 
 QCheckBox::indicator,
 QRadioButton::indicator {
-    width: 16px;
-    height: 16px;
+    width: @CHECK_INDICATOR_SIZE@px;
+    height: @CHECK_INDICATOR_SIZE@px;
 }
 
 QCheckBox::indicator {
@@ -471,7 +471,7 @@ QDialogButtonBox {
 }
 
 QDialogButtonBox QPushButton {
-    min-width: 84px;
-    padding: 5px 14px;
+    min-width: @DIALOG_BUTTON_MIN_WIDTH@px;
+    padding: @BUTTON_PADDING_Y@px @BUTTON_PADDING_X@px;
 }
 
