@@ -3,7 +3,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QComboBox, QMenu, QSizePolicy, QToolButton, QWidget
-CONTROL_HEIGHT = 28
+CONTROL_HEIGHT = 25
 DROPDOWN_HEIGHT = CONTROL_HEIGHT
 class DropdownButton(QToolButton):
     """Shared action-menu dropdown styled to match DropdownSelector."""
