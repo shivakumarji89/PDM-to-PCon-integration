@@ -123,6 +123,15 @@ class BasePage(QWidget):
         """
         normalize_workflow_sections(widget)
 
+    @staticmethod
+    def _normalize_group_boxes(widget: QWidget) -> None:
+        """Backward-compatible entry point for existing page implementations.
+
+        Older pages call this helper directly. Keep those callers working while
+        routing every page through the shared content normalizer.
+        """
+        BasePage.normalize_content_subtree(widget)
+
     # -- workspace lifecycle (hooks for the workflow framework) -----------
     # Default implementations are intentionally no-ops so hosting a page in the
     # workflow never duplicates its existing refresh logic. Concrete pages
