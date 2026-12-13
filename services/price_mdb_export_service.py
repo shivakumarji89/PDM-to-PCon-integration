@@ -167,7 +167,7 @@ class PriceMdbExportService(BaseService):
             if optimized_reads:
                 initial = mdb_service.read_tables(mdb, {
                     "articles": article_query,
-                    "packages": "SELECT TOP 1 com_PackageID FROM tCOMd_Package",
+                    "packages": "SELECT TOP 1 com_PackageID, com_ManufacturerID, com_ComGroupID FROM tCOMd_Package",
                     "lists": "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
                              "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2",
                     "price_proto": "SELECT TOP 1 * FROM [tCOMd_Price]",
@@ -195,7 +195,7 @@ class PriceMdbExportService(BaseService):
                     mdb, "SELECT com_ArticleID, com_ArticleCode FROM tCOMd_Article"
                 )
                 packages = mdb_service.read_table(
-                    mdb, "SELECT TOP 1 com_PackageID FROM tCOMd_Package"
+                    mdb, "SELECT TOP 1 com_PackageID, com_ManufacturerID, com_ComGroupID FROM tCOMd_Package"
                 )
                 existing_lists = mdb_service.read_table(
                     mdb, "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
@@ -231,6 +231,22 @@ class PriceMdbExportService(BaseService):
             for row in articles
         }
         package_id = packages[0].get("com_PackageID")
+        # tCOMd_PriceList2 requires the owning manufacturer. Do not rely only
+        # on a prototype row: an empty price-list table has no prototype.
+        manufacturer_id = packages[0].get("com_ManufacturerID")
+        if manufacturer_id in (None, "") and packages[0].get("com_ComGroupID") not in (None, ""):
+            group_rows = mdb_service.read_table(
+                mdb,
+                "SELECT com_ManufacturerID FROM tCOMd_ComGroup WHERE com_ComGroupID = "
+                + str(int(packages[0]["com_ComGroupID"])),
+            )
+            if group_rows:
+                manufacturer_id = group_rows[0].get("com_ManufacturerID")
+        if manufacturer_id in (None, ""):
+            return {"ok": False, "error": (
+                "Cannot export prices: the destination package is not linked to a manufacturer. "
+                "Export or repair the Product/Package setup first."
+            )}
         text_lang_cols = language_columns(text_columns)
         en_col = next((c for c in text_lang_cols if c.endswith("_en")), "")
 
@@ -307,6 +323,7 @@ class PriceMdbExportService(BaseService):
                         "sys_ISOCurrencyCode": currency,
                         "com_PriceValidFrom": _mdb_date_literal(price_list.date_from or _DATE_MIN),
                         "com_PriceValidTo": _mdb_date_literal(price_list.date_to or _DATE_MAX),
+                        "com_ManufacturerID": manufacturer_id,
                     })
                     list_rows.append(found)
                     used_labels.add(_label_key(label))
