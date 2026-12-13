@@ -129,11 +129,18 @@ def resolve_package_manufacturer(
     if manufacturer_id is None:
         return PackageManufacturer(package, comgroup_id, None, None, layout)
 
+    manufacturer_query = (
+        "SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer "
+        f"WHERE com_ManufacturerID = {int(manufacturer_id)}"
+    )
     try:
-        rows = mdb_svc.read_tables(mdb, {
-            "manufacturer": "SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer "
-                            f"WHERE com_ManufacturerID = {int(manufacturer_id)}",
-        })["manufacturer"]
+        read_tables = getattr(mdb_svc, "read_tables", None)
+        if callable(read_tables):
+            rows = read_tables(mdb, {"manufacturer": manufacturer_query})["manufacturer"]
+        else:
+            # Compatibility for lightweight adapters; production uses read_tables
+            # so provider/query failures remain distinguishable from empty results.
+            rows = mdb_svc.read_table(mdb, manufacturer_query)
     except MDBProviderUnavailableError:
         raise  # a missing provider is not a manufacturer read problem
     except (RuntimeError, TypeError, ValueError) as exc:
