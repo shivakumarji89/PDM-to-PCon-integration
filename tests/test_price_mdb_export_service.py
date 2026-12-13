@@ -49,7 +49,7 @@ class _FakeMDB:
             "SELECT com_ArticleID, com_ArticleCode FROM tCOMd_Article": [
                 {"com_ArticleID": 4, "com_ArticleCode": "A1"},
             ],
-            "SELECT TOP 1 com_PackageID, com_ManufacturerID, com_ComGroupID FROM tCOMd_Package": [
+            "SELECT * FROM tCOMd_Package": [
                 {"com_PackageID": 1, "com_ManufacturerID": 77, "com_ComGroupID": 5},
             ],
             "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2": [
@@ -67,6 +67,14 @@ class _FakeMDB:
 
     def read_table(self, _mdb, sql):
         sql = sql.replace(", com_TextID FROM tCOMd_GlobalPrice", " FROM tCOMd_GlobalPrice")
+        if sql.startswith("SELECT * FROM tCOMd_Package"):
+            return [{"com_PackageID": 1, "com_ManufacturerID": 77, "com_ComGroupID": 5, "reg_ProgramCode": "A1"}]
+        if sql.startswith("SELECT * FROM tCOMd_ComGroup"):
+            return [{"com_ComGroupID": 5, "com_ManufacturerID": 77}]
+        if sql.startswith("SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer"):
+            return [{"reg_ManufacturerCode": "hmx"}]
+        if sql.startswith("SELECT com_ManufacturerID FROM tCOMd_Manufacturer"):
+            return [{"com_ManufacturerID": 77}]
         if sql.startswith("SELECT TOP 1 * FROM [tCOMd_Text]"):
             return _TEXT_PROTO
         if sql.startswith("SELECT MAX(com_TextID)"):
