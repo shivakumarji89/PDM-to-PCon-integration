@@ -183,12 +183,13 @@ class VarCondGenerationPanel(QWidget):
         # Keep this as a plain container to avoid drawing a second nested border.
         workspace = QWidget(self)
         workspace_layout = QHBoxLayout(workspace)
-        workspace_layout.setContentsMargins(8, 8, 8, 8)
-        workspace_layout.setSpacing(8)
+        # Keep a consistent 6 px inset inside the titled Article VARCOND panel.
+        workspace_layout.setContentsMargins(6, 6, 6, 6)
+        workspace_layout.setSpacing(6)
 
         split = QHBoxLayout()
         split.setContentsMargins(0, 0, 0, 0)
-        split.setSpacing(8)
+        split.setSpacing(6)
 
         left = QVBoxLayout()
         left.setContentsMargins(0, 0, 0, 0)
