@@ -120,6 +120,10 @@ class VarCondGenerationPanel(QWidget):
         self.setObjectName("varcondGenerationPanel")
 
         root = QVBoxLayout(self)
+        # The parent QGroupBox owns the outer border. Do not add Qt's default
+        # 9 px layout inset here; the workspace layout below owns the 6 px inset.
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         # Use the shared workflow toolbar shell; this panel contributes controls only.
         self.controls_widget = SharedToolbar(self)
