@@ -15,7 +15,7 @@ import shiboken6
 from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QFrame,
+    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget, QSpinBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QSizePolicy, QComboBox,
@@ -179,13 +179,9 @@ class VarCondGenerationPanel(QWidget):
         self._compute_button.clicked.connect(self._on_compute_relation)
         controls.addWidget(self._compute_button)
 
-        # Use one shared workspace frame around the master/detail area.
-        # The list and output remain separate panes, but their individual card
-        # borders/padding are removed to avoid the nested-card appearance.
-        from ui.components.workflow_styles import style_workspace_container
-        workspace = QFrame(self)
-        workspace.setObjectName("wfWorkspace")
-        style_workspace_container(workspace)
+        # The parent Pricing Relation group box supplies the workspace frame.
+        # Keep this as a plain container to avoid drawing a second nested border.
+        workspace = QWidget(self)
         workspace_layout = QHBoxLayout(workspace)
         workspace_layout.setContentsMargins(8, 8, 8, 8)
         workspace_layout.setSpacing(8)
