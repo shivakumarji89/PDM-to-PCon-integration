@@ -231,20 +231,30 @@ class PriceMdbExportService(BaseService):
             for row in articles
         }
         package_id = packages[0].get("com_PackageID")
-        # Manufacturer identity is resolved through the shared MDB lookup used
-        # by repository attachment and Product export. This handles both schema
-        # layouts (Package-owned and ComGroup-owned manufacturer IDs).
+        # Prefer the product's shared export-session identity. Its package ID
+        # selects the exact package; the destination MDB supplies its own numeric ID.
         try:
             from services.mdb_manufacturer import (
-                ManufacturerLookupError, resolve_package_manufacturer, manufacturer_id_for_code,
+                ManufacturerLookupError, resolve_session_manufacturer,
+                resolve_package_manufacturer, manufacturer_id_for_code,
             )
-            groups = mdb_service.read_table(mdb, "SELECT * FROM tCOMd_ComGroup")
-            resolved = resolve_package_manufacturer(
-                mdb_service, mdb, packages, groups,
-                program_code=str(getattr(snapshot, "generation_program", "") or
-                                 getattr(snapshot.product, "code", "") or "").strip() or None,
-                sole_package_fallback=True,
-            )
+            sessions = getattr(self.context, "mdb_export_session_service", None)
+            session = sessions.get_active(snapshot) if sessions is not None else None
+            if session is not None:
+                import os
+                if os.path.normcase(os.path.abspath(session.mdb_path)) != os.path.normcase(os.path.abspath(str(mdb))):
+                    raise ManufacturerLookupError(
+                        "The active product export session belongs to a different MDB."
+                    )
+                resolved = resolve_session_manufacturer(mdb_service, mdb, session)
+            else:
+                groups = mdb_service.read_table(mdb, "SELECT * FROM tCOMd_ComGroup")
+                resolved = resolve_package_manufacturer(
+                    mdb_service, mdb, packages, groups,
+                    program_code=str(getattr(snapshot, "generation_program", "") or
+                                     getattr(snapshot.product, "code", "") or "").strip() or None,
+                    sole_package_fallback=True,
+                )
             manufacturer_id = resolved.manufacturer_db_id
             if manufacturer_id in (None, "") and resolved.manufacturer_code:
                 manufacturer_id = manufacturer_id_for_code(
@@ -252,6 +262,8 @@ class PriceMdbExportService(BaseService):
                 )
         except ManufacturerLookupError as exc:
             return {"ok": False, "error": f"Cannot export prices: {exc}"}
+        except Exception as exc:
+            return {"ok": False, "error": f"Cannot resolve the product manufacturer: {exc}"}
         if manufacturer_id in (None, ""):
             return {"ok": False, "error": (
                 "Cannot export prices: the destination package has no resolved manufacturer. "
