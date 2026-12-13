@@ -49,8 +49,8 @@ class _FakeMDB:
             "SELECT com_ArticleID, com_ArticleCode FROM tCOMd_Article": [
                 {"com_ArticleID": 4, "com_ArticleCode": "A1"},
             ],
-            "SELECT TOP 1 com_PackageID FROM tCOMd_Package": [
-                {"com_PackageID": 1},
+            "SELECT TOP 1 com_PackageID, com_ManufacturerID, com_ComGroupID FROM tCOMd_Package": [
+                {"com_PackageID": 1, "com_ManufacturerID": 77, "com_ComGroupID": 5},
             ],
             "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2": [
                 {"com_PriceListID": 7, "com_PriceListLabel": "GBP_2026",
@@ -535,7 +535,7 @@ class _OptimizedFake(_RecordingMDB):
             if name == "articles":
                 out[name] = [{"com_ArticleID": 4, "com_ArticleCode": "A1"}]
             elif name == "packages":
-                out[name] = [{"com_PackageID": 1}]
+                out[name] = [{"com_PackageID": 1, "com_ManufacturerID": 77, "com_ComGroupID": 5}]
             elif name == "lists":
                 out[name] = self.rows[_LISTS_SQL]
             elif name == "linked":
