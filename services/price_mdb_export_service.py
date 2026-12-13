@@ -167,7 +167,7 @@ class PriceMdbExportService(BaseService):
             if optimized_reads:
                 initial = mdb_service.read_tables(mdb, {
                     "articles": article_query,
-                    "packages": "SELECT TOP 1 com_PackageID, com_ManufacturerID, com_ComGroupID FROM tCOMd_Package",
+                    "packages": "SELECT * FROM tCOMd_Package",
                     "lists": "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
                              "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2",
                     "price_proto": "SELECT TOP 1 * FROM [tCOMd_Price]",
@@ -195,7 +195,7 @@ class PriceMdbExportService(BaseService):
                     mdb, "SELECT com_ArticleID, com_ArticleCode FROM tCOMd_Article"
                 )
                 packages = mdb_service.read_table(
-                    mdb, "SELECT TOP 1 com_PackageID, com_ManufacturerID, com_ComGroupID FROM tCOMd_Package"
+                    mdb, "SELECT * FROM tCOMd_Package"
                 )
                 existing_lists = mdb_service.read_table(
                     mdb, "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
@@ -231,21 +231,31 @@ class PriceMdbExportService(BaseService):
             for row in articles
         }
         package_id = packages[0].get("com_PackageID")
-        # tCOMd_PriceList2 requires the owning manufacturer. Do not rely only
-        # on a prototype row: an empty price-list table has no prototype.
-        manufacturer_id = packages[0].get("com_ManufacturerID")
-        if manufacturer_id in (None, "") and packages[0].get("com_ComGroupID") not in (None, ""):
-            group_rows = mdb_service.read_table(
-                mdb,
-                "SELECT com_ManufacturerID FROM tCOMd_ComGroup WHERE com_ComGroupID = "
-                + str(int(packages[0]["com_ComGroupID"])),
+        # Manufacturer identity is resolved through the shared MDB lookup used
+        # by repository attachment and Product export. This handles both schema
+        # layouts (Package-owned and ComGroup-owned manufacturer IDs).
+        try:
+            from services.mdb_manufacturer import (
+                ManufacturerLookupError, resolve_package_manufacturer, manufacturer_id_for_code,
             )
-            if group_rows:
-                manufacturer_id = group_rows[0].get("com_ManufacturerID")
+            groups = mdb_service.read_table(mdb, "SELECT * FROM tCOMd_ComGroup")
+            resolved = resolve_package_manufacturer(
+                mdb_service, mdb, packages, groups,
+                program_code=str(getattr(snapshot, "generation_program", "") or
+                                 getattr(snapshot.product, "code", "") or "").strip() or None,
+                sole_package_fallback=True,
+            )
+            manufacturer_id = resolved.manufacturer_db_id
+            if manufacturer_id in (None, "") and resolved.manufacturer_code:
+                manufacturer_id = manufacturer_id_for_code(
+                    mdb_service, mdb, resolved.manufacturer_code
+                )
+        except ManufacturerLookupError as exc:
+            return {"ok": False, "error": f"Cannot export prices: {exc}"}
         if manufacturer_id in (None, ""):
             return {"ok": False, "error": (
-                "Cannot export prices: the destination package is not linked to a manufacturer. "
-                "Export or repair the Product/Package setup first."
+                "Cannot export prices: the destination package has no resolved manufacturer. "
+                "Check the Product/Package manufacturer assignment first."
             )}
         text_lang_cols = language_columns(text_columns)
         en_col = next((c for c in text_lang_cols if c.endswith("_en")), "")
