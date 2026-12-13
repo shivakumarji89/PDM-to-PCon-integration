@@ -230,16 +230,22 @@ class MdbReverseEngineeringService(BaseService):
         if material_mf and material_pk:
             snapshot.material_manufacturer_code = material_mf
             snapshot.material_package_code = material_pk
-        manufacturer_id = package.get("com_ManufacturerID")
-        if manufacturer_id in (None, ""):
-            manufacturer_id = (data.com_group or {}).get("com_ManufacturerID")
-        if manufacturer_id not in (None, ""):
-            for row in data.extras.get("mdb_manufacturers", []):
-                if str(row.get("com_ManufacturerID")) == str(manufacturer_id):
-                    code = str(row.get("reg_ManufacturerCode") or "").strip()
-                    if code:
-                        snapshot.export_manufacturer_override = code
-                    break
+        # Use the same package -> ComGroup -> Manufacturer resolver as every
+        # export workflow; do not maintain a second interpretation of MDB schema.
+        try:
+            from services.mdb_manufacturer import resolve_package_manufacturer
+            resolved = resolve_package_manufacturer(
+                self.context.mdb_service, data.path,
+                [package] if package else [],
+                [data.com_group] if data.com_group else [],
+                sole_package_fallback=True,
+            )
+            if resolved.manufacturer_code:
+                snapshot.export_manufacturer_override = resolved.manufacturer_code
+        except Exception:
+            # Reverse engineering still imports the rest of the MDB when an
+            # optional manufacturer link is absent or malformed.
+            pass
 
         # Discover every language column exposed by this MDB instead of
         # assuming the legacy four-language set. Access returns the actual
