@@ -450,7 +450,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._explorer_stack = stack
         for card in cards:
             card.setCheckable(False)
-            card.setTitle("")
+            # Keep each explorer's native group-box heading visible above its table.
             page = QWidget(stack)
             page_layout = QVBoxLayout(page)
             standard_layout(page_layout, "compact")
