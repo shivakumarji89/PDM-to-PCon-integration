@@ -783,8 +783,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._shell_vsplit.setStretchFactor(0, 1)
         self._shell_vsplit.setSizes([1])
         self._shell_card = DataCard("Articles", "", parent=self)
-        # The KPI cards already name the table; keep the card header compact.
-        self._shell_card.title_label.setVisible(False)
+        # Keep the Articles table heading visible. The KPI row is hidden in
+        # Maintenance, so it cannot serve as the table title in this shell.
+        self._shell_card.title_label.setVisible(True)
         standard_layout(self._shell_card.body, "card")
         self._shell_card.set_content(self._shell_vsplit)
 
