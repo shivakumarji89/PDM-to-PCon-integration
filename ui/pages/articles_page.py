@@ -67,7 +67,7 @@ _CONFIRMED_SOURCES = frozenset({SOURCE_REDUCED, SOURCE_OVERRIDE})
 _PROPOSAL = "proposal"
 from ui import theme
 from ui.components.flow_layout import FlowFrame
-from ui.components import CardRow, DataCard, DetailTabs, KpiCard, WorkflowHeader
+from ui.components import CardRow, DetailTabs, KpiCard, WorkflowHeader
 from ui.components.workflow_styles import set_button_role, style_table, standard_layout
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
@@ -782,12 +782,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._shell_vsplit.addWidget(self._shell_hsplit)
         self._shell_vsplit.setStretchFactor(0, 1)
         self._shell_vsplit.setSizes([1])
-        self._shell_card = DataCard("Articles", "", parent=self)
-        # Keep the Articles table heading visible. The KPI row is hidden in
-        # Maintenance, so it cannot serve as the table title in this shell.
-        self._shell_card.title_label.setVisible(True)
-        standard_layout(self._shell_card.body, "card")
-        self._shell_card.set_content(self._shell_vsplit)
+        # Use the same native titled group-box treatment as Product Explorer.
+        # This makes the table heading part of the panel frame, not an inner card label.
+        self._shell_card = QGroupBox("Articles", self)
+        self._shell_card_layout = QVBoxLayout(self._shell_card)
+        standard_layout(self._shell_card_layout, "card")
+        self._shell_card_layout.addWidget(self._shell_vsplit)
 
         # The Articles shell header is created lazily on first Maintenance
         # activation. The main window's initial action-attachment pass therefore
@@ -861,9 +861,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 "neutral" if not total else ("danger" if issues else "success"),
                 "!" if issues else "\u2713",
             )
-            # The filtered article count is shown in each Product Range heading,
-            # so do not repeat it as a separate line above the table.
-            self._shell_card.set_subtitle("")
 
 
     def _build_status_group(self) -> QWidget:
