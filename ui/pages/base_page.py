@@ -111,12 +111,16 @@ class BasePage(QWidget):
 
     def add_content(self, widget: QWidget) -> None:
         """Append a widget to the page content area."""
-        self._normalize_group_boxes(widget)
+        self.normalize_content_subtree(widget)
         self._content.addWidget(widget)
 
     @staticmethod
-    def _normalize_group_boxes(widget: QWidget) -> None:
-        """Apply the shared section/card metrics to content added to any page."""
+    def normalize_content_subtree(widget: QWidget) -> None:
+        """Apply shared section/card metrics to any newly mounted content subtree.
+
+        Use this for both normal page content and widgets created lazily after
+        the page has already been mounted.
+        """
         normalize_workflow_sections(widget)
 
     # -- workspace lifecycle (hooks for the workflow framework) -----------

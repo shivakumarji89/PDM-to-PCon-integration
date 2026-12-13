@@ -786,10 +786,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # This makes the table heading part of the panel frame, not an inner card label.
         self._shell_card = QGroupBox("Articles", self)
         self._shell_card_layout = QVBoxLayout(self._shell_card)
-        # Match Product Explorer's effective inset: BasePage normalizes
-        # existing QGroupBox layouts to the "section" role (zero layout margins).
-        standard_layout(self._shell_card_layout, "section")
         self._shell_card_layout.addWidget(self._shell_vsplit)
+        # This panel is created lazily, after BasePage.add_content() has run.
+        # Route it through the same shared normalizer as all other page content.
+        self.normalize_content_subtree(self._shell_card)
 
         # The Articles shell header is created lazily on first Maintenance
         # activation. The main window's initial action-attachment pass therefore
