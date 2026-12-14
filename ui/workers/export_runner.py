@@ -99,10 +99,10 @@ class ExportRunner(QObject):
         task = ReportedTask(self._owner)
         self._task = task
         self._reporter = task.reporter
-        task.reporter.begin(1, title=self._title)
-        task.reporter.set_indeterminate(True)
         if self._popup is not None:
             self._popup.bind(task.reporter)
+        task.reporter.begin(1, title=self._title)
+        task.reporter.set_indeterminate(True)
         task.start(
             work,
             finished=guarded(finished),
