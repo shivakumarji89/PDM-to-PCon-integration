@@ -1302,26 +1302,29 @@ class ObxValidationPage(BasePage):
         svc = self._context.obx_validation_service
         file_of_seq = getattr(self, "_file_of_seq", {})
         cur_of_path = getattr(self, "_currency_of_path", {})
+        from ui.widgets.busy_popup import BusyPopup
         written, failed = 0, []
-
-        for src in paths:
-            rows = sorted(
-                (r for r in results if file_of_seq.get(r.seq) == src),
-                key=lambda r: r.seq,
-            )
-            if not rows:
-                continue
-            target = Path(src).with_suffix(".csv")
-            try:
-                svc.export_csv(
-                    str(target),
-                    cur_of_path.get(src, self._currency),
-                    rows,
-                    elapsed_seconds=self._current_validation_elapsed(),
+        with BusyPopup("Exporting OBX Validation Reports", self) as progress:
+            total = len(paths)
+            for index, src in enumerate(paths, start=1):
+                progress.update_status(f"Writing report {index} of {total}: {Path(src).name}")
+                rows = sorted(
+                    (r for r in results if file_of_seq.get(r.seq) == src),
+                    key=lambda r: r.seq,
                 )
-                written += 1
-            except OSError as exc:
-                failed.append(f"{Path(src).name}: {exc}")
+                if not rows:
+                    continue
+                target = Path(src).with_suffix(".csv")
+                try:
+                    svc.export_csv(
+                        str(target),
+                        cur_of_path.get(src, self._currency),
+                        rows,
+                        elapsed_seconds=self._current_validation_elapsed(),
+                    )
+                    written += 1
+                except OSError as exc:
+                    failed.append(f"{Path(src).name}: {exc}")
 
         if failed:
             QMessageBox.warning(
