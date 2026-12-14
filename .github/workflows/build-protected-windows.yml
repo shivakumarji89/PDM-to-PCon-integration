@@ -1,0 +1,60 @@
+name: Protected Windows Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Build layout"
+        required: true
+        default: "standalone"
+        type: choice
+        options:
+          - standalone
+          - onefile
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout protected build branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+          cache: pip
+
+      - name: Install application and build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-protected-build.txt
+          python -m pip install pytest
+
+      - name: Run automated tests
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pytest -q --ignore=tests/test_pcon_sdk_obx_page.py
+          if ($LASTEXITCODE -ne 0) { throw "Automated tests failed." }
+
+      - name: Build executable
+        shell: pwsh
+        run: |
+          ./build_protected.ps1 -Mode ${{ inputs.mode }}
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MK-Product-Workbench-${{ inputs.mode }}
+          path: build/nuitka/${{ inputs.mode }}/
+          if-no-files-found: error
+          retention-days: 14
