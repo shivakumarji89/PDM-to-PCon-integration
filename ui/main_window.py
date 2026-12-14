@@ -687,6 +687,16 @@ class MainWindow(QMainWindow):
                     pdm_action.setToolTip("Fetch the latest source data from PDM.")
                     pdm_action.triggered.connect(refresh_pdm)
 
+                if step == WorkflowStep.TEXT:
+                    reload_english = getattr(page, "_show_reload_english_menu", None)
+                    if callable(reload_english):
+                        menu.addSeparator()
+                        reload_english_action = menu.addAction("Reload EN from PDM")
+                        reload_english_action.setToolTip(
+                            "Replace English text from PDM for selected or filtered rows."
+                        )
+                        reload_english_action.triggered.connect(reload_english)
+
                 if step == WorkflowStep.CLASS_CREATION:
                     reload_options = getattr(page, "_reload_options_from_pdm", None)
                     if callable(reload_options):
