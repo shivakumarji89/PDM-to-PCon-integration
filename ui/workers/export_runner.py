@@ -22,7 +22,7 @@ from typing import Any, Callable
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QWidget
 
-from ui.widgets.busy_popup import BusyPopup
+from ui.dialogs.progress_dialog import ProgressDialog
 from ui.workers.background_task import ReportedTask
 
 
@@ -31,8 +31,9 @@ class ExportRunner(QObject):
         super().__init__(owner)
         self._owner = owner
         self._claimed = False
-        self._popup: BusyPopup | None = None
+        self._popup: ProgressDialog | None = None
         self._task: ReportedTask | None = None
+        self._reporter = None
 
     @property
     def busy(self) -> bool:
@@ -44,21 +45,28 @@ class ExportRunner(QObject):
             return False
         self._claimed = True
         if popup:
-            self._popup = BusyPopup(title, self._owner)
-            self._popup.show_centered()
+            self._popup = ProgressDialog(self._owner)
+            self._popup.set_title(title)
+            self._popup.setModal(True)
+            self._popup.set_cancellable(False)
+            self._popup.show()
+            self._popup.raise_()
         return True
 
     def status(self, text: Any) -> None:
         """Update the popup's status line (GUI thread; also the work's progress callback)."""
-        if self._popup is not None:
-            self._popup.set_status(str(text))
+        if self._reporter is not None:
+            self._reporter.note(str(text))
 
     def end(self) -> None:
         """Release the slot and close the popup. Safe to call more than once."""
         popup, self._popup = self._popup, None
+        reporter, self._reporter = self._reporter, None
         self._claimed = False
         if popup is not None:
-            popup.close()
+            if reporter is not None:
+                popup.unbind_reporter(reporter)
+            popup.hide()
             popup.deleteLater()
 
     def run(
@@ -88,6 +96,11 @@ class ExportRunner(QObject):
 
         task = ReportedTask(self._owner)
         self._task = task
+        self._reporter = task.reporter
+        task.reporter.begin(1, title=getattr(self._popup, "_title", "") or "Export")
+        task.reporter.set_indeterminate(True)
+        if self._popup is not None:
+            self._popup.bind(task.reporter)
         task.start(
             work,
             finished=guarded(finished),
