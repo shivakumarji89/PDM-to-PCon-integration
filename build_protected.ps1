@@ -44,6 +44,7 @@ $Arguments = @(
     "--include-package=ui",
     "--include-package=utils",
     "--include-package=workflow",
+    "--include-package=repo_sync_agent",
     "--include-module=pyodbc",
     "--output-dir=$OutputDir",
     "--output-filename=MK_Product_Workbench.exe",
@@ -63,9 +64,15 @@ if ($LASTEXITCODE -ne 0) {
     throw "Nuitka build failed with exit code $LASTEXITCODE."
 }
 
-$Exe = Join-Path $OutputDir "MK_Product_Workbench.exe"
+if ($Mode -eq "standalone") {
+    $Exe = Join-Path $OutputDir "main.dist/MK_Product_Workbench.exe"
+} else {
+    $Exe = Join-Path $OutputDir "MK_Product_Workbench.exe"
+}
 if (-not (Test-Path $Exe)) {
-    throw "Build completed without the expected executable: $Exe"
+    $Candidates = @(Get-ChildItem -Path $OutputDir -Filter "MK_Product_Workbench.exe" -File -Recurse -ErrorAction SilentlyContinue)
+    if ($Candidates.Count -eq 1) { $Exe = $Candidates[0].FullName }
+    else { throw "Build completed without one unambiguous executable under: $OutputDir" }
 }
 if ((Get-Item $Exe).Length -le 0) {
     throw "The generated executable is empty."
