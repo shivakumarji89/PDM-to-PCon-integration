@@ -49,12 +49,13 @@ jobs:
       - name: Build executable
         shell: pwsh
         run: |
-          ./build_protected.ps1 -Mode ${{ inputs.mode }}
+          $mode = "${{ github.event.inputs.mode || 'standalone' }}"
+          ./build_protected.ps1 -Mode $mode
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MK-Product-Workbench-${{ inputs.mode }}
-          path: build/nuitka/${{ inputs.mode }}/
+          name: MK-Product-Workbench-${{ github.event.inputs.mode || 'standalone' }}
+          path: build/nuitka/${{ github.event.inputs.mode || 'standalone' }}/
           if-no-files-found: error
           retention-days: 14
