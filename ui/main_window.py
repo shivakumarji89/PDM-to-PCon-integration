@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMenuBar,
-    QProgressDialog,
     QPushButton,
     QToolButton,
     QSplitter,
@@ -1227,17 +1226,15 @@ class MainWindow(QMainWindow):
         self._project_opening = True
         self._project_open_path = path
 
-        progress = QProgressDialog("Reading saved project...", "", 0, 0, self)
-        progress.setWindowTitle("Opening Project")
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setCancelButton(None)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        progress.setMinimumWidth(390)
+        from ui.dialogs.progress_dialog import ProgressDialog
+
+        progress = ProgressDialog(self)
+        progress.set_title("Opening Project")
+        progress.setModal(True)
+        progress.set_indeterminate(True)
+        progress.set_step("Reading saved project...")
+        progress.set_cancellable(True)
         self._project_open_progress = progress
-        progress.show()
-        progress.raise_()
 
         signals = _ProjectOpenSignals(self)
         signals.loaded.connect(self._on_project_open_loaded)
@@ -1248,10 +1245,9 @@ class MainWindow(QMainWindow):
         self._project_open_worker = worker
         # Cancel is offered only while the reader process runs; once the project is being
         # activated and workspaces refreshed on the GUI thread it can no longer be abandoned safely.
-        from PySide6.QtWidgets import QPushButton
-        cancel_button = QPushButton("Cancel")
-        cancel_button.clicked.connect(worker.cancel)
-        progress.setCancelButton(cancel_button)
+        progress.cancel_requested.connect(worker.cancel)
+        progress.show()
+        progress.raise_()
         QThreadPool.globalInstance().start(worker)
 
     def _on_project_open_loaded(self, project) -> None:
@@ -1273,14 +1269,14 @@ class MainWindow(QMainWindow):
 
         self._project_open_project = project
         if self._project_open_progress is not None:
-            self._project_open_progress.setCancelButton(None)
+            self._project_open_progress.set_cancellable(False)
+            self._project_open_progress.set_indeterminate(False)
         self._project_open_pages = list(self._refreshable_pages)
         self._project_open_page_index = 0
         progress = self._project_open_progress
         if progress is not None:
-            progress.setRange(0, max(1, len(self._project_open_pages) + 1))
-            progress.setValue(0)
-            progress.setLabelText("Restoring project workspaces...")
+            progress.set_progress(0)
+            progress.set_step("Restoring project workspaces...")
         QTimer.singleShot(0, self._refresh_next_project_page)
 
     def _refresh_next_project_page(self) -> None:
@@ -1294,8 +1290,8 @@ class MainWindow(QMainWindow):
             page = self._project_open_pages[index]
             progress = self._project_open_progress
             if progress is not None:
-                progress.setValue(index)
-                progress.setLabelText(f"Refreshing workspace {index + 1} of {total}...")
+                progress.set_progress(int(index / max(1, total) * 100))
+                progress.set_step(f"Refreshing workspace {index + 1} of {total}...")
             try:
                 page.refresh()
             except Exception as error:  # noqa: BLE001
