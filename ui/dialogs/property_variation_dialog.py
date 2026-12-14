@@ -301,7 +301,7 @@ class PropertyVariationDialog(QDialog):
                               + article_hint, value.value)
         value_box.hide()                                     # backing store only; the Setting button is the visible control
         must_values: set[str] = set()
-        setting_button = DropdownButton(parent=self.tree, height=28)
+        setting_button = DropdownButton(parent=self.tree)
         setting_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         setting_menu = QMenu(setting_button)
         distribute_action = setting_menu.addAction(value_box.itemText(0))
