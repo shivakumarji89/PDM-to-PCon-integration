@@ -11,6 +11,27 @@ on:
         options:
           - standalone
           - onefile
+  push:
+    branches:
+      - feature/protected-release-build
+    paths:
+      - ".github/workflows/build-protected-windows.yml"
+      - "build_protected.ps1"
+      - "requirements-protected-build.txt"
+      - "requirements.txt"
+      - "main.py"
+      - "ai/**"
+      - "assets/**"
+      - "core/**"
+      - "data_centre/**"
+      - "models/**"
+      - "repositories/**"
+      - "repo_sync_agent/**"
+      - "resources/**"
+      - "services/**"
+      - "ui/**"
+      - "utils/**"
+      - "workflow/**"
 
 permissions:
   contents: read
@@ -51,6 +72,15 @@ jobs:
         run: |
           $mode = "${{ github.event.inputs.mode || 'standalone' }}"
           ./build_protected.ps1 -Mode $mode
+
+      - name: Verify executable and package
+        shell: pwsh
+        run: |
+          $mode = "${{ github.event.inputs.mode || 'standalone' }}"
+          $exe = if ($mode -eq "standalone") { "build/nuitka/standalone/main.dist/MK_Product_Workbench.exe" } else { "build/nuitka/onefile/MK_Product_Workbench.exe" }
+          if (!(Test-Path $exe)) { throw "Expected EXE not found: $exe" }
+          if ((Get-Item $exe).Length -le 0) { throw "EXE is empty." }
+          Write-Host "Verified $exe ($((Get-Item $exe).Length) bytes)"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
