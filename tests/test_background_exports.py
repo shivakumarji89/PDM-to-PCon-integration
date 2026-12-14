@@ -76,7 +76,7 @@ def test_runner_runs_work_off_the_gui_thread_and_calls_back_on_it(app):
     def finished(value):
         seen["finished_on_gui"] = on_gui_thread()
         seen["value"] = value
-        seen["status"] = runner._popup._status.text()
+        seen["status"] = runner._popup._progress_card._operation.text()
         runner.end()
 
     runner.run(work, finished=finished, failed=lambda m: seen.setdefault("failed", m))
