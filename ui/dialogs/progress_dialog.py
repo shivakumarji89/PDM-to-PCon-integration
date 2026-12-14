@@ -81,6 +81,10 @@ class ProgressDialog(DialogTemplate):
         self._cancel_btn.clicked.connect(self._on_cancel_clicked)
         self.add_footer_button(self._cancel_btn)
 
+    def set_cancellable(self, enabled: bool) -> None:
+        """Show or hide Cancel for operations that support cooperative cancellation."""
+        self._cancel_btn.setVisible(bool(enabled))
+
     # -- reporter binding --------------------------------------------------
     def bind(self, reporter) -> None:
         """Connect a :class:`~core.progress.ProgressReporter` to this dialog.
