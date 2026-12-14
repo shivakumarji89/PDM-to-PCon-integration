@@ -1618,30 +1618,31 @@ class ProductMdbExportService(BaseService):
 
     def verify_identity(self, mdb_path: str | Path, identity: ProductIdentity) -> dict[str, Any]:
         """Resolve the package by Program Code AND check its ComGroup relationship (never by position)."""
-        from services.mdb_manufacturer import ManufacturerLookupError, select_package
+        from services.mdb_manufacturer import ManufacturerLookupError, resolve_package_manufacturer
         try:
             data = self.context.mdb_service.read_tables(mdb_path, {
-                "pkg": f"SELECT * FROM [{T_PKG}]", "grp": f"SELECT * FROM [{T_GRP}]",
-                "mf": f"SELECT * FROM [{T_MF}]"})
+                "pkg": f"SELECT * FROM [{T_PKG}]", "grp": f"SELECT * FROM [{T_GRP}]"})
+            resolved = resolve_package_manufacturer(
+                self.context.mdb_service, mdb_path, data["pkg"], data["grp"],
+                program_code=identity.program_code,
+            )
         except Exception as exc:
-            raise ProductTargetError(f"Could not read the MDB: {exc}") from exc
-        try:
-            package = select_package(data["pkg"], identity.program_code)
-        except ManufacturerLookupError as exc:
-            raise ProductTargetError(str(exc)) from exc
-        groups = [g for g in data["grp"] if g.get("com_ComGroupID") == package.get("com_ComGroupID")]
+            if isinstance(exc, ProductTargetError):
+                raise
+            raise ProductTargetError(f"Could not resolve the MDB package/manufacturer: {exc}") from exc
+        package = resolved.package
+        groups = [g for g in data["grp"] if str(g.get("com_ComGroupID")) == str(resolved.comgroup_id)]
         if len(groups) != 1 or _norm(groups[0].get("com_ComGroupCode")) != _norm(identity.comgroup_code):
             found = groups[0].get("com_ComGroupCode") if groups else None
             raise ProductTargetError(
                 f"Package {identity.program_code!r} is linked to product line {found!r}, "
                 f"not {identity.comgroup_code!r}.")
-        mf = [m for m in data["mf"] if m.get("com_ManufacturerID") == groups[0].get("com_ManufacturerID")]
-        if len(mf) != 1 or _norm(mf[0].get("reg_ManufacturerCode")) != _norm(identity.manufacturer_code):
+        if _norm(resolved.manufacturer_code) != _norm(identity.manufacturer_code):
             raise ProductTargetError(
-                f"Product line {identity.comgroup_code!r} does not belong to manufacturer "
-                f"{identity.manufacturer_code!r}.")
-        return {"package_id": package["com_PackageID"], "comgroup_id": groups[0]["com_ComGroupID"],
-                "manufacturer_id": mf[0]["reg_ManufacturerCode"]}
+                f"Product line {identity.comgroup_code!r} belongs to manufacturer "
+                f"{resolved.manufacturer_code!r}, not {identity.manufacturer_code!r}.")
+        return {"package_id": package["com_PackageID"], "comgroup_id": resolved.comgroup_id,
+                "manufacturer_id": resolved.manufacturer_code}
 
     def bind_session(self, sessions, snapshot, mdb_path: str | Path, identity: ProductIdentity,
                      template_kind: str = "", rebind: bool = False):

@@ -129,11 +129,18 @@ def resolve_package_manufacturer(
     if manufacturer_id is None:
         return PackageManufacturer(package, comgroup_id, None, None, layout)
 
+    manufacturer_query = (
+        "SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer "
+        f"WHERE com_ManufacturerID = {int(manufacturer_id)}"
+    )
     try:
-        rows = mdb_svc.read_tables(mdb, {
-            "manufacturer": "SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer "
-                            f"WHERE com_ManufacturerID = {int(manufacturer_id)}",
-        })["manufacturer"]
+        read_tables = getattr(mdb_svc, "read_tables", None)
+        if callable(read_tables):
+            rows = read_tables(mdb, {"manufacturer": manufacturer_query})["manufacturer"]
+        else:
+            # Compatibility for lightweight adapters; production uses read_tables
+            # so provider/query failures remain distinguishable from empty results.
+            rows = mdb_svc.read_table(mdb, manufacturer_query)
     except MDBProviderUnavailableError:
         raise  # a missing provider is not a manufacturer read problem
     except (RuntimeError, TypeError, ValueError) as exc:
@@ -145,6 +152,51 @@ def resolve_package_manufacturer(
         )
     return PackageManufacturer(
         package, comgroup_id, manufacturer_id, str(rows[0]["reg_ManufacturerCode"]), layout)
+
+
+
+def resolve_session_manufacturer(mdb_svc, mdb: str | Path, session) -> PackageManufacturer:
+    """Resolve and validate the manufacturer bound to an existing product export session.
+
+    The session's package ID is the stable selector; never choose the first package
+    in a multi-product repository. The numeric manufacturer ID is always read from
+    the destination MDB, while the session stores the portable manufacturer code.
+    """
+    package_id = getattr(session, "package_id", None)
+    if package_id in (None, ""):
+        raise ManufacturerLookupError("The active export session has no package ID.")
+    try:
+        data = mdb_svc.read_tables(mdb, {
+            "package": "SELECT * FROM tCOMd_Package",
+            "group": "SELECT * FROM tCOMd_ComGroup",
+        })
+    except MDBProviderUnavailableError:
+        raise
+    except (RuntimeError, TypeError, ValueError) as exc:
+        raise ManufacturerLookupError(f"Could not read the session MDB identity: {exc}") from exc
+
+    packages = [row for row in data["package"]
+                if str(row.get("com_PackageID")) == str(package_id)]
+    if len(packages) != 1:
+        raise ManufacturerLookupError(
+            f"Session package {package_id!r} is "
+            f"{'missing' if not packages else 'ambiguous'} in the destination MDB."
+        )
+    expected_group = getattr(session, "comgroup_id", None)
+    actual_group = packages[0].get("com_ComGroupID")
+    if expected_group not in (None, "") and str(actual_group) != str(expected_group):
+        raise ManufacturerLookupError(
+            f"Session package {package_id!r} now references ComGroup {actual_group!r}, "
+            f"not the session's {expected_group!r}."
+        )
+    found = resolve_package_manufacturer(mdb_svc, mdb, packages, data["group"])
+    session_code = str(getattr(session, "manufacturer_id", "") or "").strip()
+    if session_code and found.manufacturer_code and session_code.casefold() != found.manufacturer_code.casefold():
+        raise ManufacturerLookupError(
+            f"Session manufacturer {session_code!r} does not match destination MDB "
+            f"manufacturer {found.manufacturer_code!r}."
+        )
+    return found
 
 
 def manufacturer_id_for_code(mdb_svc, mdb: str | Path, code: str) -> Any:

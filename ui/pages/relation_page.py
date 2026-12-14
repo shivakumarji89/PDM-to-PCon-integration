@@ -194,7 +194,14 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         left = QWidget(row)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(self._table, 1)
+
+        # Match the Text workflow: give the main table a native titled panel.
+        table_panel = QGroupBox("Relation Objects", left)
+        table_panel_layout = QVBoxLayout(table_panel)
+        table_panel_layout.addWidget(self._table, 1)
+        self.normalize_content_subtree(table_panel)
+        left_layout.addWidget(table_panel, 1)
+
         left_layout.addWidget(self._build_review_box(left))
         layout.addWidget(left, 2)
 

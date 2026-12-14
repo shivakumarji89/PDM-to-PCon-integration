@@ -15,7 +15,7 @@ import shiboken6
 from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QFrame,
+    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton,
     QVBoxLayout, QWidget, QSpinBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QSizePolicy, QComboBox,
@@ -120,6 +120,10 @@ class VarCondGenerationPanel(QWidget):
         self.setObjectName("varcondGenerationPanel")
 
         root = QVBoxLayout(self)
+        # The parent QGroupBox owns the outer border. Do not add Qt's default
+        # 9 px layout inset here; the workspace layout below owns the 6 px inset.
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         # Use the shared workflow toolbar shell; this panel contributes controls only.
         self.controls_widget = SharedToolbar(self)
@@ -179,20 +183,17 @@ class VarCondGenerationPanel(QWidget):
         self._compute_button.clicked.connect(self._on_compute_relation)
         controls.addWidget(self._compute_button)
 
-        # Use one shared workspace frame around the master/detail area.
-        # The list and output remain separate panes, but their individual card
-        # borders/padding are removed to avoid the nested-card appearance.
-        from ui.components.workflow_styles import style_workspace_container
-        workspace = QFrame(self)
-        workspace.setObjectName("wfWorkspace")
-        style_workspace_container(workspace)
+        # The parent Pricing Relation group box supplies the workspace frame.
+        # Keep this as a plain container to avoid drawing a second nested border.
+        workspace = QWidget(self)
         workspace_layout = QHBoxLayout(workspace)
-        workspace_layout.setContentsMargins(8, 8, 8, 8)
-        workspace_layout.setSpacing(8)
+        # Keep a consistent 6 px inset inside the titled Article VARCOND panel.
+        workspace_layout.setContentsMargins(6, 6, 6, 6)
+        workspace_layout.setSpacing(6)
 
         split = QHBoxLayout()
         split.setContentsMargins(0, 0, 0, 0)
-        split.setSpacing(8)
+        split.setSpacing(6)
 
         left = QVBoxLayout()
         left.setContentsMargins(0, 0, 0, 0)

@@ -163,3 +163,45 @@ def test_real_mdb_sql_failure_is_reported_as_schema_error_not_empty(tmp_path):
     svc = _build(mdb, layout="B", with_group_table=False)
     with pytest.raises(ManufacturerLookupError, match="schema is not usable"):
         read_package_manufacturer(svc, mdb)
+
+
+def test_session_manufacturer_uses_package_id_and_destination_mdb_identity():
+    from types import SimpleNamespace
+    from services.mdb_manufacturer import resolve_session_manufacturer
+
+    class SessionSvc(_FakeSvc):
+        def read_tables(self, _mdb, queries):
+            if "package" in queries:
+                return {
+                    "package": [{"com_PackageID": 22, "com_ComGroupID": 5}],
+                    "group": [{"com_ComGroupID": 5, "com_ManufacturerID": 2}],
+                }
+            return super().read_tables(_mdb, queries)
+
+    session = SimpleNamespace(
+        package_id=22, comgroup_id=5, manufacturer_id="knl"
+    )
+    found = resolve_session_manufacturer(
+        SessionSvc(((1, "hmx"), (2, "knl"))), "target.mdb", session
+    )
+    assert found.package["com_PackageID"] == 22
+    assert found.manufacturer_db_id == 2
+    assert found.manufacturer_code == "knl"
+
+
+def test_session_manufacturer_rejects_stale_or_mismatched_session():
+    from types import SimpleNamespace
+    from services.mdb_manufacturer import ManufacturerLookupError, resolve_session_manufacturer
+
+    class SessionSvc(_FakeSvc):
+        def read_tables(self, _mdb, queries):
+            if "package" in queries:
+                return {
+                    "package": [{"com_PackageID": 22, "com_ComGroupID": 5}],
+                    "group": [{"com_ComGroupID": 5, "com_ManufacturerID": 2}],
+                }
+            return super().read_tables(_mdb, queries)
+
+    session = SimpleNamespace(package_id=22, comgroup_id=5, manufacturer_id="hmx")
+    with pytest.raises(ManufacturerLookupError, match="does not match"):
+        resolve_session_manufacturer(SessionSvc(((1, "hmx"), (2, "knl"))), "target.mdb", session)

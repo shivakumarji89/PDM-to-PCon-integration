@@ -198,7 +198,7 @@ class PriceMdbExportService(BaseService):
             if optimized_reads:
                 initial = mdb_service.read_tables(mdb, {
                     "articles": article_query,
-                    "packages": "SELECT TOP 1 com_PackageID FROM tCOMd_Package",
+                    "packages": "SELECT * FROM tCOMd_Package",
                     "lists": "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
                              "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2",
                     "price_proto": "SELECT TOP 1 * FROM [tCOMd_Price]",
@@ -226,7 +226,7 @@ class PriceMdbExportService(BaseService):
                     mdb, "SELECT com_ArticleID, com_ArticleCode FROM tCOMd_Article"
                 )
                 packages = mdb_service.read_table(
-                    mdb, "SELECT TOP 1 com_PackageID FROM tCOMd_Package"
+                    mdb, "SELECT * FROM tCOMd_Package"
                 )
                 existing_lists = mdb_service.read_table(
                     mdb, "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
@@ -262,6 +262,44 @@ class PriceMdbExportService(BaseService):
             for row in articles
         }
         package_id = packages[0].get("com_PackageID")
+        # Prefer the product's shared export-session identity. Its package ID
+        # selects the exact package; the destination MDB supplies its own numeric ID.
+        try:
+            from services.mdb_manufacturer import (
+                ManufacturerLookupError, resolve_session_manufacturer,
+                resolve_package_manufacturer, manufacturer_id_for_code,
+            )
+            sessions = getattr(self.context, "mdb_export_session_service", None)
+            session = sessions.get_active(snapshot) if sessions is not None else None
+            if session is not None:
+                import os
+                if os.path.normcase(os.path.abspath(session.mdb_path)) != os.path.normcase(os.path.abspath(str(mdb))):
+                    raise ManufacturerLookupError(
+                        "The active product export session belongs to a different MDB."
+                    )
+                resolved = resolve_session_manufacturer(mdb_service, mdb, session)
+            else:
+                groups = mdb_service.read_table(mdb, "SELECT * FROM tCOMd_ComGroup")
+                resolved = resolve_package_manufacturer(
+                    mdb_service, mdb, packages, groups,
+                    program_code=str(getattr(snapshot, "generation_program", "") or
+                                     getattr(snapshot.product, "code", "") or "").strip() or None,
+                    sole_package_fallback=True,
+                )
+            manufacturer_id = resolved.manufacturer_db_id
+            if manufacturer_id in (None, "") and resolved.manufacturer_code:
+                manufacturer_id = manufacturer_id_for_code(
+                    mdb_service, mdb, resolved.manufacturer_code
+                )
+        except ManufacturerLookupError as exc:
+            return {"ok": False, "error": f"Cannot export prices: {exc}"}
+        except Exception as exc:
+            return {"ok": False, "error": f"Cannot resolve the product manufacturer: {exc}"}
+        if manufacturer_id in (None, ""):
+            return {"ok": False, "error": (
+                "Cannot export prices: the destination package has no resolved manufacturer. "
+                "Check the Product/Package manufacturer assignment first."
+            )}
         text_lang_cols = language_columns(text_columns)
         en_col = next((c for c in text_lang_cols if c.endswith("_en")), "")
 
@@ -338,6 +376,7 @@ class PriceMdbExportService(BaseService):
                         "sys_ISOCurrencyCode": currency,
                         "com_PriceValidFrom": _mdb_date_literal(price_list.date_from or _DATE_MIN),
                         "com_PriceValidTo": _mdb_date_literal(price_list.date_to or _DATE_MAX),
+                        "com_ManufacturerID": manufacturer_id,
                     })
                     list_rows.append(found)
                     used_labels.add(_label_key(label))

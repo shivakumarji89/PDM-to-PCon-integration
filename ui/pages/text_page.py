@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QWidget,
+    QVBoxLayout,
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
@@ -31,6 +32,7 @@ from models.text_block import TEXT_TYPE_CODES, TextBlock
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
+from ui.components.workflow_styles import standard_layout
 from ui.widgets.maintenance_source_tabs import (
     MaintenanceSourceMixin,
     read_only_in_mdb,
@@ -155,7 +157,11 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         return box
 
     def _build_table(self) -> QWidget:
-        self._table = QTableWidget(0, 6, self)
+        # Match the native titled panel used by Articles and Product Explorer.
+        # The heading belongs to the table frame, not to a separate label.
+        panel = QGroupBox("Text", self)
+        layout = QVBoxLayout(panel)
+        self._table = QTableWidget(0, 6, panel)
         self._table.setObjectName("textTable")
         self._table.setHorizontalHeaderLabels(["Type", "Text Name"])
         self._table.verticalHeader().setVisible(False)
@@ -167,7 +173,9 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         header.setSectionResizeMode(_COL_TYPE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(_COL_NAME, QHeaderView.ResizeMode.ResizeToContents)
         self._table.itemChanged.connect(self._on_item_changed)
-        return self._table
+        layout.addWidget(self._table, 1)
+        self.normalize_content_subtree(panel)
+        return panel
 
     # -- data --------------------------------------------------------------
     #: on_enter() rebuilds text blocks itself and never calls refresh() for generated snapshots.
