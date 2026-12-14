@@ -55,7 +55,6 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTreeWidget,
     QTreeWidgetItem,
-    QProgressDialog,
     QApplication,
     QVBoxLayout,
     QSplitter,
@@ -3760,20 +3759,21 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 selected_option_id = str(getattr(selected_meta[0], "id", ""))
         if getattr(self, "_reload_options_task", None) is not None:
             return  # a reload is already running: never start a duplicate
-        progress = QProgressDialog("Preparing option reload...", "Cancel", 0, 4, self)
-        progress.setWindowTitle("Reload Options")
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        progress.setValue(0)
-        progress.show()
-
+        from ui.dialogs.progress_dialog import ProgressDialog
         from ui.workers.background_task import ReportedTask
 
         pdm_service = self._context.pdm_service
         task = ReportedTask(self)
         self._reload_options_task = task
+        progress = ProgressDialog(self)
+        progress.set_title("Reload Options")
+        progress.setModal(True)
+        progress.set_cancellable(True)
+        progress.bind(task.reporter)
+        task.reporter.begin(4, title="Reload Options")
+        progress.show()
+        progress.raise_()
+        last_value = 0
 
         def work(emit):
             # Runs on a worker thread: no widget access. The merge step (progress 4) is the point of
@@ -3784,15 +3784,18 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             )
 
         def on_progress(update) -> None:
+            nonlocal last_value
             message, value = update
-            progress.setLabelText(message)
-            progress.setValue(value)
+            task.reporter.note(message)
+            for _ in range(max(0, int(value) - last_value)):
+                task.reporter.advance()
+            last_value = max(last_value, int(value))
             if value >= 4:
-                progress.setCancelButton(None)
+                progress.set_cancellable(False)
 
         def release() -> None:
             self._reload_options_task = None
-            progress.close()
+            progress.hide()
             progress.deleteLater()
 
         def finished(result) -> None:
@@ -3819,13 +3822,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         def failed(message: str) -> None:
             release()
             QMessageBox.warning(
-                self, "Reload Options", f"Could not reload options from PDM:\n{message}"
+                self, "Reload Options", f"Could not reload options from PDM:\\n{message}"
             )
 
         def cancelled(_message: str) -> None:
             release()  # cancelled before the merge started: the snapshot is untouched
 
-        progress.canceled.connect(task.reporter.request_cancel)
         task.start(work, finished=finished, failed=failed, cancelled=cancelled, progress=on_progress)
 
     def _on_option_master_selected(self) -> None:
