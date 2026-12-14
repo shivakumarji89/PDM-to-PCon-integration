@@ -32,6 +32,7 @@ on:
       - "ui/**"
       - "utils/**"
       - "workflow/**"
+      - "docs/**"
 
 permissions:
   contents: read
@@ -77,8 +78,9 @@ jobs:
         shell: pwsh
         run: |
           $mode = "${{ github.event.inputs.mode || 'standalone' }}"
-          $exe = if ($mode -eq "standalone") { "build/nuitka/standalone/main.dist/MK_Product_Workbench.exe" } else { "build/nuitka/onefile/MK_Product_Workbench.exe" }
-          if (!(Test-Path $exe)) { throw "Expected EXE not found: $exe" }
+          $matches = @(Get-ChildItem -Path "build/nuitka/$mode" -Filter "MK_Product_Workbench.exe" -File -Recurse)
+          if ($matches.Count -ne 1) { throw "Expected exactly one EXE under build/nuitka/$mode; found $($matches.Count)." }
+          $exe = $matches[0].FullName
           if ((Get-Item $exe).Length -le 0) { throw "EXE is empty." }
           Write-Host "Verified $exe ($((Get-Item $exe).Length) bytes)"
 
