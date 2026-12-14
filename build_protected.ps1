@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Protected release build: generated binaries are validated by the dedicated GitHub Actions workflow.
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
