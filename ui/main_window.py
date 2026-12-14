@@ -1520,21 +1520,26 @@ class MainWindow(QMainWindow):
         )
         if not directory:
             return
+        from ui.widgets.busy_popup import BusyPopup
         out = Path(directory)
         written: list[str] = []
         constraints: list[str] = []
-        for table in tables:
-            rows = service.to_csv_rows(table)
-            filename = f"{table.name}_tbl.csv"
-            (out / filename).write_text(
-                "\r\n".join(rows) + "\r\n", encoding="utf-8"
+        with BusyPopup("Exporting Value Tables", self) as progress:
+            total = len(tables)
+            for index, table in enumerate(tables, start=1):
+                progress.update_status(f"Writing value table {index} of {total}: {table.name}")
+                rows = service.to_csv_rows(table)
+                filename = f"{table.name}_tbl.csv"
+                (out / filename).write_text(
+                    "\r\n".join(rows) + "\r\n", encoding="utf-8"
+                )
+                written.append(filename)
+                constraints.append(service.constraint_body(table))
+            progress.update_status("Writing value table constraints...")
+            (out / "value_table_constraints.txt").write_text(
+                "\r\n\r\n".join(constraints) + "\r\n", encoding="utf-8"
             )
-            written.append(filename)
-            constraints.append(service.constraint_body(table))
-        (out / "value_table_constraints.txt").write_text(
-            "\r\n\r\n".join(constraints) + "\r\n", encoding="utf-8"
-        )
-        written.append("value_table_constraints.txt")
+            written.append("value_table_constraints.txt")
         QMessageBox.information(
             self, "Export Value Tables",
             f"Exported {len(written)} file(s) to:\n{directory}\n\n"
