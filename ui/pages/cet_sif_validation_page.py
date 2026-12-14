@@ -315,8 +315,11 @@ class CetSifValidationPage(BasePage):
                 self, "Export validation report", default, "CSV files (*.csv);;All files (*.*)")
             if not path:
                 return
+            from ui.widgets.busy_popup import BusyPopup
             try:
-                svc.export_csv(path, self._currency, self._results)
+                with BusyPopup("Exporting CET SIF Report", self) as progress:
+                    progress.update_status("Writing validation report...")
+                    svc.export_csv(path, self._currency, self._results)
             except OSError as exc:
                 QMessageBox.warning(self, "CET SIF Validation", f"Could not write CSV:\n{exc}")
                 return
@@ -330,18 +333,22 @@ class CetSifValidationPage(BasePage):
             return
         file_of_seq = getattr(self, "_file_of_seq", {})
         cur_of_path = getattr(self, "_currency_of_path", {})
+        from ui.widgets.busy_popup import BusyPopup
         written, failed = 0, []
-        for src in paths:
-            rows = sorted((r for r in self._results if file_of_seq.get(r.seq) == src),
-                          key=lambda r: r.seq)
-            if not rows:
-                continue
-            target = str(Path(out_dir) / (Path(src).stem + ".csv"))
-            try:
-                svc.export_csv(target, cur_of_path.get(src, self._currency), rows)
-                written += 1
-            except OSError as exc:
-                failed.append(f"{Path(src).name}: {exc}")
+        with BusyPopup("Exporting CET SIF Reports", self) as progress:
+            total = len(paths)
+            for index, src in enumerate(paths, start=1):
+                progress.update_status(f"Writing report {index} of {total}: {Path(src).name}")
+                rows = sorted((r for r in self._results if file_of_seq.get(r.seq) == src),
+                              key=lambda r: r.seq)
+                if not rows:
+                    continue
+                target = str(Path(out_dir) / (Path(src).stem + ".csv"))
+                try:
+                    svc.export_csv(target, cur_of_path.get(src, self._currency), rows)
+                    written += 1
+                except OSError as exc:
+                    failed.append(f"{Path(src).name}: {exc}")
         msg = f"Exported {written} per-file report(s) to:\n{out_dir}"
         if failed:
             msg += "\n\nFailed:\n" + "\n".join(failed)
