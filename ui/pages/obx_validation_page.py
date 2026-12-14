@@ -1272,13 +1272,16 @@ class ObxValidationPage(BasePage):
             return False
 
         target = Path(paths[0]).parent / "OBX_Validation_Consolidated.csv"
+        from ui.widgets.busy_popup import BusyPopup
         try:
-            self._context.obx_validation_service.export_csv(
-                str(target),
-                self._currency,
-                results,
-                elapsed_seconds=self._validation_elapsed_seconds,
-            )
+            with BusyPopup("Exporting Consolidated OBX Report", self) as progress:
+                progress.update_status(f"Writing {len(results):,} validation result(s)...")
+                self._context.obx_validation_service.export_csv(
+                    str(target),
+                    self._currency,
+                    results,
+                    elapsed_seconds=self._validation_elapsed_seconds,
+                )
         except OSError as exc:
             QMessageBox.warning(
                 self,
@@ -1347,11 +1350,14 @@ class ObxValidationPage(BasePage):
             return
 
         svc = self._context.obx_validation_service
-        report = svc.build_duplicate_report(
-            lines,
-            file_of_seq=getattr(self, "_file_of_seq", {}),
-            paths=getattr(self, "_paths", []),
-        )
+        from ui.widgets.busy_popup import BusyPopup
+        with BusyPopup("Preparing OBX Duplicate Details", self) as progress:
+            progress.update_status(f"Analyzing {len(lines):,} source row(s)...")
+            report = svc.build_duplicate_report(
+                lines,
+                file_of_seq=getattr(self, "_file_of_seq", {}),
+                paths=getattr(self, "_paths", []),
+            )
         if not report.duplicate_groups:
             QMessageBox.information(
                 self,
@@ -1373,7 +1379,9 @@ class ObxValidationPage(BasePage):
             return
 
         try:
-            written = svc.export_duplicate_report_csv(report, target)
+            with BusyPopup("Exporting OBX Duplicate Details", self) as progress:
+                progress.update_status(f"Writing {report.duplicate_rows:,} duplicate occurrence row(s)...")
+                written = svc.export_duplicate_report_csv(report, target)
         except OSError as exc:
             QMessageBox.warning(
                 self,
@@ -1422,30 +1430,34 @@ class ObxValidationPage(BasePage):
         total = 0
         failures: list[str] = []
 
-        for src in paths:
-            source_results = [r for r in results if self._file_of_seq.get(r.seq) == src]
-            if not source_results:
-                continue
-            selected_lines = [
-                line_by_seq[r.seq] for r in source_results
-                if r.seq in line_by_seq and line_by_seq[r.seq].source_index >= 0
-            ]
-            if not selected_lines:
-                continue
+        from ui.widgets.busy_popup import BusyPopup
+        with BusyPopup("Exporting Filtered OBX Files", self) as progress:
+            total_paths = len(paths)
+            for index, src in enumerate(paths, start=1):
+                progress.update_status(f"Preparing filtered file {index} of {total_paths}: {Path(src).name}")
+                source_results = [r for r in results if self._file_of_seq.get(r.seq) == src]
+                if not source_results:
+                    continue
+                selected_lines = [
+                    line_by_seq[r.seq] for r in source_results
+                    if r.seq in line_by_seq and line_by_seq[r.seq].source_index >= 0
+                ]
+                if not selected_lines:
+                    continue
 
-            suffix = {
-                None: "Failed",
-                "price_mismatch": "Price_Mismatch",
-                "unresolved": "Unresolved",
-            }.get(status, "Failed")
-            target = Path(src).with_name(f"{Path(src).stem}_{suffix}.obx")
-            try:
-                count = svc.export_filtered_obx(str(src), selected_lines, str(target))
-                if count:
-                    written += 1
-                    total += count
-            except (OSError, ET.ParseError, ValueError) as exc:
-                failures.append(f"{Path(src).name}: {exc}")
+                suffix = {
+                    None: "Failed",
+                    "price_mismatch": "Price_Mismatch",
+                    "unresolved": "Unresolved",
+                }.get(status, "Failed")
+                target = Path(src).with_name(f"{Path(src).stem}_{suffix}.obx")
+                try:
+                    count = svc.export_filtered_obx(str(src), selected_lines, str(target))
+                    if count:
+                        written += 1
+                        total += count
+                except (OSError, ET.ParseError, ValueError) as exc:
+                    failures.append(f"{Path(src).name}: {exc}")
 
         if failures:
             QMessageBox.warning(
