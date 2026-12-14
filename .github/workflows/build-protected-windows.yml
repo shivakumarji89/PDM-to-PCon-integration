@@ -98,6 +98,9 @@ jobs:
           $exe = $matches[0].FullName
           if ((Get-Item $exe).Length -le 0) { throw "EXE is empty." }
           Write-Host "Verified $exe ($((Get-Item $exe).Length) bytes)"
+          $platformPlugin = @(Get-ChildItem -Path "build/nuitka/$mode" -Filter "qwindows.dll" -File -Recurse)
+          if ($platformPlugin.Count -lt 1) { throw "Qt Windows platform plugin qwindows.dll was not packaged." }
+          Write-Host "Verified Qt platform plugin: $($platformPlugin[0].FullName)"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
