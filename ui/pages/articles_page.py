@@ -257,7 +257,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setMaxLength(3)
         self._base_len_spin.setText("0")
         self._base_len_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._base_len_spin.setFixedWidth(20)
+        self._base_len_spin.setFixedWidth(60)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._base_len_spin.setToolTip(
             "Enter a base length from 0 to 999, then click Apply. "
@@ -627,7 +627,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._search.setMinimumWidth(240)
             self._search.setMaximumWidth(16777215)
             self._search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            self._base_len_spin.setFixedWidth(20)
+            self._base_len_spin.setFixedWidth(60)
             header = self._table.horizontalHeader()
             self._table_header_alignment = header.defaultAlignment()
             header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -672,7 +672,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._table.setAlternatingRowColors(self._table_alternating)
             self._table.verticalHeader().setDefaultSectionSize(28)
             self._search.setFixedWidth(16777215)
-            self._base_len_spin.setFixedWidth(20)
+            self._base_len_spin.setFixedWidth(60)
             self._search.setMinimumWidth(240)
             toolbar.show()
             self._table.setMinimumHeight(280)
