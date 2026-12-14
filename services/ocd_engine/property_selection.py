@@ -98,15 +98,24 @@ class MatchProblem:
     message: str
 
 
+#: Usage values whose properties are never offered for Vary / Shared (compared trimmed, case-insensitive).
+EXCLUDED_USAGES = frozenset({"graphic", "display"})
+
+
+def is_selectable_usage(usage: str | None) -> bool:
+    """False for Graphic / Display usage; a missing or blank usage stays selectable."""
+    return (usage or "").strip().lower() not in EXCLUDED_USAGES
+
+
 def merge_descriptions(descriptions: Sequence[ArticleDescription]) -> list[MergedProperty]:
-    """Union of the selectable (valued) properties of all articles, in first-seen order."""
+    """Union of the selectable (valued, non-Graphic/Display) properties of all articles, in first-seen order."""
     order: list[str] = []
     first: dict[str, PropertyInfo] = {}
     owners: dict[str, list[str]] = {}
     values: dict[str, dict[str, list]] = {}      # key -> value -> [ValueInfo, articles]
     for description in descriptions:
         for prop in description.properties:
-            if not prop.values:
+            if not prop.values or not is_selectable_usage(prop.usage):
                 continue
             if prop.key not in first:
                 order.append(prop.key)

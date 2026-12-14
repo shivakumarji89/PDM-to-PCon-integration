@@ -45,6 +45,12 @@ def _generated_batch(ops, seeds=None):
 class _FakeMDB:
     def __init__(self):
         self.ops = []
+        # Destination manufacturer relationship (layout A: manufacturer on the package).
+        self.package_rows = [{"com_PackageID": 1, "com_ComGroupID": 3, "com_ManufacturerID": 9,
+                              "reg_ProgramCode": "P1"}]
+        self.group_rows = [{"com_ComGroupID": 3, "com_ManufacturerID": 9}]
+        self.manufacturer_rows = [{"com_ManufacturerID": 9, "reg_ManufacturerCode": "mk"}]
+        self.list_proto_rows = []
         self.rows = {
             "SELECT com_ArticleID, com_ArticleCode FROM tCOMd_Article": [
                 {"com_ArticleID": 4, "com_ArticleCode": "A1"},
@@ -69,6 +75,15 @@ class _FakeMDB:
         sql = sql.replace(", com_TextID FROM tCOMd_GlobalPrice", " FROM tCOMd_GlobalPrice")
         if sql.startswith("SELECT TOP 1 * FROM [tCOMd_Text]"):
             return _TEXT_PROTO
+        if sql.startswith("SELECT TOP 1 * FROM [tCOMd_PriceList2]"):
+            return self.list_proto_rows
+        if sql == "SELECT * FROM tCOMd_Package":
+            return self.package_rows
+        if sql == "SELECT * FROM tCOMd_ComGroup":
+            return self.group_rows
+        if sql.startswith("SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer"):
+            wanted = int(sql.rsplit("=", 1)[1])
+            return [r for r in self.manufacturer_rows if r["com_ManufacturerID"] == wanted]
         if sql.startswith("SELECT MAX(com_TextID)"):
             return [{"max_id": 500}]
         if sql.startswith("SELECT TOP 1 * FROM"):
@@ -540,7 +555,11 @@ class _OptimizedFake(_RecordingMDB):
                 out[name] = self.rows[_LISTS_SQL]
             elif name == "linked":
                 out[name] = self.rows[_LINKED_SQL]
-            elif name in ("price_proto", "global_proto", "list_proto"):
+            elif name == "list_proto":
+                out[name] = self.list_proto_rows
+            elif name in ("package", "group", "manufacturer"):
+                out[name] = self.read_table(_mdb, sql)
+            elif name in ("price_proto", "global_proto"):
                 out[name] = []
             elif name == "text_proto":
                 out[name] = _TEXT_PROTO
@@ -1347,3 +1366,130 @@ class PriceMdbExportGlobalSurchargeBaseTests(unittest.TestCase):
         self.assertEqual([op["where"] for op in mdb.ops],
                          [{"com_GlobalPriceID": 9}, {"com_GlobalPriceID": 10}])
         self.assertTrue(all(op["set"] == {"com_PriceValue": 64.0} for op in mdb.ops))
+
+
+def _new_list_case():
+    """A snapshot that needs one new EUR list (2027) alongside the existing lists."""
+    lists = [PriceList(id="EURO_2027", label="EURO_2027", currency="EUR",
+                       date_from="20270101", date_to="20271231")]
+    return [PriceRecord(article_code="A1", currency="EUR", value=5.0, valid_from="2027-06-01")], lists
+
+
+def _list_op_rows(mdb):
+    return next(op["rows"] for op in mdb.ops if op["table"] == "tCOMd_PriceList2")
+
+
+class PriceListManufacturerIdTests(unittest.TestCase):
+    """New tCOMd_PriceList2 rows need com_ManufacturerID from the destination's own package."""
+
+    def _mdb(self, optimized, **kw):
+        cls = _OptimizedFake if optimized else _RecordingMDB
+        return cls(_eur_gbp_lists(), linked=[21, 22], **kw)
+
+    def test_empty_price_list_table_gets_manufacturer_from_package(self):
+        for optimized in (False, True):
+            with self.subTest(optimized=optimized):
+                mdb = self._mdb(optimized)
+                records, lists = _new_list_case()
+                result = _export(mdb, records, lists)
+                self.assertTrue(result["ok"], result)
+                rows = _list_op_rows(mdb)
+                self.assertEqual([r["com_ManufacturerID"] for r in rows], [9])
+
+    def test_existing_rows_do_not_leak_an_unrelated_manufacturer_id(self):
+        for optimized in (False, True):
+            with self.subTest(optimized=optimized):
+                mdb = self._mdb(optimized)
+                mdb.list_proto_rows = [{"com_PriceListID": 21, "com_ManufacturerID": 77,
+                                        "com_PriceListLabel": "EURO_2026_2"}]
+                records, lists = _new_list_case()
+                result = _export(mdb, records, lists)
+                self.assertTrue(result["ok"], result)
+                self.assertEqual([r["com_ManufacturerID"] for r in _list_op_rows(mdb)], [9])
+
+    def test_manufacturer_resolved_through_comgroup_layout(self):
+        mdb = self._mdb(True)
+        mdb.package_rows = [{"com_PackageID": 1, "com_ComGroupID": 3, "reg_ProgramCode": "P1"}]
+        mdb.group_rows = [{"com_ComGroupID": 3, "com_ManufacturerID": 9}]
+        records, lists = _new_list_case()
+        self.assertTrue(_export(mdb, records, lists)["ok"])
+        self.assertEqual([r["com_ManufacturerID"] for r in _list_op_rows(mdb)], [9])
+
+    def test_every_new_list_carries_the_manufacturer(self):
+        mdb = self._mdb(True)
+        lists = [PriceList(id=f"EURO_{y}", label=f"EURO_{y}", currency="EUR",
+                           date_from=f"{y}0101", date_to=f"{y}1231") for y in (2027, 2028)]
+        records = [PriceRecord(article_code="A1", currency="EUR", value=y, valid_from=f"{y}-06-01")
+                   for y in (2027, 2028)]
+        self.assertTrue(_export(mdb, records, lists)["ok"])
+        self.assertEqual([r["com_ManufacturerID"] for r in _list_op_rows(mdb)], [9, 9])
+
+    def _assert_blocked_before_write(self, mdb, fragment):
+        mdb.ops = None
+        # An existing EUR price would be updated if the export were allowed to proceed.
+        records, lists = _new_list_case()
+        records.append(_rec(9.0, "EUR"))
+        result = _export(mdb, records, lists)
+        self.assertFalse(result["ok"], result)
+        self.assertIn(fragment, result["error"])
+        self.assertIn("Nothing was written", result["error"])
+        self.assertIsNone(mdb.ops)  # execute_batch never called: no row touched
+
+    def test_missing_manufacturer_on_package_and_group_stops_before_writing(self):
+        mdb = self._mdb(True, prices=[_eur_row()])
+        mdb.package_rows = [{"com_PackageID": 1, "com_ComGroupID": 3, "com_ManufacturerID": None,
+                             "reg_ProgramCode": "P1"}]
+        mdb.group_rows = [{"com_ComGroupID": 3, "com_ManufacturerID": None}]
+        self._assert_blocked_before_write(mdb, "manufacturer")
+
+    def test_manufacturer_id_not_in_manufacturer_table_stops_before_writing(self):
+        mdb = self._mdb(True, prices=[_eur_row()])
+        mdb.manufacturer_rows = []
+        self._assert_blocked_before_write(mdb, "tCOMd_Manufacturer")
+
+    def test_empty_package_table_stops_before_writing(self):
+        mdb = self._mdb(True, prices=[_eur_row()])
+        mdb.package_rows = []
+        self._assert_blocked_before_write(mdb, "tCOMd_Package")
+
+    def test_ambiguous_packages_stop_before_writing(self):
+        mdb = self._mdb(True, prices=[_eur_row()])
+        mdb.package_rows = [
+            {"com_PackageID": 1, "com_ComGroupID": 3, "com_ManufacturerID": 9, "reg_ProgramCode": "P1"},
+            {"com_PackageID": 2, "com_ComGroupID": 4, "com_ManufacturerID": 8, "reg_ProgramCode": "P2"},
+        ]
+        self._assert_blocked_before_write(mdb, "package")
+
+    def test_ambiguous_comgroup_stops_before_writing(self):
+        mdb = self._mdb(True, prices=[_eur_row()])
+        mdb.package_rows = [{"com_PackageID": 1, "com_ComGroupID": 3, "reg_ProgramCode": "P1"}]
+        mdb.group_rows = [{"com_ComGroupID": 3, "com_ManufacturerID": 9},
+                          {"com_ComGroupID": 3, "com_ManufacturerID": 8}]
+        self._assert_blocked_before_write(mdb, "ambiguous")
+
+    def test_dry_run_uses_the_same_resolution(self):
+        records, lists = _new_list_case()
+        bad = self._mdb(True)
+        bad.package_rows = []
+        bad.ops = None
+        result = _export_dry(bad, records, lists)
+        self.assertFalse(result["ok"])
+        self.assertIn("tCOMd_Package", result["error"])
+        good = self._mdb(True)
+        result = _export_dry(good, records, lists)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(good.ops, [])
+
+    def test_no_new_list_means_no_manufacturer_requirement(self):
+        mdb = self._mdb(True, prices=[_eur_row()])
+        mdb.package_rows = []  # unresolvable, but nothing here creates a list
+        result = _export(mdb, [_rec(9.0, "EUR")])
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["inserted_price_lists"], 0)
+
+    def test_failed_batch_still_reports_nothing_written_with_manufacturer_rows(self):
+        mdb = self._mdb(False, batch_ok=False)
+        records, lists = _new_list_case()
+        result = _export(mdb, records, lists)
+        self.assertFalse(result["ok"])
+        self.assertTrue(mdb.transaction)

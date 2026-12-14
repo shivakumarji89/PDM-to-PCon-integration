@@ -83,6 +83,37 @@ class PriceMdbExportService(BaseService):
         return proto
 
     @staticmethod
+    def _resolve_list_manufacturer_id(mdb_service, mdb, program_code, list_proto):
+        """Manufacturer ID for new price-list rows, from the destination's package.
+
+        Returns None only when the table has existing rows whose schema has no
+        ``com_ManufacturerID`` column (nothing to fill). Raises
+        ``ManufacturerLookupError`` when the manufacturer is missing or ambiguous.
+        """
+        from services.mdb_manufacturer import ManufacturerLookupError, resolve_package_manufacturer
+
+        if list_proto and "com_ManufacturerID" not in list_proto:
+            return None
+        if callable(getattr(mdb_service, "read_tables", None)):
+            reader = mdb_service
+        else:
+            class reader:  # lightweight adapters expose only read_table
+                @staticmethod
+                def read_tables(path, queries):
+                    return {k: mdb_service.read_table(path, q) for k, q in queries.items()}
+        data = reader.read_tables(mdb, {
+            "package": "SELECT * FROM tCOMd_Package",
+            "group": "SELECT * FROM tCOMd_ComGroup",
+        })
+        found = resolve_package_manufacturer(
+            reader, mdb, data["package"], data["group"],
+            program_code=(program_code or "").strip() or None, sole_package_fallback=True)
+        if found.manufacturer_db_id in (None, ""):
+            raise ManufacturerLookupError(
+                "The destination package has no manufacturer assigned (com_ManufacturerID is empty).")
+        return found.manufacturer_db_id
+
+    @staticmethod
     def _normalize_mdb_date(value: Any, fallback: str) -> str:
         """Normalize Access bridge dates, including JavaScript /Date(ms)/ values."""
         return normalize_mdb_date(value, fallback)
@@ -834,6 +865,19 @@ class PriceMdbExportService(BaseService):
                     **common,
                 }))
                 existing_price_keys.add(row_key)
+
+        if list_rows:
+            # New tCOMd_PriceList2 rows require com_ManufacturerID. The prototype cannot
+            # supply it (empty table) and must not (it would copy an unrelated row's
+            # value), so resolve it from the destination's own package relationship.
+            try:
+                list_manufacturer_id = self._resolve_list_manufacturer_id(
+                    mdb_service, mdb, snapshot.generation_program, list_proto)
+            except Exception as exc:
+                return {"ok": False, "error": f"Cannot create price lists: {exc} Nothing was written."}
+            if list_manufacturer_id is not None:
+                for row in list_rows:
+                    row["com_ManufacturerID"] = list_manufacturer_id
 
         ops = []
         if text_rows_new:

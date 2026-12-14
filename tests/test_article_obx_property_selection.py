@@ -320,6 +320,32 @@ def test_the_property_list_is_the_union_over_the_articles_and_conflicting_pins_a
         build_rules(merged, {"C:Colour": Choice(value="Q")})
 
 
+def _usage_description(usages):
+    props = tuple(PropertyInfo(key=f"C:{n}", class_name="C", name=n, label=n, scope="C", usage=u,
+                               values=(ValueInfo("1", is_default=True), ValueInfo("2")))
+                  for n, u in usages.items())
+    return ArticleDescription("A", "A", "S", props)
+
+
+@pytest.mark.parametrize("usage", ["Graphic", "Display", " graphic ", "DISPLAY", "gRaPhIc\t"])
+def test_graphic_and_display_usage_properties_are_excluded(usage):
+    merged = merge_descriptions([_usage_description({"Keep": "Configuration", "Drop": usage})])
+    assert [p.name for p in merged] == ["Keep"]
+
+
+@pytest.mark.parametrize("usage", ["Configuration", "Option", "Relation", "", "   ", None])
+def test_other_and_blank_usage_properties_are_retained(usage):
+    merged = merge_descriptions([_usage_description({"Colour": usage})])
+    assert [p.name for p in merged] == ["Colour"]
+
+
+def test_excluded_usage_never_reaches_vary_shared_rules():
+    merged = merge_descriptions([_usage_description({"Colour": "Configuration", "Img": "Graphic", "Txt": "Display"})])
+    rules = build_rules(merged, {"C:Colour": Choice(vary=True)})
+    assert [(r.key, r.mode) for r in rules] == [("C:Colour", MODE_VARY)]
+    assert set(initial_choices(merged)) == {"C:Colour"}
+
+
 # ------------------------------------------------------------------- grouping
 @pytest.mark.parametrize("class_name, group", [
     ("MT_ATTRIBUTE", "Attribute"), ("X_Attr", "Attribute"), ("TBL_OPTION", "Option"), ("TBL_Options", "Option"),

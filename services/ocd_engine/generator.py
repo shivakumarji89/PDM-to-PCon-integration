@@ -117,6 +117,7 @@ class PropertyInfo:
     values: tuple[ValueInfo, ...]
     relations: tuple[RelationInfo, ...] = ()
     restricted: bool = False          # values limited by the article's ArtBase
+    usage: str = ""                   # workbench Usage (Graphic / Display / Configuration ...), "" when unknown
 
     @property
     def default_value(self) -> str | None:
@@ -294,6 +295,13 @@ class OcdArticleGenerator:
         }
         label_rows = {(r["prop_class"], r["property"]): r["prop_textnr"]
                       for rows in dataset.properties.values() for r in rows}
+        # Usage: an explicit ``usage`` column when the repository carries one; otherwise the exporter's own
+        # Graphic -> scope RG mapping. Display has no OCD scope, so it needs the explicit column.
+        usage_by_property = {
+            (r["prop_class"], r["property"]):
+                (r.get("usage") or ("Graphic" if (r.get("scope") or "").strip().upper() == "RG" else "")).strip()
+            for rows in dataset.properties.values() for r in rows
+        }
         value_text = {(r["prop_class"], r["property"], r["value_from"]): r.get("pval_textnr", "")
                       for rows in dataset.values.values() for r in rows}
         properties = []
@@ -313,6 +321,7 @@ class OcdArticleGenerator:
                 label=self._text("propertytext", label_rows.get((prop.class_name, prop.name), "")),
                 scope=prop.scope, values=values, relations=_relation_infos(prop.relations),
                 restricted=allowed is not None,
+                usage=usage_by_property.get((prop.class_name, prop.name), ""),
             ))
         notes = tuple(str(d) for d in dataset.sink if d.article in ("", article_number)
                       and d.severity is not dg.Severity.INFO)
