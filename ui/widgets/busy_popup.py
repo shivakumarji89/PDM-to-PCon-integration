@@ -38,11 +38,9 @@ class BusyPopup(QDialog):
         title_label = QLabel(title, self)
         title_label.setStyleSheet("font-weight: 600;")
         layout.addWidget(title_label)
-        self._status = QLabel("Working...", self)
-        self._status.setWordWrap(True)
-        layout.addWidget(self._status)
         self._progress_card = ProgressCard(self)
         self._progress_card.set_indeterminate(True)
+        self._progress_card.set_operation("Working...")
         layout.addWidget(self._progress_card)
         self._noop = False
 
@@ -63,7 +61,6 @@ class BusyPopup(QDialog):
 
     def set_status(self, text: str) -> None:
         """Set the status line without pumping the event loop (for work running on a thread)."""
-        self._status.setText(text)
         self._progress_card.set_operation(text)
         self._resize_to_content()
 
