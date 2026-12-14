@@ -64,5 +64,6 @@ onefile only after standalone passes on a clean Windows test machine.
 - [ ] The saved snapshot can be reopened with network disconnected.
 - [ ] Project open/save and background project-reader process work.
 - [ ] MDB/OBX workflows and resource files load correctly.
-- [ ] No Qt plugin, ODBC driver, or missing-module errors occur.
+- [ ] The packaged `qwindows.dll` platform plugin is present and the application launches without Qt plugin errors.
+- [ ] No ODBC driver or missing-module errors occur.
 - [ ] Onefile build passes the same checks before distribution.
