@@ -612,6 +612,13 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         if button is not None:
             button.setEnabled(enabled)
 
+    def _price_export_runner(self):
+        runner = getattr(self, "_price_export_runner_instance", None)
+        if runner is None:
+            from ui.workers.export_runner import ExportRunner
+            runner = self._price_export_runner_instance = ExportRunner(self)
+        return runner
+
     def _start_export_workflow(self, write: bool) -> None:
         snapshot = self._context.active_snapshot
         if snapshot is None or not snapshot.price_records:
@@ -712,15 +719,21 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._wf = {"write": write, "path": mdb_path, "snapshot": export_snapshot, "targets": {}}
         self._set_header_export_enabled(False)
         self._summary.setText("Reading price lists from the MDB...")
-        self._lists_task = BackgroundTask(
-            lambda _progress: WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
-        )
-        self._lists_task.signals.finished.connect(self._on_lists_read)
-        self._lists_task.signals.failed.connect(self._on_price_export_failed)
-        QThreadPool.globalInstance().start(self._lists_task)
+        runner = self._price_export_runner()
+        if not runner.begin("Export Prices"):
+            QMessageBox.information(self, "Export Prices", "Another export is already running.")
+            self._restore_export_buttons()
+            return
+
+        def read_lists(emit):
+            emit("Reading price lists from the MDB...")
+            return WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
+
+        runner.run(read_lists, finished=self._on_lists_read, failed=self._on_price_export_failed)
 
     def _on_lists_read(self, info: dict) -> None:
         """Let the user review / rename the EUR and GBP target lists, then preview."""
+        self._price_export_runner().end()
         if info.get("error"):
             self._summary.setText("Price export failed.")
             QMessageBox.critical(self, "Export Prices", info["error"])
@@ -745,15 +758,21 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         targets = dialog.names()
         self._wf["targets"] = targets
         self._summary.setText("Building export preview (nothing is written)...")
-        self._preview_task = BackgroundTask(
-            lambda _progress: WorkflowMdbExportService(self._context).export_to_path(
+        runner = self._price_export_runner()
+        if not runner.begin("Preview Price Export"):
+            QMessageBox.information(self, "Export Prices", "Another export is already running.")
+            self._restore_export_buttons()
+            return
+
+        def preview_work(emit):
+            emit("Building export preview; no MDB records are being changed...")
+            return WorkflowMdbExportService(self._context).export_to_path(
                 snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets)
-        )
-        self._preview_task.signals.finished.connect(self._on_preview_finished)
-        self._preview_task.signals.failed.connect(self._on_price_export_failed)
-        QThreadPool.globalInstance().start(self._preview_task)
+
+        runner.run(preview_work, finished=self._on_preview_finished, failed=self._on_price_export_failed)
 
     def _on_preview_finished(self, result: dict) -> None:
+        self._price_export_runner().end()
         self._restore_export_buttons()
         if not result.get("ok"):
             self._summary.setText("Export preview failed.")
@@ -772,15 +791,22 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         digest = result["plan_digest"]
         self._set_header_export_enabled(False)
         self._summary.setText("Exporting prices to MDB... the application remains available.")
-        self._export_task = BackgroundTask(
-            lambda _progress: WorkflowMdbExportService(self._context).export_to_path(
+        runner = self._price_export_runner()
+        if not runner.begin("Export Prices"):
+            QMessageBox.information(self, "Export Prices", "Another export is already running.")
+            self._restore_export_buttons()
+            return
+
+        def write_prices(emit):
+            emit("Writing price records and verifying the MDB...")
+            return WorkflowMdbExportService(self._context).export_to_path(
                 snapshot, mdb_path, "pricing", list_targets=targets, expected_plan=digest)
+
+        runner.run(
+            write_prices,
+            finished=lambda res: self._on_price_export_finished(res, mdb_path),
+            failed=self._on_price_export_failed,
         )
-        self._export_task.signals.finished.connect(
-            lambda res: self._on_price_export_finished(res, mdb_path)
-        )
-        self._export_task.signals.failed.connect(self._on_price_export_failed)
-        QThreadPool.globalInstance().start(self._export_task)
 
     def _apply_text_results(self, result: dict) -> None:
         """Show the row-level text-block results of a preview / export in the table."""
@@ -789,6 +815,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
     def _on_price_export_finished(self, result: dict, mdb_path: str) -> None:
         """Handle background export completion on the GUI thread."""
+        self._price_export_runner().end()
         self._restore_export_buttons()
         self._last_mdb_path = mdb_path
         if result.get("text_rows"):
@@ -844,6 +871,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
     def _on_price_export_failed(self, error: str) -> None:
         """Handle an unexpected background export exception."""
+        self._price_export_runner().end()
         self._restore_export_buttons()
         self._summary.setText("Price export failed.")
         QMessageBox.critical(self, "Export Prices", error or "Price export failed.")
