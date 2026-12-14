@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QLabel,
-    QProgressBar,
     QVBoxLayout,
     QWidget,
 )
+
+from ui.components import ProgressCard
 
 
 class BusyPopup(QDialog):
@@ -40,10 +41,9 @@ class BusyPopup(QDialog):
         self._status = QLabel("Working...", self)
         self._status.setWordWrap(True)
         layout.addWidget(self._status)
-        bar = QProgressBar(self)
-        bar.setRange(0, 0)  # indeterminate
-        bar.setTextVisible(False)
-        layout.addWidget(bar)
+        self._progress_card = ProgressCard(self)
+        self._progress_card.set_indeterminate(True)
+        layout.addWidget(self._progress_card)
         self._noop = False
 
     def _resize_to_content(self) -> None:
@@ -64,6 +64,7 @@ class BusyPopup(QDialog):
     def set_status(self, text: str) -> None:
         """Set the status line without pumping the event loop (for work running on a thread)."""
         self._status.setText(text)
+        self._progress_card.set_operation(text)
         self._resize_to_content()
 
     def show_centered(self) -> None:
