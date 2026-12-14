@@ -32,6 +32,7 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 $Arguments = @(
     "--enable-plugin=pyside6",
+    "--include-qt-plugins=platforms",
     "--windows-console-mode=disable",
     "--windows-icon-from-ico=resources/millerknoll.ico",
     "--include-data-dir=resources=resources",
