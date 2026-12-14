@@ -144,13 +144,6 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._scan_master_btn.clicked.connect(self._on_scan_text_master)
         layout.addWidget(self._scan_master_btn)
 
-        self._reload_en_btn = QPushButton("Reload EN from PDM", box)
-        self._reload_en_btn.setToolTip(
-            "Replace English text from the PDM snapshot for selected or currently filtered rows only."
-        )
-        self._reload_en_btn.clicked.connect(self._show_reload_english_menu)
-        layout.addWidget(self._reload_en_btn)
-
         self._maintenance_export_component = "Text"
 
 
@@ -198,7 +191,6 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, "_fill_btn", None),
             getattr(self, "_scan_master_btn", None),
-            getattr(self, "_reload_en_btn", None),
             getattr(self, "_table", None),
         ]
 
@@ -253,8 +245,11 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         menu = QMenu(self)
         selected = menu.addAction("Selected rows")
         filtered = menu.addAction("Filtered rows")
+        anchor = getattr(self, "_workflow_reload_button", None)
+        if anchor is None:
+            return
         action = menu.exec(
-            self._reload_en_btn.mapToGlobal(self._reload_en_btn.rect().bottomLeft())
+            anchor.mapToGlobal(anchor.rect().bottomLeft())
         )
 
         def block_at_row(row):
