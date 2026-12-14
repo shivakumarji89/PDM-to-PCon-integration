@@ -257,8 +257,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setMaxLength(3)
         self._base_len_spin.setText("0")
         self._base_len_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._base_len_spin.setMinimumWidth(72)
-        self._base_len_spin.setMaximumWidth(72)
+        self._base_len_spin.setMinimumWidth(20)
+        self._base_len_spin.setMaximumWidth(20)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._base_len_spin.setToolTip(
             "Enter a base length from 0 to 999, then click Apply. "
