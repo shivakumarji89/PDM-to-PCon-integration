@@ -73,12 +73,6 @@ class _FakeMDB:
 
     def read_table(self, _mdb, sql):
         sql = sql.replace(", com_TextID FROM tCOMd_GlobalPrice", " FROM tCOMd_GlobalPrice")
-        if sql.startswith("SELECT * FROM tCOMd_Package"):
-            return [{"com_PackageID": 1, "com_ManufacturerID": 77, "com_ComGroupID": 5, "reg_ProgramCode": "A1"}]
-        if sql.startswith("SELECT * FROM tCOMd_ComGroup"):
-            return [{"com_ComGroupID": 5, "com_ManufacturerID": 77}]
-        if sql.startswith("SELECT reg_ManufacturerCode FROM tCOMd_Manufacturer"):
-            return [{"reg_ManufacturerCode": "hmx"}]
         if sql.startswith("SELECT com_ManufacturerID FROM tCOMd_Manufacturer"):
             return [{"com_ManufacturerID": 77}]
         if sql.startswith("SELECT TOP 1 * FROM [tCOMd_Text]"):
@@ -1487,6 +1481,36 @@ class PriceListManufacturerIdTests(unittest.TestCase):
         result = _export_dry(good, records, lists)
         self.assertTrue(result["ok"], result)
         self.assertEqual(good.ops, [])
+
+    def _export_with_session(self, mdb, session_mdb_path=None, **session_kw):
+        records, lists = _new_list_case()
+        snapshot = Snapshot()
+        snapshot.price_lists = list(lists)
+        snapshot.price_records = list(records)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "existing.mdb"
+            path.touch()
+            session = SimpleNamespace(
+                mdb_path=str(session_mdb_path or path), package_id=1, comgroup_id=3,
+                manufacturer_id="mk", **session_kw)
+            sessions = SimpleNamespace(get_active=lambda _snap: session)
+            service = PriceMdbExportService(
+                SimpleNamespace(mdb_service=mdb, mdb_export_session_service=sessions))
+            return service.export(snapshot, path)
+
+    def test_active_export_session_selects_the_manufacturer(self):
+        mdb = self._mdb(True)
+        result = self._export_with_session(mdb)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual([r["com_ManufacturerID"] for r in _list_op_rows(mdb)], [9])
+
+    def test_session_for_a_different_mdb_blocks_before_writing(self):
+        mdb = self._mdb(True)
+        mdb.ops = None
+        result = self._export_with_session(mdb, session_mdb_path="C:/elsewhere/other.mdb")
+        self.assertFalse(result["ok"], result)
+        self.assertIn("different MDB", result["error"])
+        self.assertIsNone(mdb.ops)
 
     def test_no_new_list_means_no_manufacturer_requirement(self):
         mdb = self._mdb(True, prices=[_eur_row()])

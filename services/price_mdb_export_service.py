@@ -83,7 +83,7 @@ class PriceMdbExportService(BaseService):
         return proto
 
     @staticmethod
-    def _resolve_list_manufacturer_id(mdb_service, mdb, program_code, list_proto):
+    def _resolve_list_manufacturer_id(mdb_service, mdb, program_code, list_proto, session=None):
         """Manufacturer ID for new price-list rows, from the destination's package.
 
         Returns None only when the table has existing rows whose schema has no
@@ -101,13 +101,24 @@ class PriceMdbExportService(BaseService):
                 @staticmethod
                 def read_tables(path, queries):
                     return {k: mdb_service.read_table(path, q) for k, q in queries.items()}
-        data = reader.read_tables(mdb, {
-            "package": "SELECT * FROM tCOMd_Package",
-            "group": "SELECT * FROM tCOMd_ComGroup",
-        })
-        found = resolve_package_manufacturer(
-            reader, mdb, data["package"], data["group"],
-            program_code=(program_code or "").strip() or None, sole_package_fallback=True)
+        if session is not None:
+            # The product's shared export session names the exact package; the
+            # destination MDB supplies its own numeric manufacturer ID.
+            import os
+            from services.mdb_manufacturer import manufacturer_id_for_code, resolve_session_manufacturer
+            if os.path.normcase(os.path.abspath(session.mdb_path)) != os.path.normcase(os.path.abspath(str(mdb))):
+                raise ManufacturerLookupError("The active product export session belongs to a different MDB.")
+            found = resolve_session_manufacturer(reader, mdb, session)
+            if found.manufacturer_db_id in (None, "") and found.manufacturer_code:
+                return manufacturer_id_for_code(reader, mdb, found.manufacturer_code)
+        else:
+            data = reader.read_tables(mdb, {
+                "package": "SELECT * FROM tCOMd_Package",
+                "group": "SELECT * FROM tCOMd_ComGroup",
+            })
+            found = resolve_package_manufacturer(
+                reader, mdb, data["package"], data["group"],
+                program_code=(program_code or "").strip() or None, sole_package_fallback=True)
         if found.manufacturer_db_id in (None, ""):
             raise ManufacturerLookupError(
                 "The destination package has no manufacturer assigned (com_ManufacturerID is empty).")
@@ -262,44 +273,6 @@ class PriceMdbExportService(BaseService):
             for row in articles
         }
         package_id = packages[0].get("com_PackageID")
-        # Prefer the product's shared export-session identity. Its package ID
-        # selects the exact package; the destination MDB supplies its own numeric ID.
-        try:
-            from services.mdb_manufacturer import (
-                ManufacturerLookupError, resolve_session_manufacturer,
-                resolve_package_manufacturer, manufacturer_id_for_code,
-            )
-            sessions = getattr(self.context, "mdb_export_session_service", None)
-            session = sessions.get_active(snapshot) if sessions is not None else None
-            if session is not None:
-                import os
-                if os.path.normcase(os.path.abspath(session.mdb_path)) != os.path.normcase(os.path.abspath(str(mdb))):
-                    raise ManufacturerLookupError(
-                        "The active product export session belongs to a different MDB."
-                    )
-                resolved = resolve_session_manufacturer(mdb_service, mdb, session)
-            else:
-                groups = mdb_service.read_table(mdb, "SELECT * FROM tCOMd_ComGroup")
-                resolved = resolve_package_manufacturer(
-                    mdb_service, mdb, packages, groups,
-                    program_code=str(getattr(snapshot, "generation_program", "") or
-                                     getattr(snapshot.product, "code", "") or "").strip() or None,
-                    sole_package_fallback=True,
-                )
-            manufacturer_id = resolved.manufacturer_db_id
-            if manufacturer_id in (None, "") and resolved.manufacturer_code:
-                manufacturer_id = manufacturer_id_for_code(
-                    mdb_service, mdb, resolved.manufacturer_code
-                )
-        except ManufacturerLookupError as exc:
-            return {"ok": False, "error": f"Cannot export prices: {exc}"}
-        except Exception as exc:
-            return {"ok": False, "error": f"Cannot resolve the product manufacturer: {exc}"}
-        if manufacturer_id in (None, ""):
-            return {"ok": False, "error": (
-                "Cannot export prices: the destination package has no resolved manufacturer. "
-                "Check the Product/Package manufacturer assignment first."
-            )}
         text_lang_cols = language_columns(text_columns)
         en_col = next((c for c in text_lang_cols if c.endswith("_en")), "")
 
@@ -376,7 +349,6 @@ class PriceMdbExportService(BaseService):
                         "sys_ISOCurrencyCode": currency,
                         "com_PriceValidFrom": _mdb_date_literal(price_list.date_from or _DATE_MIN),
                         "com_PriceValidTo": _mdb_date_literal(price_list.date_to or _DATE_MAX),
-                        "com_ManufacturerID": manufacturer_id,
                     })
                     list_rows.append(found)
                     used_labels.add(_label_key(label))
@@ -910,8 +882,10 @@ class PriceMdbExportService(BaseService):
             # supply it (empty table) and must not (it would copy an unrelated row's
             # value), so resolve it from the destination's own package relationship.
             try:
+                sessions = getattr(self.context, "mdb_export_session_service", None)
+                session = sessions.get_active(snapshot) if sessions is not None else None
                 list_manufacturer_id = self._resolve_list_manufacturer_id(
-                    mdb_service, mdb, snapshot.generation_program, list_proto)
+                    mdb_service, mdb, snapshot.generation_program, list_proto, session)
             except Exception as exc:
                 return {"ok": False, "error": f"Cannot create price lists: {exc} Nothing was written."}
             if list_manufacturer_id is not None:
