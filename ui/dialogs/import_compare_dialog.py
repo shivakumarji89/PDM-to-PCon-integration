@@ -13,7 +13,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
-    QProgressDialog, QPushButton, QSplitter, QTabWidget, QTableWidget,
+    QPushButton, QSplitter, QTabWidget, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget, QMenu,
 )
 
@@ -1139,20 +1139,23 @@ class ImportCompareDialog(QDialog):
         Only the GUI-bound follow-up (history, Class Creation refresh, re-comparison) runs on the GUI thread.
         """
         from PySide6.QtCore import QTimer
+        from ui.dialogs.progress_dialog import ProgressDialog
         from ui.workers.background_task import ReportedTask
 
-        progress = QProgressDialog(f"Preparing {action.lower()}...", "", 0, len(approved), self)
-        progress.setWindowTitle(f"{action} - Class Creation")
-        progress.setWindowModality(Qt.WindowModality.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setCancelButton(None)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
+        task = ReportedTask(self)
+        progress = ProgressDialog(self)
+        progress.set_title(f"{action} - Class Creation")
+        progress.setModal(True)
+        progress.set_cancellable(False)
+        progress.bind(task.reporter)
+        task.reporter.begin(max(1, len(approved)), title=f"{action} - Class Creation")
         progress.show()
+        progress.raise_()
         self._applying = True
         self._overwrite_btn.setEnabled(False)
         self._merge_btn.setEnabled(False)
         class_service = self._context.engineering_class_service
+        last_current = 0
 
         def work(emit):
             return applier.apply_changes(
@@ -1160,14 +1163,16 @@ class ImportCompareDialog(QDialog):
                 on_progress=lambda current, total, description: emit((current, total, description)))
 
         def on_progress(update) -> None:
+            nonlocal last_current
             current, total, description = update
-            progress.setMaximum(max(1, total))
-            progress.setValue(min(current, max(1, total)))
-            progress.setLabelText(f"{action}: {current} of {total} changes\n{description}")
+            task.reporter.note(f"{action}: {current} of {total} changes — {description}")
+            for _ in range(max(0, int(current) - last_current)):
+                task.reporter.advance()
+            last_current = max(last_current, int(current))
 
         def release() -> None:
             self._applying = False
-            progress.close()
+            progress.hide()
             progress.deleteLater()
             self._update_buttons()
 
@@ -1179,25 +1184,25 @@ class ImportCompareDialog(QDialog):
 
         def finished(result) -> None:
             if result.applied:
-                progress.setRange(0, 0)
-                progress.setLabelText(f"{action} completed. Refreshing Class Creation and comparison...")
-            # Return to the event loop first so the status text is painted before the (GUI-bound) refresh.
+                task.reporter.note(f"{action} completed. Refreshing Class Creation and comparison...")
+            # Allow ReportedTask to emit the final reporter state before the GUI refresh.
             QTimer.singleShot(0, lambda: complete(result))
 
         def failed(message: str) -> None:
-            # The snapshot may hold the changes applied before the error: say so and refresh the views.
-            try:
-                self._touch()
-                if self._on_applied:
-                    self._on_applied()
-            finally:
-                release()
-            QMessageBox.critical(
-                self, action,
-                f"{action} stopped with an error:\n{message}\n\n"
-                "Changes applied before the error were kept; Class Creation has been refreshed.")
+            def show_failure() -> None:
+                # The snapshot may hold the changes applied before the error: say so and refresh the views.
+                try:
+                    self._touch()
+                    if self._on_applied:
+                        self._on_applied()
+                finally:
+                    release()
+                QMessageBox.critical(
+                    self, action,
+                    f"{action} stopped with an error:\\n{message}\\n\\n"
+                    "Changes applied before the error were kept; Class Creation has been refreshed.")
+            QTimer.singleShot(0, show_failure)
 
-        task = ReportedTask(self)
         task.start(work, finished=finished, failed=failed, cancelled=failed, progress=on_progress)
 
     def _finish_apply(self, action, snap, plan, approved, actionable, base, result) -> None:
