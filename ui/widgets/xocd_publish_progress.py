@@ -7,11 +7,12 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
-    QProgressBar,
     QPushButton,
     QPlainTextEdit,
     QVBoxLayout,
 )
+
+from ui.components import ProgressCard
 
 
 class XocdPublishProgress(QDialog):
@@ -32,9 +33,9 @@ class XocdPublishProgress(QDialog):
         self.detail_label.setWordWrap(True)
         root.addWidget(self.detail_label)
 
-        self.progress = QProgressBar(self)
-        self.progress.setRange(0, 7)
-        self.progress.setValue(0)
+        self.progress = ProgressCard(self)
+        self.progress.set_progress(0)
+        self.progress.set_stage("Stage 0 of 7")
         root.addWidget(self.progress)
 
         self.log = QPlainTextEdit(self)
@@ -58,14 +59,14 @@ class XocdPublishProgress(QDialog):
         root.addLayout(buttons)
 
     def set_stage(self, number: int, title: str, detail: str = "") -> None:
-        self.progress.setValue(number)
+        self.progress.set_progress(number * 100 // 7)
+        self.progress.set_stage(f"Stage {number} of 7")
+        self.progress.set_operation(title)
         self.stage_label.setText(title)
         self.detail_label.setText(detail)
 
     def set_busy(self, busy: bool) -> None:
-        self.progress.setRange(0, 0 if busy else 7)
-        if not busy:
-            self.progress.setValue(min(self.progress.value(), 7))
+        self.progress.set_indeterminate(busy)
 
     def append_output(self, text: str) -> None:
         value = (text or "").replace("\r", "")
@@ -82,13 +83,15 @@ class XocdPublishProgress(QDialog):
 
     def complete(self, message: str) -> None:
         self.set_busy(False)
-        self.progress.setValue(7)
+        self.progress.set_progress(100)
+        self.progress.set_operation("XOCD publish completed")
         self.stage_label.setText("XOCD publish completed")
         self.detail_label.setText(message)
         self.close_button.setEnabled(True)
 
     def fail(self, message: str) -> None:
         self.set_busy(False)
+        self.progress.set_operation("XOCD publish stopped")
         self.stage_label.setText("XOCD publish stopped")
         self.detail_label.setText(message)
         self.close_button.setEnabled(True)
