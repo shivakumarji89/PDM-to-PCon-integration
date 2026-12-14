@@ -34,6 +34,7 @@ class ExportRunner(QObject):
         self._popup: ProgressDialog | None = None
         self._task: ReportedTask | None = None
         self._reporter = None
+        self._title = "Export"
 
     @property
     def busy(self) -> bool:
@@ -44,6 +45,7 @@ class ExportRunner(QObject):
         if self._claimed:
             return False
         self._claimed = True
+        self._title = str(title or "Export")
         if popup:
             self._popup = ProgressDialog(self._owner)
             self._popup.set_title(title)
@@ -97,7 +99,7 @@ class ExportRunner(QObject):
         task = ReportedTask(self._owner)
         self._task = task
         self._reporter = task.reporter
-        task.reporter.begin(1, title=getattr(self._popup, "_title", "") or "Export")
+        task.reporter.begin(1, title=self._title)
         task.reporter.set_indeterminate(True)
         if self._popup is not None:
             self._popup.bind(task.reporter)
