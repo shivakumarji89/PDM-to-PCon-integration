@@ -385,9 +385,8 @@ class ProductPage(BasePage):
 
         self._reset_display()
         self._update_explorer_view()
-        # Product Explorer is search-first: do not fetch/cache the full catalogue
-        # when the page opens. Results are requested from PDM only after a query.
-        self._clear_explorer_results()
+        # Populate the default navigator hierarchy on open.
+        self._load_navigator()
 
     # -- UI construction ---------------------------------------------------
     def _build_top_section(self) -> QWidget:
@@ -1082,10 +1081,9 @@ class ProductPage(BasePage):
     # -- search ------------------------------------------------------------
     def _on_search_text_changed(self, text: str) -> None:
         if not text.strip():
-            # Clearing search returns to the empty search-first state. Never
-            # restore the full-catalogue navigator.
+            # Cleared: restore the default navigator hierarchy in place.
             self._debounce.stop()
-            self._clear_explorer_results()
+            self._show_navigator()
             return
         # Debounce BOTH the live filter and the PDM search - filtering the full
         # hierarchy is expensive, so it must not run on every keystroke.
@@ -1096,7 +1094,7 @@ class ProductPage(BasePage):
         PDM when the hierarchy is not loaded yet."""
         text_s = self._search_input.text().strip()
         if not text_s:
-            self._clear_explorer_results()
+            self._show_navigator()
             return
         if self._tree.topLevelItemCount() == 0:
             self._run_search()
@@ -1199,21 +1197,21 @@ class ProductPage(BasePage):
         self._pool.start(worker)
 
     def reload_workflow(self) -> None:
-        """Return to the empty search-first explorer state."""
-        self._clear_explorer_results()
+        """Reload the hierarchy from the local cache without querying PDM."""
+        self._load_navigator(force_refresh=False)
 
     def refresh_pdm(self) -> None:
-        """Clear stale search results; the next query retrieves current PDM data."""
-        self._clear_explorer_results()
+        """Explicitly fetch the latest product hierarchy from PDM."""
+        self._on_refresh_hierarchy()
 
     def _on_refresh_hierarchy(self) -> None:
-        self._clear_explorer_results()
+        # The button always re-syncs from PDM and rewrites the local cache.
+        self._load_navigator(force_refresh=True)
 
     def reload_products(self) -> None:
-        """Clear product results after a database switch; search uses new PDM source."""
-        self._navigator_products = []
-        self._navigator_grouped = None
-        self._clear_explorer_results()
+        """Re-sync the product hierarchy from the currently selected PDM
+        database (used after switching databases)."""
+        self._load_navigator(force_refresh=True)
 
     def reset_for_database_switch(self) -> None:
         """Drop the loaded product/snapshot and re-sync the hierarchy from the
@@ -1249,14 +1247,23 @@ class ProductPage(BasePage):
                 f"Product hierarchy unavailable: {message}"
             )
 
-    def _clear_explorer_results(self) -> None:
-        """Return the explorer to its empty state without querying the catalogue."""
-        self._tree.clear()
-        self._results = []
-        self._category_products.clear()
-        self._materialized.clear()
-        self._update_explorer_view()
-        self._search_status.setText("Enter a product code, name or article number to search PDM.")
+    def _show_navigator(self) -> None:
+        """Show the default navigator hierarchy, reusing the existing tree and
+        the existing result-population logic. Loads it first if needed.
+
+        The navigator opens collapsed to its top-level catalogues; categories
+        and products expand on user interaction."""
+        if self._navigator_products:
+            self._populate_results(
+                self._navigator_products, expand=False, lazy=True,
+                grouped=self._navigator_grouped,
+            )
+            self._search_status.setText(
+                f"Browsing {len(self._navigator_products)} products. "
+                "Type to filter the hierarchy."
+            )
+        elif not self._navigator_loading:
+            self._load_navigator()
 
     def _run_search(self) -> None:
         self._debounce.stop()
