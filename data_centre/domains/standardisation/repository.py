@@ -18,7 +18,7 @@ def _now() -> str:
 
 
 def _comparison_key(value: str) -> str:
-    return re.sub(r"\\s+", " ", str(value).strip()).casefold()
+    return re.sub(r"\s+", " ", str(value).strip()).casefold()
 
 
 class StandardisationRepository:
@@ -191,8 +191,10 @@ class StandardisationRepository:
             mapped = int(connection.execute(
                 "SELECT COUNT(*) FROM raw_source_standard_mappings"
             ).fetchone()[0])
-            active = int(connection.execute(
-                "SELECT COUNT(*) FROM raw_option_value_inventory WHERE is_active=1"
+            unmapped_active = int(connection.execute(
+                """SELECT COUNT(*) FROM raw_option_value_inventory s
+                LEFT JOIN raw_source_standard_mappings r ON r.source_key=s.source_key
+                WHERE s.is_active=1 AND r.source_key IS NULL"""
             ).fetchone()[0])
         counts = {row["status"]: int(row["count"]) for row in standards}
         return {
@@ -200,5 +202,5 @@ class StandardisationRepository:
             "approved": counts.get("approved", 0),
             "archived": counts.get("archived", 0),
             "mapped_occurrences": mapped,
-            "unmapped_active_occurrences": max(0, active - mapped),
+            "unmapped_active_occurrences": unmapped_active,
         }
