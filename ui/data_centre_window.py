@@ -1095,6 +1095,7 @@ class DataCentreWindow(QDialog):
         self.tabs.addTab(self._overview_tab(), "Overview")
         self.tabs.addTab(self._master_tab(), "Text Master")
         self.tabs.addTab(self._raw_inventory_tab(), "Raw Option & Value")
+        self.tabs.addTab(self._global_review_tab(), "Global Review")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
@@ -1409,6 +1410,235 @@ class DataCentreWindow(QDialog):
             f"Exported {len(records):,} occurrence(s) to:\\n{path}",
         )
 
+    def _global_review_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel(
+            "Explore exact text groups across the raw inventory. Counts are analytical only; "
+            "all original source occurrences and relationships remain unchanged."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(note)
+
+        filters = QHBoxLayout()
+        self.review_category = QComboBox()
+        self.review_category.addItem("Property Name", "property_name")
+        self.review_category.addItem("Option Name", "option_name")
+        self.review_category.addItem("Option Value", "option_value")
+        self.review_search = QLineEdit()
+        self.review_search.setPlaceholderText("Search exact text groups...")
+        self.review_search.returnPressed.connect(self.refresh_global_review)
+        self.review_active = QComboBox()
+        self.review_active.addItem("Active occurrences", True)
+        self.review_active.addItem("All occurrences", False)
+        apply_button = QPushButton("Apply")
+        apply_button.clicked.connect(self.refresh_global_review)
+        self.review_category.currentIndexChanged.connect(self.refresh_global_review)
+        self.review_active.currentIndexChanged.connect(self.refresh_global_review)
+        for widget in (self.review_category, self.review_search, self.review_active, apply_button):
+            filters.addWidget(widget, 1)
+        layout.addLayout(filters)
+
+        self.review_summary = QLabel("No grouped text loaded.")
+        self.review_summary.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(self.review_summary)
+
+        group_label = QLabel("Global Text Groups")
+        group_label.setFont(theme.font("section_header"))
+        layout.addWidget(group_label)
+        self.review_groups = QTableWidget(0, 5)
+        self.review_groups.setHorizontalHeaderLabels([
+            "Raw Text", "Occurrences", "Series", "Articles", "Property Relationships",
+        ])
+        self.review_groups.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.review_groups.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.review_groups.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.review_groups.verticalHeader().setVisible(False)
+        standardize_table(self.review_groups, settings_key="data_centre_global_review_groups")
+        self.review_groups.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.review_groups.setColumnWidth(0, 320)
+        self.review_groups.itemSelectionChanged.connect(self.refresh_review_occurrences)
+        layout.addWidget(self.review_groups, 2)
+
+        group_paging = QHBoxLayout()
+        self.review_group_previous = QPushButton("Previous 500 Groups")
+        self.review_group_previous.clicked.connect(self._previous_review_group_page)
+        self.review_group_page_label = QLabel("No groups")
+        self.review_group_next = QPushButton("Next 500 Groups")
+        self.review_group_next.clicked.connect(self._next_review_group_page)
+        group_paging.addWidget(self.review_group_previous)
+        group_paging.addWidget(self.review_group_page_label, 1)
+        group_paging.addWidget(self.review_group_next)
+        layout.addLayout(group_paging)
+
+        occurrence_label = QLabel("Source Occurrences for Selected Text")
+        occurrence_label.setFont(theme.font("section_header"))
+        layout.addWidget(occurrence_label)
+        self.review_occurrences = QTableWidget(0, 8)
+        self.review_occurrences.setHorizontalHeaderLabels([
+            "Manufacturer", "Program", "Series", "Article", "Property Class",
+            "Property ID", "Option ID", "Option Value",
+        ])
+        self.review_occurrences.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.review_occurrences.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.review_occurrences.verticalHeader().setVisible(False)
+        standardize_table(self.review_occurrences, settings_key="data_centre_global_review_occurrences")
+        self.review_occurrences.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        layout.addWidget(self.review_occurrences, 2)
+
+        occurrence_paging = QHBoxLayout()
+        self.review_occurrence_previous = QPushButton("Previous 500 Occurrences")
+        self.review_occurrence_previous.clicked.connect(self._previous_review_occurrence_page)
+        self.review_occurrence_page_label = QLabel("Select a text group to inspect its source rows")
+        self.review_occurrence_next = QPushButton("Next 500 Occurrences")
+        self.review_occurrence_next.clicked.connect(self._next_review_occurrence_page)
+        occurrence_paging.addWidget(self.review_occurrence_previous)
+        occurrence_paging.addWidget(self.review_occurrence_page_label, 1)
+        occurrence_paging.addWidget(self.review_occurrence_next)
+        layout.addLayout(occurrence_paging)
+
+        self._review_group_page = 0
+        self._review_occurrence_page = 0
+        self._review_selected_text = None
+        self._review_page_size = 500
+        return page
+
+    def _previous_review_group_page(self):
+        if self._review_group_page > 0:
+            self._review_group_page -= 1
+            self.refresh_global_review()
+
+    def _next_review_group_page(self):
+        self._review_group_page += 1
+        self.refresh_global_review()
+
+    def _previous_review_occurrence_page(self):
+        if self._review_occurrence_page > 0:
+            self._review_occurrence_page -= 1
+            self.refresh_review_occurrences()
+
+    def _next_review_occurrence_page(self):
+        self._review_occurrence_page += 1
+        self.refresh_review_occurrences()
+
+    def refresh_global_review(self, *_):
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        category = self.review_category.currentData()
+        active_only = bool(self.review_active.currentData())
+        offset = self._review_group_page * self._review_page_size
+        result = repository.list_grouped_text(
+            category=category, search=self.review_search.text().strip(),
+            limit=self._review_page_size, offset=offset, active_only=active_only,
+        )
+        total = result["total"]
+        if total and offset >= total:
+            self._review_group_page = max(0, (total - 1) // self._review_page_size)
+            offset = self._review_group_page * self._review_page_size
+            result = repository.list_grouped_text(
+                category=category, search=self.review_search.text().strip(),
+                limit=self._review_page_size, offset=offset, active_only=active_only,
+            )
+            total = result["total"]
+        self.review_groups.setSortingEnabled(False)
+        self.review_groups.setRowCount(0)
+        for record in result["rows"]:
+            row = self.review_groups.rowCount()
+            self.review_groups.insertRow(row)
+            values = [
+                record["text_value"], record["occurrence_count"], record["series_count"],
+                record["article_count"], record["property_count"],
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, record["text_value"])
+                self.review_groups.setItem(row, column, item)
+        self.review_groups.setSortingEnabled(True)
+        start = offset + 1 if total else 0
+        end = min(offset + len(result["rows"]), total)
+        self.review_group_page_label.setText(f"Showing {start:,}–{end:,} of {total:,} text groups")
+        self.review_group_previous.setEnabled(self._review_group_page > 0)
+        self.review_group_next.setEnabled(end < total)
+        self.review_summary.setText(
+            f"{total:,} distinct text groups in this view · Grouped by exact source text · "
+            f"{'Active only' if active_only else 'Including inactive'}"
+        )
+        if self._review_selected_text:
+            self.review_groups.clearSelection()
+            for row in range(self.review_groups.rowCount()):
+                item = self.review_groups.item(row, 0)
+                if item and item.data(Qt.ItemDataRole.UserRole) == self._review_selected_text:
+                    self.review_groups.selectRow(row)
+                    return
+        if self.review_groups.rowCount():
+            self.review_groups.selectRow(0)
+        else:
+            self._review_selected_text = None
+            self.refresh_review_occurrences()
+
+    def refresh_review_occurrences(self):
+        rows = self.review_groups.selectionModel().selectedRows()
+        if rows:
+            item = self.review_groups.item(rows[0].row(), 0)
+            selected_text = item.data(Qt.ItemDataRole.UserRole) if item else None
+        else:
+            selected_text = None
+        if selected_text != self._review_selected_text:
+            self._review_selected_text = selected_text
+            self._review_occurrence_page = 0
+        if not selected_text:
+            self.review_occurrences.setRowCount(0)
+            self.review_occurrence_page_label.setText("Select a text group to inspect its source rows")
+            self.review_occurrence_previous.setEnabled(False)
+            self.review_occurrence_next.setEnabled(False)
+            return
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        active_only = bool(self.review_active.currentData())
+        result = repository.list_text_occurrences(
+            category=self.review_category.currentData(), text_value=selected_text,
+            limit=self._review_page_size,
+            offset=self._review_occurrence_page * self._review_page_size,
+            active_only=active_only,
+        )
+        total = result["total"]
+        if total and self._review_occurrence_page * self._review_page_size >= total:
+            self._review_occurrence_page = max(0, (total - 1) // self._review_page_size)
+            result = repository.list_text_occurrences(
+                category=self.review_category.currentData(), text_value=selected_text,
+                limit=self._review_page_size,
+                offset=self._review_occurrence_page * self._review_page_size,
+                active_only=active_only,
+            )
+        self.review_occurrences.setSortingEnabled(False)
+        self.review_occurrences.setRowCount(0)
+        for record in result["rows"]:
+            row = self.review_occurrences.rowCount()
+            self.review_occurrences.insertRow(row)
+            values = [
+                record["manufacturer"], record["program"], record["series_name"],
+                record["article_nr"], record["property_class_id"], record["property_id"],
+                record["option_id"], record["option_value"],
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value or ""))
+                item.setToolTip(
+                    f"{value or ''}\nProperty: {record['property_name']} ({record['property_text_id']})"
+                    f"\nOption: {record['option_name']} ({record['option_text_id']})"
+                    f"\nValue ID: {record['option_value_id']} · Text ID: {record['option_value_text_id']}"
+                    f"\nSource: {record['source_path']}\nSource key: {record['source_key']}"
+                )
+                self.review_occurrences.setItem(row, column, item)
+        self.review_occurrences.setSortingEnabled(True)
+        start = self._review_occurrence_page * self._review_page_size + 1
+        end = min(self._review_occurrence_page * self._review_page_size + len(result["rows"]), total)
+        self.review_occurrence_page_label.setText(
+            f"{selected_text} · Showing {start:,}–{end:,} of {total:,} occurrences"
+        )
+        self.review_occurrence_previous.setEnabled(self._review_occurrence_page > 0)
+        self.review_occurrence_next.setEnabled(end < total)
+
     def _scan_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1520,6 +1750,7 @@ class DataCentreWindow(QDialog):
             self.refresh_overview()
             self.refresh_entries()
             self.refresh_raw_inventory()
+            self.refresh_global_review()
             self.refresh_scan_runs()
             self.refresh_audit()
         except Exception as error:
