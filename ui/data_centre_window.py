@@ -25,6 +25,7 @@ from data_centre.domains.text_master import (
     TextCategory, TextMasterService, TextMasterStatus,
 )
 from data_centre.storage.database import DataCentreDatabase
+from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
 from ui import theme
 from ui.components.metric import MetricTile
 from ui.widgets.data_table import standardize_table
@@ -1089,6 +1090,7 @@ class DataCentreWindow(QDialog):
         self.tabs = QTabWidget(self)
         self.tabs.addTab(self._overview_tab(), "Overview")
         self.tabs.addTab(self._master_tab(), "Text Master")
+        self.tabs.addTab(self._raw_inventory_tab(), "Raw Option & Value")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
@@ -1182,6 +1184,132 @@ class DataCentreWindow(QDialog):
         layout.addLayout(buttons)
         self._update_actions()
         return page
+
+    def _raw_inventory_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+
+        self.raw_inventory_summary = QLabel("Loading raw inventory statistics...")
+        self.raw_inventory_summary.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(self.raw_inventory_summary)
+
+        filters = QHBoxLayout()
+        self.raw_search = QLineEdit()
+        self.raw_search.setPlaceholderText("Search property, option, value or article...")
+        self.raw_search.returnPressed.connect(self.refresh_raw_inventory)
+        self.raw_manufacturer_filter = QLineEdit()
+        self.raw_manufacturer_filter.setPlaceholderText("Manufacturer (exact)")
+        self.raw_program_filter = QLineEdit()
+        self.raw_program_filter.setPlaceholderText("Program (exact)")
+        self.raw_series_filter = QLineEdit()
+        self.raw_series_filter.setPlaceholderText("Series ID (exact)")
+        self.raw_active_filter = QComboBox()
+        self.raw_active_filter.addItem("Active records", True)
+        self.raw_active_filter.addItem("All records", False)
+        self.raw_active_filter.currentIndexChanged.connect(self.refresh_raw_inventory)
+        search_button = QPushButton("Apply Filters")
+        search_button.clicked.connect(self.refresh_raw_inventory)
+        for widget in (
+            self.raw_search, self.raw_manufacturer_filter, self.raw_program_filter,
+            self.raw_series_filter, self.raw_active_filter, search_button,
+        ):
+            filters.addWidget(widget, 1)
+        layout.addLayout(filters)
+
+        self.raw_inventory_table = QTableWidget(0, 14)
+        self.raw_inventory_table.setHorizontalHeaderLabels([
+            "Manufacturer", "Program", "Series", "Series ID", "Article",
+            "Property Class ID", "Property ID", "Property Text ID", "Property Name",
+            "Option ID", "Option Text ID", "Option Name", "Value Text ID", "Option Value",
+        ])
+        self.raw_inventory_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.raw_inventory_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.raw_inventory_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.raw_inventory_table.setWordWrap(False)
+        self.raw_inventory_table.verticalHeader().setVisible(False)
+        standardize_table(self.raw_inventory_table, settings_key="data_centre_raw_option_value_inventory")
+        self.raw_inventory_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        layout.addWidget(self.raw_inventory_table, 1)
+
+        paging = QHBoxLayout()
+        self.raw_previous_button = QPushButton("Previous 500")
+        self.raw_previous_button.clicked.connect(self._previous_raw_inventory_page)
+        self.raw_page_label = QLabel("No records")
+        self.raw_next_button = QPushButton("Next 500")
+        self.raw_next_button.clicked.connect(self._next_raw_inventory_page)
+        paging.addWidget(self.raw_previous_button)
+        paging.addWidget(self.raw_page_label, 1)
+        paging.addWidget(self.raw_next_button)
+        layout.addLayout(paging)
+        self._raw_inventory_page = 0
+        self._raw_inventory_page_size = 500
+        return page
+
+    def _previous_raw_inventory_page(self):
+        if self._raw_inventory_page > 0:
+            self._raw_inventory_page -= 1
+            self.refresh_raw_inventory()
+
+    def _next_raw_inventory_page(self):
+        self._raw_inventory_page += 1
+        self.refresh_raw_inventory()
+
+    def refresh_raw_inventory(self, *_):
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        stats = repository.statistics()
+        self.raw_inventory_summary.setText(
+            f"Total occurrences: {stats['total']:,}   |   Active: {stats['active']:,}   |   "
+            f"Inactive: {stats['inactive']:,}   |   Series: {stats['series']:,}"
+        )
+        offset = self._raw_inventory_page * self._raw_inventory_page_size
+        result = repository.list_page(
+            limit=self._raw_inventory_page_size,
+            offset=offset,
+            search=self.raw_search.text().strip(),
+            manufacturer=self.raw_manufacturer_filter.text().strip(),
+            program=self.raw_program_filter.text().strip(),
+            series_id=self.raw_series_filter.text().strip(),
+            active_only=bool(self.raw_active_filter.currentData()),
+        )
+        total = result["total"]
+        if total and offset >= total:
+            self._raw_inventory_page = max(0, (total - 1) // self._raw_inventory_page_size)
+            offset = self._raw_inventory_page * self._raw_inventory_page_size
+            result = repository.list_page(
+                limit=self._raw_inventory_page_size,
+                offset=offset,
+                search=self.raw_search.text().strip(),
+                manufacturer=self.raw_manufacturer_filter.text().strip(),
+                program=self.raw_program_filter.text().strip(),
+                series_id=self.raw_series_filter.text().strip(),
+                active_only=bool(self.raw_active_filter.currentData()),
+            )
+            total = result["total"]
+        self.raw_inventory_table.setSortingEnabled(False)
+        self.raw_inventory_table.setRowCount(0)
+        columns = (
+            "manufacturer", "program", "series_name", "series_id", "article_nr",
+            "property_class_id", "property_id", "property_text_id", "property_name",
+            "option_id", "option_text_id", "option_name", "option_value_text_id", "option_value",
+        )
+        for record in result["rows"]:
+            row = self.raw_inventory_table.rowCount()
+            self.raw_inventory_table.insertRow(row)
+            for column, key in enumerate(columns):
+                item = QTableWidgetItem(str(record.get(key) or ""))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, record["source_key"])
+                item.setToolTip(str(record.get(key) or ""))
+                self.raw_inventory_table.setItem(row, column, item)
+        self.raw_inventory_table.setSortingEnabled(True)
+        start = offset + 1 if total else 0
+        end = min(offset + len(result["rows"]), total)
+        self.raw_page_label.setText(
+            f"Showing {start:,}–{end:,} of {total:,} occurrences"
+        )
+        self.raw_previous_button.setEnabled(self._raw_inventory_page > 0)
+        self.raw_next_button.setEnabled(end < total)
 
     def _scan_tab(self):
         page = QWidget()
@@ -1293,6 +1421,7 @@ class DataCentreWindow(QDialog):
         try:
             self.refresh_overview()
             self.refresh_entries()
+            self.refresh_raw_inventory()
             self.refresh_scan_runs()
             self.refresh_audit()
         except Exception as error:
