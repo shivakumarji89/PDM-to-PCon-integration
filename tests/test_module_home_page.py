@@ -259,7 +259,8 @@ def test_relation_export_action_is_restored_if_detached_from_shared_header(app):
         page.header._actions.removeWidget(button)
         assert page.header._actions.indexOf(button) < 0
 
-        window._configure_maintenance_page_actions(tuple(window._manager.steps))
+        from core.modules import module_workflows
+        window._configure_maintenance_page_actions(module_workflows(WorkbenchModule.MAINTENANCE))
         assert page.header._actions.indexOf(button) >= 0
         assert button.text() == "Export MDB"
     finally:
