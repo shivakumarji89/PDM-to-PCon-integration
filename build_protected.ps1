@@ -1,84 +1,61 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("standalone", "onefile")]
-    [string]$Mode = "standalone"
+    [string]$SigningKey = "$env:USERPROFILE\MKReleaseKeys\mk_workbench_ed25519_private.pem",
+    [string]$ExpiryDate = ""
 )
 
 $ErrorActionPreference = "Stop"
-# Protected release build: generated binaries are validated by the dedicated GitHub Actions workflow.
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
-if (-not (Test-Path "main.py")) {
-    throw "Run this script from the repository checkout; main.py was not found."
-}
-if (-not (Test-Path "resources/millerknoll.ico")) {
-    throw "Application icon is missing: resources/millerknoll.ico"
-}
+if (-not (Test-Path "main.py")) { throw "Run this script from the repository root; main.py was not found." }
+if (-not (Test-Path "MK_Workbench_Phase4.spec")) { throw "PyInstaller spec is missing." }
+if (-not (Test-Path "resources/millerknoll.ico")) { throw "Application icon is missing." }
 
 $Python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $Python) { throw "Python 3.12 x64 is required." }
+python -c "import sys, struct; assert sys.version_info[:2] == (3, 12) and struct.calcsize('P') * 8 == 64"
+if ($LASTEXITCODE -ne 0) { throw "Use 64-bit Python 3.12." }
 
-python -c "import sys; assert sys.version_info >= (3, 12) and sys.version_info < (3, 13), 'Use Python 3.12.x for release builds'"
-if ($LASTEXITCODE -ne 0) { throw "Unsupported Python version. Use Python 3.12.x." }
-
-python -c "import nuitka, PySide6, pyodbc"
+python -c "import PyInstaller, cryptography, PySide6, pyodbc"
 if ($LASTEXITCODE -ne 0) {
-    throw "Build dependencies are missing. Run: python -m pip install -r requirements.txt -r requirements-protected-build.txt"
+    throw "Install requirements.txt, requirements-build.txt and requirements-protected-build.txt first."
 }
 
-$OutputDir = Join-Path $Root "build/nuitka/$Mode"
-New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-
-$Arguments = @(
-    "--enable-plugin=pyside6",
-    "--include-qt-plugins=platforms",
-    "--windows-console-mode=disable",
-    "--windows-icon-from-ico=resources/millerknoll.ico",
-    "--include-data-dir=resources=resources",
-    "--include-data-dir=assets=assets",
-    "--include-package=ai",
-    "--include-package=core",
-    "--include-package=data_centre",
-    "--include-package=models",
-    "--include-package=repositories",
-    "--include-package=services",
-    "--include-package=ui",
-    "--include-package=utils",
-    "--include-package=workflow",
-    "--include-package=repo_sync_agent",
-    "--include-module=pyodbc",
-    "--output-dir=$OutputDir",
-    "--output-filename=MK_Product_Workbench.exe",
-    "--assume-yes-for-downloads",
-    "main.py"
-)
-
-if ($Mode -eq "standalone") {
-    $Arguments = @("--standalone") + $Arguments
-} else {
-    $Arguments = @("--onefile") + $Arguments
+if (-not (Test-Path -LiteralPath $SigningKey -PathType Leaf)) {
+    throw "Signing private key not found: $SigningKey. Generate it once with scripts/package_expiry.py generate-key and keep it outside the repository."
+}
+if (-not (Test-Path "release_keys/release_public_key.pem")) {
+    throw "Public verification key missing: release_keys/release_public_key.pem. Generate the key pair before building."
 }
 
-Write-Host "Building MK Product Workbench ($Mode) with Nuitka..." -ForegroundColor Cyan
-& python -m nuitka @Arguments
-if ($LASTEXITCODE -ne 0) {
-    throw "Nuitka build failed with exit code $LASTEXITCODE."
+if ([string]::IsNullOrWhiteSpace($ExpiryDate)) {
+    $ExpiryDate = (Get-Date).Date.AddYears(1).ToString("yyyy-MM-dd")
 }
+try { [DateTime]::ParseExact($ExpiryDate, "yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture) | Out-Null }
+catch { throw "ExpiryDate must use YYYY-MM-DD." }
 
-if ($Mode -eq "standalone") {
-    $Exe = Join-Path $OutputDir "main.dist/MK_Product_Workbench.exe"
-} else {
-    $Exe = Join-Path $OutputDir "MK_Product_Workbench.exe"
-}
-if (-not (Test-Path $Exe)) {
-    $Candidates = @(Get-ChildItem -Path $OutputDir -Filter "MK_Product_Workbench.exe" -File -Recurse -ErrorAction SilentlyContinue)
-    if ($Candidates.Count -eq 1) { $Exe = $Candidates[0].FullName }
-    else { throw "Build completed without one unambiguous executable under: $OutputDir" }
-}
-if ((Get-Item $Exe).Length -le 0) {
-    throw "The generated executable is empty."
-}
+Write-Host "Signing package expiry: $ExpiryDate" -ForegroundColor Cyan
+python scripts/package_expiry.py sign --private-key "$SigningKey" --expiry-date "$ExpiryDate" --output "release/package_expiry.json"
+if ($LASTEXITCODE -ne 0) { throw "Could not sign package expiry metadata." }
 
-Write-Host "Build verified: $Exe" -ForegroundColor Green
-Write-Host "Note: Microsoft ODBC Driver for SQL Server must be installed on target PCs."
+$Scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("MK_Workbench_Release-" + [Guid]::NewGuid().ToString("N"))
+$Work = Join-Path $Scratch "work"
+$Dist = Join-Path $Scratch "dist"
+New-Item -ItemType Directory -Force -Path $Work, $Dist | Out-Null
+
+Write-Host "Building the previous PyInstaller single-file EXE process..." -ForegroundColor Cyan
+& python -m PyInstaller --noconfirm --clean --workpath $Work --distpath $Dist ".\MK_Workbench_Phase4.spec"
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
+
+$Exe = Join-Path $Dist "MK_Product_Workbench.exe"
+if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "Expected executable was not produced: $Exe" }
+if ((Get-Item -LiteralPath $Exe).Length -le 0) { throw "Generated executable is empty." }
+
+$PublishDir = Join-Path $Root "dist"
+New-Item -ItemType Directory -Force -Path $PublishDir | Out-Null
+$Published = Join-Path $PublishDir "MK_Product_Workbench.exe"
+Copy-Item -LiteralPath $Exe -Destination $Published -Force
+
+Write-Host "BUILD COMPLETE: $Published" -ForegroundColor Green
+Write-Host "Package expires after $ExpiryDate. Microsoft ODBC Driver for SQL Server remains a machine-level dependency." -ForegroundColor Yellow
