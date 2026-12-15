@@ -1097,6 +1097,7 @@ class DataCentreWindow(QDialog):
         self.tabs.addTab(self._master_tab(), "Text Master")
         self.tabs.addTab(self._raw_inventory_tab(), "Raw Option & Value")
         self.tabs.addTab(self._global_review_tab(), "Global Review")
+        self.tabs.addTab(self._inventory_analysis_tab(), "Inventory Analysis")
         self.tabs.addTab(self._standardisation_tab(), "Standardisation")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
@@ -1744,6 +1745,125 @@ class DataCentreWindow(QDialog):
         self.review_occurrence_previous.setEnabled(self._review_occurrence_page > 0)
         self.review_occurrence_next.setEnabled(end < total)
 
+    def _inventory_analysis_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel('Read-only analysis of collected raw occurrences. Candidate groups are not duplicates by definition and are never merged or modified here.')
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.analysis_overview_label = QLabel('Loading inventory analysis...')
+        self.analysis_overview_label.setWordWrap(True)
+        layout.addWidget(self.analysis_overview_label)
+        filters = QHBoxLayout()
+        self.analysis_category = QComboBox()
+        self.analysis_category.addItem('Option Value','option_value')
+        self.analysis_category.addItem('Property Name','property_name')
+        self.analysis_category.addItem('Option Name','option_name')
+        self.analysis_pattern = QComboBox()
+        self.analysis_pattern.addItem('Exact repeated text','exact_duplicates')
+        self.analysis_pattern.addItem('Case / spacing variants','case_spacing_variants')
+        self.analysis_pattern.addItem('Text used in multiple relationships','multi_relationship')
+        self.analysis_search = QLineEdit()
+        self.analysis_search.setPlaceholderText('Filter candidate text...')
+        self.analysis_search.returnPressed.connect(self.refresh_inventory_analysis)
+        self.analysis_active = QComboBox()
+        self.analysis_active.addItem('Active occurrences',True)
+        self.analysis_active.addItem('All occurrences',False)
+        apply = QPushButton('Analyse')
+        apply.clicked.connect(self.refresh_inventory_analysis)
+        self.analysis_category.currentIndexChanged.connect(self.refresh_inventory_analysis)
+        self.analysis_pattern.currentIndexChanged.connect(self.refresh_inventory_analysis)
+        self.analysis_active.currentIndexChanged.connect(self.refresh_inventory_analysis)
+        for widget in (self.analysis_category,self.analysis_pattern,self.analysis_search,self.analysis_active,apply): filters.addWidget(widget,1)
+        layout.addLayout(filters)
+        self.analysis_table = QTableWidget(0,6)
+        self.analysis_table.setHorizontalHeaderLabels(['Candidate Text','Occurrences','Series','Articles','Variants / Relationships','Review Note'])
+        self.analysis_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.analysis_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.analysis_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.analysis_table.verticalHeader().setVisible(False)
+        standardize_table(self.analysis_table,settings_key='data_centre_inventory_analysis')
+        self.analysis_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.analysis_table.setColumnWidth(0,300)
+        self.analysis_table.itemSelectionChanged.connect(self.show_inventory_analysis_detail)
+        layout.addWidget(self.analysis_table,1)
+        self.analysis_detail = QLabel('Select a candidate group to inspect its variants or relationship count.')
+        self.analysis_detail.setWordWrap(True)
+        layout.addWidget(self.analysis_detail)
+        paging = QHBoxLayout()
+        self.analysis_previous = QPushButton('Previous 500')
+        self.analysis_previous.clicked.connect(self._previous_analysis_page)
+        self.analysis_page_label = QLabel('No candidates')
+        self.analysis_next = QPushButton('Next 500')
+        self.analysis_next.clicked.connect(self._next_analysis_page)
+        paging.addWidget(self.analysis_previous); paging.addWidget(self.analysis_page_label,1); paging.addWidget(self.analysis_next)
+        layout.addLayout(paging)
+        self._analysis_page = 0
+        self._analysis_page_size = 500
+        self._analysis_rows = []
+        return page
+
+    def _previous_analysis_page(self):
+        if self._analysis_page > 0:
+            self._analysis_page -= 1
+            self.refresh_inventory_analysis()
+
+    def _next_analysis_page(self):
+        self._analysis_page += 1
+        self.refresh_inventory_analysis()
+
+    def refresh_inventory_analysis(self, *_):
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        overview = repository.analysis_overview(active_only=bool(self.analysis_active.currentData()))
+        self.analysis_overview_label.setText(
+            f"Occurrences: {overview['occurrences']:,} | Series: {overview['series_count']:,} | "
+            f"Exact repeated text groups: {overview['exact_duplicate_text_groups']:,} | "
+            f"Case/spacing candidate groups: {overview['case_spacing_variant_groups']:,} | "
+            f"Multi-relationship text groups: {overview['multi_relationship_text_groups']:,}\n"
+            f"Blank property names: {overview['blank_property_names']:,} | "
+            f"Blank option names: {overview['blank_option_names']:,} | "
+            f"Blank option values: {overview['blank_option_values']:,} | "
+            f"Missing property IDs: {overview['missing_property_ids']:,} | "
+            f"Missing option IDs: {overview['missing_option_ids']:,}"
+        )
+        offset = self._analysis_page * self._analysis_page_size
+        result = repository.list_analysis_groups(pattern=self.analysis_pattern.currentData(), category=self.analysis_category.currentData(), search=self.analysis_search.text().strip(), limit=self._analysis_page_size, offset=offset, active_only=bool(self.analysis_active.currentData()))
+        total = result['total']
+        if total and offset >= total:
+            self._analysis_page = max(0,(total-1)//self._analysis_page_size)
+            offset = self._analysis_page * self._analysis_page_size
+            result = repository.list_analysis_groups(pattern=self.analysis_pattern.currentData(), category=self.analysis_category.currentData(), search=self.analysis_search.text().strip(), limit=self._analysis_page_size, offset=offset, active_only=bool(self.analysis_active.currentData()))
+        self._analysis_rows = result['rows']
+        self.analysis_table.setRowCount(0)
+        for record in self._analysis_rows:
+            row = self.analysis_table.rowCount(); self.analysis_table.insertRow(row)
+            extra = record.get('variant_count',record.get('relationship_count','—'))
+            values = [record['text_value'],record['occurrence_count'],record['series_count'],record['article_count'],extra,'Review context before treating as an error']
+            for col,value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if col == 0: item.setData(Qt.ItemDataRole.UserRole,record['group_key'])
+                self.analysis_table.setItem(row,col,item)
+        start = offset+1 if total else 0
+        end = min(offset+len(self._analysis_rows),total)
+        self.analysis_page_label.setText(f'Showing {start:,}–{end:,} of {total:,} candidate groups')
+        self.analysis_previous.setEnabled(self._analysis_page>0)
+        self.analysis_next.setEnabled(end<total)
+        if self._analysis_rows: self.analysis_table.selectRow(0)
+        else: self.analysis_detail.setText('No candidate groups found for the selected filters.')
+
+    def show_inventory_analysis_detail(self):
+        selected = self.analysis_table.selectionModel().selectedRows()
+        if not selected: return
+        record = self._analysis_rows[selected[0].row()]
+        pattern = self.analysis_pattern.currentData()
+        if pattern == 'case_spacing_variants':
+            detail = 'Exact source variants: ' + ' | '.join(f"{item['source_text']!r} ({item['occurrences']:,})" for item in record.get('variants',[]))
+        elif pattern == 'multi_relationship':
+            detail = f"This exact text appears across {record.get('relationship_count',0):,} distinct property/option ID relationships. This is a review signal, not proof of an error."
+        else:
+            detail = f"This exact text occurs {record['occurrence_count']:,} times. Repetition is expected in product data and is not itself a standardisation error."
+        self.analysis_detail.setText(detail)
     def _standardisation_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1975,6 +2095,7 @@ class DataCentreWindow(QDialog):
             self.refresh_entries()
             self.refresh_raw_inventory()
             self.refresh_global_review()
+            self.refresh_inventory_analysis()
             self.refresh_standardisation()
             self.refresh_scan_runs()
             self.refresh_audit()
