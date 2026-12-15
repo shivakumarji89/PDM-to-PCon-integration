@@ -251,6 +251,18 @@ class PDMService(BaseService):
             # Cache writing is best-effort and must never break a load.
             pass
 
+    def clear_registry_cache(self) -> bool:
+        """Delete only the disposable global product identity registry.
+
+        Family snapshot files are intentionally preserved; they contain saved
+        source/engineering data used to restore a loaded family.
+        """
+        try:
+            self._REGISTRY_CACHE.unlink(missing_ok=True)
+            return True
+        except OSError:
+            return False
+
     # -- family snapshot cache (source data only) -------------------------
     def save_family_snapshot(
         self, snapshot: Snapshot | None, family_name: str
