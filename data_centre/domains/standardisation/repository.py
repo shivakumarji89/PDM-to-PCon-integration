@@ -174,7 +174,7 @@ class StandardisationRepository:
             rows = connection.execute(
                 """SELECT r.source_key, r.mapped_at, r.mapped_by, m.standard_id,
                     m.category, m.standard_text, s.manufacturer, s.program, s.series_name,
-                    s.series_id, s.article_nr, s.property_id, s.option_id, s.option_value
+                    s.series_id, s.article_nr, s.property_id, s.property_name, s.option_id, s.option_name, s.option_value
                 FROM raw_source_standard_mappings r
                 JOIN standardisation_master m ON m.standard_id=r.standard_id
                 JOIN raw_option_value_inventory s ON s.source_key=r.source_key"""
