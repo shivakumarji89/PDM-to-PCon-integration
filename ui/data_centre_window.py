@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import json
+
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from dataclasses import asdict
 
 from threading import Event
@@ -1230,8 +1234,21 @@ class DataCentreWindow(QDialog):
         self.raw_inventory_table.setWordWrap(False)
         self.raw_inventory_table.verticalHeader().setVisible(False)
         standardize_table(self.raw_inventory_table, settings_key="data_centre_raw_option_value_inventory")
+        header = self.raw_inventory_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setMinimumSectionSize(90)
         self.raw_inventory_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        default_widths = [115, 125, 125, 175, 100, 135, 130, 145, 165, 115, 140, 155, 145, 145, 170, 90]
+        for column, width in enumerate(default_widths):
+            self.raw_inventory_table.setColumnWidth(column, width)
         layout.addWidget(self.raw_inventory_table, 1)
+
+        export_row = QHBoxLayout()
+        export_row.addStretch(1)
+        self.raw_export_button = QPushButton("Export Filtered Inventory to Excel")
+        self.raw_export_button.clicked.connect(self.export_raw_inventory)
+        export_row.addWidget(self.raw_export_button)
+        layout.addLayout(export_row)
 
         paging = QHBoxLayout()
         self.raw_previous_button = QPushButton("Previous 500")
@@ -1317,6 +1334,80 @@ class DataCentreWindow(QDialog):
         )
         self.raw_previous_button.setEnabled(self._raw_inventory_page > 0)
         self.raw_next_button.setEnabled(end < total)
+
+    def export_raw_inventory(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Raw Option & Value Inventory",
+            "raw_option_value_inventory.xlsx", "Excel Workbook (*.xlsx)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        filters = {
+            "search": self.raw_search.text().strip(),
+            "manufacturer": self.raw_manufacturer_filter.text().strip(),
+            "program": self.raw_program_filter.text().strip(),
+            "series_id": self.raw_series_filter.text().strip(),
+            "active_only": bool(self.raw_active_filter.currentData()),
+        }
+        try:
+            first = repository.list_page(limit=2000, offset=0, **filters)
+            total = first["total"]
+            records = list(first["rows"])
+            offset = len(records)
+            while offset < total:
+                page = repository.list_page(limit=2000, offset=offset, **filters)
+                if not page["rows"]:
+                    break
+                records.extend(page["rows"])
+                offset += len(page["rows"])
+
+            headers = [
+                "Source Key", "Source System", "Manufacturer", "Program", "Series",
+                "Series ID", "Article", "Property Class ID", "Property ID",
+                "Property Text ID", "Property Name", "Option ID", "Option Text ID",
+                "Option Name", "Option Value ID", "Option Value Text ID",
+                "Option Value", "Source Path", "First Seen (UTC)", "Last Seen (UTC)", "Status",
+            ]
+            keys = [
+                "source_key", "source_system", "manufacturer", "program", "series_name",
+                "series_id", "article_nr", "property_class_id", "property_id",
+                "property_text_id", "property_name", "option_id", "option_text_id",
+                "option_name", "option_value_id", "option_value_text_id",
+                "option_value", "source_path", "first_seen_at", "last_seen_at", "is_active",
+            ]
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Raw Option Value"
+            sheet.append(headers)
+            for record in records:
+                values = [
+                    ("Active" if record.get(key) else "Inactive")
+                    if key == "is_active" else record.get(key, "")
+                    for key in keys
+                ]
+                sheet.append(values)
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="24415F")
+            sheet.freeze_panes = "A2"
+            sheet.auto_filter.ref = sheet.dimensions
+            for column, header_text in enumerate(headers, start=1):
+                sample = [len(str(sheet.cell(row=row, column=column).value or ""))
+                          for row in range(1, min(sheet.max_row, 100) + 1)]
+                width = min(42, max(12, len(header_text) + 2, max(sample, default=0) + 2))
+                sheet.column_dimensions[get_column_letter(column)].width = width
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Raw Inventory Export", f"Could not export inventory.\\n\\n{error}")
+            return
+        QMessageBox.information(
+            self, "Raw Inventory Export",
+            f"Exported {len(records):,} occurrence(s) to:\\n{path}",
+        )
 
     def _scan_tab(self):
         page = QWidget()
