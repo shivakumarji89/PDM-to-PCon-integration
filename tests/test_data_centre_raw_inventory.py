@@ -89,3 +89,33 @@ def test_global_review_rejects_unsupported_group_category(tmp_path):
         assert "Unsupported review category" in str(error)
     else:
         raise AssertionError("Unsupported grouping category should be rejected")
+
+def test_text_coverage_reports_each_series_and_article_count(tmp_path):
+    db = DataCentreDatabase(tmp_path / 'data.sqlite3')
+    repo = RawOptionValueInventoryRepository(db)
+    first = _record('S1:A1:V1', value='Black', article='A1')
+    second = _record('S1:A2:V1', value='Black', article='A2')
+    second.series_id = 'HM:range:S2'
+    second.series_name = 'S2'
+    repo.upsert_many([first, second])
+    coverage = repo.list_text_coverage(category='option_value', text_value='Black')
+    assert len(coverage) == 2
+    assert {row['series_name'] for row in coverage} == {'S1', 'S2'}
+    assert all(row['occurrence_count'] == 1 for row in coverage)
+
+
+def test_text_variants_only_groups_case_and_outer_whitespace_differences(tmp_path):
+    db = DataCentreDatabase(tmp_path / 'data.sqlite3')
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record('S1:A1:V1', value='Black', article='A1'),
+        _record('S1:A2:V1', value='black', article='A2'),
+        _record('S1:A3:V1', value=' Black ', article='A3'),
+        _record('S1:A4:V1', value='Navy', article='A4'),
+    ])
+    result = repo.list_text_variants(category='option_value')
+    assert result['total'] == 1
+    cluster = result['rows'][0]
+    assert cluster['normalized_text'] == 'black'
+    assert cluster['variant_count'] == 3
+    assert sum(row['occurrence_count'] for row in cluster['variants']) == 3
