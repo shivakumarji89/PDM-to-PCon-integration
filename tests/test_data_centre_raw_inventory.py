@@ -262,3 +262,34 @@ def test_inventory_analysis_active_filter_excludes_inactive_occurrences(tmp_path
     assert all_rows["occurrences"] == 2
     assert repo.list_analysis_groups(pattern="exact_duplicates", active_only=True)["total"] == 0
     assert repo.list_analysis_groups(pattern="exact_duplicates", active_only=False)["total"] == 1
+
+
+def test_text_comparison_candidates_returns_distinct_labels_and_occurrence_counts(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="Zircon - 88Z13", article="A1"),
+        _record("S1:A2:V1", value="Zircon - 88Z13", article="A2"),
+        _record("S1:A3:V1", value="Zircon-88Z13", article="A3"),
+        _record("S1:A4:V1", value="Oak", article="A4"),
+    ])
+
+    rows = repo.list_text_comparison_candidates(
+        category="option_value", search="zircon", active_only=True
+    )
+    assert {row["text_value"] for row in rows} == {
+        "Zircon - 88Z13", "Zircon-88Z13"
+    }
+    counts = {row["text_value"]: row["occurrence_count"] for row in rows}
+    assert counts == {"Zircon - 88Z13": 2, "Zircon-88Z13": 1}
+
+
+def test_text_comparison_candidates_requires_search_term(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    try:
+        repo.list_text_comparison_candidates(category="option_value", search="")
+    except ValueError as error:
+        assert "search term" in str(error)
+    else:
+        raise AssertionError("Unbounded comparison should be rejected")
