@@ -382,6 +382,38 @@ class RawOptionValueInventoryRepository:
                 output.append(item)
         return {"total": total, "rows": output, "limit": limit, "offset": offset}
 
+    def list_text_comparison_candidates(self, *, category: str = "option_value",
+                                        search: str = "", active_only: bool = True,
+                                        limit: int = 3000) -> list[dict]:
+        """Return distinct source labels and their counts for bounded difference analysis.
+
+        A search term is required to keep comparison scoped and responsive on large
+        inventories. Original labels and occurrence counts are preserved.
+        """
+        column = self._review_column(category)
+        search = (search or "").strip()
+        if not search:
+            raise ValueError("Enter a search term to compare related source text.")
+        limit = max(2, min(int(limit), 10000))
+        clauses = [f"trim({column})<>''", f"{column} LIKE ?"]
+        params = [f"%{search}%"]
+        if active_only:
+            clauses.append("is_active=1")
+        where = " WHERE " + " AND ".join(clauses)
+        with self.database.read_connection() as connection:
+            rows = connection.execute(
+                f"""SELECT {column} AS text_value,
+                    COUNT(*) AS occurrence_count,
+                    COUNT(DISTINCT series_id) AS series_count,
+                    COUNT(DISTINCT article_nr) AS article_count
+                    FROM raw_option_value_inventory{where}
+                    GROUP BY {column}
+                    ORDER BY occurrence_count DESC, text_value COLLATE NOCASE
+                    LIMIT ?""",
+                (*params, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def statistics(self) -> dict:
         with self.database.read_connection() as connection:
             row = connection.execute(
