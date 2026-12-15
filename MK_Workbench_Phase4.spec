@@ -9,7 +9,8 @@ a = Analysis(
         ('release/package_expiry.json', '.'),
         ('release_keys/release_public_key.pem', '.'),
     ],
-    hiddenimports=[],
+    # cryptography uses cffi's top-level compiled extension; force PyInstaller to collect it.
+    hiddenimports=['_cffi_backend'],
     hookspath=['build_hooks'],
     hooksconfig={},
     runtime_hooks=['runtime_hooks/package_expiry.py'],
