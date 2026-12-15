@@ -1217,11 +1217,12 @@ class DataCentreWindow(QDialog):
             filters.addWidget(widget, 1)
         layout.addLayout(filters)
 
-        self.raw_inventory_table = QTableWidget(0, 14)
+        self.raw_inventory_table = QTableWidget(0, 16)
         self.raw_inventory_table.setHorizontalHeaderLabels([
             "Manufacturer", "Program", "Series", "Series ID", "Article",
             "Property Class ID", "Property ID", "Property Text ID", "Property Name",
-            "Option ID", "Option Text ID", "Option Name", "Value Text ID", "Option Value",
+            "Option ID", "Option Text ID", "Option Name", "Option Value ID",
+            "Value Text ID", "Option Value", "Status",
         ])
         self.raw_inventory_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.raw_inventory_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1291,7 +1292,8 @@ class DataCentreWindow(QDialog):
         columns = (
             "manufacturer", "program", "series_name", "series_id", "article_nr",
             "property_class_id", "property_id", "property_text_id", "property_name",
-            "option_id", "option_text_id", "option_name", "option_value_text_id", "option_value",
+            "option_id", "option_text_id", "option_name", "option_value_id",
+            "option_value_text_id", "option_value", "is_active",
         )
         for record in result["rows"]:
             row = self.raw_inventory_table.rowCount()
@@ -1300,7 +1302,12 @@ class DataCentreWindow(QDialog):
                 item = QTableWidgetItem(str(record.get(key) or ""))
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, record["source_key"])
-                item.setToolTip(str(record.get(key) or ""))
+                display = ("Active" if record.get(key) else "Inactive") if key == "is_active" else str(record.get(key) or "")
+                item.setText(display)
+                item.setToolTip(
+                    f"{display}\nSource: {record.get('source_path', '')}\nSource key: {record.get('source_key', '')}"
+                    if column in (0, 3, 14, 15) else display
+                )
                 self.raw_inventory_table.setItem(row, column, item)
         self.raw_inventory_table.setSortingEnabled(True)
         start = offset + 1 if total else 0
