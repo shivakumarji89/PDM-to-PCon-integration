@@ -26,7 +26,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='MK_Product_Workbench',
+    name='MK_Product_Workbench_Phase6',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
