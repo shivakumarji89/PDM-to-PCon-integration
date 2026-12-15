@@ -20,6 +20,9 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
+    QInputDialog,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
@@ -54,6 +57,7 @@ _COL_BOUND = 4
 _COL_REL_OBJ_ID = 5
 _COL_RELATION_ID = 6
 _COL_ORDER = 7
+_COL_BODY = 8
 
 _FILTER_ALL = "All types"
 _GROUP_NONE = "No grouping"
@@ -133,28 +137,6 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
 
         box.add_divider()
 
-        self._rebuild_btn = QPushButton("Rebuild", box)
-        self._rebuild_btn.setToolTip("Re-derive relation objects from the snapshot (discards edits).")
-        self._rebuild_btn.clicked.connect(self._on_rebuild)
-        layout.addWidget(self._rebuild_btn)
-
-        self._new_btn = QPushButton("New", box)
-        self._new_btn.setToolTip("Add a manual relation object.")
-        self._new_btn.clicked.connect(self._on_new)
-        layout.addWidget(self._new_btn)
-        self._add_entry_btn = QPushButton("Add Entry", box)
-        self._add_entry_btn.setToolTip(
-            "Add another relation entry to the selected Relation Object "
-            "(same object, own name / body / type / domain / order).")
-        self._add_entry_btn.clicked.connect(self._on_add_entry)
-        layout.addWidget(self._add_entry_btn)
-        self._delete_btn = QPushButton("Remove Entry", box)
-        self._delete_btn.setToolTip(
-            "Remove the selected relation entry. The Relation Object and its other "
-            "entries are kept; the object goes with its last entry.")
-        self._delete_btn.clicked.connect(self._on_delete)
-        layout.addWidget(self._delete_btn)
-
         self._value_table_btn = QPushButton("Value Table", box)
         self._value_table_btn.setToolTip(
             "Preview the OCD value combination table + TABLE() constraint "
@@ -172,22 +154,30 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         layout = QHBoxLayout(row)
         standard_layout(layout, "section")
 
-        self._table = QTableWidget(0, 8, row)
+        self._table = QTableWidget(0, 9, row)
         self._table.setObjectName("relationTable")
         self._table.setHorizontalHeaderLabels([
-            "Relation Object", "Relation", "Type", "Domain", "Bound To", "RelObj ID", "Relation ID", "Order"
+            "Relation Object", "Relation", "Type", "Domain", "Bound To", "RelObj ID", "Relation ID", "Order", "Body"
         ])
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(28)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._table.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.SelectedClicked
+        )
+        self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._table.customContextMenuRequested.connect(self._show_table_context_menu)
+        self._table.itemChanged.connect(self._on_table_item_changed)
+        self._table.cellDoubleClicked.connect(self._on_table_cell_double_clicked)
         self._table.setSortingEnabled(True)
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(_COL_NAME, QHeaderView.ResizeMode.Stretch)
         for col in (
             _COL_RELATION, _COL_TYPE, _COL_DOMAIN, _COL_BOUND,
-            _COL_REL_OBJ_ID, _COL_RELATION_ID, _COL_ORDER
+            _COL_REL_OBJ_ID, _COL_RELATION_ID, _COL_ORDER, _COL_BODY
         ):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self._table.itemSelectionChanged.connect(self._on_row_selected)
@@ -205,7 +195,8 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         left_layout.addWidget(self._build_review_box(left))
         layout.addWidget(left, 2)
 
-        layout.addWidget(self._build_editor(), 3)
+        self._editor = self._build_editor()
+        self._editor.hide()
         return row
 
     def _build_review_box(self, parent: QWidget) -> QWidget:
@@ -293,21 +284,20 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         service = self._context.engineering_relation_service
         service.ensure_relation_objects(snapshot)
-        self._context.engineering_value_table_service.rebuild_value_tables(snapshot)
+        self._context.engineering_value_table_service.ensure_value_tables(snapshot)
         self.refresh()
 
     def _lockable_widgets(self) -> list:
         return [
             getattr(self, name, None)
             for name in (
-                "_rebuild_btn", "_new_btn", "_add_entry_btn", "_delete_btn", "_value_table_btn",
+                "_value_table_btn",
                 "_name_edit", "_entry_edit", "_order_spin", "_type_combo", "_domain_combo", "_body_edit",
             )
         ]
 
     def reload_workflow(self) -> None:
-        """Re-derive generated relations and value tables, retaining authored data."""
-        self.rebuild_workflow()
+        """Refresh the current relation data without rebuilding or discarding edits."""
         self.refresh()
 
     def supports_rebuild_workflow(self) -> bool:
@@ -470,22 +460,20 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
                 continue
             rel = entry
             name_item = QTableWidgetItem(rel.name)
+            name_item.setFlags(name_item.flags() | Qt.ItemFlag.ItemIsEditable)
             ui_key = id(rel)
             name_item.setData(Qt.ItemDataRole.UserRole, ui_key)
             self._ui_relation_map[ui_key] = rel
             self._table.setItem(row, _COL_NAME, name_item)
-            self._table.setItem(
-                row, _COL_RELATION,
-                QTableWidgetItem(rel.relation_name or rel.name),
-            )
-            self._table.setItem(
-                row, _COL_TYPE,
-                QTableWidgetItem(RELATION_TYPE_LABELS.get(rel.type_code, rel.type_code)),
-            )
-            self._table.setItem(
-                row, _COL_DOMAIN,
-                QTableWidgetItem(RELATION_DOMAIN_LABELS.get(rel.domain, rel.domain)),
-            )
+            entry_item = QTableWidgetItem(rel.entry_name)
+            entry_item.setFlags(entry_item.flags() | Qt.ItemFlag.ItemIsEditable)
+            self._table.setItem(row, _COL_RELATION, entry_item)
+            type_item = QTableWidgetItem(RELATION_TYPE_LABELS.get(rel.type_code, rel.type_code))
+            type_item.setFlags(type_item.flags() | Qt.ItemFlag.ItemIsEditable)
+            self._table.setItem(row, _COL_TYPE, type_item)
+            domain_item = QTableWidgetItem(RELATION_DOMAIN_LABELS.get(rel.domain, rel.domain))
+            domain_item.setFlags(domain_item.flags() | Qt.ItemFlag.ItemIsEditable)
+            self._table.setItem(row, _COL_DOMAIN, domain_item)
             bound_item = QTableWidgetItem(self._bound_to(rel))
             bound_item.setToolTip(self._bound_tooltip(rel))
             self._table.setItem(row, _COL_BOUND, bound_item)
@@ -493,13 +481,132 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             self._table.setItem(row, _COL_RELATION_ID, QTableWidgetItem(rel.relation_id))
             order_item = QTableWidgetItem()
             order_item.setData(Qt.ItemDataRole.DisplayRole, rel.order)
+            order_item.setFlags(order_item.flags() | Qt.ItemFlag.ItemIsEditable)
             self._table.setItem(row, _COL_ORDER, order_item)
+            body_item = QTableWidgetItem(rel.body)
+            body_item.setToolTip("Double-click to edit the OCD_4 logic body.")
+            self._table.setItem(row, _COL_BODY, body_item)
             self._row_relations.append(rel)
         self._table.setSortingEnabled(not grouped)
         self._populating = False
         self._show_relation(None)
 
     # -- selection / editing ----------------------------------------------
+    def _relation_for_row(self, row: int):
+        item = self._table.item(row, _COL_NAME)
+        if item is None:
+            return None
+        key = item.data(Qt.ItemDataRole.UserRole)
+        return self._ui_relation_map.get(int(key)) if key is not None else None
+
+    def _show_table_context_menu(self, position) -> None:
+        index = self._table.indexAt(position)
+        if index.isValid():
+            self._table.selectRow(index.row())
+        relation = self._relation_for_row(self._table.currentRow())
+        menu = QMenu(self)
+        new_action = menu.addAction("New Relation Object")
+        add_action = menu.addAction("Add Entry to Relation Object")
+        edit_action = menu.addAction("Edit Selected Cell")
+        body_action = menu.addAction("Edit Logic Body...")
+        remove_entry_action = menu.addAction("Remove Entry")
+        remove_object_action = menu.addAction("Remove Relation Object")
+        for action in (add_action, edit_action, body_action, remove_entry_action, remove_object_action):
+            action.setEnabled(relation is not None)
+        chosen = menu.exec(self._table.viewport().mapToGlobal(position))
+        if chosen == new_action:
+            self._on_new()
+        elif chosen == add_action:
+            self._on_add_entry()
+        elif chosen == edit_action:
+            item = self._table.item(self._table.currentRow(), self._table.currentColumn())
+            if item is not None and item.flags() & Qt.ItemFlag.ItemIsEditable:
+                self._table.editItem(item)
+        elif chosen == body_action and relation is not None:
+            self._edit_logic_body(relation)
+        elif chosen == remove_entry_action:
+            self._on_delete()
+        elif chosen == remove_object_action and relation is not None:
+            self._remove_relation_object(relation)
+
+    def _on_table_cell_double_clicked(self, row: int, column: int) -> None:
+        if column == _COL_BODY:
+            relation = self._relation_for_row(row)
+            if relation is not None:
+                self._edit_logic_body(relation)
+
+    def _edit_logic_body(self, relation: RelationObject) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Edit Logic Body - {relation.entry_name}")
+        dialog.resize(720, 520)
+        layout = QVBoxLayout(dialog)
+        editor = QPlainTextEdit(dialog)
+        editor.setPlainText(relation.body)
+        layout.addWidget(editor, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, dialog
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._context.engineering_relation_service.set_body(relation, editor.toPlainText())
+            self._context.snapshot_manager.mark_modified()
+            self._apply_filter()
+            self._select_relation(relation)
+
+    def _on_table_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._populating or item is None:
+            return
+        relation = self._relation_for_row(item.row())
+        if relation is None:
+            return
+        service = self._context.engineering_relation_service
+        value = item.text().strip()
+        column = item.column()
+        changed = False
+        if column == _COL_NAME:
+            changed = service.set_name(self._context.active_snapshot, relation, value)
+        elif column == _COL_RELATION:
+            changed = service.set_entry_name(self._context.active_snapshot, relation, value)
+        elif column == _COL_TYPE:
+            code = next((k for k, label in RELATION_TYPE_LABELS.items()
+                         if label.casefold() == value.casefold()), value)
+            changed = service.set_type(relation, code)
+        elif column == _COL_DOMAIN:
+            code = next((k for k, label in RELATION_DOMAIN_LABELS.items()
+                         if label.casefold() == value.casefold()), value)
+            changed = service.set_domain(relation, code)
+        elif column == _COL_ORDER:
+            try:
+                changed = service.set_order(relation, int(value))
+            except ValueError:
+                changed = False
+        else:
+            return
+        if changed:
+            self._context.snapshot_manager.mark_modified()
+        self._apply_filter()
+        self._select_relation(relation)
+
+    def _remove_relation_object(self, relation: RelationObject) -> None:
+        from models.relation_object import relation_object_key
+        answer = QMessageBox.question(
+            self, "Remove Relation Object",
+            f"Remove '{relation.name}' and all of its relation entries?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        snapshot = self._context.active_snapshot
+        key = relation_object_key(relation)
+        snapshot.relation_objects = [
+            r for r in snapshot.relation_objects if relation_object_key(r) != key
+        ]
+        self._context.snapshot_manager.mark_modified()
+        self.refresh()
+
     def _on_row_selected(self) -> None:
         if self._populating:
             return
