@@ -209,3 +209,56 @@ def test_standardisation_rejects_category_mismatch_and_duplicate_comparison_key(
         assert "category does not match" in str(error)
     else:
         raise AssertionError("Cross-category mapping should be rejected")
+
+
+def test_inventory_analysis_counts_repeated_text_variants_and_relationships(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    records = [
+        _record("S1:A1:V1", value="Black", article="A1"),
+        _record("S1:A2:V1", value="Black", article="A2"),
+        _record("S1:A3:V1", value=" black ", article="A3"),
+        replace(
+            _record("S2:A4:V1", value="Black", article="A4"),
+            series_id="HM:range:S2", series_name="S2",
+            property_id="FRAME", option_id="FRAME_FINISH",
+        ),
+    ]
+    repo.upsert_many(records)
+
+    overview = repo.analysis_overview()
+    assert overview["occurrences"] == 4
+    assert overview["series_count"] == 2
+    assert overview["exact_duplicate_text_groups"] == 1
+    assert overview["case_spacing_variant_groups"] == 1
+    assert overview["multi_relationship_text_groups"] == 1
+
+    exact = repo.list_analysis_groups(pattern="exact_duplicates", category="option_value")
+    black = next(row for row in exact["rows"] if row["text_value"] == "Black")
+    assert black["occurrence_count"] == 3
+
+    variants = repo.list_analysis_groups(pattern="case_spacing_variants", category="option_value")
+    cluster = next(row for row in variants["rows"] if row["group_key"] == "black")
+    assert cluster["variant_count"] == 2
+    assert {row["source_text"] for row in cluster["variants"]} == {"Black", " black "}
+
+    relationships = repo.list_analysis_groups(pattern="multi_relationship", category="option_value")
+    black_relationship = next(row for row in relationships["rows"] if row["text_value"] == "Black")
+    assert black_relationship["relationship_count"] == 2
+
+
+def test_inventory_analysis_active_filter_excludes_inactive_occurrences(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="Black", article="A1"),
+        _record("S1:A2:V1", value="Black", article="A2"),
+    ])
+    repo.mark_scope_absent("OCD", "HM:range:S1", {"S1:A1:V1"})
+
+    active = repo.analysis_overview(active_only=True)
+    all_rows = repo.analysis_overview(active_only=False)
+    assert active["occurrences"] == 1
+    assert all_rows["occurrences"] == 2
+    assert repo.list_analysis_groups(pattern="exact_duplicates", active_only=True)["total"] == 0
+    assert repo.list_analysis_groups(pattern="exact_duplicates", active_only=False)["total"] == 1
