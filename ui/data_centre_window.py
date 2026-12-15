@@ -30,6 +30,7 @@ from data_centre.domains.text_master import (
 )
 from data_centre.storage.database import DataCentreDatabase
 from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
+from data_centre.domains.raw_inventory.difference_detection import TextDifferenceDetector
 from data_centre.domains.standardisation import StandardisationRepository
 from ui import theme
 from ui.components.metric import MetricTile
@@ -1761,6 +1762,7 @@ class DataCentreWindow(QDialog):
         self.analysis_pattern.addItem('Exact repeated text','exact_duplicates')
         self.analysis_pattern.addItem('Case / spacing variants','case_spacing_variants')
         self.analysis_pattern.addItem('Text used in multiple relationships','multi_relationship')
+        self.analysis_pattern.addItem('Potential text differences','text_differences')
         self.analysis_search = QLineEdit()
         self.analysis_search.setPlaceholderText('Filter candidate text...')
         self.analysis_search.returnPressed.connect(self.refresh_inventory_analysis)
@@ -1812,55 +1814,170 @@ class DataCentreWindow(QDialog):
 
     def refresh_inventory_analysis(self, *_):
         repository = RawOptionValueInventoryRepository(self.service.database)
-        overview = repository.analysis_overview(active_only=bool(self.analysis_active.currentData()))
+        active_only = bool(self.analysis_active.currentData())
+        overview = repository.analysis_overview(active_only=active_only)
         self.analysis_overview_label.setText(
             f"Occurrences: {overview['occurrences']:,} | Series: {overview['series_count']:,} | "
             f"Exact repeated text groups: {overview['exact_duplicate_text_groups']:,} | "
             f"Case/spacing candidate groups: {overview['case_spacing_variant_groups']:,} | "
-            f"Multi-relationship text groups: {overview['multi_relationship_text_groups']:,}\n"
+            f"Multi-relationship text groups: {overview['multi_relationship_text_groups']:,}\\n"
             f"Blank property names: {overview['blank_property_names']:,} | "
             f"Blank option names: {overview['blank_option_names']:,} | "
             f"Blank option values: {overview['blank_option_values']:,} | "
             f"Missing property IDs: {overview['missing_property_ids']:,} | "
             f"Missing option IDs: {overview['missing_option_ids']:,}"
         )
+        pattern = self.analysis_pattern.currentData()
+        category = self.analysis_category.currentData()
+        search = self.analysis_search.text().strip()
         offset = self._analysis_page * self._analysis_page_size
-        result = repository.list_analysis_groups(pattern=self.analysis_pattern.currentData(), category=self.analysis_category.currentData(), search=self.analysis_search.text().strip(), limit=self._analysis_page_size, offset=offset, active_only=bool(self.analysis_active.currentData()))
+
+        if pattern == 'text_differences':
+            self.analysis_table.setHorizontalHeaderLabels([
+                'Source Text A', 'Source Text B', 'Similarity',
+                'A Occurrences', 'B Occurrences', 'Difference Type',
+            ])
+            self.analysis_table.setSortingEnabled(False)
+            self.analysis_table.setRowCount(0)
+            self._analysis_rows = []
+            if not search:
+                self.analysis_detail.setText(
+                    'Enter a search term (for example, zircon) to compare distinct source labels. '
+                    'This limits comparison to related text and avoids an unbounded all-pairs scan.'
+                )
+                self.analysis_page_label.setText('Search required')
+                self.analysis_previous.setEnabled(False)
+                self.analysis_next.setEnabled(False)
+                return
+            try:
+                source_rows = repository.list_text_comparison_candidates(
+                    category=category, search=search, active_only=active_only, limit=3000
+                )
+                counts = {row['text_value']: row['occurrence_count'] for row in source_rows}
+                detected = TextDifferenceDetector().compare(
+                    counts.keys(), occurrence_counts=counts
+                )
+            except Exception as error:
+                self.analysis_detail.setText(f'Difference analysis could not run: {error}')
+                self.analysis_page_label.setText('Analysis failed')
+                return
+            pairs = detected['candidate_pairs']
+            self._analysis_rows = pairs
+            for record in pairs:
+                row = self.analysis_table.rowCount()
+                self.analysis_table.insertRow(row)
+                reason = ', '.join(record['reasons'])
+                values = [
+                    record['left_text'], record['right_text'],
+                    f"{record['similarity']:.1%}",
+                    f"{record['left_occurrences']:,}",
+                    f"{record['right_occurrences']:,}",
+                    reason,
+                ]
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(str(value))
+                    if column == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, row)
+                    self.analysis_table.setItem(row, column, item)
+            self.analysis_table.setSortingEnabled(True)
+            self.analysis_page_label.setText(
+                f"Showing {len(pairs):,} candidate pairs from {detected['distinct_text_count']:,} "
+                f"distinct matching texts"
+                + (" · candidate search capped at 3,000 labels" if len(source_rows) >= 3000 else "")
+            )
+            self.analysis_previous.setEnabled(False)
+            self.analysis_next.setEnabled(False)
+            if pairs:
+                self.analysis_table.selectRow(0)
+            else:
+                self.analysis_detail.setText(
+                    f"No likely text differences found among {len(source_rows):,} distinct labels "
+                    f"containing '{search}'. Try a broader search or a different category."
+                )
+            return
+
+        self.analysis_table.setHorizontalHeaderLabels([
+            'Candidate Text', 'Occurrences', 'Series', 'Articles',
+            'Variants / Relationships', 'Review Note',
+        ])
+        result = repository.list_analysis_groups(
+            pattern=pattern, category=category, search=search,
+            limit=self._analysis_page_size, offset=offset, active_only=active_only
+        )
         total = result['total']
         if total and offset >= total:
-            self._analysis_page = max(0,(total-1)//self._analysis_page_size)
+            self._analysis_page = max(0, (total - 1) // self._analysis_page_size)
             offset = self._analysis_page * self._analysis_page_size
-            result = repository.list_analysis_groups(pattern=self.analysis_pattern.currentData(), category=self.analysis_category.currentData(), search=self.analysis_search.text().strip(), limit=self._analysis_page_size, offset=offset, active_only=bool(self.analysis_active.currentData()))
+            result = repository.list_analysis_groups(
+                pattern=pattern, category=category, search=search,
+                limit=self._analysis_page_size, offset=offset, active_only=active_only
+            )
         self._analysis_rows = result['rows']
+        self.analysis_table.setSortingEnabled(False)
         self.analysis_table.setRowCount(0)
         for record in self._analysis_rows:
-            row = self.analysis_table.rowCount(); self.analysis_table.insertRow(row)
-            extra = record.get('variant_count',record.get('relationship_count','—'))
-            values = [record['text_value'],record['occurrence_count'],record['series_count'],record['article_count'],extra,'Review context before treating as an error']
-            for col,value in enumerate(values):
+            row = self.analysis_table.rowCount()
+            self.analysis_table.insertRow(row)
+            extra = record.get('variant_count', record.get('relationship_count', '—'))
+            values = [
+                record['text_value'], record['occurrence_count'],
+                record['series_count'], record['article_count'], extra,
+                'Review context before treating as an error',
+            ]
+            for column, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
-                if col == 0: item.setData(Qt.ItemDataRole.UserRole,record['group_key'])
-                self.analysis_table.setItem(row,col,item)
-        start = offset+1 if total else 0
-        end = min(offset+len(self._analysis_rows),total)
-        self.analysis_page_label.setText(f'Showing {start:,}–{end:,} of {total:,} candidate groups')
-        self.analysis_previous.setEnabled(self._analysis_page>0)
-        self.analysis_next.setEnabled(end<total)
-        if self._analysis_rows: self.analysis_table.selectRow(0)
-        else: self.analysis_detail.setText('No candidate groups found for the selected filters.')
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, record['group_key'])
+                self.analysis_table.setItem(row, column, item)
+        self.analysis_table.setSortingEnabled(True)
+        start = offset + 1 if total else 0
+        end = min(offset + len(self._analysis_rows), total)
+        self.analysis_page_label.setText(
+            f'Showing {start:,}–{end:,} of {total:,} candidate groups'
+        )
+        self.analysis_previous.setEnabled(self._analysis_page > 0)
+        self.analysis_next.setEnabled(end < total)
+        if self._analysis_rows:
+            self.analysis_table.selectRow(0)
+        else:
+            self.analysis_detail.setText('No candidate groups found for the selected filters.')
 
     def show_inventory_analysis_detail(self):
         selected = self.analysis_table.selectionModel().selectedRows()
-        if not selected: return
+        if not selected:
+            return
         record = self._analysis_rows[selected[0].row()]
         pattern = self.analysis_pattern.currentData()
-        if pattern == 'case_spacing_variants':
-            detail = 'Exact source variants: ' + ' | '.join(f"{item['source_text']!r} ({item['occurrences']:,})" for item in record.get('variants',[]))
+        if pattern == 'text_differences':
+            changes = '; '.join(
+                f"{item['operation']}: {item['left']!r} → {item['right']!r}"
+                for item in record.get('changes', [])
+            ) or 'No character-level change after normalisation.'
+            detail = (
+                f"Possible text variation · Similarity {record['similarity']:.1%} · "
+                f"Reason: {', '.join(record['reasons'])}.\\n"
+                f"A: {record['left_text']!r} ({record['left_occurrences']:,} occurrences)\\n"
+                f"B: {record['right_text']!r} ({record['right_occurrences']:,} occurrences)\\n"
+                f"Character differences: {changes}.\\n"
+                "Candidate only: review source context before deciding whether these labels mean the same thing."
+            )
+        elif pattern == 'case_spacing_variants':
+            detail = 'Exact source variants: ' + ' | '.join(
+                f"{item['source_text']!r} ({item['occurrences']:,})"
+                for item in record.get('variants', [])
+            )
         elif pattern == 'multi_relationship':
-            detail = f"This exact text appears across {record.get('relationship_count',0):,} distinct property/option ID relationships. This is a review signal, not proof of an error."
+            detail = (
+                f"This exact text appears across {record.get('relationship_count', 0):,} "
+                "distinct property/option ID relationships. This is a review signal, not proof of an error."
+            )
         else:
-            detail = f"This exact text occurs {record['occurrence_count']:,} times. Repetition is expected in product data and is not itself a standardisation error."
+            detail = (
+                f"This exact text occurs {record['occurrence_count']:,} times. "
+                "Repetition is expected in product data and is not itself a standardisation error."
+            )
         self.analysis_detail.setText(detail)
+
     def _standardisation_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
