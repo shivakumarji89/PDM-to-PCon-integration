@@ -261,6 +261,127 @@ class RawOptionValueInventoryRepository:
                 })
         return {"total": total, "limit": limit, "offset": offset, "rows": result}
 
+    def analysis_overview(self, *, active_only: bool = True) -> dict:
+        """Return inventory-wide quality and pattern counts without changing source rows."""
+        active = " WHERE is_active=1" if active_only else ""
+        with self.database.read_connection() as connection:
+            base = connection.execute(
+                f"""SELECT COUNT(*) AS occurrences,
+                    COUNT(DISTINCT series_id) AS series_count,
+                    SUM(CASE WHEN trim(property_name)='' THEN 1 ELSE 0 END) AS blank_property_names,
+                    SUM(CASE WHEN trim(option_name)='' THEN 1 ELSE 0 END) AS blank_option_names,
+                    SUM(CASE WHEN trim(option_value)='' THEN 1 ELSE 0 END) AS blank_option_values,
+                    SUM(CASE WHEN trim(property_id)='' THEN 1 ELSE 0 END) AS missing_property_ids,
+                    SUM(CASE WHEN trim(option_id)='' THEN 1 ELSE 0 END) AS missing_option_ids
+                    FROM raw_option_value_inventory{active}"""
+            ).fetchone()
+            exact = connection.execute(
+                f"""SELECT COUNT(*) FROM (
+                    SELECT option_value FROM raw_option_value_inventory{active}
+                    AND trim(option_value)<>''
+                    GROUP BY option_value HAVING COUNT(*)>1
+                )"""
+                if active else
+                """SELECT COUNT(*) FROM (
+                    SELECT option_value FROM raw_option_value_inventory
+                    WHERE trim(option_value)<>''
+                    GROUP BY option_value HAVING COUNT(*)>1
+                )"""
+            ).fetchone()[0]
+            variants = connection.execute(
+                f"""SELECT COUNT(*) FROM (
+                    SELECT lower(trim(option_value)) AS norm
+                    FROM raw_option_value_inventory{active}
+                    {"AND" if active_only else "WHERE"} trim(option_value)<>''
+                    GROUP BY lower(trim(option_value))
+                    HAVING COUNT(DISTINCT option_value)>1
+                )"""
+            ).fetchone()[0]
+            context_reuse = connection.execute(
+                f"""SELECT COUNT(*) FROM (
+                    SELECT option_value FROM raw_option_value_inventory{active}
+                    {"AND" if active_only else "WHERE"} trim(option_value)<>''
+                    GROUP BY option_value
+                    HAVING COUNT(DISTINCT property_id || '|' || option_id)>1
+                )"""
+            ).fetchone()[0]
+        result = dict(base)
+        result.update({
+            "exact_duplicate_text_groups": int(exact or 0),
+            "case_spacing_variant_groups": int(variants or 0),
+            "multi_relationship_text_groups": int(context_reuse or 0),
+        })
+        for key in ("blank_property_names", "blank_option_names", "blank_option_values",
+                    "missing_property_ids", "missing_option_ids"):
+            result[key] = int(result.get(key) or 0)
+        return result
+
+    def list_analysis_groups(self, *, pattern: str = "exact_duplicates",
+                             category: str = "option_value", search: str = "",
+                             limit: int = 500, offset: int = 0,
+                             active_only: bool = True) -> dict:
+        """List conservative analysis candidates; this method never merges or maps."""
+        column = self._review_column(category)
+        limit = max(1, min(int(limit), 2000))
+        offset = max(0, int(offset))
+        if pattern not in {"exact_duplicates", "case_spacing_variants", "multi_relationship"}:
+            raise ValueError(f"Unsupported analysis pattern: {pattern}")
+        clauses = [f"trim({column})<>''"]
+        params = []
+        if active_only:
+            clauses.append("is_active=1")
+        if search:
+            clauses.append(f"{column} LIKE ?")
+            params.append(f"%{search}%")
+        where = " WHERE " + " AND ".join(clauses)
+        if pattern == "exact_duplicates":
+            group_expr = column
+            having = "COUNT(*)>1"
+            select_extra = ""
+            order = "occurrence_count DESC, text_value COLLATE NOCASE"
+        elif pattern == "case_spacing_variants":
+            group_expr = f"lower(trim({column}))"
+            having = f"COUNT(DISTINCT {column})>1"
+            select_extra = f", COUNT(DISTINCT {column}) AS variant_count"
+            order = "variant_count DESC, occurrence_count DESC, text_value COLLATE NOCASE"
+        else:
+            group_expr = column
+            having = "COUNT(DISTINCT property_id || '|' || option_id)>1"
+            select_extra = ", COUNT(DISTINCT property_id || '|' || option_id) AS relationship_count"
+            order = "relationship_count DESC, occurrence_count DESC, text_value COLLATE NOCASE"
+        with self.database.read_connection() as connection:
+            total = int(connection.execute(
+                f"""SELECT COUNT(*) FROM (
+                    SELECT {group_expr} FROM raw_option_value_inventory{where}
+                    GROUP BY {group_expr} HAVING {having}
+                )""", params,
+            ).fetchone()[0])
+            rows = connection.execute(
+                f"""SELECT {group_expr} AS group_key, MIN({column}) AS text_value,
+                    COUNT(*) AS occurrence_count,
+                    COUNT(DISTINCT series_id) AS series_count,
+                    COUNT(DISTINCT article_nr) AS article_count
+                    {select_extra}
+                    FROM raw_option_value_inventory{where}
+                    GROUP BY {group_expr} HAVING {having}
+                    ORDER BY {order} LIMIT ? OFFSET ?""",
+                (*params, limit, offset),
+            ).fetchall()
+            output = []
+            for row in rows:
+                item = dict(row)
+                if pattern == "case_spacing_variants":
+                    variant_rows = connection.execute(
+                        f"""SELECT {column} AS source_text, COUNT(*) AS occurrences
+                            FROM raw_option_value_inventory{where}
+                            AND {group_expr}=?
+                            GROUP BY {column} ORDER BY occurrences DESC, source_text COLLATE NOCASE""",
+                        (*params, item["group_key"]),
+                    ).fetchall()
+                    item["variants"] = [dict(value) for value in variant_rows]
+                output.append(item)
+        return {"total": total, "rows": output, "limit": limit, "offset": offset}
+
     def statistics(self) -> dict:
         with self.database.read_connection() as connection:
             row = connection.execute(
