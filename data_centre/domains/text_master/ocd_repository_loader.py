@@ -8,6 +8,7 @@ PropClassText description. Ambiguous and Misc classes are excluded.
 from __future__ import annotations
 
 from collections import defaultdict
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -23,6 +24,7 @@ from data_centre.domains.text_master.models import TextCategory
 from services.engineering import class_naming
 from services.mdb_classification_service import MdbClassificationService
 from data_centre.domains.text_master.scanning import TextSourceRecord
+from data_centre.domains.raw_inventory.models import RawOptionValueRecord
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,7 @@ class OcdSeriesLoadResult:
     series_count: int = 0
     classifications: tuple["OcdClassClassification", ...] = ()
     classification_data_complete: bool = True
+    raw_records: tuple[RawOptionValueRecord, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -414,6 +417,114 @@ class OcdRepositoryTextSourceLoader:
                     ))
         return records
 
+    def _raw_option_value_records_for_series(self, group: OcdRepositorySeries) -> list[RawOptionValueRecord]:
+        """Extract one raw row per article/class/property/value source occurrence.
+
+        OCD's propertyvalue table has no standalone value ID. Its stable source
+        identity is therefore derived from the source path and the complete
+        article/class/property/value-row identity, not from display text.
+        """
+        articles = self._read_table(group.db_dir, "article")
+        article_ids = {
+            str(row.get("article_nr") or "").strip()
+            for row in articles
+            if str(row.get("manufacturer") or "").strip() == group.manufacturer
+            and str(row.get("series") or "").strip() == group.series_name
+            and str(row.get("article_nr") or "").strip()
+        }
+        if not article_ids:
+            return []
+
+        selected_classes = [
+            row for row in self._read_table(group.db_dir, "propertyclass")
+            if str(row.get("article_nr") or "").strip() in article_ids
+            and str(row.get("prop_class") or "").strip()
+        ]
+        articles_by_class = defaultdict(set)
+        for row in selected_classes:
+            articles_by_class[str(row.get("prop_class") or "").strip()].add(
+                str(row.get("article_nr") or "").strip()
+            )
+
+        class_text_ids = defaultdict(set)
+        for row in selected_classes:
+            class_id = str(row.get("prop_class") or "").strip()
+            text_id = str(row.get("textnr") or "").strip()
+            if class_id and text_id:
+                class_text_ids[class_id].add(text_id)
+        class_texts = _english_texts(self._read_table(group.db_dir, "propclasstext"))
+        categories = {}
+        for class_id in articles_by_class:
+            descriptions = [
+                class_texts[text_id]
+                for text_id in sorted(class_text_ids[class_id])
+                if text_id in class_texts
+            ]
+            categories[class_id] = (
+                self._override_for(group, class_id)
+                or _class_category(class_id, descriptions)
+            )
+
+        property_rows = self._read_table(group.db_dir, "property")
+        property_texts = _english_texts(self._read_table(group.db_dir, "propertytext"))
+        value_rows = self._read_table(group.db_dir, "propertyvalue")
+        value_texts = _english_texts(self._read_table(group.db_dir, "propvaluetext"))
+        source_path = str(group.db_dir.resolve())
+        records = []
+        for prop in property_rows:
+            class_id = str(prop.get("prop_class") or "").strip()
+            property_id = str(prop.get("property") or "").strip()
+            if not class_id or not property_id or categories.get(class_id) != "Option":
+                continue
+            property_text_id = str(prop.get("prop_textnr") or "").strip()
+            property_name = property_texts.get(property_text_id, "")
+            if not property_name:
+                continue
+            matching_values = [
+                value for value in value_rows
+                if str(value.get("prop_class") or "").strip() == class_id
+                and str(value.get("property") or "").strip() == property_id
+            ]
+            for article_id in sorted(articles_by_class.get(class_id, ())):
+                for value in matching_values:
+                    value_text_id = str(value.get("pval_textnr") or "").strip()
+                    value_text = value_texts.get(value_text_id, "")
+                    if not value_text:
+                        continue
+                    position = str(value.get("pos_pval") or "").strip()
+                    value_from = str(value.get("value_from") or "").strip()
+                    value_to = str(value.get("value_to") or "").strip()
+                    relation_id = str(value.get("rel_obj") or "").strip()
+                    identity = (
+                        "OCD", group.manufacturer, group.program, group.series_id,
+                        article_id, class_id, property_id, position, value_text_id,
+                        value_from, value_to, relation_id,
+                    )
+                    source_key = hashlib.sha256(
+                        "\\x1f".join(identity).encode("utf-8")
+                    ).hexdigest()
+                    records.append(RawOptionValueRecord(
+                        source_key=source_key,
+                        source_system="OCD",
+                        manufacturer=group.manufacturer,
+                        program=group.program,
+                        series_id=group.series_id,
+                        series_name=group.series_name,
+                        article_nr=article_id,
+                        property_class_id=class_id,
+                        property_id=property_id,
+                        property_text_id=property_text_id,
+                        property_name=property_name,
+                        option_id=property_id,
+                        option_text_id=property_text_id,
+                        option_name=property_name,
+                        option_value_id=":".join((position, value_from, value_to, relation_id)),
+                        option_value_text_id=value_text_id,
+                        option_value=value_text,
+                        source_path=source_path,
+                    ))
+        return records
+
     def _validate_required_tables(self, group: OcdRepositorySeries):
         schemas = load_schemas(group.db_dir)
         required = ("article", "propertyclass", "property", "propertyvalue", "propertytext", "propvaluetext")
@@ -499,6 +610,7 @@ class OcdRepositoryTextSourceLoader:
             key=lambda item: (str(item.db_dir).casefold(), item.series_name.casefold()),
         )
         records = []
+        raw_records = []
         issues = []
         classifications = []
         classification_data_complete = True
@@ -521,6 +633,7 @@ class OcdRepositoryTextSourceLoader:
                 ):
                     classification_data_complete = False
                 records.extend(self._records_for_series(group))
+                raw_records.extend(self._raw_option_value_records_for_series(group))
                 class_report, descriptions_complete = self._classification_report_for_series(group)
                 classifications.extend(class_report)
                 classification_data_complete = classification_data_complete and descriptions_complete
@@ -531,5 +644,5 @@ class OcdRepositoryTextSourceLoader:
                     progress(group.series_name, index, len(selected))
         return OcdSeriesLoadResult(
             tuple(records), tuple(issues), False, len(selected), tuple(classifications),
-            classification_data_complete,
+            classification_data_complete, tuple(raw_records),
         )
