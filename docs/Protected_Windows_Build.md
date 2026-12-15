@@ -1,69 +1,65 @@
 # Protected Windows Build
 
-This build path compiles the Workbench with Nuitka. It is separate from the existing
-PyInstaller Phase 4 workflow and does not change application runtime behaviour.
+The protected release uses the established **PyInstaller single-file EXE** process. The previous Nuitka standalone/onefile path is no longer used for this release workflow.
 
 ## Build machine
 
 - Windows 10/11 x64
 - Python 3.12.x x64
-- Microsoft Visual Studio 2022 C++ Build Tools (Desktop development with C++)
 - Microsoft ODBC Driver for SQL Server (required at runtime for live PDM access)
 
-Install dependencies from the repository root:
+Install dependencies:
 
-~~~powershell
+```powershell
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt -r requirements-protected-build.txt
-~~~
+python -m pip install -r requirements.txt -r requirements-build.txt -r requirements-protected-build.txt
+```
 
-## Build standalone
+## One-time signing-key setup
 
-~~~powershell
-./build_protected.ps1 -Mode standalone
-~~~
+Generate an Ed25519 key pair once. Keep the private key outside the repository and preferably offline:
 
-Output: build/nuitka/standalone/MK_Product_Workbench.exe plus its companion
-.dist directory. Keep the directory together when testing and distributing.
+```powershell
+python scripts/package_expiry.py generate-key --private-key "$env:USERPROFILE\MKReleaseKeys\mk_workbench_ed25519_private.pem" --public-key "release_keys/release_public_key.pem"
+```
 
-## Build onefile
+The public key is bundled with the application. The private key is only used to sign the package expiry metadata and must never be committed, emailed with the package, or embedded in the EXE. Back it up securely; losing it means future packages cannot be signed with the existing public key.
 
-~~~powershell
-./build_protected.ps1 -Mode onefile
-~~~
+## Build a customer package
 
-Output: build/nuitka/onefile/MK_Product_Workbench.exe. Onefile extracts its
-packaged runtime files to a temporary directory when launched; it is not a
-self-contained native monolith.
+The default validity period is one year from the build date:
 
-## GitHub Actions
+```powershell
+./build_protected.ps1
+```
 
-Run **Protected Windows Build** manually from the
-feature/protected-release-build branch and select standalone first. Run
-onefile only after standalone passes on a clean Windows test machine.
+To set a specific expiry date:
 
-## Runtime requirements and limitations
+```powershell
+./build_protected.ps1 -ExpiryDate 2027-12-31
+```
 
-- The Microsoft ODBC Driver for SQL Server is a machine-level dependency and is
-  not bundled by Nuitka. Live PDM access also requires network access and valid
-  Windows authentication.
-- Offline workflows must be tested using a real, completed local PDM snapshot.
-- The existing snapshot and project storage formats are not changed by this build.
-- Native compilation raises the cost of casual source inspection; it does not
-  prevent a determined analyst from reverse engineering a distributed binary.
-- Do not place passwords, signing private keys, API secrets, or other credentials
-  in the executable or repository.
+If the private key is stored elsewhere:
+
+```powershell
+./build_protected.ps1 -SigningKey "D:\SecureKeys\mk_workbench_ed25519_private.pem"
+```
+
+Output: `dist/MK_Product_Workbench.exe`. Each release receives a signed expiry date inside the package. Customers do not enter a licence key or see a licence screen. After expiry, the application refuses to start; provide a newly built package to renew access.
+
+## Expiry enforcement and limitations
+
+- The runtime verifies the expiry metadata using an embedded Ed25519 public key. Invalid or missing metadata causes startup to fail.
+- A local last-seen date is stored in the current Windows user's registry to detect basic system-clock rollback.
+- This is a deterrent, not an unbreakable DRM system. A user with local administrator access can potentially alter the clock, registry, or executable. Fully offline software cannot guarantee tamper-proof expiry.
+- Expiry does not delete files, modify customer data, or damage the computer.
+- Do not place the private signing key, passwords, API secrets, or other credentials in the executable or repository.
 - The original Python source remains the authoritative development source.
 
-## Release verification checklist
+## Runtime requirements and verification
 
-- [ ] Standalone build completes on Windows x64.
-- [ ] Application launches and displays its main window.
-- [ ] PDM connection verification succeeds on an authorized network.
-- [ ] A PDM snapshot can be created and saved.
-- [ ] The saved snapshot can be reopened with network disconnected.
-- [ ] Project open/save and background project-reader process work.
-- [ ] MDB/OBX workflows and resource files load correctly.
-- [ ] The packaged `qwindows.dll` platform plugin is present and the application launches without Qt plugin errors.
-- [ ] No ODBC driver or missing-module errors occur.
-- [ ] Onefile build passes the same checks before distribution.
+- Microsoft ODBC Driver for SQL Server remains a machine-level dependency.
+- Live PDM access requires network access and valid Windows authentication.
+- Offline workflows must be tested with a real completed local PDM snapshot.
+- Verify launch before expiry, rejection after expiry, rejection of a modified manifest, project open/save, background project-reader process, MDB/OBX workflows, and Qt platform plugin loading.
+- The GitHub Actions artifact is **CI validation only**. CI creates a temporary signing key; use your own offline signing key for customer releases.
