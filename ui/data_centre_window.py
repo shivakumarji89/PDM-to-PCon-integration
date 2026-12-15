@@ -157,6 +157,7 @@ class _SeriesScanWorker(QRunnable):
             from data_centre.domains.text_master.ocd_classification import OcdClassificationRepository
             from data_centre.domains.text_master import TextMasterScanService
             from data_centre.storage.database import DataCentreDatabase
+            from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
 
             database = DataCentreDatabase()
             overrides = OcdClassificationRepository(database).list_overrides()
@@ -174,6 +175,22 @@ class _SeriesScanWorker(QRunnable):
                     type(loaded)(loaded.records, loaded.issues, True, loaded.series_count), None
                 )
                 return
+            raw_repository = RawOptionValueInventoryRepository(database)
+            raw_counts = raw_repository.upsert_many(loaded.raw_records)
+            classifications_complete = (
+                loaded.classification_data_complete
+                and all(item.category != "Unclassified" for item in loaded.classifications)
+            )
+            if classifications_complete:
+                seen_by_series = {}
+                for record in loaded.raw_records:
+                    seen_by_series.setdefault(record.series_id, set()).add(record.source_key)
+                raw_counts["removed"] = 0
+                for group in self.groups:
+                    raw_counts["removed"] += raw_repository.mark_scope_absent(
+                        "OCD", group.series_id, seen_by_series.get(group.series_id, set())
+                    )
+            raw_counts["removal_check_skipped"] = not classifications_complete
             self.signals.progress.emit(
                 "Comparing OCD text records against Text Master", len(self.groups), len(self.groups)
             )
@@ -197,7 +214,7 @@ class _SeriesScanWorker(QRunnable):
                 auto_mapped_count = 0
                 auto_mapping_warning = str(error)
             self.signals.finished.emit(
-                loaded, (result, auto_mapped_count, auto_mapping_warning)
+                loaded, (result, auto_mapped_count, auto_mapping_warning, raw_counts)
             )
         except Exception as error:
             self.signals.failed.emit(str(error))
@@ -457,7 +474,7 @@ class MultiSeriesScanDialog(QDialog):
             self.status.setText("No English property text records were found in the selected OCD series; no refresh run was created.")
             return
 
-        scan_result, auto_mapped_count, auto_mapping_warning = scan_result
+        scan_result, auto_mapped_count, auto_mapping_warning, raw_counts = scan_result
         if auto_mapping_warning:
             QMessageBox.warning(
                 self, "Exact Match Linking",
@@ -475,7 +492,10 @@ class MultiSeriesScanDialog(QDialog):
         QMessageBox.information(
             self, "OCD Multi-Series Text Master Scan",
             f"Series loaded: {loaded.series_count:,}\n"
-            f"Text records scanned: {scan_result.scanned_count:,}\n"
+            f"Raw option-value occurrences saved: {raw_counts.get('total_processed', 0):,}\n"
+            f"  New: {raw_counts.get('inserted', 0):,} | Updated: {raw_counts.get('updated', 0):,} | Marked inactive: {raw_counts.get('removed', 0):,}\n"
+            + ("Raw removal check skipped because classification data is incomplete or unclassified classes remain.\n" if raw_counts.get("removal_check_skipped") else "")
+            + f"Text records scanned: {scan_result.scanned_count:,}\n"
             f"Staged for review: {scan_result.staged_count:,}\n"
             f"New source records: {scan_result.new_source_count:,}\n"
             f"Changed source records: {scan_result.changed_source_count:,}\n"
