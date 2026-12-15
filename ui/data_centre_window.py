@@ -1435,9 +1435,11 @@ class DataCentreWindow(QDialog):
         self.review_active.addItem("All occurrences", False)
         apply_button = QPushButton("Apply")
         apply_button.clicked.connect(self.refresh_global_review)
+        self.review_coverage_button = QPushButton("Series Coverage & Variants")
+        self.review_coverage_button.clicked.connect(self.show_selected_group_analysis)
         self.review_category.currentIndexChanged.connect(self.refresh_global_review)
         self.review_active.currentIndexChanged.connect(self.refresh_global_review)
-        for widget in (self.review_category, self.review_search, self.review_active, apply_button):
+        for widget in (self.review_category, self.review_search, self.review_active, apply_button, self.review_coverage_button):
             filters.addWidget(widget, 1)
         layout.addLayout(filters)
 
