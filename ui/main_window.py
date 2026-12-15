@@ -757,17 +757,27 @@ class MainWindow(QMainWindow):
                 if step == WorkflowStep.PRICING and hasattr(page, "_restore_export_buttons"):
                     page._restore_export_buttons()
 
-            if getattr(page, "_workflow_reload_header", None) is not header:
-                header.add_action(page._workflow_reload_button, "secondary")
-                page._workflow_reload_header = header
+            # A header can keep the same Python identity while its action
+            # layout is rebuilt. Track actual layout membership as well as
+            # the header reference so shared actions are restored if detached.
+            reload_button = getattr(page, "_workflow_reload_button", None)
             if (
-                step in maintenance_steps
-                and getattr(page, "_maintenance_export_header", None) is not header
+                reload_button is not None
+                and shiboken6.isValid(reload_button)
+                and header._actions.indexOf(reload_button) < 0
             ):
+                header.add_action(reload_button, "secondary")
+            page._workflow_reload_header = header
+
+            if step in maintenance_steps:
                 export_button = getattr(page, "_maintenance_export_mdb_button", None)
-                if export_button is not None and shiboken6.isValid(export_button):
+                if (
+                    export_button is not None
+                    and shiboken6.isValid(export_button)
+                    and header._actions.indexOf(export_button) < 0
+                ):
                     header.add_action(export_button, "secondary")
-                    page._maintenance_export_header = header
+                page._maintenance_export_header = header
 
     def _reload_workflow(self, page: BasePage) -> None:
         """Run the page's non-destructive reload contract and report failures."""
