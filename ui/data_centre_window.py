@@ -1878,6 +1878,7 @@ class DataCentreWindow(QDialog):
                     item = QTableWidgetItem(str(value))
                     if column == 0:
                         item.setData(Qt.ItemDataRole.UserRole, row)
+                        item.setData(Qt.ItemDataRole.UserRole + 1, record)
                     self.analysis_table.setItem(row, column, item)
             self.analysis_table.setSortingEnabled(True)
             self.analysis_page_label.setText(
@@ -1928,6 +1929,7 @@ class DataCentreWindow(QDialog):
                 item = QTableWidgetItem(str(value))
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, record['group_key'])
+                    item.setData(Qt.ItemDataRole.UserRole + 1, record)
                 self.analysis_table.setItem(row, column, item)
         self.analysis_table.setSortingEnabled(True)
         start = offset + 1 if total else 0
@@ -1946,7 +1948,10 @@ class DataCentreWindow(QDialog):
         selected = self.analysis_table.selectionModel().selectedRows()
         if not selected:
             return
-        record = self._analysis_rows[selected[0].row()]
+        selected_item = self.analysis_table.item(selected[0].row(), 0)
+        record = selected_item.data(Qt.ItemDataRole.UserRole + 1) if selected_item else None
+        if not record:
+            return
         pattern = self.analysis_pattern.currentData()
         if pattern == 'text_differences':
             changes = '; '.join(
