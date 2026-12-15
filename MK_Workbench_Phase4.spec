@@ -1,15 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('resources', 'resources')],
+    datas=[
+        ('resources', 'resources'),
+        ('release/package_expiry.json', '.'),
+        ('release_keys/release_public_key.pem', '.'),
+    ],
     hiddenimports=[],
     hookspath=['build_hooks'],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=['runtime_hooks/package_expiry.py'],
     excludes=[],
     noarchive=False,
     optimize=0,
@@ -22,7 +25,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='MK_Workbench_Phase4',
+    name='MK_Product_Workbench',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
