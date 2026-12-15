@@ -2,28 +2,16 @@ name: Protected Windows Build
 
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Build layout"
-        required: true
-        default: "standalone"
-        type: choice
-        options:
-          - standalone
-          - onefile
-      run_full_tests:
-        description: "Run the full existing test suite before packaging"
-        required: true
-        default: false
-        type: boolean
   push:
     branches:
       - feature/protected-release-build
     paths:
       - ".github/workflows/build-protected-windows.yml"
       - "build_protected.ps1"
-      - "requirements-protected-build.txt"
-      - "requirements.txt"
+      - "MK_Workbench_Phase4.spec"
+      - "requirements*.txt"
+      - "scripts/package_expiry.py"
+      - "runtime_hooks/**"
       - "main.py"
       - "ai/**"
       - "assets/**"
@@ -62,50 +50,53 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -r requirements-protected-build.txt
+          python -m pip install -r requirements.txt -r requirements-build.txt -r requirements-protected-build.txt
           python -m pip install pytest
 
-      - name: Packaging preflight
+      - name: Run packaging preflight
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -c "import PySide6, pyodbc, main; print('Packaging imports passed')"
+          python -c "import PySide6, pyodbc, PyInstaller, cryptography, main; print('Packaging imports passed')"
           if ($LASTEXITCODE -ne 0) { throw "Packaging import preflight failed." }
 
-      - name: Run full automated tests when explicitly requested
-        if: github.event_name == 'workflow_dispatch' && inputs.run_full_tests
-        continue-on-error: true
+      - name: Run automated tests
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           python -m pytest -q --ignore=tests/test_pcon_sdk_obx_page.py
-          if ($LASTEXITCODE -ne 0) { Write-Warning "Existing full test suite has failures; continuing with packaging diagnostics." }
+          if ($LASTEXITCODE -ne 0) { throw "Automated tests failed." }
 
-      - name: Build executable
+      - name: Create temporary CI-only signing key
         shell: pwsh
         run: |
-          $mode = "${{ github.event.inputs.mode || 'standalone' }}"
-          ./build_protected.ps1 -Mode $mode
+          $key = Join-Path $env:RUNNER_TEMP "ci-expiry-private.pem"
+          python scripts/package_expiry.py generate-key --private-key "$key" --public-key "release_keys/release_public_key.pem"
+          if ($LASTEXITCODE -ne 0) { throw "Could not create temporary CI signing key." }
+          "CI_SIGNING_KEY=$key" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Verify executable and package
+      - name: Build single-file executable (CI validation only)
         shell: pwsh
         run: |
-          $mode = "${{ github.event.inputs.mode || 'standalone' }}"
-          $matches = @(Get-ChildItem -Path "build/nuitka/$mode" -Filter "MK_Product_Workbench.exe" -File -Recurse)
-          if ($matches.Count -ne 1) { throw "Expected exactly one EXE under build/nuitka/$mode; found $($matches.Count)." }
-          $exe = $matches[0].FullName
+          $expiry = (Get-Date).Date.AddDays(14).ToString("yyyy-MM-dd")
+          ./build_protected.ps1 -SigningKey "$env:CI_SIGNING_KEY" -ExpiryDate $expiry
+          if ($LASTEXITCODE -ne 0) { throw "Protected PyInstaller build failed." }
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "dist/MK_Product_Workbench.exe"
+          if (!(Test-Path $exe)) { throw "Expected EXE not found: $exe" }
           if ((Get-Item $exe).Length -le 0) { throw "EXE is empty." }
           Write-Host "Verified $exe ($((Get-Item $exe).Length) bytes)"
-          $platformPlugin = @(Get-ChildItem -Path "build/nuitka/$mode" -Filter "qwindows.dll" -File -Recurse)
-          if ($platformPlugin.Count -lt 1) { throw "Qt Windows platform plugin qwindows.dll was not packaged." }
-          Write-Host "Verified Qt platform plugin: $($platformPlugin[0].FullName)"
 
-      - name: Upload build artifact
+      - name: Upload CI validation artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MK-Product-Workbench-${{ github.event.inputs.mode || 'standalone' }}
-          path: build/nuitka/${{ github.event.inputs.mode || 'standalone' }}/
+          name: MK-Product-Workbench-CI-validation
+          path: dist/MK_Product_Workbench.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
