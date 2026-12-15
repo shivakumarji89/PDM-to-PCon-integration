@@ -43,3 +43,49 @@ def test_raw_inventory_marks_removed_source_rows_inactive_after_complete_scan(tm
     assert removed == 1
     assert repo.statistics() == {"total": 2, "active": 1, "inactive": 1, "series": 1}
     assert repo.list_page(active_only=False)["total"] == 2
+
+
+
+def test_global_review_groups_exact_text_and_counts_source_relationships(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="Black", article="A1"),
+        _record("S1:A2:V1", value="Black", article="A2"),
+        _record("S1:A3:V2", value="black", article="A3"),
+    ])
+
+    grouped = repo.list_grouped_text(category="option_value")
+    assert grouped["total"] == 2
+    black = next(row for row in grouped["rows"] if row["text_value"] == "Black")
+    assert black["occurrence_count"] == 2
+    assert black["series_count"] == 1
+    assert black["article_count"] == 2
+    assert black["property_count"] == 1
+
+
+def test_global_review_drilldown_returns_original_occurrences(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="Black", article="A1"),
+        _record("S1:A2:V1", value="Black", article="A2"),
+    ])
+
+    result = repo.list_text_occurrences(
+        category="option_value", text_value="Black", limit=1,
+    )
+    assert result["total"] == 2
+    assert len(result["rows"]) == 1
+    assert result["rows"][0]["source_key"] in {"S1:A1:V1", "S1:A2:V1"}
+
+
+def test_global_review_rejects_unsupported_group_category(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    try:
+        repo.list_grouped_text(category="source_path")
+    except ValueError as error:
+        assert "Unsupported review category" in str(error)
+    else:
+        raise AssertionError("Unsupported grouping category should be rejected")
