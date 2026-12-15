@@ -1455,7 +1455,7 @@ class DataCentreWindow(QDialog):
             "Raw Text", "Occurrences", "Series", "Articles", "Property Relationships",
         ])
         self.review_groups.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.review_groups.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.review_groups.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.review_groups.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.review_groups.verticalHeader().setVisible(False)
         standardize_table(self.review_groups, settings_key="data_centre_global_review_groups")
@@ -1474,6 +1474,12 @@ class DataCentreWindow(QDialog):
         group_paging.addWidget(self.review_group_page_label, 1)
         group_paging.addWidget(self.review_group_next)
         layout.addLayout(group_paging)
+        bulk_row = QHBoxLayout()
+        bulk_row.addWidget(QLabel('Use Ctrl/Shift to select multiple text groups.'), 1)
+        self.review_export_selected = QPushButton('Export Selected Groups for Review')
+        self.review_export_selected.clicked.connect(self.export_selected_review_groups)
+        bulk_row.addWidget(self.review_export_selected)
+        layout.addLayout(bulk_row)
 
         occurrence_label = QLabel("Source Occurrences for Selected Text")
         occurrence_label.setFont(theme.font("section_header"))
@@ -1579,6 +1585,43 @@ class DataCentreWindow(QDialog):
         else:
             self._review_selected_text = None
             self.refresh_review_occurrences()
+
+    def export_selected_review_groups(self):
+        selected_rows = self.review_groups.selectionModel().selectedRows()
+        if not selected_rows:
+            QMessageBox.information(self, 'Global Review', 'Select one or more text groups first.')
+            return
+        path, _ = QFileDialog.getSaveFileName(self, 'Export Selected Groups', 'standardisation_review_candidates.xlsx', 'Excel Workbook (*.xlsx)')
+        if not path:
+            return
+        if not path.lower().endswith('.xlsx'):
+            path += '.xlsx'
+        category = self.review_category.currentData()
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = 'Review Candidates'
+        sheet.append(['Category', 'Original Text', 'Occurrences', 'Series', 'Articles', 'Property Relationships'])
+        try:
+            for selected in selected_rows:
+                item = self.review_groups.item(selected.row(), 0)
+                text_value = item.data(Qt.ItemDataRole.UserRole) if item else ''
+                if not text_value:
+                    continue
+                grouped = repository.list_grouped_text(category=category, search=text_value, limit=2000, offset=0, active_only=False)
+                match = next((row for row in grouped['rows'] if row['text_value'] == text_value), None)
+                if match:
+                    sheet.append([category, text_value, match['occurrence_count'], match['series_count'], match['article_count'], match['property_count']])
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color='FFFFFF')
+                cell.fill = PatternFill('solid', fgColor='24415F')
+            sheet.freeze_panes = 'A2'
+            sheet.auto_filter.ref = sheet.dimensions
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, 'Review Candidate Export', str(error))
+            return
+        QMessageBox.information(self, 'Review Candidate Export', 'Exported ' + str(sheet.max_row - 1) + ' selected group(s). No source records were changed.')
 
     def show_selected_group_analysis(self):
         selected = self.review_groups.selectionModel().selectedRows()
