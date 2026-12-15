@@ -169,18 +169,28 @@ def test_ocd_loader_preserves_article_class_property_lineage_and_class_coverage(
         "program": "range", "article_nr": "A1",
         "prop_class": "CLASS_A", "property_id": "WIDTH", "textnr": "P1",
     }]
-    assert len(loaded.raw_records) == 1
-    raw = loaded.raw_records[0]
-    assert raw.manufacturer == "HM"
-    assert raw.program == "range"
-    assert raw.series_id == "HM:range:AERON"
-    assert raw.article_nr == "A1"
-    assert raw.property_class_id == "CLASS_FINISH"
-    assert raw.property_id == "UPHOLSTERY"
-    assert raw.property_name == "Upholstery Finish"
-    assert raw.option_value_text_id == "V5"
-    assert raw.option_value == "Leather"
-    assert raw.source_path == str(db.resolve())
+    assert len(loaded.raw_records) == 2
+    raw_by_property = {raw.property_id: raw for raw in loaded.raw_records}
+    assert set(raw_by_property) == {"FRAME", "UPHOLSTERY"}
+
+    frame = raw_by_property["FRAME"]
+    assert frame.manufacturer == "HM"
+    assert frame.program == "range"
+    assert frame.series_id == "HM:range:AERON"
+    assert frame.article_nr == "A1"
+    assert frame.property_class_id == "CLASS_C"
+    assert frame.property_text_id == "P3"
+    assert frame.property_name == "Frame"
+    assert frame.option_value_text_id == "V3"
+    assert frame.option_value == "Graphite"
+    assert frame.source_path == str(db.resolve())
+
+    upholstery = raw_by_property["UPHOLSTERY"]
+    assert upholstery.property_class_id == "CLASS_FINISH"
+    assert upholstery.property_text_id == "P5"
+    assert upholstery.property_name == "Upholstery Finish"
+    assert upholstery.option_value_text_id == "V5"
+    assert upholstery.option_value == "Leather"
 
 
 def test_ocd_loader_applies_manufacturer_program_scoped_class_override(tmp_path):
