@@ -48,7 +48,7 @@ Write-Host "Building the previous PyInstaller single-file EXE process..." -Foreg
 & python -m PyInstaller --noconfirm --clean --workpath $Work --distpath $Dist ".\MK_Workbench_Phase4.spec"
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
 
-$Exe = Join-Path $Dist "MK_Product_Workbench.exe"
+$Exe = Join-Path $Dist "MK_Product_Workbench_Phase6.exe"
 if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { throw "Expected executable was not produced: $Exe" }
 if ((Get-Item -LiteralPath $Exe).Length -le 0) { throw "Generated executable is empty." }
 
