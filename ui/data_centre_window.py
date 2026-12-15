@@ -1608,10 +1608,12 @@ class DataCentreWindow(QDialog):
                 text_value = item.data(Qt.ItemDataRole.UserRole) if item else ''
                 if not text_value:
                     continue
-                grouped = repository.list_grouped_text(category=category, search=text_value, limit=2000, offset=0, active_only=False)
-                match = next((row for row in grouped['rows'] if row['text_value'] == text_value), None)
-                if match:
-                    sheet.append([category, text_value, match['occurrence_count'], match['series_count'], match['article_count'], match['property_count']])
+                stats = repository.get_text_group_statistics(
+                    category=category, text_value=text_value,
+                    active_only=bool(self.review_active.currentData()),
+                )
+                if stats:
+                    sheet.append([category, text_value, stats['occurrence_count'], stats['series_count'], stats['article_count'], stats['property_count']])
             for cell in sheet[1]:
                 cell.font = Font(bold=True, color='FFFFFF')
                 cell.fill = PatternFill('solid', fgColor='24415F')
