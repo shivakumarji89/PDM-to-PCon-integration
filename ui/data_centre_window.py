@@ -1402,7 +1402,7 @@ class DataCentreWindow(QDialog):
                 sheet.column_dimensions[get_column_letter(column)].width = width
             workbook.save(path)
         except Exception as error:
-            QMessageBox.critical(self, "Raw Inventory Export", f"Could not export inventory.\\n\\n{error}")
+            QMessageBox.critical(self, "Raw Inventory Export", f"Could not export inventory.\n\n{error}")
             return
         QMessageBox.information(
             self, "Raw Inventory Export",
