@@ -78,3 +78,9 @@ def _release_database_dependent_state(context) -> None:
     if service is not None:
         service.disconnect()
         service._repository = None
+
+    # Drop disposable lookup caches owned by shared workflows. Snapshot/session
+    # data and persisted family snapshots are deliberately retained.
+    clear_cached_data = getattr(context, "clear_cached_data", None)
+    if callable(clear_cached_data):
+        clear_cached_data()
