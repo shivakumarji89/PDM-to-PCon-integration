@@ -169,6 +169,18 @@ def test_ocd_loader_preserves_article_class_property_lineage_and_class_coverage(
         "program": "range", "article_nr": "A1",
         "prop_class": "CLASS_A", "property_id": "WIDTH", "textnr": "P1",
     }]
+    assert len(loaded.raw_records) == 1
+    raw = loaded.raw_records[0]
+    assert raw.manufacturer == "HM"
+    assert raw.program == "range"
+    assert raw.series_id == "HM:range:AERON"
+    assert raw.article_nr == "A1"
+    assert raw.property_class_id == "CLASS_FINISH"
+    assert raw.property_id == "UPHOLSTERY"
+    assert raw.property_name == "Upholstery Finish"
+    assert raw.option_value_text_id == "V5"
+    assert raw.option_value == "Leather"
+    assert raw.source_path == str(db.resolve())
 
 
 def test_ocd_loader_applies_manufacturer_program_scoped_class_override(tmp_path):
