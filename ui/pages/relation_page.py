@@ -276,8 +276,18 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
     #: on_enter() ensures relation objects / value tables before its refresh.
     ENTER_IS_PLAIN_REFRESH = False
 
+    def _clear_page_cache(self) -> None:
+        """Discard only RelationPage's derived UI caches, never snapshot data."""
+        self._all_relations = []
+        self._row_relations = []
+        self._ui_relation_map = {}
+        self._current = None
+        self._entity_names = {}
+        self._value_texts = {}
+
     def on_enter(self) -> None:
-        """Load preserved relations; derive them only when the snapshot has none."""
+        """Start each visit from the active snapshot, not stale page-local caches."""
+        self._clear_page_cache()
         self._sync_source()
         if self.is_mdb_view():
             self.refresh()
