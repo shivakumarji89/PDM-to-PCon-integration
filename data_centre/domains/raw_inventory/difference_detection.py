@@ -1,0 +1,205 @@
+"""Conservative text-difference candidate detection for raw inventory review.
+
+This module compares distinct source labels only. It never changes, merges, or maps
+source records. Candidate generation is indexed to avoid all-pairs comparison.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import defaultdict
+from difflib import SequenceMatcher
+from itertools import combinations
+from typing import Iterable, Mapping
+
+
+def normalize_text(value: str) -> str:
+    """Normalise case, accents, punctuation and whitespace for comparison."""
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = text.casefold()
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return " ".join(text.split())
+
+
+def _tokens(value: str) -> tuple[str, ...]:
+    return tuple(normalize_text(value).split())
+
+
+def _ngrams(value: str, size: int = 3) -> set[str]:
+    compact = value.replace(" ", "")
+    if not compact:
+        return set()
+    if len(compact) <= size:
+        return {compact}
+    return {compact[index:index + size] for index in range(len(compact) - size + 1)}
+
+
+def _difference_reasons(left: str, right: str, left_norm: str, right_norm: str) -> list[str]:
+    reasons = []
+    if left_norm == right_norm:
+        if left.casefold() != right.casefold():
+            reasons.append("case_or_formatting")
+        if re.sub(r"\s+", " ", left).strip() != re.sub(r"\s+", " ", right).strip():
+            reasons.append("spacing")
+        if re.sub(r"[^\w\s]", "", left, flags=re.UNICODE).casefold() == re.sub(
+            r"[^\w\s]", "", right, flags=re.UNICODE
+        ).casefold():
+            reasons.append("punctuation")
+        if not reasons:
+            reasons.append("normalisation_equivalent")
+        return list(dict.fromkeys(reasons))
+
+    left_tokens, right_tokens = _tokens(left), _tokens(right)
+    if sorted(left_tokens) == sorted(right_tokens):
+        reasons.append("word_order")
+    elif set(left_tokens) == set(right_tokens):
+        reasons.append("word_order_or_repetition")
+    else:
+        reasons.append("spelling_or_wording")
+        if len(left_tokens) != len(right_tokens):
+            reasons.append("token_count_difference")
+    return reasons
+
+
+def _character_changes(left: str, right: str) -> list[dict]:
+    matcher = SequenceMatcher(a=left, b=right, autojunk=False)
+    changes = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag != "equal":
+            changes.append({
+                "operation": tag,
+                "left": left[i1:i2],
+                "right": right[j1:j2],
+            })
+    return changes
+
+
+class TextDifferenceDetector:
+    """Find likely text variations without declaring them semantic duplicates."""
+
+    def __init__(
+        self,
+        *,
+        minimum_similarity: float = 0.78,
+        maximum_candidates_per_text: int = 250,
+        minimum_shared_ngrams: int = 2,
+    ):
+        self.minimum_similarity = max(0.0, min(1.0, float(minimum_similarity)))
+        self.maximum_candidates_per_text = max(10, int(maximum_candidates_per_text))
+        self.minimum_shared_ngrams = max(1, int(minimum_shared_ngrams))
+
+    def compare(
+        self,
+        texts: Iterable[str],
+        *,
+        occurrence_counts: Mapping[str, int] | None = None,
+    ) -> dict:
+        """Return candidate pairs and exact-normalisation groups for distinct texts."""
+        counts = occurrence_counts or {}
+        distinct = sorted({str(text).strip() for text in texts if str(text or "").strip()},
+                          key=lambda value: (normalize_text(value), value.casefold(), value))
+        normalised_groups: dict[str, list[str]] = defaultdict(list)
+        for text in distinct:
+            normalised_groups[normalize_text(text)].append(text)
+
+        exact_groups = []
+        for key, variants in normalised_groups.items():
+            if key and len(variants) > 1:
+                exact_groups.append({
+                    "normalized_text": key,
+                    "variants": [
+                        {"text": text, "occurrences": int(counts.get(text, 0))}
+                        for text in variants
+                    ],
+                    "reason": "same_after_case_punctuation_and_whitespace_normalisation",
+                })
+
+        # Build an inverted index from tokens and character n-grams.
+        index: dict[str, set[int]] = defaultdict(set)
+        normalized = [normalize_text(text) for text in distinct]
+        grams = [_ngrams(value) for value in normalized]
+        tokens = [set(value.split()) for value in normalized]
+        for position, value in enumerate(normalized):
+            for token in tokens[position]:
+                if len(token) > 1:
+                    index["t:" + token].add(position)
+            for gram in grams[position]:
+                index["g:" + gram].add(position)
+
+        pairs = []
+        seen_pairs = set()
+        for left_index, left in enumerate(distinct):
+            candidate_scores: dict[int, int] = defaultdict(int)
+            for token in tokens[left_index]:
+                if len(token) > 1:
+                    for candidate in index["t:" + token]:
+                        if candidate > left_index:
+                            candidate_scores[candidate] += 3
+            for gram in grams[left_index]:
+                for candidate in index["g:" + gram]:
+                    if candidate > left_index:
+                        candidate_scores[candidate] += 1
+
+            candidates = sorted(
+                candidate_scores,
+                key=lambda candidate: (-candidate_scores[candidate], distinct[candidate].casefold()),
+            )[:self.maximum_candidates_per_text]
+
+            for right_index in candidates:
+                pair_key = (left_index, right_index)
+                if pair_key in seen_pairs:
+                    continue
+                seen_pairs.add(pair_key)
+                right = distinct[right_index]
+                left_norm, right_norm = normalized[left_index], normalized[right_index]
+                if not left_norm or not right_norm:
+                    continue
+
+                shared_grams = len(grams[left_index] & grams[right_index])
+                token_union = tokens[left_index] | tokens[right_index]
+                token_similarity = (
+                    len(tokens[left_index] & tokens[right_index]) / len(token_union)
+                    if token_union else 0.0
+                )
+                character_similarity = SequenceMatcher(
+                    a=left_norm, b=right_norm, autojunk=False
+                ).ratio()
+
+                if left_norm == right_norm:
+                    score = 1.0
+                else:
+                    score = max(character_similarity, token_similarity * 0.92)
+                    if shared_grams < self.minimum_shared_ngrams:
+                        continue
+                    if score < self.minimum_similarity:
+                        continue
+
+                pairs.append({
+                    "left_text": left,
+                    "right_text": right,
+                    "left_occurrences": int(counts.get(left, 0)),
+                    "right_occurrences": int(counts.get(right, 0)),
+                    "similarity": round(score, 4),
+                    "character_similarity": round(character_similarity, 4),
+                    "token_similarity": round(token_similarity, 4),
+                    "reasons": _difference_reasons(left, right, left_norm, right_norm),
+                    "changes": _character_changes(left, right),
+                    "review_required": True,
+                })
+
+        pairs.sort(key=lambda item: (
+            -item["similarity"], item["left_text"].casefold(), item["right_text"].casefold()
+        ))
+        exact_groups.sort(key=lambda item: item["normalized_text"])
+        return {
+            "distinct_text_count": len(distinct),
+            "normalisation_groups": exact_groups,
+            "candidate_pairs": pairs,
+            "candidate_pair_count": len(pairs),
+            "minimum_similarity": self.minimum_similarity,
+            "truncated_candidate_search": any(
+                len([candidate for candidate in candidate_scores]) >= self.maximum_candidates_per_text
+                for candidate_scores in []
+            ),
+        }
