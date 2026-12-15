@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -153,6 +153,28 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         "CREATE INDEX idx_raw_inventory_article ON raw_option_value_inventory(series_id, article_nr)",
         "CREATE INDEX idx_raw_inventory_property ON raw_option_value_inventory(property_id, option_id, option_value_id)",
         "CREATE INDEX idx_raw_inventory_text ON raw_option_value_inventory(option_name, option_value)",
+    ),
+    6: (
+        """CREATE TABLE standardisation_master (
+            standard_id TEXT PRIMARY KEY,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),
+            standard_text TEXT NOT NULL CHECK (length(trim(standard_text)) > 0),
+            comparison_key TEXT NOT NULL CHECK (length(comparison_key) > 0),
+            status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'archived')),
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            approved_at TEXT,
+            UNIQUE(category, comparison_key)
+        )""",
+        "CREATE INDEX idx_standardisation_master_category_status ON standardisation_master(category, status)",
+        """CREATE TABLE raw_source_standard_mappings (
+            source_key TEXT PRIMARY KEY REFERENCES raw_option_value_inventory(source_key) ON DELETE RESTRICT,
+            standard_id TEXT NOT NULL REFERENCES standardisation_master(standard_id) ON DELETE RESTRICT,
+            mapped_at TEXT NOT NULL,
+            mapped_by TEXT NOT NULL DEFAULT 'user'
+        )""",
+        "CREATE INDEX idx_raw_standard_mappings_master ON raw_source_standard_mappings(standard_id)",
     ),
 }
 
