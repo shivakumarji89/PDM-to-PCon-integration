@@ -169,6 +169,25 @@ class RawOptionValueInventoryRepository:
         return {"total": total, "limit": limit, "offset": offset,
                 "rows": [dict(row) for row in rows]}
 
+    def get_text_group_statistics(self, *, category: str, text_value: str,
+                                   active_only: bool = True) -> dict | None:
+        column = self._review_column(category)
+        clauses = [f'{column}=?']
+        params = [text_value]
+        if active_only:
+            clauses.append('is_active=1')
+        where = ' WHERE ' + ' AND '.join(clauses)
+        with self.database.read_connection() as connection:
+            row = connection.execute(
+                f'''SELECT COUNT(*) AS occurrence_count,
+                    COUNT(DISTINCT series_id) AS series_count,
+                    COUNT(DISTINCT article_nr) AS article_count,
+                    COUNT(DISTINCT manufacturer || '|' || program || '|' || property_id) AS property_count
+                    FROM raw_option_value_inventory{where}''', params,
+            ).fetchone()
+        if not row or not row['occurrence_count']:
+            return None
+        return dict(row)
     def list_text_coverage(self, *, category: str, text_value: str,
                            active_only: bool = True) -> list[dict]:
         """Show exactly which manufacturer/program/series scopes contain a text."""
