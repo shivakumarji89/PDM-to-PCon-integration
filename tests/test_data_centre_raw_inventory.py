@@ -119,3 +119,93 @@ def test_text_variants_only_groups_case_and_outer_whitespace_differences(tmp_pat
     assert cluster['normalized_text'] == 'black'
     assert cluster['variant_count'] == 3
     assert sum(row['occurrence_count'] for row in cluster['variants']) == 3
+
+
+def test_standardisation_requires_approval_before_mapping_and_preserves_raw_rows(tmp_path):
+    from data_centre.domains.standardisation import StandardisationRepository
+
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    raw = RawOptionValueInventoryRepository(db)
+    raw.upsert_many([
+        _record("S1:A1:V1", value="Black", article="A1"),
+        _record("S1:A2:V1", value="Black", article="A2"),
+    ])
+    standards = StandardisationRepository(db)
+    standard_id = standards.create_draft(category="option_value", standard_text="Black")
+    try:
+        standards.map_source_group(
+            category="option_value", source_text="Black", standard_id=standard_id,
+        )
+    except ValueError as error:
+        assert "Only approved standards" in str(error)
+    else:
+        raise AssertionError("Draft standards must not receive mappings")
+
+    standards.approve(standard_id)
+    result = standards.map_source_group(
+        category="option_value", source_text="Black", standard_id=standard_id,
+    )
+    assert result == {
+        "matched_occurrences": 2,
+        "mapped": 2,
+        "already_mapped_to_this_standard": 0,
+    }
+    assert standards.statistics()["mapped_occurrences"] == 2
+    assert raw.list_page(search="Black")["total"] == 2
+    assert raw.list_page(search="Black")["rows"][0]["option_value"] == "Black"
+
+
+def test_standardisation_prevents_conflicting_source_remapping_atomically(tmp_path):
+    from data_centre.domains.standardisation import StandardisationRepository
+
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    RawOptionValueInventoryRepository(db).upsert_many([
+        _record("S1:A1:V1", value="Black", article="A1"),
+        _record("S1:A2:V1", value="Black", article="A2"),
+    ])
+    standards = StandardisationRepository(db)
+    first = standards.create_draft(category="option_value", standard_text="Black")
+    second = standards.create_draft(category="option_value", standard_text="Dark")
+    standards.approve(first)
+    standards.approve(second)
+    standards.map_source_group(
+        category="option_value", source_text="Black", standard_id=first,
+    )
+    try:
+        standards.map_source_group(
+            category="option_value", source_text="Black", standard_id=second,
+        )
+    except ValueError as error:
+        assert "already mapped to a different standard" in str(error)
+    else:
+        raise AssertionError("Conflicting mapping should be rejected")
+    mappings = standards.list_mappings()
+    assert mappings["total"] == 2
+    assert {row["standard_id"] for row in mappings["rows"]} == {first}
+
+
+def test_standardisation_rejects_category_mismatch_and_duplicate_comparison_key(tmp_path):
+    from data_centre.domains.standardisation import StandardisationRepository
+
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    standards = StandardisationRepository(db)
+    standards.create_draft(category="option_value", standard_text="Black")
+    try:
+        standards.create_draft(category="option_value", standard_text=" black ")
+    except ValueError as error:
+        assert "same category" in str(error)
+    else:
+        raise AssertionError("Duplicate comparison key should be rejected")
+    wrong_category = standards.create_draft(category="option_name", standard_text="Black")
+    standards.approve(wrong_category)
+    RawOptionValueInventoryRepository(db).upsert_many([
+        _record("S1:A1:V1", value="Black", article="A1"),
+    ])
+    try:
+        standards.map_source_group(
+            category="option_value", source_text="Black", standard_id=wrong_category,
+        )
+    except ValueError as error:
+        assert "category does not match" in str(error)
+    else:
+        raise AssertionError("Cross-category mapping should be rejected")
