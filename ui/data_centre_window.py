@@ -1482,9 +1482,6 @@ class DataCentreWindow(QDialog):
         self.review_export_selected = QPushButton('Export Selected Groups for Review')
         self.review_export_selected.clicked.connect(self.export_selected_review_groups)
         bulk_row.addWidget(self.review_export_selected)
-        self.review_map_selected = QPushButton("Map Selected Group")
-        self.review_map_selected.clicked.connect(self.map_selected_review_group)
-        bulk_row.addWidget(self.review_map_selected)
         layout.addLayout(bulk_row)
 
         occurrence_label = QLabel("Source Occurrences for Selected Text")
