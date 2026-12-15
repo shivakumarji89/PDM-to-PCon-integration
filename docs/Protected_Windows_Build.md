@@ -45,7 +45,7 @@ If the private key is stored elsewhere:
 ./build_protected.ps1 -SigningKey "D:\SecureKeys\mk_workbench_ed25519_private.pem"
 ```
 
-Output: `dist/MK_Product_Workbench.exe`. Each release receives a signed expiry date inside the package. Customers do not enter a licence key or see a licence screen. After expiry, the application refuses to start; provide a newly built package to renew access.
+Output: `dist/MK_Product_Workbench_Phase6.exe`. Each release receives a signed expiry date inside the package. Customers do not enter a licence key or see a licence screen. After expiry, the application refuses to start; provide a newly built package to renew access.
 
 ## Expiry enforcement and limitations
 
