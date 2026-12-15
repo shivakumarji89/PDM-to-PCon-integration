@@ -1785,8 +1785,8 @@ class DataCentreWindow(QDialog):
         approve.clicked.connect(self.approve_selected_standard)
         actions.addWidget(create); actions.addWidget(approve); actions.addStretch(1)
         layout.addLayout(actions)
-        self.standard_mapping_table = QTableWidget(0,8)
-        self.standard_mapping_table.setHorizontalHeaderLabels(['Category','Standard','Manufacturer','Program','Series','Article','Property ID','Option ID'])
+        self.standard_mapping_table = QTableWidget(0,9)
+        self.standard_mapping_table.setHorizontalHeaderLabels(['Category','Standard','Manufacturer','Program','Series','Article','Property ID','Option ID','Original Source Text'])
         self.standard_mapping_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.standard_mapping_table.verticalHeader().setVisible(False)
         standardize_table(self.standard_mapping_table, settings_key='data_centre_standardisation_mappings')
@@ -1811,7 +1811,7 @@ class DataCentreWindow(QDialog):
         self.standard_mapping_table.setRowCount(0)
         for record in mappings['rows']:
             row = self.standard_mapping_table.rowCount(); self.standard_mapping_table.insertRow(row)
-            values = [record['category'],record['standard_text'],record['manufacturer'],record['program'],record['series_name'],record['article_nr'],record['property_id'],record['option_id']]
+            values = [record['category'],record['standard_text'],record['manufacturer'],record['program'],record['series_name'],record['article_nr'],record['property_id'],record['option_id'],(record['property_name'] if record['category'] == 'property_name' else record['option_name'] if record['category'] == 'option_name' else record['option_value'])]
             for col,value in enumerate(values): self.standard_mapping_table.setItem(row,col,QTableWidgetItem(str(value or '')))
 
     def create_standard_draft(self):
