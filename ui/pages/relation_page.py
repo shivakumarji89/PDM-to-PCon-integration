@@ -487,6 +487,10 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             body_item = QTableWidgetItem(rel.body)
             body_item.setToolTip("Double-click to edit the OCD_4 logic body.")
             self._table.setItem(row, _COL_BODY, body_item)
+            for readonly_col in (_COL_BOUND, _COL_REL_OBJ_ID, _COL_RELATION_ID, _COL_BODY):
+                cell = self._table.item(row, readonly_col)
+                if cell is not None:
+                    cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._row_relations.append(rel)
         self._table.setSortingEnabled(not grouped)
         self._populating = False
