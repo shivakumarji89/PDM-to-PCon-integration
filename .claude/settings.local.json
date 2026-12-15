@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find / -iname \"*.obx\" 2>/dev/null | head -20; find / -iname \"*dalby*\" 2>/dev/null | head -20)",
+      "Read(//c//**)",
+      "Bash(python -c \"import pyodbc; print\\(pyodbc.drivers\\(\\)\\)\")",
+      "Bash(python -c \"import ast; [ast.parse\\(open\\(f, encoding='utf-8'\\).read\\(\\)\\) for f in ['ui/pages/product_page.py','ui/main_window.py','services/workspace_article_service.py']]\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('services/workspace_article_service.py', encoding='utf-8'\\).read\\(\\)\\)\")",
+      "Bash(python -m py_compile services/workspace_article_service.py ui/pages/product_page.py ui/main_window.py services/ocd_export_service.py)",
+      "Bash(python -c ' *)",
+      "Bash(python3 -c ' *)",
+      "Bash(python -)"
+    ]
+  }
+}
