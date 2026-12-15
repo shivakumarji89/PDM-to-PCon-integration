@@ -242,3 +242,25 @@ def test_main_window_class_creation_subnav_renders_and_routes(app):
         assert window._manager.current_step() == other and not group.isVisible()
     finally:
         _dispose_window(window)
+
+def test_relation_export_action_is_restored_if_detached_from_shared_header(app):
+    from core.enums import WorkflowStep
+    from ui.main_window import MainWindow
+
+    window = MainWindow()
+    try:
+        window._on_module_selected(WorkbenchModule.MAINTENANCE)
+        page = window._pages[WorkflowStep.RELATION]
+        button = page._maintenance_export_mdb_button
+        assert page.header._actions.indexOf(button) >= 0
+
+        # Simulate a header action layout rebuild without replacing the header
+        # QWidget itself; the shared configurator must restore the export action.
+        page.header._actions.removeWidget(button)
+        assert page.header._actions.indexOf(button) < 0
+
+        window._configure_maintenance_page_actions(tuple(window._manager.steps))
+        assert page.header._actions.indexOf(button) >= 0
+        assert button.text() == "Export MDB"
+    finally:
+        _dispose_window(window)
