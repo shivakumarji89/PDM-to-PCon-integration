@@ -676,42 +676,79 @@ class VarCondGenerationPanel(QWidget):
         self._summary.setText(f"PDM relation loading cancelled: {message}")
 
     def _generate_all(self) -> None:
-        """Generate and display only the currently selected relation."""
-        self._live_seq += 1                 # supersedes any Development generation still in flight
+        """Compute every visible relation and keep results grouped by relation."""
+        self._live_seq += 1
         self._current_parent_codes = [row[0] for row in self._article_rows]
+        needle = self._filter.text().strip().casefold()
         selected = self._relations.currentItem()
+        selected_name = selected.text() if selected is not None else ""
+
+        relation_names = [
+            self._relations.item(i).text()
+            for i in range(self._relations.count())
+        ]
+        if not relation_names:
+            self._output.setRowCount(0)
+            self._summary.setText("No price relations available to compute.")
+            return
+
+        if self._maintenance_check():
+            service = self._ensure_maintenance_service()
+            # Source loading is a single all-parent operation. Do not partially
+            # compute when even one visible relation is missing source rows.
+            all_codes = [
+                code for code, _label, _article_id in self._article_rows
+                if _article_code_matches_filter(code, needle)
+            ]
+            if not service.has_sources(all_codes):
+                self._summary.setText(
+                    f"Loading source data for {len(all_codes):,} parent articles..."
+                )
+                self._load_maintenance_sources_async(all_codes, refresh=False)
+                return
+
+            warnings: list[str] = []
+            computed = 0
+            for relation_name in relation_names:
+                relation_prefix = (
+                    relation_name[3:] if relation_name.startswith("PA_")
+                    else relation_name
+                )
+                parent_codes = [
+                    code for code, _label, _article_id in self._article_rows
+                    if code.startswith(relation_prefix)
+                    and _article_code_matches_filter(code, needle)
+                ]
+                if not parent_codes:
+                    self._rules_by_relation[relation_name] = []
+                    continue
+                result = service.generate(
+                    parent_codes, prefix="",
+                    property_exclusions=self._exclusions.text(),
+                    property_substitutions=self._substitutions.text(),
+                )
+                self._rules_by_relation[relation_name] = [
+                    rule.rule for rule in result.rules
+                ]
+                warnings.extend(result.warnings)
+                computed += 1
+
+            self._summary.setToolTip("\\n".join(dict.fromkeys(warnings)))
+            if selected_name:
+                self._display_relation_rules(selected_name)
+            self._summary.setText(
+                f"Computed {computed:,} of {len(relation_names):,} relation(s). "
+                "All computed results are cached for further modifications."
+            )
+            return
+
+        # Development continues to use the live single-relation worker path.
+        # The Maintenance workflow is the cached legacy-source workflow where
+        # all relation groups can be computed together in one operation.
         if selected is None:
             self._output.setRowCount(0)
             return
-        relation_name = selected.text()
-        relation_prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
-        needle = self._filter.text().strip().casefold()
-        parent_codes = [
-            code for code, _label, _article_id in self._article_rows
-            if code.startswith(relation_prefix)
-            and _article_code_matches_filter(code, needle)
-        ]
-        if not parent_codes:
-            self._rules_by_relation[relation_name] = []
-            self._display_relation_rules(relation_name)
-            return
-        if self._maintenance_check():
-            service = self._ensure_maintenance_service()
-            if not service.has_sources(parent_codes):
-                self._summary.setText(f"Loading source data for {relation_name}...")
-                self._load_maintenance_sources_async(self._current_parent_codes, refresh=False)
-                return
-            result = service.generate(
-                parent_codes, prefix="",
-                property_exclusions=self._exclusions.text(),
-                property_substitutions=self._substitutions.text(),
-            )
-        else:
-            self._request_live_generation()
-            return
-        self._rules_by_relation[relation_name] = [rule.rule for rule in result.rules]
-        self._summary.setToolTip("\\n".join(result.warnings))
-        self._display_relation_rules(relation_name)
+        self._request_live_generation()
 
     # -- Development: live PDM generation on a worker ----------------------
     def _request_live_generation(self) -> None:
