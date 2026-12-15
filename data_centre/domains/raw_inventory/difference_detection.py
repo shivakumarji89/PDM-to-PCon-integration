@@ -129,6 +129,7 @@ class TextDifferenceDetector:
 
         pairs = []
         seen_pairs = set()
+        truncated_candidate_search = False
         for left_index, left in enumerate(distinct):
             candidate_scores: dict[int, int] = defaultdict(int)
             for token in tokens[left_index]:
@@ -141,6 +142,8 @@ class TextDifferenceDetector:
                     if candidate > left_index:
                         candidate_scores[candidate] += 1
 
+            if len(candidate_scores) > self.maximum_candidates_per_text:
+                truncated_candidate_search = True
             candidates = sorted(
                 candidate_scores,
                 key=lambda candidate: (-candidate_scores[candidate], distinct[candidate].casefold()),
@@ -198,8 +201,5 @@ class TextDifferenceDetector:
             "candidate_pairs": pairs,
             "candidate_pair_count": len(pairs),
             "minimum_similarity": self.minimum_similarity,
-            "truncated_candidate_search": any(
-                len([candidate for candidate in candidate_scores]) >= self.maximum_candidates_per_text
-                for candidate_scores in []
-            ),
+            "truncated_candidate_search": truncated_candidate_search,
         }
