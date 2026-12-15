@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from data_centre.storage.database import DataCentreDatabase
 from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository, RawOptionValueRecord
 
@@ -94,9 +96,7 @@ def test_text_coverage_reports_each_series_and_article_count(tmp_path):
     db = DataCentreDatabase(tmp_path / 'data.sqlite3')
     repo = RawOptionValueInventoryRepository(db)
     first = _record('S1:A1:V1', value='Black', article='A1')
-    second = _record('S1:A2:V1', value='Black', article='A2')
-    second.series_id = 'HM:range:S2'
-    second.series_name = 'S2'
+    second = replace(_record('S1:A2:V1', value='Black', article='A2'), series_id='HM:range:S2', series_name='S2')
     repo.upsert_many([first, second])
     coverage = repo.list_text_coverage(category='option_value', text_value='Black')
     assert len(coverage) == 2
