@@ -1580,6 +1580,59 @@ class DataCentreWindow(QDialog):
             self._review_selected_text = None
             self.refresh_review_occurrences()
 
+    def show_selected_group_analysis(self):
+        selected = self.review_groups.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Global Review", "Select a text group first.")
+            return
+        item = self.review_groups.item(selected[0].row(), 0)
+        text_value = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not text_value:
+            return
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        category = self.review_category.currentData()
+        active_only = bool(self.review_active.currentData())
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Coverage and Variants - " + text_value)
+        dialog.resize(900, 560)
+        layout = QVBoxLayout(dialog)
+        tabs = QTabWidget()
+        coverage_page = QWidget()
+        coverage_layout = QVBoxLayout(coverage_page)
+        coverage = repository.list_text_coverage(category=category, text_value=text_value, active_only=active_only)
+        coverage_table = QTableWidget(0, 6)
+        coverage_table.setHorizontalHeaderLabels(["Manufacturer", "Program", "Series", "Series ID", "Occurrences", "Articles"])
+        coverage_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        for record in coverage:
+            row = coverage_table.rowCount()
+            coverage_table.insertRow(row)
+            for column, key in enumerate(("manufacturer", "program", "series_name", "series_id", "occurrence_count", "article_count")):
+                coverage_table.setItem(row, column, QTableWidgetItem(str(record.get(key) or "")))
+        coverage_layout.addWidget(coverage_table)
+        tabs.addTab(coverage_page, "Series Coverage")
+        variants_page = QWidget()
+        variants_layout = QVBoxLayout(variants_page)
+        variants_table = QTableWidget(0, 3)
+        variants_table.setHorizontalHeaderLabels(["Exact Source Text", "Occurrences", "Series"])
+        variants_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        variant_groups = repository.list_text_variants(category=category, search=text_value, limit=500, offset=0, active_only=active_only)
+        normalized = text_value.strip().casefold()
+        for group in variant_groups["rows"]:
+            if group["normalized_text"] != normalized:
+                continue
+            for variant in group["variants"]:
+                row = variants_table.rowCount()
+                variants_table.insertRow(row)
+                for column, key in enumerate(("text_value", "occurrence_count", "series_count")):
+                    variants_table.setItem(row, column, QTableWidgetItem(str(variant[key])))
+        variants_layout.addWidget(variants_table)
+        tabs.addTab(variants_page, "Case / Spacing Variants")
+        layout.addWidget(tabs)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
+
     def refresh_review_occurrences(self):
         rows = self.review_groups.selectionModel().selectedRows()
         if rows:
