@@ -409,6 +409,7 @@ class PDMRepository(BaseRepository):
             ON i.DescriptionId = od.DescriptionId
            AND od.LanguageId = 1
         WHERE i.ProductId = ?
+          AND i.Status < 2
         ORDER BY i.Item
     """
 
@@ -729,7 +730,7 @@ class PDMRepository(BaseRepository):
                 "FROM Item i WITH (NOLOCK) "
                 "LEFT OUTER JOIN OtherDescription od "
                 "ON i.DescriptionId = od.DescriptionId AND od.LanguageId = 1 "
-                f"WHERE i.ProductId IN ({ph}) "
+                f"WHERE i.ProductId IN ({ph}) AND i.Status < 2 "
                 "ORDER BY i.ProductId, i.Item"
             )
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
@@ -782,7 +783,7 @@ class PDMRepository(BaseRepository):
                 "INNER JOIN BaseAttributeValues bav ON bav.ItemId = i.ItemId "
                 "INNER JOIN AttributeValue av ON bav.AttributeValueId = av.AttributeValueId "
                 "INNER JOIN Attribute a ON av.AttributeId = a.AttributeId "
-                f"WHERE i.ProductId IN ({ph}) AND av.Status = 1 "
+                f"WHERE i.ProductId IN ({ph}) AND i.Status < 2 AND av.Status = 1 "
                 "ORDER BY bav.ItemId, a.DisplayOrder, av.DisplayOrdinal"
             )
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
@@ -803,7 +804,7 @@ class PDMRepository(BaseRepository):
                 "FROM Item parent "
                 "INNER JOIN ItemComponents itco ON itco.ItemId = parent.ItemId "
                 "INNER JOIN Item sub ON itco.SubItemId = sub.ItemId "
-                f"WHERE parent.ProductId IN ({ph}) "
+                f"WHERE parent.ProductId IN ({ph}) AND parent.Status < 2 "
                 "ORDER BY itco.ItemId, CONVERT(INT, itco.ComponentSequence)"
             )
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
@@ -823,7 +824,7 @@ class PDMRepository(BaseRepository):
                 "FROM Item i "
                 "INNER JOIN Product p ON i.ProductId = p.ProductId "
                 "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
-                f"WHERE i.ProductId IN ({ph})"
+                f"WHERE i.ProductId IN ({ph}) AND i.Status < 2"
             )
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
         return rows
