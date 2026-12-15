@@ -189,9 +189,9 @@ def test_standardisation_rejects_category_mismatch_and_duplicate_comparison_key(
 
     db = DataCentreDatabase(tmp_path / "data.sqlite3")
     standards = StandardisationRepository(db)
-    standards.create_draft(category="option_value", standard_text="Black")
+    standards.create_draft(category="option_value", standard_text="Dark   Oak")
     try:
-        standards.create_draft(category="option_value", standard_text=" black ")
+        standards.create_draft(category="option_value", standard_text=" dark oak ")
     except ValueError as error:
         assert "same category" in str(error)
     else:
