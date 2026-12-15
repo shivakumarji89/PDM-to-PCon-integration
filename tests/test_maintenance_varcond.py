@@ -514,3 +514,60 @@ def test_compute_relation_locks_and_restores_the_actions_combo_while_sources_loa
     assert panel._maintenance_load_task is not None and not panel._actions_combo.isEnabled()
     _wait_for_load(panel)
     assert panel._actions_combo.isEnabled() and loads == [["GESCRNNU.105508F"]]
+
+
+def test_substitution_suggestions_use_class_creation_property_id_mapping(monkeypatch):
+    from types import SimpleNamespace
+    from core.modules import WorkbenchModule
+
+    page, _live_calls, _loads = _panel_page(WorkbenchModule.MAINTENANCE, monkeypatch)
+    panel = page._varcond_panel
+    snapshot = panel._snapshot
+    snapshot.properties = [SimpleNamespace(id="prop-17", name="Fabric type")]
+    snapshot.article_varcond_terms = {
+        "1": [{
+            "name": "Fabric type",
+            "order": 1,
+            "has_dependent_options": 0,
+            "order_code": "F",
+        }]
+    }
+    snapshot.engineering = SimpleNamespace(classes=[
+        SimpleNamespace(properties=[
+            SimpleNamespace(property_id="prop-17", property_name="FabricType_Class"),
+        ])
+    ])
+
+    suggestions = panel._class_creation_substitution_suggestions(
+        ["GESCRNNU.105508F"]
+    )
+    assert suggestions == {"Fabric_Type": "FabricType_Class"}
+
+
+def test_substitution_suggestions_leave_ambiguous_class_creation_matches_unset(monkeypatch):
+    from types import SimpleNamespace
+    from core.modules import WorkbenchModule
+
+    page, _live_calls, _loads = _panel_page(WorkbenchModule.MAINTENANCE, monkeypatch)
+    panel = page._varcond_panel
+    snapshot = panel._snapshot
+    snapshot.properties = [SimpleNamespace(id="prop-17", name="Fabric type")]
+    snapshot.article_varcond_terms = {
+        "1": [{
+            "name": "Fabric type",
+            "order": 1,
+            "has_dependent_options": 0,
+            "order_code": "F",
+        }]
+    }
+    snapshot.engineering = SimpleNamespace(classes=[
+        SimpleNamespace(properties=[
+            SimpleNamespace(property_id="prop-17", property_name="FabricType_A"),
+            SimpleNamespace(property_id="prop-17", property_name="FabricType_B"),
+        ])
+    ])
+
+    suggestions = panel._class_creation_substitution_suggestions(
+        ["GESCRNNU.105508F"]
+    )
+    assert "Fabric_Type" not in suggestions
