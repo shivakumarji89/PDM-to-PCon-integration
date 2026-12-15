@@ -31,16 +31,22 @@ class RawOptionValueInventoryRepository:
         batch = []
         def flush(connection, rows):
             nonlocal inserted, updated
+            keys = [record.source_key for record in rows]
+            existing = set()
+            # Keep SELECT batches below SQLite's parameter limit.
+            for start in range(0, len(keys), 900):
+                chunk = keys[start:start + 900]
+                placeholders = ", ".join("?" for _ in chunk)
+                existing.update(row["source_key"] for row in connection.execute(
+                    f"SELECT source_key FROM raw_option_value_inventory WHERE source_key IN ({placeholders})", chunk
+                ).fetchall())
+            payload = []
             for record in rows:
                 values = asdict(record)
-                batch_values = [values.get(column, "") for column in _COLUMNS]
-                existed = connection.execute(
-                    "SELECT 1 FROM raw_option_value_inventory WHERE source_key=?",
-                    (record.source_key,),
-                ).fetchone() is not None
-                connection.execute(sql, (*batch_values, now, now))
-                if existed: updated += 1
-                else: inserted += 1
+                payload.append(tuple(values.get(column, "") for column in _COLUMNS) + (now, now))
+            connection.executemany(sql, payload)
+            updated += sum(1 for key in keys if key in existing)
+            inserted += len(keys) - len(existing)
         with self.database.transaction() as connection:
             for record in records:
                 if not isinstance(record, RawOptionValueRecord):
