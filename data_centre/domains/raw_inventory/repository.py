@@ -1,0 +1,100 @@
+"""Bulk, paginated persistence for the unstandardised OCD option/value inventory."""
+from __future__ import annotations
+import json
+from dataclasses import asdict
+from datetime import datetime, timezone
+from data_centre.domains.raw_inventory.models import RawOptionValueRecord
+
+_COLUMNS = (
+    "source_key", "source_system", "manufacturer", "program", "series_id",
+    "series_name", "article_nr", "property_class_id", "property_id",
+    "property_text_id", "property_name", "option_id", "option_text_id",
+    "option_name", "option_value_id", "option_value_text_id", "option_value",
+    "source_path",
+)
+
+class RawOptionValueInventoryRepository:
+    """Stores every source occurrence; it never deduplicates by display text."""
+    def __init__(self, database):
+        self.database = database
+
+    def upsert_many(self, records, *, batch_size: int = 2000) -> dict:
+        batch_size = max(1, min(int(batch_size), 10000))
+        now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        sql = f"""INSERT INTO raw_option_value_inventory
+            ({', '.join(_COLUMNS)}, first_seen_at, last_seen_at, is_active)
+            VALUES ({', '.join('?' for _ in _COLUMNS)}, ?, ?, 1)
+            ON CONFLICT(source_key) DO UPDATE SET
+            {', '.join(f'{c}=excluded.{c}' for c in _COLUMNS if c != 'source_key')},
+            last_seen_at=excluded.last_seen_at, is_active=1"""
+        inserted = updated = 0
+        batch = []
+        def flush(connection, rows):
+            nonlocal inserted, updated
+            for record in rows:
+                values = asdict(record)
+                batch_values = [values.get(column, "") for column in _COLUMNS]
+                existed = connection.execute(
+                    "SELECT 1 FROM raw_option_value_inventory WHERE source_key=?",
+                    (record.source_key,),
+                ).fetchone() is not None
+                connection.execute(sql, (*batch_values, now, now))
+                if existed: updated += 1
+                else: inserted += 1
+        with self.database.transaction() as connection:
+            for record in records:
+                if not isinstance(record, RawOptionValueRecord):
+                    raise TypeError("records must contain RawOptionValueRecord instances")
+                if not record.source_key.strip():
+                    raise ValueError("source_key must not be empty")
+                batch.append(record)
+                if len(batch) >= batch_size:
+                    flush(connection, batch); batch.clear()
+            if batch:
+                flush(connection, batch)
+        return {"inserted": inserted, "updated": updated, "total_processed": inserted + updated}
+
+    def mark_scope_absent(self, source_system: str, series_id: str, seen_keys: set[str]) -> int:
+        """Mark missing records inactive only after a complete successful scope scan."""
+        with self.database.transaction() as connection:
+            rows = connection.execute(
+                "SELECT source_key FROM raw_option_value_inventory WHERE source_system=? AND series_id=? AND is_active=1",
+                (source_system, series_id),
+            ).fetchall()
+            missing = [row["source_key"] for row in rows if row["source_key"] not in seen_keys]
+            if missing:
+                connection.executemany(
+                    "UPDATE raw_option_value_inventory SET is_active=0 WHERE source_key=?",
+                    [(key,) for key in missing],
+                )
+            return len(missing)
+
+    def list_page(self, *, limit: int = 500, offset: int = 0, search: str = "",
+                  manufacturer: str = "", program: str = "", series_id: str = "",
+                  active_only: bool = True) -> dict:
+        limit = max(1, min(int(limit), 2000)); offset = max(0, int(offset))
+        clauses, params = [], []
+        if active_only: clauses.append("is_active=1")
+        for column, value in (("manufacturer", manufacturer), ("program", program), ("series_id", series_id)):
+            if value: clauses.append(f"{column}=?"); params.append(value)
+        if search:
+            clauses.append("(property_name LIKE ? OR option_name LIKE ? OR option_value LIKE ? OR article_nr LIKE ?)")
+            term = f"%{search}%"; params.extend([term] * 4)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self.database.read_connection() as connection:
+            total = int(connection.execute("SELECT COUNT(*) FROM raw_option_value_inventory" + where, params).fetchone()[0])
+            rows = connection.execute(
+                "SELECT " + ", ".join(_COLUMNS) + ", first_seen_at, last_seen_at, is_active "
+                "FROM raw_option_value_inventory" + where + " ORDER BY manufacturer, program, series_name, article_nr, property_id, option_id, option_value_id LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
+        return {"total": total, "limit": limit, "offset": offset, "rows": [dict(row) for row in rows]}
+
+    def statistics(self) -> dict:
+        with self.database.read_connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total, SUM(is_active) AS active, COUNT(DISTINCT series_id) AS series "
+                "FROM raw_option_value_inventory"
+            ).fetchone()
+        return {"total": int(row["total"] or 0), "active": int(row["active"] or 0),
+                "inactive": int((row["total"] or 0) - (row["active"] or 0)), "series": int(row["series"] or 0)}

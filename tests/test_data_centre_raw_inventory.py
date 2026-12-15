@@ -1,0 +1,45 @@
+from data_centre.storage.database import DataCentreDatabase
+from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository, RawOptionValueRecord
+
+
+def _record(key, value="Black", article="A1"):
+    return RawOptionValueRecord(
+        source_key=key, source_system="OCD", manufacturer="HM", program="range",
+        series_id="HM:range:S1", series_name="S1", article_nr=article,
+        property_class_id="FINISH", property_id="UPHOLSTERY", property_text_id="P1",
+        property_name="Upholstery", option_id="OPT1", option_text_id="O1",
+        option_name="Cover", option_value_id="VAL1", option_value_text_id="V1",
+        option_value=value, source_path="/repo/S1/db",
+    )
+
+
+def test_raw_inventory_keeps_same_text_for_distinct_source_occurrences(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    result = repo.upsert_many([_record("S1:A1:V1"), _record("S1:A2:V1", article="A2")])
+    assert result == {"inserted": 2, "updated": 0, "total_processed": 2}
+    page = repo.list_page(limit=1)
+    assert page["total"] == 2
+    assert len(page["rows"]) == 1
+    assert repo.statistics() == {"total": 2, "active": 2, "inactive": 0, "series": 1}
+
+
+def test_raw_inventory_rescan_updates_existing_occurrence_without_duplication(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([_record("S1:A1:V1")])
+    result = repo.upsert_many([_record("S1:A1:V1", value="Navy")])
+    assert result == {"inserted": 0, "updated": 1, "total_processed": 1}
+    page = repo.list_page(search="Navy")
+    assert page["total"] == 1
+    assert page["rows"][0]["option_value"] == "Navy"
+
+
+def test_raw_inventory_marks_removed_source_rows_inactive_after_complete_scan(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([_record("S1:A1:V1"), _record("S1:A2:V1", article="A2")])
+    removed = repo.mark_scope_absent("OCD", "HM:range:S1", {"S1:A1:V1"})
+    assert removed == 1
+    assert repo.statistics() == {"total": 2, "active": 1, "inactive": 1, "series": 1}
+    assert repo.list_page(active_only=False)["total"] == 2
