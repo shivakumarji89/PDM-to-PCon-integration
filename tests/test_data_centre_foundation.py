@@ -895,7 +895,7 @@ def test_schema_v2_migrates_to_v3_with_traceability_and_class_review_tables(tmp_
     database = DataCentreDatabase(path)
     database.initialize()
     with database.read_connection() as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         occurrence_columns = {row["name"] for row in migrated.execute("PRAGMA table_info(text_source_occurrences)")}
         staging_columns = {row["name"] for row in migrated.execute("PRAGMA table_info(text_scan_staging)")}
         assert {"is_active", "source_context_json"} <= occurrence_columns
