@@ -30,6 +30,7 @@ from data_centre.domains.text_master import (
 )
 from data_centre.storage.database import DataCentreDatabase
 from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
+from data_centre.domains.standardisation import StandardisationRepository
 from ui import theme
 from ui.components.metric import MetricTile
 from ui.widgets.data_table import standardize_table
@@ -1096,6 +1097,7 @@ class DataCentreWindow(QDialog):
         self.tabs.addTab(self._master_tab(), "Text Master")
         self.tabs.addTab(self._raw_inventory_tab(), "Raw Option & Value")
         self.tabs.addTab(self._global_review_tab(), "Global Review")
+        self.tabs.addTab(self._standardisation_tab(), "Standardisation")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
@@ -1479,6 +1481,9 @@ class DataCentreWindow(QDialog):
         self.review_export_selected = QPushButton('Export Selected Groups for Review')
         self.review_export_selected.clicked.connect(self.export_selected_review_groups)
         bulk_row.addWidget(self.review_export_selected)
+        self.review_map_selected = QPushButton("Map Selected Group")
+        self.review_map_selected.clicked.connect(self.map_selected_review_group)
+        bulk_row.addWidget(self.review_map_selected)
         layout.addLayout(bulk_row)
 
         occurrence_label = QLabel("Source Occurrences for Selected Text")
@@ -1739,6 +1744,125 @@ class DataCentreWindow(QDialog):
         self.review_occurrence_previous.setEnabled(self._review_occurrence_page > 0)
         self.review_occurrence_next.setEnabled(end < total)
 
+    def _standardisation_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel('Create draft standards, approve them explicitly, then map raw source groups from Global Review. Raw inventory is never edited.')
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.standardisation_summary = QLabel()
+        layout.addWidget(self.standardisation_summary)
+        filters = QHBoxLayout()
+        self.standard_category_filter = QComboBox()
+        self.standard_category_filter.addItem('All Categories', '')
+        for label, key in [('Property Name','property_name'),('Option Name','option_name'),('Option Value','option_value')]:
+            self.standard_category_filter.addItem(label, key)
+        self.standard_status_filter = QComboBox()
+        self.standard_status_filter.addItem('All Statuses', '')
+        for status in ('draft','approved','archived'): self.standard_status_filter.addItem(status.title(), status)
+        self.standard_search = QLineEdit()
+        self.standard_search.setPlaceholderText('Search standard text...')
+        apply = QPushButton('Apply')
+        apply.clicked.connect(self.refresh_standardisation)
+        self.standard_category_filter.currentIndexChanged.connect(self.refresh_standardisation)
+        self.standard_status_filter.currentIndexChanged.connect(self.refresh_standardisation)
+        self.standard_search.returnPressed.connect(self.refresh_standardisation)
+        for widget in (self.standard_category_filter,self.standard_status_filter,self.standard_search,apply): filters.addWidget(widget,1)
+        layout.addLayout(filters)
+        self.standard_master_table = QTableWidget(0,6)
+        self.standard_master_table.setHorizontalHeaderLabels(['Category','Standard Text','Status','Mapped Occurrences','Notes','Standard ID'])
+        self.standard_master_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.standard_master_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.standard_master_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.standard_master_table.verticalHeader().setVisible(False)
+        standardize_table(self.standard_master_table, settings_key='data_centre_standardisation_master')
+        self.standard_master_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        layout.addWidget(self.standard_master_table,2)
+        actions = QHBoxLayout()
+        create = QPushButton('Create Draft Standard')
+        create.clicked.connect(self.create_standard_draft)
+        approve = QPushButton('Approve Selected Draft')
+        approve.clicked.connect(self.approve_selected_standard)
+        actions.addWidget(create); actions.addWidget(approve); actions.addStretch(1)
+        layout.addLayout(actions)
+        self.standard_mapping_table = QTableWidget(0,8)
+        self.standard_mapping_table.setHorizontalHeaderLabels(['Category','Standard','Manufacturer','Program','Series','Article','Property ID','Option ID'])
+        self.standard_mapping_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.standard_mapping_table.verticalHeader().setVisible(False)
+        standardize_table(self.standard_mapping_table, settings_key='data_centre_standardisation_mappings')
+        layout.addWidget(QLabel('Source-to-Standard Mappings'))
+        layout.addWidget(self.standard_mapping_table,2)
+        return page
+
+    def refresh_standardisation(self, *_):
+        repo = StandardisationRepository(self.service.database)
+        stats = repo.statistics()
+        self.standardisation_summary.setText('Draft: ' + str(stats['draft']) + ' | Approved: ' + str(stats['approved']) + ' | Mapped occurrences: ' + str(stats['mapped_occurrences']) + ' | Unmapped active occurrences: ' + str(stats['unmapped_active_occurrences']))
+        result = repo.list_master(category=self.standard_category_filter.currentData() or '', status=self.standard_status_filter.currentData() or '', search=self.standard_search.text().strip(), limit=1000)
+        self.standard_master_table.setRowCount(0)
+        for record in result['rows']:
+            row = self.standard_master_table.rowCount(); self.standard_master_table.insertRow(row)
+            values = [record['category'],record['standard_text'],record['status'],str(record['mapped_occurrences']),record['notes'],record['standard_id']]
+            for col,value in enumerate(values):
+                item = QTableWidgetItem(str(value or ''))
+                if col == 5: item.setData(Qt.ItemDataRole.UserRole,record['standard_id'])
+                self.standard_master_table.setItem(row,col,item)
+        mappings = repo.list_mappings(limit=500)
+        self.standard_mapping_table.setRowCount(0)
+        for record in mappings['rows']:
+            row = self.standard_mapping_table.rowCount(); self.standard_mapping_table.insertRow(row)
+            values = [record['category'],record['standard_text'],record['manufacturer'],record['program'],record['series_name'],record['article_nr'],record['property_id'],record['option_id']]
+            for col,value in enumerate(values): self.standard_mapping_table.setItem(row,col,QTableWidgetItem(str(value or '')))
+
+    def create_standard_draft(self):
+        category, ok = QInputDialog.getItem(self,'Create Draft Standard','Category:',['Property Name','Option Name','Option Value'],0,False)
+        if not ok: return
+        category_key = {'Property Name':'property_name','Option Name':'option_name','Option Value':'option_value'}[category]
+        text, ok = QInputDialog.getText(self,'Create Draft Standard','Canonical standard text:')
+        if not ok or not text.strip(): return
+        try: StandardisationRepository(self.service.database).create_draft(category=category_key,standard_text=text)
+        except Exception as error: QMessageBox.warning(self,'Standardisation',str(error)); return
+        self.refresh_standardisation()
+
+    def approve_selected_standard(self):
+        selected = self.standard_master_table.selectionModel().selectedRows()
+        if not selected: QMessageBox.information(self,'Standardisation','Select a Draft standard.'); return
+        row = selected[0].row()
+        if self.standard_master_table.item(row,2).text() != 'draft': QMessageBox.information(self,'Standardisation','Only Draft standards can be approved.'); return
+        standard_id = self.standard_master_table.item(row,5).data(Qt.ItemDataRole.UserRole)
+        answer = QMessageBox.question(self,'Approve Standard','Approve this standard? It can then receive source mappings.')
+        if answer != QMessageBox.StandardButton.Yes: return
+        try: StandardisationRepository(self.service.database).approve(standard_id)
+        except Exception as error: QMessageBox.warning(self,'Standardisation',str(error)); return
+        self.refresh_standardisation()
+
+    def map_selected_review_group(self):
+        selected = self.review_groups.selectionModel().selectedRows()
+        if not selected: QMessageBox.information(self,'Source Mapping','Select one exact text group in Global Review.'); return
+        row = selected[0].row()
+        item = self.review_groups.item(row,0)
+        source_text = item.data(Qt.ItemDataRole.UserRole) if item else ''
+        if not source_text: return
+        category = self.review_category.currentData()
+        repo = StandardisationRepository(self.service.database)
+        approved = repo.list_master(category=category,status='approved',limit=2000)['rows']
+        if not approved: QMessageBox.information(self,'Source Mapping','Create and approve a standard in the Standardisation tab first.'); return
+        labels = [entry['standard_text'] for entry in approved]
+        chosen, ok = QInputDialog.getItem(self,'Map Source Group','Original text: ' + source_text + '\\nSelect approved standard:',labels,0,False)
+        if not ok: return
+        target = next(entry for entry in approved if entry['standard_text'] == chosen)
+        scope, ok = QInputDialog.getItem(self,'Mapping Scope','Which source records?', ['Active occurrences only','Include inactive history'],0,False)
+        if not ok: return
+        active_only = scope == 'Active occurrences only'
+        stats = RawOptionValueInventoryRepository(self.service.database).get_text_group_statistics(category=category,text_value=source_text,active_only=active_only)
+        count = stats['occurrence_count'] if stats else 0
+        answer = QMessageBox.question(self,'Confirm Source Mapping','Map ' + str(count) + ' occurrence(s) of ' + source_text + ' to ' + chosen + '? Raw source rows will not be changed.')
+        if answer != QMessageBox.StandardButton.Yes: return
+        try:
+            result = repo.map_source_group(category=category,source_text=source_text,standard_id=target['standard_id'],active_only=active_only)
+        except Exception as error: QMessageBox.warning(self,'Source Mapping',str(error)); return
+        QMessageBox.information(self,'Source Mapping','Matched: ' + str(result['matched_occurrences']) + '\\nNew mappings: ' + str(result['mapped']) + '\\nAlready mapped: ' + str(result['already_mapped_to_this_standard']))
+        self.refresh_standardisation()
     def _scan_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1851,6 +1975,7 @@ class DataCentreWindow(QDialog):
             self.refresh_entries()
             self.refresh_raw_inventory()
             self.refresh_global_review()
+            self.refresh_standardisation()
             self.refresh_scan_runs()
             self.refresh_audit()
         except Exception as error:
