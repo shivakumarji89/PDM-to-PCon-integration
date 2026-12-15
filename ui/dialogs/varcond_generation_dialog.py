@@ -1060,10 +1060,102 @@ class VarCondGenerationPanel(QWidget):
                             names.add(normalized)
         return sorted(names, key=str.casefold)
 
+    def _class_creation_substitution_suggestions(self, parent_codes: list[str]) -> dict[str, str]:
+        """Suggest Class Creation property names for generated PDM VARCOND names.
+
+        Attribute terms are linked to Class Creation assignments through the
+        snapshot's PDM Property IDs. Option-increment names have no property ID
+        in this snapshot shape, so those use a conservative normalized-name
+        match. Ambiguous matches are deliberately left for manual editing.
+        """
+        snapshot = self._snapshot
+        if snapshot is None:
+            return {}
+
+        service = VarCondService(self._context)
+        property_ids_by_name: dict[str, set[str]] = {}
+        for prop in getattr(snapshot, "properties", []) or []:
+            raw_name = str(getattr(prop, "name", "") or "").strip()
+            property_id = str(getattr(prop, "id", "") or "").strip()
+            if raw_name and property_id:
+                property_ids_by_name.setdefault(raw_name.casefold(), set()).add(property_id)
+
+        class_names_by_property_id: dict[str, set[str]] = {}
+        all_class_names: set[str] = set()
+        engineering = getattr(snapshot, "engineering", None)
+        for cls in getattr(engineering, "classes", []) or []:
+            for assignment in getattr(cls, "properties", []) or []:
+                property_id = str(getattr(assignment, "property_id", "") or "").strip()
+                class_name = str(getattr(assignment, "property_name", "") or "").strip()
+                if not class_name:
+                    continue
+                all_class_names.add(class_name)
+                if property_id:
+                    class_names_by_property_id.setdefault(property_id, set()).add(class_name)
+
+        def canonical(value: str) -> str:
+            return "".join(ch.casefold() for ch in value if ch.isalnum())
+
+        # Build generated-name -> source PDM names from the same terms that
+        # populate the property list. A generated name may represent multiple
+        # source names; only a single unambiguous Class Creation target is used.
+        source_names_by_generated: dict[str, set[str]] = {}
+        id_by_code = {
+            str(article.id): (article.code or "")
+            for article in snapshot.articles if article.id is not None
+        }
+        terms_by_article = snapshot.article_varcond_terms or {}
+        for parent_code in parent_codes:
+            article_id = next(
+                (aid for aid, code in id_by_code.items() if code == parent_code), None
+            )
+            if article_id is None:
+                continue
+            for term in terms_by_article.get(article_id, []) or []:
+                hdo = int(term.get("has_dependent_options", 0) or 0)
+                if not str(term.get("order_code", "") or "") and hdo == 0:
+                    continue
+                raw_name = str(term.get("name", "") or "").strip()
+                generated = service._pcon_property_name(raw_name, parent_code)
+                if generated and raw_name:
+                    source_names_by_generated.setdefault(generated, set()).add(raw_name)
+
+        suggestions: dict[str, str] = {}
+        for generated, source_names in source_names_by_generated.items():
+            linked_names: set[str] = set()
+            for raw_name in source_names:
+                for property_id in property_ids_by_name.get(raw_name.casefold(), set()):
+                    linked_names.update(class_names_by_property_id.get(property_id, set()))
+            if len(linked_names) == 1:
+                suggestions[generated] = next(iter(linked_names))
+                continue
+            if linked_names:
+                continue
+            # Conservative fallback for source rows without a usable ID link.
+            matches = {
+                name for name in all_class_names
+                if canonical(name) == canonical(generated)
+            }
+            if len(matches) == 1:
+                suggestions[generated] = next(iter(matches))
+
+        # Incremental option names have no PDM property ID; use only a unique
+        # normalized-name match against Class Creation's property vocabulary.
+        for generated in self._extract_relation_substitution_names(parent_codes):
+            if generated in suggestions:
+                continue
+            matches = {
+                name for name in all_class_names
+                if canonical(name) == canonical(generated)
+            }
+            if len(matches) == 1:
+                suggestions[generated] = next(iter(matches))
+        return suggestions
+
     def _edit_substitutions(self) -> None:
-        properties = self._extract_relation_substitution_names(
-            [row[0] for row in self._article_rows]
-        )
+        parent_codes = [row[0] for row in self._article_rows]
+        properties = self._extract_relation_substitution_names(parent_codes)
+        suggestions = self._class_creation_substitution_suggestions(parent_codes)
         if not properties:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, "Substitutions", "No properties were found for this relation.")
@@ -1072,12 +1164,15 @@ class VarCondGenerationPanel(QWidget):
         dialog.setWindowTitle("Substitute Property Names")
         dialog.resize(680, 560)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Enter a replacement beside a property. Leave it blank or unchanged to keep the original name."))
+        layout.addWidget(QLabel(
+            "Class Creation matches are prefilled automatically. Review or edit any replacement; "
+            "leave it unchanged to keep the generated PDM property name."
+        ))
         search = QLineEdit(dialog)
         search.setPlaceholderText("Search properties")
         layout.addWidget(search)
         table = QTableWidget(len(properties), 2, dialog)
-        table.setHorizontalHeaderLabels(["Existing property", "Replacement property"])
+        table.setHorizontalHeaderLabels(["PDM property", "Class Creation property"])
         table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed | QAbstractItemView.EditTrigger.AnyKeyPressed)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.verticalHeader().setVisible(False)
@@ -1087,7 +1182,9 @@ class VarCondGenerationPanel(QWidget):
             original = QTableWidgetItem(name)
             original.setFlags(original.flags() & ~Qt.ItemFlag.ItemIsEditable)
             table.setItem(i, 0, original)
-            table.setItem(i, 1, QTableWidgetItem(self._property_substitutions.get(name, "")))
+            suggested = suggestions.get(name, "")
+            current = self._property_substitutions.get(name, suggested)
+            table.setItem(i, 1, QTableWidgetItem(current))
         layout.addWidget(table, 1)
         search.textChanged.connect(lambda value: [
             table.setRowHidden(i, bool(value.strip()) and value.casefold() not in properties[i].casefold())
