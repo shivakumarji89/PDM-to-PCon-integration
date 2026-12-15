@@ -181,6 +181,47 @@ class ApplicationContext:
         """Explicitly discard persistent state for a workflow."""
         self._workflow_sessions.pop(name, None)
 
+    def clear_cached_data(self) -> tuple[str, ...]:
+        """Invalidate transient lookup caches shared by the application's workflows.
+
+        This deliberately does not clear snapshots, workflow sessions, saved projects,
+        or persisted family snapshots: those contain user/session data, not disposable
+        lookup caches.
+        """
+        cleared: list[str] = []
+
+        # MDB read results are shared by Articles, Class Creation, and export workflows.
+        from services.mdb_read_cache import clear as clear_mdb_read_cache
+        clear_mdb_read_cache()
+        cleared.append("MDB read cache")
+
+        # These memos are refresh-scoped, but a database/source switch can happen
+        # while their owning pages remain alive.
+        class_service = self._services.get(EngineeringClassService)
+        invalidate_groups = getattr(class_service, "invalidate_base_groups_memo", None)
+        if callable(invalidate_groups):
+            invalidate_groups()
+            cleared.append("Class Creation base-group memo")
+
+        exporter = self._services.get(XocdExportService)
+        invalidate_identities = getattr(exporter, "invalidate_identity_memo", None)
+        if callable(invalidate_identities):
+            invalidate_identities()
+            cleared.append("XOCD base-identity memo")
+
+        # Product names are derived from the active PDM source and must not leak
+        # across database switches.
+        self._product_names.clear()
+        cleared.append("PDM product-name index")
+
+        pdm_service = self._services.get(PDMService)
+        clear_registry = getattr(pdm_service, "clear_registry_cache", None)
+        if callable(clear_registry):
+            clear_registry()
+            cleared.append("PDM product registry")
+
+        return tuple(cleared)
+
     @property
     def active_snapshot(self) -> Snapshot | None:
         return self.snapshot_manager.get_active_snapshot()
