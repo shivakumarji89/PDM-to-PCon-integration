@@ -69,6 +69,7 @@ _GROUP_PROPERTY = "Group by property"
     "_on_name_edited", "_on_entry_name_edited", "_on_order_changed", "_on_add_entry",
     "_on_type_changed", "_on_domain_changed", "_on_body_changed",
     "_on_new", "_on_delete", "_on_rebuild", "_on_view_value_table",
+    "_on_table_item_changed", "_edit_logic_body", "_remove_relation_object",
 )
 class RelationPage(MaintenanceSourceMixin, BasePage):
     """Engineering workspace for the active snapshot's relation objects."""
