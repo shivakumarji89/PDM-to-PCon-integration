@@ -125,6 +125,35 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         )""",
         "CREATE INDEX idx_text_observations_scope ON text_source_observations(source_system, series_id, is_active)",
     ),
+    5: (
+        """CREATE TABLE raw_option_value_inventory (
+            source_key TEXT PRIMARY KEY,
+            source_system TEXT NOT NULL,
+            manufacturer TEXT NOT NULL DEFAULT '',
+            program TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL,
+            series_name TEXT NOT NULL DEFAULT '',
+            article_nr TEXT NOT NULL DEFAULT '',
+            property_class_id TEXT NOT NULL DEFAULT '',
+            property_id TEXT NOT NULL DEFAULT '',
+            property_text_id TEXT NOT NULL DEFAULT '',
+            property_name TEXT NOT NULL DEFAULT '',
+            option_id TEXT NOT NULL DEFAULT '',
+            option_text_id TEXT NOT NULL DEFAULT '',
+            option_name TEXT NOT NULL DEFAULT '',
+            option_value_id TEXT NOT NULL DEFAULT '',
+            option_value_text_id TEXT NOT NULL DEFAULT '',
+            option_value TEXT NOT NULL DEFAULT '',
+            source_path TEXT NOT NULL DEFAULT '',
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+        )""",
+        "CREATE INDEX idx_raw_inventory_scope ON raw_option_value_inventory(source_system, manufacturer, program, series_id, is_active)",
+        "CREATE INDEX idx_raw_inventory_article ON raw_option_value_inventory(series_id, article_nr)",
+        "CREATE INDEX idx_raw_inventory_property ON raw_option_value_inventory(property_id, option_id, option_value_id)",
+        "CREATE INDEX idx_raw_inventory_text ON raw_option_value_inventory(option_name, option_value)",
+    ),
 }
 
 class UnsupportedSchemaVersionError(RuntimeError):
