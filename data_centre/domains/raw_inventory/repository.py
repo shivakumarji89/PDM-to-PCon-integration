@@ -96,6 +96,79 @@ class RawOptionValueInventoryRepository:
             ).fetchall()
         return {"total": total, "limit": limit, "offset": offset, "rows": [dict(row) for row in rows]}
 
+    @staticmethod
+    def _review_column(category: str) -> str:
+        columns = {
+            "property_name": "property_name",
+            "option_name": "option_name",
+            "option_value": "option_value",
+        }
+        try:
+            return columns[category]
+        except KeyError as error:
+            raise ValueError(f"Unsupported review category: {category}") from error
+
+    def list_grouped_text(self, *, category: str = "option_value", search: str = "",
+                          limit: int = 500, offset: int = 0,
+                          active_only: bool = True) -> dict:
+        """Group exact display text for analysis; source occurrences remain untouched."""
+        column = self._review_column(category)
+        limit = max(1, min(int(limit), 2000))
+        offset = max(0, int(offset))
+        clauses = [f"trim({column}) <> ''"]
+        params = []
+        if active_only:
+            clauses.append("is_active=1")
+        if search:
+            clauses.append(f"{column} LIKE ?")
+            params.append(f"%{search}%")
+        where = " WHERE " + " AND ".join(clauses)
+        with self.database.read_connection() as connection:
+            total = int(connection.execute(
+                f"SELECT COUNT(*) FROM (SELECT {column} FROM raw_option_value_inventory{where} GROUP BY {column})",
+                params,
+            ).fetchone()[0])
+            rows = connection.execute(
+                f"""SELECT {column} AS text_value,
+                    COUNT(*) AS occurrence_count,
+                    COUNT(DISTINCT series_id) AS series_count,
+                    COUNT(DISTINCT article_nr) AS article_count,
+                    COUNT(DISTINCT manufacturer || '|' || program || '|' || property_id) AS property_count
+                    FROM raw_option_value_inventory{where}
+                    GROUP BY {column}
+                    ORDER BY occurrence_count DESC, text_value COLLATE NOCASE
+                    LIMIT ? OFFSET ?""",
+                (*params, limit, offset),
+            ).fetchall()
+        return {"total": total, "limit": limit, "offset": offset,
+                "rows": [dict(row) for row in rows]}
+
+    def list_text_occurrences(self, *, category: str, text_value: str,
+                              limit: int = 500, offset: int = 0,
+                              active_only: bool = True) -> dict:
+        """Return the original source rows behind one exact grouped text value."""
+        column = self._review_column(category)
+        limit = max(1, min(int(limit), 2000))
+        offset = max(0, int(offset))
+        clauses = [f"{column}=?"]
+        params = [text_value]
+        if active_only:
+            clauses.append("is_active=1")
+        where = " WHERE " + " AND ".join(clauses)
+        with self.database.read_connection() as connection:
+            total = int(connection.execute(
+                f"SELECT COUNT(*) FROM raw_option_value_inventory{where}", params
+            ).fetchone()[0])
+            rows = connection.execute(
+                "SELECT " + ", ".join(_COLUMNS) + ", first_seen_at, last_seen_at, is_active "
+                "FROM raw_option_value_inventory" + where +
+                " ORDER BY manufacturer, program, series_name, article_nr, property_id, option_id, option_value_id "
+                "LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
+        return {"total": total, "limit": limit, "offset": offset,
+                "rows": [dict(row) for row in rows]}
+
     def statistics(self) -> dict:
         with self.database.read_connection() as connection:
             row = connection.execute(
