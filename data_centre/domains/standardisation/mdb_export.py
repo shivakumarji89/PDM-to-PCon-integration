@@ -160,9 +160,11 @@ class MappedTerminologyMdbExportService:
             if str(actual.get(text_id) or "") != str(value)
         ]
         if problems:
+            # Restore the pre-update file if read-back does not match the plan.
+            shutil.copy2(backup, path)
             raise RuntimeError(
                 f"MDB read-back verification failed for {len(problems)} text ID(s). "
-                f"Backup retained at {backup}."
+                f"The original MDB was restored from backup: {backup}."
             )
         return {
             "updated": len(operations),
