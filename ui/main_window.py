@@ -533,6 +533,33 @@ class MainWindow(QMainWindow):
         if select is not None:
             select(index)
 
+    @staticmethod
+    def _module_for_project(project) -> WorkbenchModule | None:
+        """Resolve the saved module, with a safe inference path for older projects."""
+        saved = getattr(project, "active_module", None)
+        if saved:
+            try:
+                module = WorkbenchModule(saved)
+            except ValueError:
+                module = None
+            if module is not None and is_active_module(module):
+                return module
+
+        step = getattr(project, "current_step", None)
+        candidates = [
+            item.module for item in MODULE_ITEMS
+            if step in module_workflows(item.module)
+        ]
+        if len(candidates) == 1:
+            return candidates[0]
+
+        # PRODUCT is shared by ProductStudio, QA and OAP. Older project files
+        # did not store module identity; preserve the historical default.
+        if step == WorkflowStep.PRODUCT and WorkbenchModule.MAINTENANCE in candidates:
+            return WorkbenchModule.MAINTENANCE
+        return candidates[0] if candidates else None
+
+
     def _on_module_selected(self, module: WorkbenchModule) -> None:
         """Enter Level 2 and expose only the workflows for the selected module."""
         if not is_active_module(module):
@@ -1316,8 +1343,14 @@ class MainWindow(QMainWindow):
         try:
             self._manager.refresh()
             project = self._project_open_project
-            if project is not None and project.current_step is not None:
-                self._manager.jump_to(project.current_step)
+            if project is not None:
+                module = self._module_for_project(project)
+                if module is not None:
+                    # Re-enter through the same path as a dashboard selection so
+                    # the module shell, sidebar, page framing and footer are restored.
+                    self._on_module_selected(module)
+                    if project.current_step in module_workflows(module):
+                        self._manager.jump_to(project.current_step)
         except Exception as error:  # noqa: BLE001
             self._on_project_open_failed(
                 f"Project data was loaded, but workspace finalization failed:\n{error}"
@@ -1408,6 +1441,7 @@ class MainWindow(QMainWindow):
                 target,
                 name=service.name,
                 current_step=self._manager.current_step().value,
+                active_module=self._active_module.value if self._active_module is not None else None,
             )
         except Exception as error:  # noqa: BLE001 (surface any save failure)
             QMessageBox.critical(
