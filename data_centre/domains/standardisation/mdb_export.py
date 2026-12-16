@@ -92,6 +92,11 @@ class MappedTerminologyMdbExportService:
             for record in self.mdb.read_table(path, sql):
                 existing_rows[int(record["com_TextID"])] = record.get(english_column)
         absent = sorted(set(ids) - set(existing_rows))
+        blocking_issues = []
+        if missing_ids:
+            blocking_issues.append(f"{len(missing_ids)} mapped occurrence(s) have no source text ID.")
+        if absent:
+            blocking_issues.append(f"{len(absent)} mapped text ID(s) do not exist in the selected MDB.")
         operations = []
         unchanged = 0
         for text_id in ids:
@@ -117,6 +122,8 @@ class MappedTerminologyMdbExportService:
             "missing_source_text_ids": len(missing_ids),
             "target_text_ids_not_found": absent,
             "operations": operations,
+            "blocking_issues": blocking_issues,
+            "can_apply": bool(operations) and not blocking_issues,
             "preview_rows": [
                 {"text_id": text_id, "target_text": updates_by_id[text_id],
                  "current_text": existing_rows.get(text_id)}
@@ -127,6 +134,8 @@ class MappedTerminologyMdbExportService:
     def apply(self, preview: dict, *, confirm: bool = False) -> dict:
         if not confirm:
             raise ValueError("Explicit confirmation is required before MDB update.")
+        if preview.get("blocking_issues"):
+            raise ValueError("MDB export is blocked: " + " ".join(preview["blocking_issues"]))
         operations = list(preview.get("operations") or [])
         if not operations:
             return {"updated": 0, "backup_path": None, "verified": True}
@@ -137,9 +146,14 @@ class MappedTerminologyMdbExportService:
             f"{path.stem}.before-data-centre-{__import__('datetime').datetime.now().strftime('%Y%m%d-%H%M%S')}{path.suffix}"
         )
         shutil.copy2(path, backup)
-        result = self.mdb.execute_batch(path, operations, transaction=True)
+        try:
+            result = self.mdb.execute_batch(path, operations, transaction=True)
+        except Exception:
+            shutil.copy2(backup, path)
+            raise
         if not result.ok:
-            raise RuntimeError(result.first_error() or "MDB update transaction failed.")
+            shutil.copy2(backup, path)
+            raise RuntimeError(result.first_error() or "MDB update transaction failed. Original MDB restored from backup.")
         # Read back every affected text ID and compare against the planned value.
         expected = {
             int(op["where"]["com_TextID"]): op["set"][preview["english_column"]]
