@@ -150,7 +150,7 @@ class TextDifferenceDetector:
         truncated_candidate_search = False
         for left_index, left in enumerate(distinct):
             candidate_scores: dict[int, int] = defaultdict(int)
-            for token in tokens[left_index]:
+            for token in set(_expanded_tokens(left)):
                 if len(token) > 1:
                     for candidate in index["t:" + token]:
                         if candidate > left_index:
