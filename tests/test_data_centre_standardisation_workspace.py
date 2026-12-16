@@ -109,3 +109,36 @@ def test_archived_standard_is_not_automatically_reactivated(tmp_path):
     with pytest.raises(ValueError, match="Only Draft"):
         repo.approve(standard_id)
     assert repo.get(standard_id)["status"] == "archived"
+
+
+def test_schema_v6_migrates_existing_standards_without_losing_them(tmp_path):
+    import sqlite3
+    from data_centre.storage.database import _MIGRATIONS, SCHEMA_VERSION
+
+    path = tmp_path / "legacy.sqlite3"
+    connection = sqlite3.connect(path)
+    for version in range(1, 7):
+        for statement in _MIGRATIONS[version]:
+            connection.execute(statement)
+        connection.execute(f"PRAGMA user_version = {version}")
+    connection.execute(
+        """INSERT INTO standardisation_master
+        (standard_id, category, standard_text, comparison_key, status, notes,
+         created_at, updated_at, approved_at)
+        VALUES ('legacy-1', 'option_value', 'Legacy Black', 'legacy black',
+                'draft', 'keep me', '2026-01-01', '2026-01-01', NULL)"""
+    )
+    connection.commit()
+    connection.close()
+
+    database = DataCentreDatabase(path)
+    database.initialize()
+    repository = StandardisationRepository(database)
+    legacy = repository.get("legacy-1")
+    assert SCHEMA_VERSION == 7
+    assert legacy["standard_text"] == "Legacy Black"
+    assert legacy["notes"] == "keep me"
+    assert legacy["revision"] == 1
+    assert legacy["created_by"] == "Workbench User"
+    assert legacy["updated_by"] == "Workbench User"
+    assert list(tmp_path.glob("legacy.sqlite3.pre-migration-*.bak"))
