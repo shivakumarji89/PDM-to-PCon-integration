@@ -399,8 +399,13 @@ class VarCondGenerationPanel(QWidget):
 
     def _on_relation_changed(self, current, _previous) -> None:
         self._output.setRowCount(0)
-        if current is not None:
-            self._summary.setText(f"{current.text()} selected. Click Compute Relation to generate.")
+        if current is None:
+            return
+        relation_name = current.text()
+        if relation_name in self._rules_by_relation:
+            self._display_relation_rules(relation_name)
+        else:
+            self._summary.setText(f"{relation_name} selected. Choose Compute Selected or Compute All.")
 
     def _display_relation_rules(self, relation_name: str) -> None:
         """Show only the rules belonging to the currently selected relation."""
@@ -447,8 +452,7 @@ class VarCondGenerationPanel(QWidget):
         }
         handler = handlers.get(action)
         if handler is not None and (action != "base_to_dot" or self._maintenance_check()):
-            handler()        self._actions_combo.blockSignals(True)
-        self._actions_combo.setCurrentIndex(0)
+            handler()        self._actions_combo.blockSignals(True)        self._actions_combo.setCurrentIndex(0)
         self._actions_combo.blockSignals(False)
 
     def _on_compute_action_activated(self, index: int) -> None:
@@ -897,7 +901,6 @@ class VarCondGenerationPanel(QWidget):
         self._summary.setText(
             f"Computed {len(computed):,} of {total:,} listed price relation(s)."
         )
-
     def _on_live_all_failed(self, seq: int, message: str) -> None:        if not shiboken6.isValid(self) or seq != self._live_seq:
             return
         self._live_task = None
