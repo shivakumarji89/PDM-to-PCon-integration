@@ -79,3 +79,54 @@ def test_pdm_comparison_is_read_only_and_only_matches_same_category(tmp_path):
     assert all(row["standard_id"] == standard_id for row in rows)
     assert all(row["comparison_status"] == "exact_non_approved_match" for row in rows)
     assert standards.statistics()["mapped_occurrences"] == 0
+
+from types import SimpleNamespace
+
+from data_centre.domains.pdm_reference import (
+    PdmReferenceExtractionService, records_from_pdm_snapshots,
+)
+
+
+def test_snapshot_adapter_extracts_only_supported_english_text_blocks():
+    product = SimpleNamespace(
+        id="P-1", code="SER-1", series_id="SER-1", range_name="Series One",
+        manufacturer="MK",
+    )
+    snapshot = SimpleNamespace(
+        id="snapshot-1", product=product,
+        metadata=SimpleNamespace(product_code="SER-1"),
+        text_blocks=[
+            SimpleNamespace(name="Finish", type_code="option", en="Finish"),
+            SimpleNamespace(name="Finish_Black", type_code="optionvalue", en="Black"),
+            SimpleNamespace(name="SeatWidth", type_code="property", en="Seat Width"),
+            SimpleNamespace(name="Article", type_code="artshort", en="Chair"),
+            SimpleNamespace(name="Empty", type_code="option", en=" "),
+        ],
+    )
+    records = records_from_pdm_snapshots([snapshot])
+    assert [(row.category, row.source_text) for row in records] == [
+        ("option_name", "Finish"),
+        ("option_value", "Black"),
+        ("property_name", "Seat Width"),
+    ]
+    assert all(row.series_id == "SER-1" for row in records)
+
+
+def test_extraction_service_does_not_persist_partial_pdm_scan(tmp_path):
+    database = DataCentreDatabase(tmp_path / "partial.sqlite3")
+    group = SimpleNamespace(
+        series_id="SER-1", series_name="Series One", manufacturer="MK",
+        program="Seating", products=(),
+    )
+
+    class PartialLoader:
+        def load_snapshots(self, groups, **kwargs):
+            return SimpleNamespace(
+                snapshots=(), issues=(SimpleNamespace(message="load failed"),),
+                cancelled=False,
+            )
+
+    result = PdmReferenceExtractionService(database, PartialLoader()).extract([group])
+    assert result["status"] == "failed"
+    assert result["persisted"] == 0
+    assert PdmReferenceRepository(database).list_page()["total"] == 0
