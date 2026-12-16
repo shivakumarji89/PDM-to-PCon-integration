@@ -32,6 +32,7 @@ from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.engineering import class_naming
 from services.engineering.article_value_links import carried_value_ids, products_with_article_links
+from services.engineering.code_width import match_configured_code
 
 
 @dataclass(frozen=True)
@@ -256,9 +257,10 @@ class EngineeringClassService(BaseService):
     ) -> int:
         """Size each class-property width from its linked values' order codes.
 
-        ``width`` = the longest ``OrderCodeValue`` length across the property's
-        values, or 0 when no value carries a code (configuration attributes that
-        are baked into the product code, not sliced from the order-code tail).
+        Width is the maximum OrderCodeValue length across the property's values.
+        It is a segment capacity; each matched value consumes its own code length.
+        Width is 0 when no value carries a code (configuration attributes baked
+        into the product code).
         Returns the number of assignments whose width changed.
         """
         if cls is None:
@@ -362,12 +364,18 @@ class EngineeringClassService(BaseService):
         :class:`ClassValue`'s name (or ``""``) and ``matched`` is whether a value
         with that ``code`` exists - so the UI can flag gaps.
         """
-        sliced = dict(self.slice_remaining(cls, remaining))
+        tail = remaining or ""
         result: list[dict] = []
-        for assignment in cls.properties:
-            letters = sliced.get(assignment.property_id, "")
+        for assignment in sorted(
+            cls.properties,
+            key=lambda item: (int(getattr(item, "placement", 0) or 0), str(getattr(item, "property_id", "") or "")),
+        ):
+            width = max(0, int(getattr(assignment, "width", 0) or 0))
+            codes = [getattr(value, "code", "") for value in assignment.values]
+            letters = match_configured_code(tail, codes, width) if width and tail else ""
             match = next(
-                (v for v in assignment.values if v.code == letters), None
+                (value for value in assignment.values if (getattr(value, "code", "") or "").strip() == letters),
+                None,
             )
             result.append(
                 {
@@ -378,6 +386,8 @@ class EngineeringClassService(BaseService):
                     "matched": match is not None,
                 }
             )
+            if match is not None:
+                tail = tail[len(letters):]
         return result
 
     # -- standard classes + attribute-sourced resolution -----------------
