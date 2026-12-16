@@ -1958,12 +1958,39 @@ class DataCentreWindow(QDialog):
                 f"{item['operation']}: {item['left']!r} → {item['right']!r}"
                 for item in record.get('changes', [])
             ) or 'No character-level change after normalisation.'
+            repository = RawOptionValueInventoryRepository(self.service.database)
+            active_only = bool(self.analysis_active.currentData())
+            category = self.analysis_category.currentData()
+            left_context = repository.get_text_comparison_context(
+                category=category, text_value=record['left_text'], active_only=active_only, limit=12
+            )
+            right_context = repository.get_text_comparison_context(
+                category=category, text_value=record['right_text'], active_only=active_only, limit=12
+            )
+            def context_text(label, context):
+                summary = context.get('summary', {})
+                samples = context.get('rows', [])
+                refs = '; '.join(
+                    f"{row.get('manufacturer','')} / {row.get('program','')} / "
+                    f"{row.get('series_name','')} / {row.get('article_nr','')} / "
+                    f"{row.get('property_id','')} / {row.get('option_id','')}"
+                    for row in samples[:8]
+                ) or 'No source samples'
+                return (
+                    f"{label} context: {summary.get('occurrence_count',0):,} occurrences, "
+                    f"{summary.get('series_count',0):,} series, "
+                    f"{summary.get('article_count',0):,} articles, "
+                    f"{summary.get('property_count',0):,} properties, "
+                    f"{summary.get('option_count',0):,} options.\\n"
+                    f"Sample source references: {refs}"
+                )
             detail = (
                 f"Possible text variation · Similarity {record['similarity']:.1%} · "
                 f"Reason: {', '.join(record['reasons'])}.\\n"
                 f"A: {record['left_text']!r} ({record['left_occurrences']:,} occurrences)\\n"
                 f"B: {record['right_text']!r} ({record['right_occurrences']:,} occurrences)\\n"
                 f"Character differences: {changes}.\\n"
+                f"{context_text('A', left_context)}\\n{context_text('B', right_context)}\\n"
                 "Candidate only: review source context before deciding whether these labels mean the same thing."
             )
         elif pattern == 'case_spacing_variants':
