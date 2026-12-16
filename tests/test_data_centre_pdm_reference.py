@@ -22,8 +22,8 @@ def _record(text="Matte Black", article="A-100"):
 
 def test_pdm_reference_schema_is_migrated_and_kept_separate(tmp_path):
     database, pdm, standards = _repositories(tmp_path)
-    assert SCHEMA_VERSION == 8
-    with database.read_connection() as connection:\n        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert SCHEMA_VERSION == 9
+    with database.read_connection() as connection:\n        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
 
     standard_id = standards.create_draft(
         category="option_value", standard_text="Matte Black"
