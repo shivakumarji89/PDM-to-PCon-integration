@@ -153,21 +153,32 @@ class VarCondService(BaseService):
 
     @staticmethod
     def _apply_substitutions(prop: str, subs: str) -> str:
-        """Exact port of PDM's substitution pass (comma list of ``old=new``).
+        """Apply property renames from the substitution dialog.
 
-        Replaces ``old`` with ``new`` in ``prop`` only when ``prop`` contains
-        ``old``, differs from ``new`` and either does not already contain ``new``
-        or ``new`` has no underscore.
+        Exact substring replacement is retained for legacy mappings. When the
+        source and generated names differ only in spaces, underscores,
+        parentheses or casing, treat them as the same complete property name
+        and replace the whole identifier. This is important because Class
+        Creation stores canonical identifiers while live PDM rows can expose
+        their display-form names.
         """
         if not subs:
             return prop
+
+        def canonical(value: str) -> str:
+            return "".join(ch.casefold() for ch in str(value or "") if ch.isalnum())
+
         for token in subs.split(","):
             if not token or "=" not in token:
                 continue
-            old = token[: token.index("=")]
-            new = token[token.index("=") + 1 :]
-            if old in prop and prop != new and (new not in prop or "_" not in new):
+            old, new = token.split("=", 1)
+            old, new = old.strip(), new.strip()
+            if not old or not new or prop == new:
+                continue
+            if old in prop:
                 prop = prop.replace(old, new)
+            elif canonical(old) and canonical(old) == canonical(prop):
+                prop = new
         return prop
 
     # -- option-increment name parsing (ports of the PDM helpers) ---------
