@@ -118,6 +118,8 @@ class VarCondGenerationPanel(QWidget):
         self._relation_store = None
         self._reload_requested = False
         self._base_to_dot = False
+        self._base_identity_snapshot = None
+        self._base_identity_map = None
         self.setObjectName("varcondGenerationPanel")
 
         root = QVBoxLayout(self)
@@ -360,8 +362,11 @@ class VarCondGenerationPanel(QWidget):
 
         snapshot = self._snapshot
         if snapshot is not None:
-            identities = resolve_base_identities(snapshot)
-            base = identities.base_of(article_id)
+            if self._base_identity_snapshot is not snapshot:
+                self._base_identity_map = resolve_base_identities(snapshot)
+                self._base_identity_snapshot = snapshot
+            identities = self._base_identity_map
+            base = identities.base_of(article_id) if identities is not None else ""
             if base:
                 return base
             length = int((getattr(snapshot, "base_length_overrides", {}) or {}).get(code) or 0)
