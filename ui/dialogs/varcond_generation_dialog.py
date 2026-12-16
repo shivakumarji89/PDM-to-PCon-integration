@@ -361,6 +361,11 @@ class VarCondGenerationPanel(QWidget):
 
     def _refresh_relations(self, *_args) -> None:
         """Mirror PDM updateItemList: unique PA_<prefix> entries from filtered items."""
+        self._live_seq += 1
+        if self._live_task is not None:
+            self._live_task.cancel()
+            self._live_task = None
+        self._compute_combo.setEnabled(True)
         self._filter_timer.stop()          # this rebuild supersedes a pending debounced one
         self._rules_by_relation.clear()    # prefix length / filter changed: cached rules no longer apply
         current = self._relations.currentItem().text() if self._relations.currentItem() else ""
@@ -447,8 +452,7 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setCurrentIndex(0)
         self._actions_combo.blockSignals(False)
 
-    def _on_compute_action_activated(self, index: int) -> None:
-        """Dispatch the selected Compute dropdown action and restore its prompt."""
+    def _on_compute_action_activated(self, index: int) -> None:        """Dispatch the selected Compute dropdown action and restore its prompt."""
         action = self._compute_combo.itemData(index)
         if action == "selected":
             self._on_compute_relation()
@@ -725,6 +729,7 @@ class VarCondGenerationPanel(QWidget):
         self._finish_maintenance_load()
         self._maintenance_load_snapshot = None
         self._compute_after_load = False
+        self._compute_selected_after_load = False
         self._finish_maintenance_progress(False, "Price relation load failed")
         service = self._maintenance_service
         codes = [row[0] for row in self._article_rows]
@@ -741,6 +746,8 @@ class VarCondGenerationPanel(QWidget):
     def _on_maintenance_sources_cancelled(self, message: str) -> None:
         self._finish_maintenance_load()
         self._maintenance_load_snapshot = None
+        self._compute_after_load = False
+        self._compute_selected_after_load = False
         self._finish_maintenance_progress(False, "Price relation load cancelled")
         self._summary.setText(f"PDM relation loading cancelled: {message}")
 
@@ -904,6 +911,7 @@ class VarCondGenerationPanel(QWidget):
         re-entered) are served by one generation, and a result that is no longer current is dropped.
         """
         if not self._live_scheduled:
+            self._live_seq += 1
             self._live_scheduled = True
             QTimer.singleShot(0, self._start_live_generation)
 
