@@ -74,3 +74,14 @@ def test_detector_finds_single_character_spelling_variation():
         {item["left_text"], item["right_text"]} == {"Zircon", "Zirkon"}
         for item in result["candidate_pairs"]
     )
+
+
+def test_detector_classifies_spacing_and_unit_format_variation():
+    result = TextDifferenceDetector(minimum_similarity=0.70).compare(
+        ["600 mm", "600mm"]
+    )
+    pair = next(
+        item for item in result["candidate_pairs"]
+        if {item["left_text"], item["right_text"]} == {"600 mm", "600mm"}
+    )
+    assert "spacing_or_unit_format" in pair["reasons"]
