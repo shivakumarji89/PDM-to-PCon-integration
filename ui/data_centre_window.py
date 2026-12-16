@@ -33,6 +33,7 @@ from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
 from data_centre.domains.raw_inventory.difference_detection import TextDifferenceDetector
 from data_centre.domains.standardisation import StandardisationRepository
 from data_centre.domains.pdm_reference import PdmReferenceRepository, PdmReferenceExtractionService
+from data_centre.domains.standardisation.mdb_export import MappedTerminologyMdbExportService
 from ui import theme
 from ui.components.metric import MetricTile
 from ui.widgets.data_table import standardize_table
@@ -1168,6 +1169,7 @@ class DataCentreWindow(QDialog):
         self.tabs.addTab(self._standardisation_tab(), "Standardisation")
         self.tabs.addTab(self._pdm_reference_tab(), "PDM Reference")
         self.tabs.addTab(self._source_mapping_tab(), "Source Mapping")
+        self.tabs.addTab(self._mdb_export_tab(), "MDB Export / Update")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
@@ -2462,6 +2464,120 @@ class DataCentreWindow(QDialog):
             return
         self.refresh_source_mappings()
         QMessageBox.information(self, "Source Mapping", f"Unmapped: {result['unmapped']:,}")
+
+
+    def _mdb_export_tab(self):
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("Controlled MDB Terminology Update")
+        title.setFont(theme.font("section_title"))
+        layout.addWidget(title)
+        note = QLabel("Only explicitly mapped occurrences are considered. The export updates the English text field in tCOMd_Text, preserves other languages and relationships, creates a timestamped file backup, uses one MDB transaction, and verifies every changed text ID by read-back. Review the preview before applying.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        path_row = QHBoxLayout()
+        self.mdb_export_path = QLineEdit(self)
+        self.mdb_export_path.setPlaceholderText("Select target OCD .mdb file")
+        browse = QPushButton("Browse")
+        browse.clicked.connect(self.browse_mdb_export_target)
+        path_row.addWidget(self.mdb_export_path, 1)
+        path_row.addWidget(browse)
+        layout.addLayout(path_row)
+        options = QHBoxLayout()
+        self.mdb_export_category = QComboBox(self)
+        self.mdb_export_category.addItem("All mapped categories", "")
+        for key, label in (("property_name", "Property Name"), ("option_name", "Option Name"), ("option_value", "Option Value")):
+            self.mdb_export_category.addItem(label, key)
+        self.mdb_preview_button = QPushButton("Build Preview")
+        self.mdb_apply_button = QPushButton("Apply MDB Update")
+        self.mdb_apply_button.setEnabled(False)
+        self.mdb_preview_button.clicked.connect(self.preview_mdb_update)
+        self.mdb_apply_button.clicked.connect(self.apply_mdb_update)
+        options.addWidget(self.mdb_export_category)
+        options.addWidget(self.mdb_preview_button)
+        options.addWidget(self.mdb_apply_button)
+        options.addStretch(1)
+        layout.addLayout(options)
+        self.mdb_export_summary = QLabel("No preview has been built.")
+        self.mdb_export_summary.setWordWrap(True)
+        layout.addWidget(self.mdb_export_summary)
+        self.mdb_export_table = QTableWidget(0, 3, self)
+        self.mdb_export_table.setHorizontalHeaderLabels(["OCD Text ID", "Current English", "Approved Standard Text"])
+        self.mdb_export_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        standardize_table(self.mdb_export_table, settings_key="data_centre_mdb_export_preview")
+        layout.addWidget(self.mdb_export_table, 1)
+        self._mdb_export_preview = None
+        return page
+
+    def browse_mdb_export_target(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select OCD MDB", "", "Access Database (*.mdb)")
+        if path:
+            self.mdb_export_path.setText(path)
+            self._mdb_export_preview = None
+            self.mdb_apply_button.setEnabled(False)
+
+    def preview_mdb_update(self):
+        path = self.mdb_export_path.text().strip()
+        if not path:
+            QMessageBox.information(self, "MDB Export", "Select an OCD MDB file first.")
+            return
+        try:
+            from services.mdb_service import MDBService
+            exporter = MappedTerminologyMdbExportService(
+                StandardisationRepository(self.service.database), MDBService()
+            )
+            preview = exporter.build_preview(path, category=self.mdb_export_category.currentData() or "")
+        except Exception as error:
+            QMessageBox.critical(self, "MDB Export Preview", str(error))
+            self._mdb_export_preview = None
+            self.mdb_apply_button.setEnabled(False)
+            return
+        self._mdb_export_preview = preview
+        self.mdb_export_table.setRowCount(0)
+        for item in preview["preview_rows"]:
+            row = self.mdb_export_table.rowCount()
+            self.mdb_export_table.insertRow(row)
+            values = [item["text_id"], item["current_text"], item["target_text"]]
+            for col, value in enumerate(values):
+                self.mdb_export_table.setItem(row, col, QTableWidgetItem(str(value or "")))
+        absent = len(preview["target_text_ids_not_found"])
+        self.mdb_export_summary.setText(
+            f"Mapped occurrences: {preview['mapped_occurrences']:,} | Unique text IDs: {preview['unique_text_ids']:,} | "
+            f"Updates required: {preview['updates']:,} | Already current: {preview['unchanged']:,} | "
+            f"Missing source text IDs: {preview['missing_source_text_ids']:,} | Target IDs not found: {absent:,}. "
+            f"Target English column: {preview['english_column']}. Preview displays up to 500 rows."
+        )
+        self.mdb_apply_button.setEnabled(bool(preview["operations"]))
+
+    def apply_mdb_update(self):
+        preview = self._mdb_export_preview
+        if not preview:
+            return
+        answer = QMessageBox.warning(
+            self, "Confirm MDB Update",
+            f"Update {preview['updates']:,} English text record(s) in the selected MDB?\n\n"
+            "A timestamped backup will be created first. The update is transactional and will be read-back verified. "
+            "Other languages and source relationships will not be changed.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            from services.mdb_service import MDBService
+            exporter = MappedTerminologyMdbExportService(
+                StandardisationRepository(self.service.database), MDBService()
+            )
+            result = exporter.apply(preview, confirm=True)
+        except Exception as error:
+            QMessageBox.critical(self, "MDB Update", str(error))
+            return
+        self._mdb_export_preview = None
+        self.mdb_apply_button.setEnabled(False)
+        QMessageBox.information(
+            self, "MDB Update",
+            f"Updated: {result['updated']:,}\nRead-back verified: {result['verified']}\nBackup: {result['backup_path'] or 'Not required'}",
+        )
 
     def refresh_standardisation(self, *_):
         repo = StandardisationRepository(self.service.database)
