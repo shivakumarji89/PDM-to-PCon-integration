@@ -1411,7 +1411,7 @@ class DataCentreWindow(QDialog):
             return
         QMessageBox.information(
             self, "Raw Inventory Export",
-            f"Exported {len(records):,} occurrence(s) to:\\n{path}",
+            f"Exported {len(records):,} occurrence(s) to:\n{path}",
         )
 
     def _global_review_tab(self):
@@ -1823,7 +1823,7 @@ class DataCentreWindow(QDialog):
             f"Occurrences: {overview['occurrences']:,} | Series: {overview['series_count']:,} | "
             f"Exact repeated text groups: {overview['exact_duplicate_text_groups']:,} | "
             f"Case/spacing candidate groups: {overview['case_spacing_variant_groups']:,} | "
-            f"Multi-relationship text groups: {overview['multi_relationship_text_groups']:,}\\n"
+            f"Multi-relationship text groups: {overview['multi_relationship_text_groups']:,}\n"
             f"Blank property names: {overview['blank_property_names']:,} | "
             f"Blank option names: {overview['blank_option_names']:,} | "
             f"Blank option values: {overview['blank_option_values']:,} | "
@@ -2019,11 +2019,11 @@ class DataCentreWindow(QDialog):
         try:
             workbook.save(path)
         except Exception as error:
-            QMessageBox.critical(self, "Inventory Analysis", f"Could not export analysis results.\\n\\n{error}")
+            QMessageBox.critical(self, "Inventory Analysis", f"Could not export analysis results.\n\n{error}")
             return
         QMessageBox.information(
             self, "Inventory Analysis",
-            f"Exported {sheet.max_row - 1:,} analysis row(s) to:\\n{path}",
+            f"Exported {sheet.max_row - 1:,} analysis row(s) to:\n{path}",
         )
 
     def show_inventory_analysis_detail(self):
@@ -2063,16 +2063,16 @@ class DataCentreWindow(QDialog):
                     f"{summary.get('series_count',0):,} series, "
                     f"{summary.get('article_count',0):,} articles, "
                     f"{summary.get('property_count',0):,} properties, "
-                    f"{summary.get('option_count',0):,} options.\\n"
+                    f"{summary.get('option_count',0):,} options.\n"
                     f"Sample source references: {refs}"
                 )
             detail = (
                 f"Possible text variation · Similarity {record['similarity']:.1%} · "
-                f"Reason: {', '.join(record['reasons'])}.\\n"
-                f"A: {record['left_text']!r} ({record['left_occurrences']:,} occurrences)\\n"
-                f"B: {record['right_text']!r} ({record['right_occurrences']:,} occurrences)\\n"
-                f"Character differences: {changes}.\\n"
-                f"{context_text('A', left_context)}\\n{context_text('B', right_context)}\\n"
+                f"Reason: {', '.join(record['reasons'])}.\n"
+                f"A: {record['left_text']!r} ({record['left_occurrences']:,} occurrences)\n"
+                f"B: {record['right_text']!r} ({record['right_occurrences']:,} occurrences)\n"
+                f"Character differences: {changes}.\n"
+                f"{context_text('A', left_context)}\n{context_text('B', right_context)}\n"
                 "Candidate only: review source context before deciding whether these labels mean the same thing."
             )
         elif pattern == 'case_spacing_variants':
@@ -2364,7 +2364,7 @@ class DataCentreWindow(QDialog):
         self.refresh_standardisation()
         QMessageBox.information(
             self, "Import Internal Standards",
-            f"Created {result['created']} Draft standard(s).\\nBackup: {backup}",
+            f"Created {result['created']} Draft standard(s).\nBackup: {backup}",
         )
 
     def export_standardisation_excel(self):
@@ -2398,9 +2398,9 @@ class DataCentreWindow(QDialog):
                 )
             workbook.save(path)
         except Exception as error:
-            QMessageBox.critical(self, "Internal Standards", f"Export failed.\\n\\n{error}")
+            QMessageBox.critical(self, "Internal Standards", f"Export failed.\n\n{error}")
             return
-        QMessageBox.information(self, "Internal Standards", f"Exported {len(records)} standards to:\\n{path}")
+        QMessageBox.information(self, "Internal Standards", f"Exported {len(records)} standards to:\n{path}")
 
     def _scan_tab(self):
         page = QWidget()
