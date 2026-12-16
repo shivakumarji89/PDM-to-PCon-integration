@@ -308,7 +308,7 @@ class StandardisationRepository:
             existing = {}
             for start in range(0, len(keys), 900):
                 chunk = keys[start:start + 900]; marks = ",".join("?" for _ in chunk)
-                for row in connection.execute(f"SELECT source_key, standard_id FROM raw_source_standard_mappings WHERE source_key IN ({marks})", chunk).fetchall(): existing[row["source_key"]] = row["standard_id"]
+                for row in connection.execute(f"SELECT source_key, standard_id FROM raw_source_standard_mappings WHERE category=? AND source_key IN ({marks})", (category, *chunk)).fetchall(): existing[row["source_key"]] = row["standard_id"]
             conflicts = [key for key, mapped_id in existing.items() if mapped_id != standard_id]
             if conflicts: raise ValueError(f"{len(conflicts)} occurrence(s) are already mapped to another standard; no changes were made")
             new_keys = [key for key in keys if key not in existing]
@@ -316,7 +316,7 @@ class StandardisationRepository:
             connection.executemany("INSERT INTO standardisation_mapping_history (mapping_event_id, source_key, action, before_standard_id, after_standard_id, actor, created_at) VALUES (?, ?, 'mapped', NULL, ?, ?, ?)", [(str(uuid.uuid4()), key, standard_id, mapped_by, now) for key in new_keys])
         return {"selected_occurrences": len(keys), "mapped": len(new_keys), "already_mapped_to_this_standard": len(keys) - len(new_keys)}
 
-    def unmap_source_keys(self, *, source_keys, unmapped_by: str = "Workbench User") -> dict:
+    def unmap_source_keys(self, *, category: str, source_keys, unmapped_by: str = "Workbench User") -> dict:
         """Remove selected current mappings while retaining an immutable history."""
         keys = list(dict.fromkeys(str(key).strip() for key in source_keys if str(key).strip()))
         if not keys: raise ValueError("Select at least one mapped source occurrence")
@@ -327,7 +327,7 @@ class StandardisationRepository:
                 chunk = keys[start:start + 900]; marks = ",".join("?" for _ in chunk)
                 for row in connection.execute(f"SELECT source_key, standard_id FROM raw_source_standard_mappings WHERE source_key IN ({marks})", chunk).fetchall(): existing[row["source_key"]] = row["standard_id"]
             removed = [(key, existing[key]) for key in keys if key in existing]
-            connection.executemany("DELETE FROM raw_source_standard_mappings WHERE source_key=?", [(key,) for key, _ in removed])
+            connection.executemany("DELETE FROM raw_source_standard_mappings WHERE source_key=? AND category=?", [(key,) for key, _ in removed])
             connection.executemany("INSERT INTO standardisation_mapping_history (mapping_event_id, source_key, action, before_standard_id, after_standard_id, actor, created_at) VALUES (?, ?, 'unmapped', ?, NULL, ?, ?)", [(str(uuid.uuid4()), key, standard_id, unmapped_by, now) for key, standard_id in removed])
         return {"selected_occurrences": len(keys), "unmapped": len(removed)}
 
