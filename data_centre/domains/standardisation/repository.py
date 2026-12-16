@@ -372,7 +372,7 @@ class StandardisationRepository:
             ).fetchone()[0])
             rows = connection.execute(
                 """SELECT r.source_key, r.mapped_at, r.mapped_by, m.standard_id,
-                    m.category, m.standard_text, s.manufacturer, s.program, s.series_name,
+                    m.category, m.standard_text, m.status AS standard_status, s.manufacturer, s.program, s.series_name,
                     s.series_id, s.article_nr, s.property_id, s.property_name, s.property_text_id, s.option_id, s.option_name, s.option_text_id, s.option_value, s.option_value_text_id
                 FROM raw_source_standard_mappings r
                 JOIN standardisation_master m ON m.standard_id=r.standard_id
