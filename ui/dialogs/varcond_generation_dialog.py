@@ -447,8 +447,7 @@ class VarCondGenerationPanel(QWidget):
         action = self._actions_combo.itemData(index)
         handlers = {
             "exclusion": self._edit_exclusions,
-            "substitution": self._edit_substitutions,
-            "base_to_dot": self.reduce_relations_to_dot,
+            "substitution": self._edit_substitutions,            "base_to_dot": self.reduce_relations_to_dot,
         }
         handler = handlers.get(action)
         if handler is not None and (action != "base_to_dot" or self._maintenance_check()):
@@ -555,7 +554,8 @@ class VarCondGenerationPanel(QWidget):
         self._relations.setEnabled(False)
         self._filter.setEnabled(False)
         self._relation_length.setEnabled(False)
-        self._actions_combo.setEnabled(False)       # exclusion/substitution/base-to-dot wait for the load
+        self._actions_combo.setEnabled(False)
+        self._compute_combo.setEnabled(False)       # exclusion/substitution/base-to-dot wait for the load
         stream_prefix_length = self._relation_length.value()
         stream_filter_text = self._filter.text().strip().casefold()
         stream_exclusions = self._exclusions.text()
@@ -655,6 +655,7 @@ class VarCondGenerationPanel(QWidget):
         self._filter.setEnabled(True)
         self._relation_length.setEnabled(True)
         self._actions_combo.setEnabled(True)
+        self._compute_combo.setEnabled(True)
 
     def _on_maintenance_source_progress(self, payload) -> None:
         """Cache completed relation rules and display only the selected relation."""
@@ -897,8 +898,7 @@ class VarCondGenerationPanel(QWidget):
         self._rules_by_relation.update(computed)
         self._summary.setToolTip("\\n".join(warnings))
         if selected_name in computed:
-            self._display_relation_rules(selected_name)
-        self._summary.setText(
+            self._display_relation_rules(selected_name)        self._summary.setText(
             f"Computed {len(computed):,} of {total:,} listed price relation(s)."
         )
     def _on_live_all_failed(self, seq: int, message: str) -> None:        if not shiboken6.isValid(self) or seq != self._live_seq:
