@@ -1213,13 +1213,16 @@ class VarCondGenerationPanel(QWidget):
             if raw_name and property_id:
                 property_ids_by_name.setdefault(raw_name.casefold(), set()).add(property_id)
 
+        from services.engineering.engineering_text_service import text_block_name
+
         class_names_by_property_id: dict[str, set[str]] = {}
         all_class_names: set[str] = set()
         engineering = getattr(snapshot, "engineering", None)
         for cls in getattr(engineering, "classes", []) or []:
             for assignment in getattr(cls, "properties", []) or []:
                 property_id = str(getattr(assignment, "property_id", "") or "").strip()
-                class_name = str(getattr(assignment, "property_name", "") or "").strip()
+                raw_class_name = str(getattr(assignment, "property_name", "") or "").strip()
+                class_name = text_block_name(raw_class_name) if raw_class_name else ""
                 if not class_name:
                     continue
                 all_class_names.add(class_name)
