@@ -65,7 +65,9 @@ def _difference_reasons(left: str, right: str, left_norm: str, right_norm: str) 
         return list(dict.fromkeys(reasons))
 
     left_tokens, right_tokens = _tokens(left), _tokens(right)
-    if sorted(_expanded_tokens(left)) == sorted(_expanded_tokens(right)) and left_tokens != right_tokens:
+    if re.sub(r"\\s+", "", left).casefold() == re.sub(r"\\s+", "", right).casefold():
+        reasons.append("spacing_or_unit_format")
+    elif sorted(_expanded_tokens(left)) == sorted(_expanded_tokens(right)) and left_tokens != right_tokens:
         reasons.append("known_abbreviation_or_term_alias")
     elif sorted(left_tokens) == sorted(right_tokens):
         reasons.append("word_order")
