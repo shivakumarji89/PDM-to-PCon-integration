@@ -9,7 +9,6 @@ import re
 import unicodedata
 from collections import defaultdict
 from difflib import SequenceMatcher
-from itertools import combinations
 from typing import Iterable, Mapping
 
 
@@ -22,8 +21,23 @@ def normalize_text(value: str) -> str:
     return " ".join(text.split())
 
 
+# Conservative, review-only terminology expansions; never automatic equivalence.
+_TERM_ALIASES = {
+    "rh": "right hand", "lh": "left hand", "assy": "assembly",
+    "alum": "aluminium", "aluminum": "aluminium", "alu": "aluminium",
+    "ss": "stainless steel", "qty": "quantity", "no": "number",
+}
+
+
 def _tokens(value: str) -> tuple[str, ...]:
     return tuple(normalize_text(value).split())
+
+
+def _expanded_tokens(value: str) -> tuple[str, ...]:
+    expanded = []
+    for token in _tokens(value):
+        expanded.extend(_TERM_ALIASES.get(token, token).split())
+    return tuple(expanded)
 
 
 def _ngrams(value: str, size: int = 3) -> set[str]:
@@ -51,7 +65,9 @@ def _difference_reasons(left: str, right: str, left_norm: str, right_norm: str) 
         return list(dict.fromkeys(reasons))
 
     left_tokens, right_tokens = _tokens(left), _tokens(right)
-    if sorted(left_tokens) == sorted(right_tokens):
+    if sorted(_expanded_tokens(left)) == sorted(_expanded_tokens(right)) and left_tokens != right_tokens:
+        reasons.append("known_abbreviation_or_term_alias")
+    elif sorted(left_tokens) == sorted(right_tokens):
         reasons.append("word_order")
     elif set(left_tokens) == set(right_tokens):
         reasons.append("word_order_or_repetition")
@@ -160,9 +176,11 @@ class TextDifferenceDetector:
                     continue
 
                 shared_grams = len(grams[left_index] & grams[right_index])
-                token_union = tokens[left_index] | tokens[right_index]
+                expanded_left = set(_expanded_tokens(left))
+                expanded_right = set(_expanded_tokens(right))
+                token_union = expanded_left | expanded_right
                 token_similarity = (
-                    len(tokens[left_index] & tokens[right_index]) / len(token_union)
+                    len(expanded_left & expanded_right) / len(token_union)
                     if token_union else 0.0
                 )
                 character_similarity = SequenceMatcher(
