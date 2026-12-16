@@ -397,6 +397,14 @@ class RawOptionValueInventoryRepository:
         limit = max(2, min(int(limit), 10000))
         compact = "".join(char for char in search.casefold() if char.isalnum())
         fragments = {search}
+        alias_queries = {
+            "rh": "right hand", "lh": "left hand", "assy": "assembly",
+            "alum": "aluminium", "alu": "aluminium", "ss": "stainless steel",
+            "qty": "quantity",
+        }
+        expanded_search = alias_queries.get(compact)
+        if expanded_search:
+            fragments.add(expanded_search)
         if len(compact) >= 3:
             fragments.update(compact[index:index + 3] for index in range(len(compact) - 2))
         elif len(compact) == 2:
