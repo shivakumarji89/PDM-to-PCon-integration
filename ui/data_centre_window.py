@@ -2391,12 +2391,11 @@ class DataCentreWindow(QDialog):
         if not hasattr(self, "mapping_table"):
             return
         category = self.mapping_category.currentData()
-        raw = RawOptionValueInventoryRepository(self.service.database)
-        result = raw.list_page(limit=1000, search=self.mapping_search.text().strip(), active_only=True)
         standards = StandardisationRepository(self.service.database)
+        result = standards.list_source_candidates(
+            category=category, search=self.mapping_search.text().strip(), limit=1000,
+        )
         approved = standards.list_master(category=category, status="approved", limit=2000)
-        current = standards.list_mappings(category=category, limit=2000)
-        mapped_by_key = {row["source_key"]: row for row in current["rows"]}
         self.mapping_standard.clear()
         for standard in approved["rows"]:
             self.mapping_standard.addItem(standard["standard_text"], standard["standard_id"])
@@ -2407,8 +2406,8 @@ class DataCentreWindow(QDialog):
         for record in result["rows"]:
             row = table.rowCount()
             table.insertRow(row)
-            mapped = mapped_by_key.get(record["source_key"])
-            values = ["", record[column], record["series_name"], record["article_nr"], record["property_name"], record["option_name"], record["source_key"], mapped["standard_text"] if mapped else "", "Mapped" if mapped else "Unmapped"]
+            mapped = record if record.get("standard_id") else None
+            values = ["", record["source_text"], record["series_name"], record["article_nr"], record["property_name"], record["option_name"], record["source_key"], mapped["standard_text"] if mapped else "", "Mapped" if mapped else "Unmapped"]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(str(value or ""))
                 if col == 0:
