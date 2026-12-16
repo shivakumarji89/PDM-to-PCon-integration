@@ -217,6 +217,7 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
     ),
     10: (
         "ALTER TABLE standardisation_mapping_history ADD COLUMN category TEXT NOT NULL DEFAULT 'option_value'",
+        "UPDATE standardisation_mapping_history SET category = COALESCE((SELECT category FROM standardisation_master WHERE standard_id=COALESCE(after_standard_id, before_standard_id)), 'option_value')",
         "ALTER TABLE raw_source_standard_mappings RENAME TO raw_source_standard_mappings_legacy",
         """CREATE TABLE raw_source_standard_mappings (
             source_key TEXT NOT NULL REFERENCES raw_option_value_inventory(source_key) ON DELETE RESTRICT,
