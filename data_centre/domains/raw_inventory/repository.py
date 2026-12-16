@@ -414,6 +414,40 @@ class RawOptionValueInventoryRepository:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def get_text_comparison_context(self, *, category: str, text_value: str,
+                                    active_only: bool = True, limit: int = 500) -> dict:
+        """Return bounded source lineage for one exact candidate label."""
+        column = self._review_column(category)
+        limit = max(1, min(int(limit), 2000))
+        clauses = [f"{column}=?"]
+        params = [text_value]
+        if active_only:
+            clauses.append("is_active=1")
+        where = " WHERE " + " AND ".join(clauses)
+        with self.database.read_connection() as connection:
+            summary = connection.execute(
+                f"""SELECT COUNT(*) AS occurrence_count,
+                    COUNT(DISTINCT manufacturer || '|' || program) AS manufacturer_program_count,
+                    COUNT(DISTINCT series_id) AS series_count,
+                    COUNT(DISTINCT article_nr) AS article_count,
+                    COUNT(DISTINCT property_id) AS property_count,
+                    COUNT(DISTINCT option_id) AS option_count
+                    FROM raw_option_value_inventory{where}""", params,
+            ).fetchone()
+            rows = connection.execute(
+                f"""SELECT manufacturer, program, series_name, series_id, article_nr,
+                    property_class_id, property_id, property_name, option_id, option_name,
+                    option_value_id, option_value_text_id, source_path
+                    FROM raw_option_value_inventory{where}
+                    ORDER BY manufacturer, program, series_name, article_nr, property_id, option_id
+                    LIMIT ?""", (*params, limit),
+            ).fetchall()
+        return {
+            "summary": dict(summary) if summary else {},
+            "rows": [dict(row) for row in rows],
+            "sample_limit": limit,
+        }
+
     def statistics(self) -> dict:
         with self.database.read_connection() as connection:
             row = connection.execute(
