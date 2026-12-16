@@ -354,7 +354,7 @@ class VarCondService(BaseService):
                     )
 
                 attr_sql = (
-                    "SELECT DISTINCT Product.Product, attr.AttributeId, bav.AttributeValueId, "
+                    "SELECT DISTINCT Product.Product, attr.AttributeId, bav.AttributeValueId, atval.Name AS ValueName, "
                     "CASE WHEN ABS(attr.HasDependentOptions) > 0 THEN "
                     "SUBSTRING(Item.Item, ? + 1 + (SELECT COALESCE((SELECT SUM(ABS(attr2.HasDependentOptions)) "
                     "FROM Item i2 INNER JOIN BaseAttributeValues bav2 ON i2.ItemId = bav2.ItemId "
@@ -394,10 +394,19 @@ class VarCondService(BaseService):
                             getattr(attr, "AttributeValueId", None),
                         )
                     if not value:
-                        # Keep the relation truthful: a property with no PDM code
-                        # and no matching Workbench ClassValue must not become IF X = ''.
+                        # PDM always has the selected AttributeValue display name,
+                        # even when OrderCodeValue is NULL. Use that exact linked
+                        # value as the final fallback rather than dropping the term.
+                        value = str(getattr(attr, "ValueName", "") or "").strip()
+                        if value:
+                            result.warnings.append(
+                                f"{parent}: using PDM AttributeValue.Name for "
+                                f"'{getattr(attr, 'prop', '')}' because no OrderCodeValue "
+                                f"or Workbench Class Creation code is available."
+                            )
+                    if not value:
                         result.warnings.append(
-                            f"{parent}: no PDM or Workbench code for property "
+                            f"{parent}: no PDM, Workbench, or PDM value name for property "
                             f"'{getattr(attr, 'prop', '')}' "
                             f"(AttributeValueId={getattr(attr, 'AttributeValueId', '')})."
                         )
