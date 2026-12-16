@@ -385,18 +385,25 @@ class RawOptionValueInventoryRepository:
     def list_text_comparison_candidates(self, *, category: str = "option_value",
                                         search: str = "", active_only: bool = True,
                                         limit: int = 3000) -> list[dict]:
-        """Return distinct source labels and their counts for bounded difference analysis.
+        """Return distinct labels matching a seed or its character fragments.
 
-        A search term is required to keep comparison scoped and responsive on large
-        inventories. Original labels and occurrence counts are preserved.
+        Fragment retrieval admits likely spelling variants (e.g. a one-character
+        typo) that a literal substring search would miss. The result is bounded.
         """
         column = self._review_column(category)
         search = (search or "").strip()
         if not search:
             raise ValueError("Enter a search term to compare related source text.")
         limit = max(2, min(int(limit), 10000))
-        clauses = [f"trim({column})<>''", f"{column} LIKE ?"]
-        params = [f"%{search}%"]
+        compact = "".join(char for char in search.casefold() if char.isalnum())
+        fragments = {search}
+        if len(compact) >= 3:
+            fragments.update(compact[index:index + 3] for index in range(len(compact) - 2))
+        elif len(compact) == 2:
+            fragments.add(compact)
+        like_clauses = [f"{column} LIKE ?" for _ in fragments]
+        clauses = [f"trim({column})<>''", "(" + " OR ".join(like_clauses) + ")"]
+        params = [f"%{fragment}%" for fragment in sorted(fragments)]
         if active_only:
             clauses.append("is_active=1")
         where = " WHERE " + " AND ".join(clauses)
