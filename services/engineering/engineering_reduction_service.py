@@ -1338,6 +1338,8 @@ class EngineeringReductionService(BaseService):
                     for previous in ordered_assignments:
                         if previous is assignment:
                             break
+                        if not bool(getattr(previous, "configurable", True)):
+                            continue
                         previous_width = max(0, int(getattr(previous, "width", 0) or 0))
                         previous_codes = [getattr(value, "code", "") for value in getattr(previous, "values", []) or []]
                         previous_code = match_configured_code(tail, previous_codes, previous_width)
