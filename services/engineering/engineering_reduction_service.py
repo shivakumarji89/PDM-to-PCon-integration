@@ -33,6 +33,7 @@ from services.engineering.engineering_repository import EngineeringRepository
 from services.engineering.candidate_strategy_service import PRIMARY_STRATEGY, STRATEGY_ORDER
 from services.engineering.pdm_family_reduction_service import FamilyCandidate
 from services.engineering.pdm_exact_article_method import extract_pdm_exact_article_code
+from services.engineering.code_width import match_configured_code
 
 #: Separator used between property values when building a signature. It is a
 #: control character (unit separator) that does not occur in engineering values.
@@ -548,12 +549,15 @@ class EngineeringReductionService(BaseService):
                         if (getattr(pv, 'value', '') or '').strip().casefold() == (getattr(value, 'value', '') or '').strip().casefold():
                             code = (getattr(pv, 'code', '') or '').strip() or (decoded.get(pid, {}) or {}).get(str(getattr(pv, 'id', '')), '') or ''; break
                 if code and code not in valid_codes: valid_codes.append(code)
-            bad_width = [code for code in valid_codes if len(code) != width]
-            if bad_width: issues.append(f"{getattr(assignment, 'property_name', pid)}: width {width} does not match configured code length")
-            slice_code = remaining[:width]
-            if slice_code in valid_codes and len(slice_code) == width:
-                consumed.append((pid, str(getattr(assignment, 'property_name', '') or ''), slice_code)); remaining = remaining[width:]
-            else: issues.append(f"{getattr(assignment, 'property_name', pid)}: unassigned slice {slice_code!r}")
+            oversized_codes = [code for code in valid_codes if len(code) > width]
+            if oversized_codes:
+                issues.append(f"{getattr(assignment, 'property_name', pid)}: width {width} is smaller than a configured code")
+            slice_code = match_configured_code(remaining, valid_codes, width)
+            if slice_code:
+                consumed.append((pid, str(getattr(assignment, 'property_name', '') or ''), slice_code))
+                remaining = remaining[len(slice_code):]
+            else:
+                issues.append(f"{getattr(assignment, 'property_name', pid)}: no configured code matches the next segment {remaining[:width]!r}")
         return VariantConditionResult(base=pre_dot[:boundary], remaining=remaining, consumed=tuple(consumed), unassigned=remaining, issues=tuple(issues))
     def materialize_class_creation_article_sets(
         self, snapshot: Snapshot | None
@@ -806,13 +810,13 @@ class EngineeringReductionService(BaseService):
                     if not codes:
                         continue
 
-                    slice_code = remaining[:width]
-                    if slice_code not in codes:
+                    slice_code = match_configured_code(remaining, codes, width)
+                    if not slice_code:
                         # Leave this segment visibly unassigned; it must not
                         # become a pCon permutation dimension.
                         continue
 
-                    remaining = remaining[width:]
+                    remaining = remaining[len(slice_code):]
                     matched_by_prop.setdefault(pid, {}).setdefault(
                         slice_code, set()
                     ).add(article_id)
@@ -829,12 +833,13 @@ class EngineeringReductionService(BaseService):
                     suffix_codes = suffix_codes_for(pid, assignment)
                     if suffix_codes is None:
                         continue
-                    slice_code = suffix_remaining[:width]
-                    suffix_remaining = suffix_remaining[width:]
-                    if slice_code in suffix_codes:
-                        matched_by_prop.setdefault(pid, {}).setdefault(
-                            slice_code, set()
-                        ).add(article_id)
+                    slice_code = match_configured_code(suffix_remaining, suffix_codes, width)
+                    if not slice_code:
+                        continue
+                    suffix_remaining = suffix_remaining[len(slice_code):]
+                    matched_by_prop.setdefault(pid, {}).setdefault(
+                        slice_code, set()
+                    ).add(article_id)
                     if not suffix_remaining:
                         break
 
