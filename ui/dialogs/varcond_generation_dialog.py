@@ -111,6 +111,7 @@ class VarCondGenerationPanel(QWidget):
         self._maintenance_load_task = None
         self._maintenance_pending_refresh = False
         self._compute_after_load = False
+        self._compute_selected_after_load = False
         self._maintenance_load_snapshot = None
         self._maintenance_reporter = None
         self._maintenance_monitor = None
@@ -179,9 +180,14 @@ class VarCondGenerationPanel(QWidget):
         self._relation_length.valueChanged.connect(self._refresh_relations)
         controls.addWidget(self._relation_length)
         self.controls_widget.add_divider()
-        self._compute_button = QPushButton("Compute Relation", self.controls_widget)
-        self._compute_button.clicked.connect(self._on_compute_relation)
-        controls.addWidget(self._compute_button)
+        self._compute_combo = QComboBox(self.controls_widget)
+        self._compute_combo.addItem("Compute", None)
+        self._compute_combo.addItem("Compute Selected", "selected")
+        self._compute_combo.addItem("Compute All", "all")
+        self._compute_combo.setMaximumWidth(160)
+        self._compute_combo.setToolTip("Compute the selected price relation or all relations currently listed.")
+        self._compute_combo.activated.connect(self._on_compute_action_activated)
+        controls.addWidget(self._compute_combo)
 
         # The parent Pricing Relation group box supplies the workspace frame.
         # Keep this as a plain container to avoid drawing a second nested border.
@@ -199,7 +205,7 @@ class VarCondGenerationPanel(QWidget):
         left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(6)
         self._relations = QListWidget(workspace)
-        self._relations.setMinimumWidth(300)
+        self._relations.setMinimumWidth(190)
         self._relations.currentItemChanged.connect(self._on_relation_changed)
         left.addWidget(self._relations, 1)
         self._relation_count = QLabel("", workspace)
@@ -234,7 +240,7 @@ class VarCondGenerationPanel(QWidget):
         right.addWidget(self._summary)
         right_widget = QWidget(workspace)
         right_widget.setLayout(right)
-        split.addWidget(right_widget, 4)
+        split.addWidget(right_widget, 5)
         workspace_layout.addLayout(split, 1)
         root.addWidget(workspace, 1)
 
@@ -386,8 +392,12 @@ class VarCondGenerationPanel(QWidget):
 
     def _on_relation_changed(self, current, _previous) -> None:
         self._output.setRowCount(0)
-        if current is not None:
-            self._summary.setText(f"{current.text()} selected. Click Compute Relation to generate.")
+        if current is None:
+            return
+        if current.text() in self._rules_by_relation:
+            self._display_relation_rules(current.text())
+        else:
+            self._summary.setText(f"{current.text()} selected. Choose Compute Selected or Compute All.")
 
     def _display_relation_rules(self, relation_name: str) -> None:
         """Show only the rules belonging to the currently selected relation."""
@@ -440,21 +450,47 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setCurrentIndex(0)
         self._actions_combo.blockSignals(False)
 
+    def _on_compute_action_activated(self, index: int) -> None:
+        action = self._compute_combo.itemData(index)
+        if action == "selected":
+            self._on_compute_relation()
+        elif action == "all":
+            self._generate_all()
+        self._compute_combo.blockSignals(True)
+        self._compute_combo.setCurrentIndex(0)
+        self._compute_combo.blockSignals(False)
+
     def _on_compute_relation(self) -> None:
-        """Explicitly load missing Maintenance sources or compute the selected relation."""
+        """Compute only the highlighted relation."""
+        selected = self._relations.currentItem()
+        if selected is None:
+            self._summary.setText("Select a price relation to compute.")
+            return
+        relation_name = selected.text()
+        prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
+        needle = self._filter.text().strip().casefold()
+        codes = [code for code, _label, _article_id in self._article_rows
+                 if code.startswith(prefix) and _article_code_matches_filter(code, needle)]
+        if not codes:
+            self._summary.setText(f"{relation_name} has no matching parent articles.")
+            return
         if self._maintenance_check():
             if self._maintenance_load_task is not None:
                 return
             service = self._ensure_maintenance_service()
-            codes = [row[0] for row in self._article_rows]
-            if not codes:
-                self._summary.setText("No parent articles available to compute.")
-                return
             if not service.has_sources(codes):
                 self._compute_after_load = True
+                self._compute_selected_after_load = True
                 self._load_maintenance_sources_async(codes, refresh=False)
                 return
-        self._generate_all()
+            result = service.generate(codes, prefix="",
+                property_exclusions=self._exclusions.text(),
+                property_substitutions=self._substitutions.text())
+            self._rules_by_relation[relation_name] = [rule.rule for rule in result.rules]
+            self._summary.setToolTip("\\n".join(result.warnings))
+            self._display_relation_rules(relation_name)
+            return
+        self._request_live_generation()
 
     def _on_reload_relations(self) -> None:
         """Explicit user action: read the relation sources from PDM again."""
@@ -648,7 +684,11 @@ class VarCondGenerationPanel(QWidget):
         self._finish_maintenance_progress(True, "VARCOND source data ready")
         if self._compute_after_load:
             self._compute_after_load = False
-            self._generate_all()
+            if self._compute_selected_after_load:
+                self._compute_selected_after_load = False
+                self._on_compute_relation()
+            else:
+                self._generate_all()
 
     def _on_maintenance_sources_failed(self, message: str) -> None:
         was_reload = self._reload_requested
@@ -742,15 +782,69 @@ class VarCondGenerationPanel(QWidget):
             )
             return
 
-        # Development continues to use the live single-relation worker path.
-        # The Maintenance workflow is the cached legacy-source workflow where
-        # all relation groups can be computed together in one operation.
-        if selected is None:
-            self._output.setRowCount(0)
-            return
-        self._request_live_generation()
+        # Development mode computes each visible relation sequentially on a worker.
+        self._request_live_all_generation(relation_names, needle, selected_name)
 
     # -- Development: live PDM generation on a worker ----------------------
+    def _request_live_all_generation(self, relation_names: list[str], needle: str, selected_name: str) -> None:
+        """Compute every currently listed relation using the live PDM service."""
+        if self._live_task is not None:
+            self._live_task.cancel()
+        self._live_seq += 1
+        seq = self._live_seq
+        context = self._context
+        exclusions, substitutions = self._exclusions.text(), self._substitutions.text()
+        groups = []
+        for name in relation_names:
+            prefix = name[3:] if name.startswith("PA_") else name
+            codes = [code for code, _label, _article_id in self._article_rows
+                     if code.startswith(prefix) and _article_code_matches_filter(code, needle)]
+            if codes:
+                groups.append((name, codes))
+        if not groups:
+            self._summary.setText("No parent articles match the listed price relations.")
+            return
+        self._compute_combo.setEnabled(False)
+        self._summary.setText(f"Computing {len(groups):,} listed price relations from PDM...")
+
+        def work(_progress):
+            service = VarCondService(context)
+            computed, warnings = {}, []
+            for name, codes in groups:
+                result = service.generate_live(article_codes=codes, prefix="",
+                    property_exclusions=exclusions, property_substitutions=substitutions)
+                computed[name] = [rule.rule for rule in result.rules]
+                warnings.extend(result.warnings)
+            return computed, list(dict.fromkeys(warnings))
+
+        task = BackgroundTask(work)
+        self._live_task = task
+        self.destroyed.connect(lambda *_args, running=task: running.cancel())
+        task.signals.finished.connect(lambda result, current_seq=seq, current_name=selected_name:
+            self._on_live_all_generated(current_seq, current_name, result))
+        task.signals.failed.connect(lambda message, current_seq=seq:
+            self._on_live_all_failed(current_seq, message))
+        QThreadPool.globalInstance().start(task)
+
+    def _on_live_all_generated(self, seq: int, selected_name: str, payload) -> None:
+        if not shiboken6.isValid(self) or seq != self._live_seq:
+            return
+        self._live_task = None
+        self._compute_combo.setEnabled(True)
+        computed, warnings = payload
+        self._rules_by_relation.update(computed)
+        self._summary.setToolTip("\\n".join(warnings))
+        if selected_name in computed:
+            self._display_relation_rules(selected_name)
+        self._summary.setText(f"Computed {len(computed):,} listed price relation(s).")
+
+    def _on_live_all_failed(self, seq: int, message: str) -> None:
+        if not shiboken6.isValid(self) or seq != self._live_seq:
+            return
+        self._live_task = None
+        self._compute_combo.setEnabled(True)
+        self._summary.setText(f"Could not compute all price relations: {message}")
+
     def _request_live_generation(self) -> None:
         """Generate the selected relation from PDM on a worker thread.
 
