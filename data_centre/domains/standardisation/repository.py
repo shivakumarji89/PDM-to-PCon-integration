@@ -301,7 +301,8 @@ class StandardisationRepository:
             found = {}
             for start in range(0, len(keys), 900):
                 chunk = keys[start:start + 900]; marks = ",".join("?" for _ in chunk)
-                for row in connection.execute(f"SELECT source_key FROM raw_option_value_inventory WHERE source_key IN ({marks})", chunk).fetchall(): found[row["source_key"]] = True
+                for row in connection.execute(f"SELECT source_key, {column} AS source_text FROM raw_option_value_inventory WHERE source_key IN ({marks})", chunk).fetchall():
+                    if str(row["source_text"] or "").strip(): found[row["source_key"]] = True
             missing = [key for key in keys if key not in found]
             if missing: raise ValueError(f"{len(missing)} selected source occurrence(s) no longer exist")
             existing = {}
