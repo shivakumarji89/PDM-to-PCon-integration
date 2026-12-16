@@ -1797,6 +1797,9 @@ class DataCentreWindow(QDialog):
         self.analysis_next = QPushButton('Next 500')
         self.analysis_next.clicked.connect(self._next_analysis_page)
         paging.addWidget(self.analysis_previous); paging.addWidget(self.analysis_page_label,1); paging.addWidget(self.analysis_next)
+        self.analysis_export_button = QPushButton('Export Analysis Results to Excel')
+        self.analysis_export_button.clicked.connect(self.export_inventory_analysis)
+        paging.addWidget(self.analysis_export_button)
         layout.addLayout(paging)
         self._analysis_page = 0
         self._analysis_page_size = 500
@@ -1884,7 +1887,8 @@ class DataCentreWindow(QDialog):
             self.analysis_page_label.setText(
                 f"Showing {len(pairs):,} candidate pairs from {detected['distinct_text_count']:,} "
                 f"distinct matching texts"
-                + (" · candidate search capped at 3,000 labels" if len(source_rows) >= 3000 else "")
+                + (" · source label limit reached (3,000)" if len(source_rows) >= 3000 else "")
+                + (" · detector candidate limit reached; some pairs may be omitted" if detected['truncated_candidate_search'] else "")
             )
             self.analysis_previous.setEnabled(False)
             self.analysis_next.setEnabled(False)
@@ -1943,6 +1947,84 @@ class DataCentreWindow(QDialog):
             self.analysis_table.selectRow(0)
         else:
             self.analysis_detail.setText('No candidate groups found for the selected filters.')
+
+    def export_inventory_analysis(self):
+        if not self._analysis_rows:
+            QMessageBox.information(self, "Inventory Analysis", "There are no analysis results to export.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Inventory Analysis", "inventory_analysis_candidates.xlsx",
+            "Excel Workbook (*.xlsx)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        pattern = self.analysis_pattern.currentData()
+        category = self.analysis_category.currentData()
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Difference Candidates" if pattern == "text_differences" else "Analysis Results"
+        if pattern == "text_differences":
+            headers = [
+                "Category", "Source Text A", "Source Text B", "Similarity",
+                "Character Similarity", "Token Similarity", "Difference Reasons",
+                "A Occurrences", "B Occurrences", "A Series", "A Articles",
+                "A Property Relationships", "A Sample Source References",
+                "B Series", "B Articles", "B Property Relationships",
+                "B Sample Source References", "Review Required",
+            ]
+            sheet.append(headers)
+            repository = RawOptionValueInventoryRepository(self.service.database)
+            active_only = bool(self.analysis_active.currentData())
+            for record in self._analysis_rows:
+                left = repository.get_text_comparison_context(
+                    category=category, text_value=record["left_text"], active_only=active_only, limit=12
+                )
+                right = repository.get_text_comparison_context(
+                    category=category, text_value=record["right_text"], active_only=active_only, limit=12
+                )
+                def refs(context):
+                    return " | ".join(
+                        f"{row.get('manufacturer','')}/{row.get('program','')}/"
+                        f"{row.get('series_name','')}/{row.get('article_nr','')}/"
+                        f"{row.get('property_id','')}/{row.get('option_id','')}"
+                        for row in context.get("rows", [])
+                    )
+                ls, rs = left.get("summary", {}), right.get("summary", {})
+                sheet.append([
+                    category, record["left_text"], record["right_text"], record["similarity"],
+                    record["character_similarity"], record["token_similarity"],
+                    ", ".join(record["reasons"]), record["left_occurrences"], record["right_occurrences"],
+                    ls.get("series_count", 0), ls.get("article_count", 0), ls.get("property_count", 0), refs(left),
+                    rs.get("series_count", 0), rs.get("article_count", 0), rs.get("property_count", 0), refs(right),
+                    "Yes",
+                ])
+        else:
+            sheet.append(["Category", "Text", "Occurrences", "Series", "Articles", "Variant / Relationship Count"])
+            for record in self._analysis_rows:
+                sheet.append([
+                    category, record.get("text_value", ""),
+                    record.get("occurrence_count", 0), record.get("series_count", 0),
+                    record.get("article_count", 0),
+                    record.get("variant_count", record.get("relationship_count", "")),
+                ])
+        for cell in sheet[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="24415F")
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        for column, header in enumerate(sheet[1], start=1):
+            sheet.column_dimensions[get_column_letter(column)].width = min(48, max(14, len(str(header.value)) + 2))
+        try:
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Inventory Analysis", f"Could not export analysis results.\\n\\n{error}")
+            return
+        QMessageBox.information(
+            self, "Inventory Analysis",
+            f"Exported {sheet.max_row - 1:,} analysis row(s) to:\\n{path}",
+        )
 
     def show_inventory_analysis_detail(self):
         selected = self.analysis_table.selectionModel().selectedRows()
