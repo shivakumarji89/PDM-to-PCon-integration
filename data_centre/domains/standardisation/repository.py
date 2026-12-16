@@ -73,6 +73,51 @@ class StandardisationRepository:
             raise
         return standard_id
 
+    def import_drafts(self, records, *, actor: str = "Workbench User") -> dict:
+        """Atomically import new standards as Drafts; workbook status is never trusted."""
+        prepared = []
+        seen = set()
+        for row_number, record in enumerate(records, start=2):
+            category = self._category(str(record.get("category", "")).strip())
+            text = str(record.get("standard_text", "") or "").strip()
+            notes = str(record.get("notes", "") or "").strip()
+            if not text:
+                raise ValueError(f"Row {row_number}: standard text is required")
+            key = _comparison_key(text)
+            identity = (category, key)
+            if identity in seen:
+                raise ValueError(f"Row {row_number}: duplicate standard in the import file")
+            seen.add(identity)
+            prepared.append((category, text, key, notes))
+        if not prepared:
+            return {"created": 0}
+        now = _now()
+        created = []
+        try:
+            with self.database.transaction() as connection:
+                for category, text, key, notes in prepared:
+                    standard_id = str(uuid.uuid4())
+                    record = {
+                        "standard_id": standard_id, "category": category, "standard_text": text,
+                        "comparison_key": key, "status": "draft", "notes": notes,
+                        "revision": 1, "created_by": actor, "updated_by": actor,
+                        "created_at": now, "updated_at": now, "approved_at": None,
+                    }
+                    connection.execute(
+                        """INSERT INTO standardisation_master
+                        (standard_id, category, standard_text, comparison_key, status, notes,
+                         created_at, updated_at, approved_at, revision, created_by, updated_by)
+                        VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, NULL, 1, ?, ?)""",
+                        (standard_id, category, text, key, notes, now, now, actor, actor))
+                    self._audit(connection, standard_id=standard_id, action="standard_created",
+                                after=record, actor=actor)
+                    created.append(standard_id)
+        except Exception as error:
+            if "UNIQUE constraint failed" in str(error):
+                raise ValueError("An imported standard duplicates an existing standard in the same category") from error
+            raise
+        return {"created": len(created), "standard_ids": created}
+
     def get(self, standard_id: str) -> dict | None:
         with self.database.read_connection() as connection:
             row = connection.execute("SELECT * FROM standardisation_master WHERE standard_id=?",
