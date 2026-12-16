@@ -33,22 +33,12 @@ class PdmReferenceExtractionService:
             loaded.snapshots, groups_by_series=groups_by_series
         )
         counts = self.repository.upsert_many(records)
-        seen_by_scope = {}
-        for record in records:
-            key = (record.manufacturer, record.program, record.series_id)
-            seen_by_scope.setdefault(key, set()).add(record.reference_key)
-        # Reconcile removals only for fully loaded selected scopes.
-        removed = 0
-        for group in selected:
-            scope = (group.manufacturer, group.program, group.series_id)
-            removed += self.repository.mark_scope_absent(
-                manufacturer=group.manufacturer,
-                program=group.program,
-                series_id=group.series_id,
-                seen_keys=seen_by_scope.get(scope, set()),
-                scan_complete=True,
-            )
-        counts["marked_inactive"] = removed
+        # The current PDM series catalogue does not expose a stable
+        # manufacturer/program scope for every ProductRange. Do not infer a
+        # deletion scope from display names; retain prior observations until a
+        # source adapter can prove the complete identity tuple.
+        counts["marked_inactive"] = 0
+        counts["removal_reconciliation"] = "deferred_missing_stable_scope_identity"
         counts["series_count"] = len(selected)
         counts["status"] = "completed"
         return counts
