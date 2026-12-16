@@ -1875,7 +1875,7 @@ class DataCentreWindow(QDialog):
                     f"{record['similarity']:.1%}",
                     f"{record['left_occurrences']:,}",
                     f"{record['right_occurrences']:,}",
-                    reason,
+                    f"{record['confidence'].title()} · {reason}",
                 ]
                 for column, value in enumerate(values):
                     item = QTableWidgetItem(str(value))
@@ -1968,7 +1968,7 @@ class DataCentreWindow(QDialog):
         if pattern == "text_differences":
             headers = [
                 "Category", "Source Text A", "Source Text B", "Similarity",
-                "Character Similarity", "Token Similarity", "Difference Reasons",
+                "Confidence", "Character Similarity", "Token Similarity", "Difference Reasons",
                 "A Occurrences", "B Occurrences", "A Series", "A Articles",
                 "A Property Relationships", "A Sample Source References",
                 "B Series", "B Articles", "B Property Relationships",
@@ -1994,7 +1994,7 @@ class DataCentreWindow(QDialog):
                 ls, rs = left.get("summary", {}), right.get("summary", {})
                 sheet.append([
                     category, record["left_text"], record["right_text"], record["similarity"],
-                    record["character_similarity"], record["token_similarity"],
+                    record["confidence"], record["character_similarity"], record["token_similarity"],
                     ", ".join(record["reasons"]), record["left_occurrences"], record["right_occurrences"],
                     ls.get("series_count", 0), ls.get("article_count", 0), ls.get("property_count", 0), refs(left),
                     rs.get("series_count", 0), rs.get("article_count", 0), rs.get("property_count", 0), refs(right),
