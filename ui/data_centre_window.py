@@ -2441,7 +2441,7 @@ class DataCentreWindow(QDialog):
         repo = StandardisationRepository(self.service.database)
         events = []
         for key in keys[:50]:
-            for event in repo.mapping_history(source_key=key, limit=100):
+            for event in repo.mapping_history(source_key=key, category=self.mapping_category.currentData(), limit=100):
                 events.append((key, event))
         dialog = QDialog(self)
         dialog.setWindowTitle("Source Mapping History")
@@ -2490,7 +2490,7 @@ class DataCentreWindow(QDialog):
         if QMessageBox.question(self, "Confirm Unmapping", f"Remove current mappings for {len(keys):,} selected occurrence(s)? History will be retained.") != QMessageBox.StandardButton.Yes:
             return
         try:
-            result = StandardisationRepository(self.service.database).unmap_source_keys(source_keys=keys, unmapped_by="Workbench User")
+            result = StandardisationRepository(self.service.database).unmap_source_keys(category=self.mapping_category.currentData(), source_keys=keys, unmapped_by="Workbench User")
         except Exception as error:
             QMessageBox.warning(self, "Source Mapping", str(error))
             return
