@@ -322,3 +322,16 @@ def test_comparison_context_preserves_source_relationships(tmp_path):
     assert context["summary"]["occurrence_count"] == 2
     assert context["summary"]["article_count"] == 2
     assert len(context["rows"]) == 2
+
+
+def test_comparison_candidate_retrieval_expands_common_abbreviation(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="RH", article="A1"),
+        _record("S1:A2:V1", value="Right Hand", article="A2"),
+    ])
+    rows = repo.list_text_comparison_candidates(
+        category="option_value", search="RH", active_only=True
+    )
+    assert {row["text_value"] for row in rows} == {"RH", "Right Hand"}
