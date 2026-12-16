@@ -388,6 +388,10 @@ class EngineeringClassService(BaseService):
             )
             if match is not None:
                 tail = tail[len(letters):]
+            elif width:
+                # Keep the legacy positional skip when this property has no
+                # matching configured value; a later property must not claim it.
+                tail = tail[width:]
         return result
 
     # -- standard classes + attribute-sourced resolution -----------------
