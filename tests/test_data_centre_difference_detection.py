@@ -94,3 +94,11 @@ def test_detector_assigns_review_confidence_without_approving_equivalence():
     pair = next(item for item in result["candidate_pairs"])
     assert pair["confidence"] in {"high", "medium", "exploratory"}
     assert pair["review_required"] is True
+
+
+def test_detector_reports_when_global_candidate_pair_limit_is_reached():
+    result = TextDifferenceDetector(
+        minimum_similarity=0.70, maximum_pairs=100
+    ).compare(["Panel 100", "Panel 101", "Panel 102", "Panel 103", "Panel 104"])
+    assert len(result["candidate_pairs"]) <= 100
+    assert "truncated_candidate_search" in result
