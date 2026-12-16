@@ -2309,11 +2309,14 @@ class DataCentreWindow(QDialog):
         self.mapping_standard = QComboBox(self)
         self.mapping_apply_button = QPushButton("Map Selected to Approved Standard")
         self.mapping_unmap_button = QPushButton("Unmap Selected")
+        self.mapping_history_button = QPushButton("View Mapping History")
         self.mapping_apply_button.clicked.connect(self.map_selected_raw_occurrences)
         self.mapping_unmap_button.clicked.connect(self.unmap_selected_raw_occurrences)
+        self.mapping_history_button.clicked.connect(self.view_selected_mapping_history)
         controls.addWidget(self.mapping_standard, 1)
         controls.addWidget(self.mapping_apply_button)
         controls.addWidget(self.mapping_unmap_button)
+        controls.addWidget(self.mapping_history_button)
         layout.addLayout(controls)
         self.mapping_summary = QLabel("")
         layout.addWidget(self.mapping_summary)
@@ -2429,6 +2432,36 @@ class DataCentreWindow(QDialog):
                 if key_item:
                     keys.append(key_item.data(Qt.ItemDataRole.UserRole))
         return keys
+
+    def view_selected_mapping_history(self):
+        keys = self._selected_mapping_keys()
+        if not keys:
+            QMessageBox.information(self, "Mapping History", "Select one or more source occurrences.")
+            return
+        repo = StandardisationRepository(self.service.database)
+        events = []
+        for key in keys[:50]:
+            for event in repo.mapping_history(source_key=key, limit=100):
+                events.append((key, event))
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Source Mapping History")
+        dialog.resize(900, 520)
+        layout = QVBoxLayout(dialog)
+        table = QTableWidget(0, 7, dialog)
+        table.setHorizontalHeaderLabels(["Source Key", "Action", "Previous Standard", "New Standard", "Actor", "Date", "Event ID"])
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        standardize_table(table, settings_key="data_centre_mapping_history")
+        for key, event in events:
+            row = table.rowCount()
+            table.insertRow(row)
+            values = [key, event["action"], event.get("before_standard_id") or "", event.get("after_standard_id") or "", event["actor"], event["created_at"], event["mapping_event_id"]]
+            for col, value in enumerate(values):
+                table.setItem(row, col, QTableWidgetItem(str(value)))
+        layout.addWidget(table, 1)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
 
     def map_selected_raw_occurrences(self):
         keys = self._selected_mapping_keys()
