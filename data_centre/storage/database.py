@@ -182,9 +182,26 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         "ALTER TABLE standardisation_master ADD COLUMN updated_by TEXT NOT NULL DEFAULT 'Workbench User'",
     ),
     8: (
-        \"\"\"CREATE TABLE pdm_reference_observations (\n            reference_key TEXT PRIMARY KEY,\n            source_system TEXT NOT NULL DEFAULT 'PDM',\n            manufacturer TEXT NOT NULL DEFAULT '',\n            program TEXT NOT NULL DEFAULT '',\n            series_id TEXT NOT NULL,\n            series_name TEXT NOT NULL DEFAULT '',\n            article_nr TEXT NOT NULL DEFAULT '',\n            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),\n            source_text TEXT NOT NULL CHECK (length(trim(source_text)) > 0),\n            source_entity_type TEXT NOT NULL,\n            source_entity_id TEXT NOT NULL,\n            source_field TEXT NOT NULL,\n            source_context_json TEXT NOT NULL DEFAULT '{}',\n            first_seen_at TEXT NOT NULL,\n            last_seen_at TEXT NOT NULL,\n            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))\n        )\"\"\",
-        \"CREATE INDEX idx_pdm_reference_scope ON pdm_reference_observations(manufacturer, program, series_id, is_active)\",
-        \"CREATE INDEX idx_pdm_reference_text ON pdm_reference_observations(category, source_text)\",
+        """CREATE TABLE pdm_reference_observations (
+            reference_key TEXT PRIMARY KEY,
+            source_system TEXT NOT NULL DEFAULT 'PDM',
+            manufacturer TEXT NOT NULL DEFAULT '',
+            program TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL,
+            series_name TEXT NOT NULL DEFAULT '',
+            article_nr TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),
+            source_text TEXT NOT NULL CHECK (length(trim(source_text)) > 0),
+            source_entity_type TEXT NOT NULL,
+            source_entity_id TEXT NOT NULL,
+            source_field TEXT NOT NULL,
+            source_context_json TEXT NOT NULL DEFAULT '{}',
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+        )""",
+        "CREATE INDEX idx_pdm_reference_scope ON pdm_reference_observations(manufacturer, program, series_id, is_active)",
+        "CREATE INDEX idx_pdm_reference_text ON pdm_reference_observations(category, source_text)",
     ),
     9: (
         """CREATE TABLE standardisation_mapping_history (
