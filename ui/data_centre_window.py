@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from dataclasses import asdict
@@ -2150,13 +2150,15 @@ class DataCentreWindow(QDialog):
         archive = QPushButton("Archive Selected")
         history = QPushButton("View History")
         export = QPushButton("Export Standards")
+        import_button = QPushButton("Import Drafts")
         create.clicked.connect(self.create_standard_draft)
         edit.clicked.connect(self.edit_selected_standard)
         approve.clicked.connect(self.approve_selected_standard)
         archive.clicked.connect(self.archive_selected_standard)
         history.clicked.connect(self.show_selected_standard_history)
         export.clicked.connect(self.export_standardisation_excel)
-        for button in (create, edit, approve, archive, history, export):
+        import_button.clicked.connect(self.import_standardisation_excel)
+        for button in (create, edit, approve, archive, history, export, import_button):
             actions.addWidget(button)
         actions.addStretch(1)
         layout.addLayout(actions)
@@ -2317,6 +2319,52 @@ class DataCentreWindow(QDialog):
             )
         QMessageBox.information(
             self, "Standard History", "\n\n".join(lines[:20])
+        )
+
+    def import_standardisation_excel(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Internal Standards", "", "Excel Workbook (*.xlsx)"
+        )
+        if not path:
+            return
+        try:
+            workbook = load_workbook(path, read_only=True, data_only=True)
+            sheet = workbook["Internal Standards"] if "Internal Standards" in workbook.sheetnames else workbook.active
+            headers = {
+                str(cell.value or "").strip().casefold(): index
+                for index, cell in enumerate(next(sheet.iter_rows(min_row=1, max_row=1)), start=0)
+            }
+            if "category" not in headers or "standard text" not in headers:
+                raise ValueError("Workbook must contain Category and Standard Text columns.")
+            rows = []
+            for values in sheet.iter_rows(min_row=2, values_only=True):
+                if not values or not any(value not in (None, "") for value in values):
+                    continue
+                rows.append({
+                    "category": values[headers["category"]] if headers["category"] < len(values) else "",
+                    "standard_text": values[headers["standard text"]] if headers["standard text"] < len(values) else "",
+                    "notes": values[headers["notes"]] if "notes" in headers and headers["notes"] < len(values) else "",
+                })
+            workbook.close()
+            if not rows:
+                QMessageBox.information(self, "Import Internal Standards", "No standard rows were found.")
+                return
+            answer = QMessageBox.question(
+                self, "Import Draft Standards",
+                f"Import {len(rows)} new standard(s) as Drafts? Existing standards will not be updated. "
+                "Workbook status and IDs are ignored. No source mappings will be created.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            backup = self.service.database.create_backup("before_standard_import")
+            result = StandardisationRepository(self.service.database).import_drafts(rows)
+        except Exception as error:
+            QMessageBox.warning(self, "Import Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+        QMessageBox.information(
+            self, "Import Internal Standards",
+            f"Created {result['created']} Draft standard(s).\\nBackup: {backup}",
         )
 
     def export_standardisation_excel(self):
