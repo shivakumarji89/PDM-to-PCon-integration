@@ -191,7 +191,7 @@ class TextDifferenceDetector:
                     score = 1.0
                 else:
                     score = max(character_similarity, token_similarity * 0.92)
-                    if shared_grams < self.minimum_shared_ngrams:
+                    if shared_grams < self.minimum_shared_ngrams and token_similarity < 0.5:
                         continue
                     if score < self.minimum_similarity:
                         continue
