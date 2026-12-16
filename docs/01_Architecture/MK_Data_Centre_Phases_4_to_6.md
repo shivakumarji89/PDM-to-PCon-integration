@@ -14,7 +14,7 @@
 
 - The Source Mapping tab lists raw OCD occurrences by terminology category.
 - Only approved standards of the same category can be selected.
-- Mapping is explicit and atomic. Missing source occurrences and conflicting existing mappings abort the entire selected batch.
+- Mapping is explicit and atomic. A single raw occurrence can carry separate Property Name, Option Name and Option Value mappings. Missing source occurrences and conflicting existing mappings abort the entire selected batch.
 - Raw source records and source text IDs are not modified.
 - Unmapping removes only the current mapping; a separate mapping-history table retains map/unmap events.
 - PDM reference observations are not included in OCD source mapping.
