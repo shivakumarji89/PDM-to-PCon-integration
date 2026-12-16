@@ -22,9 +22,9 @@ def _record(text="Matte Black", article="A-100"):
 
 def test_pdm_reference_schema_is_migrated_and_kept_separate(tmp_path):
     database, pdm, standards = _repositories(tmp_path)
-    assert SCHEMA_VERSION == 9
+    assert SCHEMA_VERSION == 10
     with database.read_connection() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 10
 
     standard_id = standards.create_draft(
         category="option_value", standard_text="Matte Black"
