@@ -137,7 +137,7 @@ class TextDifferenceDetector:
         grams = [_ngrams(value) for value in normalized]
         tokens = [set(value.split()) for value in normalized]
         for position, value in enumerate(normalized):
-            for token in tokens[position]:
+            for token in set(_expanded_tokens(distinct[position])):
                 if len(token) > 1:
                     index["t:" + token].add(position)
             for gram in grams[position]:
