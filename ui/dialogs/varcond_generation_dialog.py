@@ -1144,9 +1144,19 @@ class VarCondGenerationPanel(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._selected_exclusions = {name for name, row in rows.items() if row.checkState() == Qt.CheckState.Checked}
             self._exclusions.setText(",".join(sorted(self._selected_exclusions, key=str.casefold)))
-            self._rules_by_relation.clear()
-            self._output.setRowCount(0)
-            self._summary.setText("Settings updated. Click Compute Relation to regenerate.")
+            # Keep the currently computed output visible. The next Compute action
+            # will regenerate with the newly applied substitutions; applying settings
+            # must not discard the user's existing results or force a PDM reload.
+            selected = self._relations.currentItem()
+            if selected is not None and selected.text() in self._rules_by_relation:
+                self._display_relation_rules(selected.text())
+                self._summary.setText(
+                    "Substitutions updated. Existing output is retained; compute again to apply them."
+                )
+            else:
+                self._summary.setText(
+                    "Substitutions updated. Compute a relation to apply them."
+                )
 
     def _extract_relation_substitution_names(self, parent_codes: list[str]) -> list[str]:
         """Return generated VARCOND property names plus option-increment names."""
