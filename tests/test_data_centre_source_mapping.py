@@ -35,7 +35,7 @@ def test_explicit_source_mapping_and_unmapping_keep_history(tmp_path):
     assert repo.statistics()["mapped_occurrences"] == 2
     assert len(repo.mapping_history(source_key="raw-1")) == 1
 
-    removed = repo.unmap_source_keys(source_keys=["raw-1"])
+    removed = repo.unmap_source_keys(category="option_value", source_keys=["raw-1"])
     assert removed["unmapped"] == 1
     history = repo.mapping_history(source_key="raw-1")
     assert [event["action"] for event in history] == ["unmapped", "mapped"]
