@@ -101,10 +101,12 @@ class TextDifferenceDetector:
         *,
         minimum_similarity: float = 0.78,
         maximum_candidates_per_text: int = 250,
+        maximum_pairs: int = 10000,
         minimum_shared_ngrams: int = 2,
     ):
         self.minimum_similarity = max(0.0, min(1.0, float(minimum_similarity)))
         self.maximum_candidates_per_text = max(10, int(maximum_candidates_per_text))
+        self.maximum_pairs = max(100, int(maximum_pairs))
         self.minimum_shared_ngrams = max(1, int(minimum_shared_ngrams))
 
     def compare(
@@ -149,6 +151,9 @@ class TextDifferenceDetector:
         seen_pairs = set()
         truncated_candidate_search = False
         for left_index, left in enumerate(distinct):
+            if len(pairs) >= self.maximum_pairs:
+                truncated_candidate_search = True
+                break
             candidate_scores: dict[int, int] = defaultdict(int)
             for token in set(_expanded_tokens(left)):
                 if len(token) > 1:
@@ -168,6 +173,9 @@ class TextDifferenceDetector:
             )[:self.maximum_candidates_per_text]
 
             for right_index in candidates:
+                if len(pairs) >= self.maximum_pairs:
+                    truncated_candidate_search = True
+                    break
                 pair_key = (left_index, right_index)
                 if pair_key in seen_pairs:
                     continue
@@ -222,5 +230,6 @@ class TextDifferenceDetector:
             "candidate_pairs": pairs,
             "candidate_pair_count": len(pairs),
             "minimum_similarity": self.minimum_similarity,
+            "maximum_pairs": self.maximum_pairs,
             "truncated_candidate_search": truncated_candidate_search,
         }
