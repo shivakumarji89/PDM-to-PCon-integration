@@ -62,7 +62,7 @@ def records_from_pdm_snapshots(snapshots, *, groups_by_series=None):
                 category=category,
                 source_text=text,
                 source_entity_type=f"tCOMd_Text:{type_code}",
-                source_entity_id=name,
+                source_entity_id=str(getattr(product, "id", "") or series_id) + ":" + name,
                 source_field="en",
                 source_context={
                     "pdm_product_id": str(getattr(product, "id", "") or ""),
