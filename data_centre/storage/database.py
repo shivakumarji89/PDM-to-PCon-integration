@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -215,6 +215,26 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         )""",
         "CREATE INDEX idx_standard_mapping_history_source ON standardisation_mapping_history(source_key, created_at)",
     ),
+    10: (
+        "ALTER TABLE standardisation_mapping_history ADD COLUMN category TEXT NOT NULL DEFAULT 'option_value'",
+        "ALTER TABLE raw_source_standard_mappings RENAME TO raw_source_standard_mappings_legacy",
+        """CREATE TABLE raw_source_standard_mappings (
+            source_key TEXT NOT NULL REFERENCES raw_option_value_inventory(source_key) ON DELETE RESTRICT,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),
+            standard_id TEXT NOT NULL REFERENCES standardisation_master(standard_id) ON DELETE RESTRICT,
+            mapped_at TEXT NOT NULL,
+            mapped_by TEXT NOT NULL DEFAULT 'user',
+            PRIMARY KEY (source_key, category)
+        )""",
+        """INSERT INTO raw_source_standard_mappings
+            (source_key, category, standard_id, mapped_at, mapped_by)
+            SELECT r.source_key, s.category, r.standard_id, r.mapped_at, r.mapped_by
+            FROM raw_source_standard_mappings_legacy r
+            JOIN standardisation_master s ON s.standard_id=r.standard_id""",
+        "DROP TABLE raw_source_standard_mappings_legacy",
+        "CREATE INDEX idx_raw_standard_mappings_master ON raw_source_standard_mappings(standard_id)",
+    ),
+}
 }
 
 class UnsupportedSchemaVersionError(RuntimeError):
