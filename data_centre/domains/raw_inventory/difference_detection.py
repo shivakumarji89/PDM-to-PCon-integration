@@ -65,17 +65,30 @@ def _difference_reasons(left: str, right: str, left_norm: str, right_norm: str) 
         return list(dict.fromkeys(reasons))
 
     left_tokens, right_tokens = _tokens(left), _tokens(right)
-    if re.sub(r"\s+", "", left).casefold() == re.sub(r"\s+", "", right).casefold():
+    if re.sub(r"\\s+", "", left).casefold() == re.sub(r"\\s+", "", right).casefold():
         reasons.append("spacing_or_unit_format")
-    elif sorted(_expanded_tokens(left)) == sorted(_expanded_tokens(right)) and left_tokens != right_tokens:
+        return reasons
+
+    expanded_left, expanded_right = _expanded_tokens(left), _expanded_tokens(right)
+    alias_used = (
+        expanded_left != left_tokens or expanded_right != right_tokens
+    ) and sorted(expanded_left) == sorted(expanded_right)
+    if alias_used:
         reasons.append("known_abbreviation_or_term_alias")
-    elif sorted(left_tokens) == sorted(right_tokens):
+
+    if sorted(left_tokens) == sorted(right_tokens) and left_tokens != right_tokens:
         reasons.append("word_order")
     elif set(left_tokens) == set(right_tokens):
         reasons.append("word_order_or_repetition")
     else:
-        reasons.append("spelling_or_wording")
-        if len(left_tokens) != len(right_tokens):
+        # Alias expansion can coexist with a genuine spelling variation.
+        # Avoid calling short abbreviations such as RH spelling errors.
+        character_similarity = SequenceMatcher(
+            a=left_norm, b=right_norm, autojunk=False
+        ).ratio()
+        if not alias_used or character_similarity >= 0.80:
+            reasons.append("spelling_or_wording")
+        if len(left_tokens) != len(right_tokens) and not alias_used:
             reasons.append("token_count_difference")
     return reasons
 
@@ -135,17 +148,21 @@ class TextDifferenceDetector:
                     "reason": "same_after_case_punctuation_and_whitespace_normalisation",
                 })
 
-        # Build an inverted index from tokens and character n-grams.
+        # Build an inverted index from tokens, trigrams and bigrams. Bigrams
+        # recover short one-character typos (e.g. Zircon / Zirkon) that may
+        # share only one trigram, without falling back to an all-pairs scan.
         index: dict[str, set[int]] = defaultdict(set)
         normalized = [normalize_text(text) for text in distinct]
         grams = [_ngrams(value) for value in normalized]
-        tokens = [set(value.split()) for value in normalized]
+        bigrams = [_ngrams(value, size=2) for value in normalized]
         for position, value in enumerate(normalized):
             for token in set(_expanded_tokens(distinct[position])):
                 if len(token) > 1:
                     index["t:" + token].add(position)
             for gram in grams[position]:
                 index["g:" + gram].add(position)
+            for gram in bigrams[position]:
+                index["b:" + gram].add(position)
 
         pairs = []
         seen_pairs = set()
@@ -162,6 +179,10 @@ class TextDifferenceDetector:
                             candidate_scores[candidate] += 3
             for gram in grams[left_index]:
                 for candidate in index["g:" + gram]:
+                    if candidate > left_index:
+                        candidate_scores[candidate] += 1
+            for gram in bigrams[left_index]:
+                for candidate in index["b:" + gram]:
                     if candidate > left_index:
                         candidate_scores[candidate] += 1
 
@@ -186,6 +207,7 @@ class TextDifferenceDetector:
                     continue
 
                 shared_grams = len(grams[left_index] & grams[right_index])
+                shared_bigrams = len(bigrams[left_index] & bigrams[right_index])
                 expanded_left = set(_expanded_tokens(left))
                 expanded_right = set(_expanded_tokens(right))
                 token_union = expanded_left | expanded_right
@@ -201,7 +223,11 @@ class TextDifferenceDetector:
                     score = 1.0
                 else:
                     score = max(character_similarity, token_similarity * 0.92)
-                    if shared_grams < self.minimum_shared_ngrams and token_similarity < 0.5:
+                    if (
+                        shared_grams < self.minimum_shared_ngrams
+                        and shared_bigrams < 2
+                        and token_similarity < 0.5
+                    ):
                         continue
                     if score < self.minimum_similarity:
                         continue
