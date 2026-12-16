@@ -186,6 +186,18 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         \"CREATE INDEX idx_pdm_reference_scope ON pdm_reference_observations(manufacturer, program, series_id, is_active)\",
         \"CREATE INDEX idx_pdm_reference_text ON pdm_reference_observations(category, source_text)\",
     ),
+    9: (
+        """CREATE TABLE standardisation_mapping_history (
+            mapping_event_id TEXT PRIMARY KEY,
+            source_key TEXT NOT NULL,
+            action TEXT NOT NULL CHECK (action IN ('mapped', 'unmapped')),
+            before_standard_id TEXT,
+            after_standard_id TEXT,
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX idx_standard_mapping_history_source ON standardisation_mapping_history(source_key, created_at)",
+    ),
 }
 
 class UnsupportedSchemaVersionError(RuntimeError):
