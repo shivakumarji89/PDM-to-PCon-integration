@@ -20,7 +20,7 @@ from models.mdb_export_session import MdbExportSession
 
 #: On-disk format marker and current schema version for ``.mkproj`` files.
 PROJECT_FORMAT = "mkproj"
-PROJECT_VERSION = 2
+PROJECT_VERSION = 3
 #: Default project file extension.
 PROJECT_SUFFIX = ".mkproj"
 
