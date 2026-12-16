@@ -55,7 +55,11 @@ class MappedTerminologyMdbExportService:
         updates_by_id = {}
         missing_ids = []
         invalid_ids = []
+        non_approved = []
         for row in rows:
+            if row.get("standard_status") != "approved":
+                non_approved.append(row["standard_id"])
+                continue
             field = _TEXT_ID_FIELDS[row["category"]]
             raw_id = str(row.get(field) or "").strip()
             if not raw_id:
@@ -95,6 +99,8 @@ class MappedTerminologyMdbExportService:
         blocking_issues = []
         if missing_ids:
             blocking_issues.append(f"{len(missing_ids)} mapped occurrence(s) have no source text ID.")
+        if non_approved:
+            blocking_issues.append(f"{len(set(non_approved))} mapped standard(s) are no longer approved.")
         if absent:
             blocking_issues.append(f"{len(absent)} mapped text ID(s) do not exist in the selected MDB.")
         operations = []
