@@ -131,6 +131,7 @@ class MainWindow(QMainWindow):
 
         self._pages: dict[WorkflowStep, BasePage] = {}
         self._active_module: WorkbenchModule | None = None
+        self._last_active_module: WorkbenchModule | None = None
         self._stack = CurrentPageStack(self)
         self._module_home = ModuleHomePage(self._context, self)
         self._module_placeholder = ModulePlaceholderPage(self)
@@ -565,6 +566,7 @@ class MainWindow(QMainWindow):
         if not is_active_module(module):
             return  # archived modules (e.g. Development) cannot be entered
         self._active_module = module
+        self._last_active_module = module
         self._product_page.set_module(module)
         steps = list(module_workflows(module))
 
@@ -1441,7 +1443,8 @@ class MainWindow(QMainWindow):
                 target,
                 name=service.name,
                 current_step=self._manager.current_step().value,
-                active_module=self._active_module.value if self._active_module is not None else None,
+                active_module=(self._active_module or self._last_active_module).value
+                if (self._active_module or self._last_active_module) is not None else None,
             )
         except Exception as error:  # noqa: BLE001 (surface any save failure)
             QMessageBox.critical(
