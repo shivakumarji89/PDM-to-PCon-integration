@@ -85,3 +85,12 @@ def test_detector_classifies_spacing_and_unit_format_variation():
         if {item["left_text"], item["right_text"]} == {"600 mm", "600mm"}
     )
     assert "spacing_or_unit_format" in pair["reasons"]
+
+
+def test_detector_assigns_review_confidence_without_approving_equivalence():
+    result = TextDifferenceDetector(minimum_similarity=0.70).compare(
+        ["Zircon", "Zirkon"]
+    )
+    pair = next(item for item in result["candidate_pairs"])
+    assert pair["confidence"] in {"high", "medium", "exploratory"}
+    assert pair["review_required"] is True
