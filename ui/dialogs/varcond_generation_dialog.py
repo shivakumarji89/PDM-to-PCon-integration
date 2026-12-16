@@ -265,11 +265,9 @@ class VarCondGenerationPanel(QWidget):
             self._article_rows.append((code, label, str(article_id)))
         self._article_rows.sort(key=lambda row: row[0].casefold())
 
-        self._reset_base_to_dot_mode()
-        max_length = max((len(row[0]) for row in self._article_rows), default=1)
-        self._relation_length.setRange(1, max_length)
-        self._relation_length.setValue(max_length)
-        self._refresh_relations()
+        # Default the relation list to each article's own base (before the dot).
+        # Full article codes remain unchanged for source loading and generation.
+        self.reduce_relations_to_dot()
         self._current_parent_codes = [row[0] for row in self._article_rows]
         self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
 
@@ -304,10 +302,9 @@ class VarCondGenerationPanel(QWidget):
                 label = code + (f" — {article.name}" if article and article.name else "")
                 self._article_rows.append((code, label, str(article_id)))
         self._article_rows.sort(key=lambda row: row[0].casefold())
-        max_length = max((len(row[0]) for row in self._article_rows), default=1)
-        self._relation_length.setRange(1, max_length)
-        self._relation_length.setValue(max_length)
-        self._refresh_relations()
+        # Keep the base-article grouping as the default after a product reload.
+        self._base_to_dot = False
+        self.reduce_relations_to_dot()
         self._current_parent_codes = [row[0] for row in self._article_rows]
         self._summary.setText(f"{len(self._article_rows)} parent articles available.")
         self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
