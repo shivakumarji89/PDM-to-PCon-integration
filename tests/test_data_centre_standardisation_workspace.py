@@ -135,7 +135,7 @@ def test_schema_v6_migrates_existing_standards_without_losing_them(tmp_path):
     database.initialize()
     repository = StandardisationRepository(database)
     legacy = repository.get("legacy-1")
-    assert SCHEMA_VERSION == 7
+    assert SCHEMA_VERSION == 10
     assert legacy["standard_text"] == "Legacy Black"
     assert legacy["notes"] == "keep me"
     assert legacy["revision"] == 1
