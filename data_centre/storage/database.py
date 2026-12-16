@@ -235,7 +235,6 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         "CREATE INDEX idx_raw_standard_mappings_master ON raw_source_standard_mappings(standard_id)",
     ),
 }
-}
 
 class UnsupportedSchemaVersionError(RuntimeError):
     """Raised when a database was created by a newer application version."""
