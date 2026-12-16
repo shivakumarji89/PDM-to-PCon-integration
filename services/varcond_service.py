@@ -263,15 +263,14 @@ class VarCondService(BaseService):
             }:
                 return ""
 
-        class_ids = getattr(snapshot, "article_class_ids", {}) or {}
-        linked_class_ids = {
-            str(class_id) for class_id in (class_ids.get(article_key, []) or [])
-        }
+        # Engineering classes are Workbench-owned and are not the same as
+        # article_class_ids (those identify imported MDB classes). The globally
+        # unique AttributeValueId is the safe bridge across all Class Creation
+        # groups. Accept a code only when all matching assignments agree.
         engineering = getattr(snapshot, "engineering", None)
         classes = list(getattr(engineering, "classes", []) or [])
+        codes: set[str] = set()
         for cls in classes:
-            if linked_class_ids and str(getattr(cls, "id", "")) not in linked_class_ids:
-                continue
             for assignment in (getattr(cls, "properties", []) or []):
                 if str(getattr(assignment, "property_id", "")) != str(attribute_id):
                     continue
@@ -280,8 +279,8 @@ class VarCondService(BaseService):
                         continue
                     code = str(getattr(value, "code", "") or "").strip()
                     if code:
-                        return code
-        return ""
+                        codes.add(code)
+        return next(iter(codes)) if len(codes) == 1 else ""
 
     # -- live PDM generation ------------------------------------------------
 
