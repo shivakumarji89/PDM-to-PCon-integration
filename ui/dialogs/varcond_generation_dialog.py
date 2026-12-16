@@ -1275,10 +1275,46 @@ class VarCondGenerationPanel(QWidget):
                 suggestions[generated] = next(iter(matches))
         return suggestions
 
+    def _class_creation_property_names(self, parent_codes: list[str]) -> list[str]:
+        """Unique target names from the Class Creation Attribute properties."""
+        snapshot = self._snapshot
+        engineering = getattr(snapshot, "engineering", None) if snapshot is not None else None
+        classes = list(getattr(engineering, "classes", []) or [])
+        if not classes:
+            return []
+
+        # Prefer classes explicitly linked to the selected parent articles.
+        article_id_by_code = {
+            str(article.code or "").strip(): str(article.id)
+            for article in getattr(snapshot, "articles", []) or []
+            if getattr(article, "id", None) is not None and getattr(article, "code", None)
+        }
+        linked_class_ids: set[str] = set()
+        article_class_ids = getattr(snapshot, "article_class_ids", {}) or {}
+        for code in parent_codes:
+            article_id = article_id_by_code.get(code)
+            if article_id:
+                linked_class_ids.update(
+                    str(value) for value in (article_class_ids.get(article_id, []) or [])
+                )
+        if linked_class_ids:
+            scoped = [cls for cls in classes if str(getattr(cls, "id", "")) in linked_class_ids]
+            if scoped:
+                classes = scoped
+
+        names = {
+            str(getattr(assignment, "property_name", "") or "").strip()
+            for cls in classes
+            for assignment in (getattr(cls, "properties", []) or [])
+            if str(getattr(assignment, "property_name", "") or "").strip()
+        }
+        return sorted(names, key=str.casefold)
+
     def _edit_substitutions(self) -> None:
         parent_codes = [row[0] for row in self._article_rows]
         properties = self._extract_relation_substitution_names(parent_codes)
         suggestions = self._class_creation_substitution_suggestions(parent_codes)
+        class_creation_names = self._class_creation_property_names(parent_codes)
         if not properties:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, "Substitutions", "No properties were found for this relation.")
@@ -1307,7 +1343,16 @@ class VarCondGenerationPanel(QWidget):
             table.setItem(i, 0, original)
             suggested = suggestions.get(name, "")
             current = self._property_substitutions.get(name, suggested)
-            table.setItem(i, 1, QTableWidgetItem(current))
+            target = QComboBox(table)
+            target.setEditable(True)
+            target.addItem("")
+            target.addItems(class_creation_names)
+            target.setCurrentText(current)
+            target.setToolTip(
+                "Choose a target from the Class Creation Attribute properties, "
+                "or type a custom property name."
+            )
+            table.setCellWidget(i, 1, target)
         layout.addWidget(table, 1)
         search.textChanged.connect(lambda value: [
             table.setRowHidden(i, bool(value.strip()) and value.casefold() not in properties[i].casefold())
@@ -1320,8 +1365,8 @@ class VarCondGenerationPanel(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             updated: dict[str, str] = {}
             for i, name in enumerate(properties):
-                item = table.item(i, 1)
-                replacement = item.text().strip() if item else ""
+                target = table.cellWidget(i, 1)
+                replacement = target.currentText().strip() if target else ""
                 if replacement and replacement != name:
                     updated[name] = replacement
             self._property_substitutions = updated
