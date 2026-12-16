@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -180,6 +180,11 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         "ALTER TABLE standardisation_master ADD COLUMN revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)",
         "ALTER TABLE standardisation_master ADD COLUMN created_by TEXT NOT NULL DEFAULT 'Workbench User'",
         "ALTER TABLE standardisation_master ADD COLUMN updated_by TEXT NOT NULL DEFAULT 'Workbench User'",
+    ),
+    8: (
+        \"\"\"CREATE TABLE pdm_reference_observations (\n            reference_key TEXT PRIMARY KEY,\n            source_system TEXT NOT NULL DEFAULT 'PDM',\n            manufacturer TEXT NOT NULL DEFAULT '',\n            program TEXT NOT NULL DEFAULT '',\n            series_id TEXT NOT NULL,\n            series_name TEXT NOT NULL DEFAULT '',\n            article_nr TEXT NOT NULL DEFAULT '',\n            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),\n            source_text TEXT NOT NULL CHECK (length(trim(source_text)) > 0),\n            source_entity_type TEXT NOT NULL,\n            source_entity_id TEXT NOT NULL,\n            source_field TEXT NOT NULL,\n            source_context_json TEXT NOT NULL DEFAULT '{}',\n            first_seen_at TEXT NOT NULL,\n            last_seen_at TEXT NOT NULL,\n            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))\n        )\"\"\",
+        \"CREATE INDEX idx_pdm_reference_scope ON pdm_reference_observations(manufacturer, program, series_id, is_active)\",
+        \"CREATE INDEX idx_pdm_reference_text ON pdm_reference_observations(category, source_text)\",
     ),
 }
 
