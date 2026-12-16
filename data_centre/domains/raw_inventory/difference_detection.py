@@ -204,6 +204,7 @@ class TextDifferenceDetector:
                     "left_occurrences": int(counts.get(left, 0)),
                     "right_occurrences": int(counts.get(right, 0)),
                     "similarity": round(score, 4),
+                    "confidence": "high" if score >= 0.93 else ("medium" if score >= 0.84 else "exploratory"),
                     "character_similarity": round(character_similarity, 4),
                     "token_similarity": round(token_similarity, 4),
                     "reasons": _difference_reasons(left, right, left_norm, right_norm),
