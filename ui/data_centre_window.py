@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog, QProgressBar,
-    QHeaderView, QStyledItemDelegate, QTableView,
+    QHeaderView, QStyledItemDelegate, QTableView, QListWidget, QListWidgetItem,
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
@@ -32,6 +32,7 @@ from data_centre.storage.database import DataCentreDatabase
 from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
 from data_centre.domains.raw_inventory.difference_detection import TextDifferenceDetector
 from data_centre.domains.standardisation import StandardisationRepository
+from data_centre.domains.pdm_reference import PdmReferenceRepository, PdmReferenceExtractionService
 from ui import theme
 from ui.components.metric import MetricTile
 from ui.widgets.data_table import standardize_table
@@ -1058,6 +1059,70 @@ class OcdClassReviewDialog(QDialog):
             event.ignore()
 
 
+
+class _PdmReferenceSignals(QObject):
+    catalog_loaded = Signal(object)
+    progress = Signal(str, int, int)
+    finished = Signal(object)
+    failed = Signal(str)
+
+
+class _PdmCatalogWorker(QRunnable):
+    def __init__(self, config, signals, force_refresh=False):
+        super().__init__()
+        self.config, self.signals, self.force_refresh = config, signals, force_refresh
+
+    def run(self):
+        try:
+            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            loader = PdmSeriesTextSourceLoader(self.config)
+            self.signals.catalog_loaded.emit((loader.list_series(force_refresh=self.force_refresh), loader))
+        except Exception as error:
+            self.signals.failed.emit(str(error))
+
+
+class _PdmExtractWorker(QRunnable):
+    def __init__(self, database_path, config, groups, signals):
+        super().__init__()
+        self.database_path, self.config, self.groups, self.signals = database_path, config, list(groups), signals
+
+    def run(self):
+        try:
+            from data_centre.storage.database import DataCentreDatabase
+            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            database = DataCentreDatabase(self.database_path)
+            service = PdmReferenceExtractionService(database, PdmSeriesTextSourceLoader(self.config))
+            result = service.extract(self.groups, progress=lambda name, current, total: self.signals.progress.emit(name, current, total))
+            self.signals.finished.emit(result)
+        except Exception as error:
+            self.signals.failed.emit(str(error))
+
+
+class _PdmSeriesSelectDialog(QDialog):
+    def __init__(self, groups, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Select PDM Series")
+        self.resize(620, 520)
+        layout = QVBoxLayout(self)
+        note = QLabel("Select one or more PDM ProductRanges. Extraction uses an isolated PDM context and does not replace the active Workbench Snapshot.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.list = QListWidget(self)
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        for group in groups:
+            item = QListWidgetItem(f"{group.series_name}  [{group.series_id}]  ·  {len(group.products)} products")
+            item.setData(Qt.ItemDataRole.UserRole, group)
+            self.list.addItem(item)
+        layout.addWidget(self.list, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def selected_groups(self):
+        return [item.data(Qt.ItemDataRole.UserRole) for item in self.list.selectedItems()]
+
+
 class DataCentreWindow(QDialog):
     """Project-independent Data Centre dashboard and Text Master administration."""
     def __init__(self, parent=None, context=None):
@@ -1066,6 +1131,7 @@ class DataCentreWindow(QDialog):
         self._staging_page = 0
         self._staging_page_size = 500
         self._staging_run_id = None
+        self._pdm_groups = []
         self.setWindowTitle("MK Data Centre")
         self.setMinimumSize(960, 640)
         self.resize(1160, 760)
@@ -1100,6 +1166,8 @@ class DataCentreWindow(QDialog):
         self.tabs.addTab(self._global_review_tab(), "Global Review")
         self.tabs.addTab(self._inventory_analysis_tab(), "Inventory Analysis")
         self.tabs.addTab(self._standardisation_tab(), "Standardisation")
+        self.tabs.addTab(self._pdm_reference_tab(), "PDM Reference")
+        self.tabs.addTab(self._source_mapping_tab(), "Source Mapping")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
@@ -2164,6 +2232,237 @@ class DataCentreWindow(QDialog):
         layout.addLayout(actions)
         return page
 
+
+    def _pdm_reference_tab(self):
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("PDM Repository Reference Extraction")
+        title.setFont(theme.font("section_title"))
+        layout.addWidget(title)
+        note = QLabel("PDM terminology is stored as a separate reference layer. It never overwrites Raw Inventory or Internal Standards. A selected batch is committed only when every selected series loads successfully.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        actions = QHBoxLayout()
+        self.pdm_load_catalog_button = QPushButton("Load / Refresh PDM Series")
+        self.pdm_extract_button = QPushButton("Extract Selected Series")
+        self.pdm_extract_button.setEnabled(False)
+        self.pdm_load_catalog_button.clicked.connect(self.load_pdm_catalog)
+        self.pdm_extract_button.clicked.connect(self.extract_pdm_series)
+        actions.addWidget(self.pdm_load_catalog_button)
+        actions.addWidget(self.pdm_extract_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        self.pdm_catalog_label = QLabel("PDM series catalogue has not been loaded.")
+        layout.addWidget(self.pdm_catalog_label)
+        filters = QHBoxLayout()
+        self.pdm_category_filter = QComboBox(self)
+        self.pdm_category_filter.addItem("All categories", "")
+        for key, label in (("property_name", "Property Name"), ("option_name", "Option Name"), ("option_value", "Option Value")):
+            self.pdm_category_filter.addItem(label, key)
+        self.pdm_search = QLineEdit(self)
+        self.pdm_search.setPlaceholderText("Filter PDM reference text")
+        filters.addWidget(self.pdm_category_filter)
+        filters.addWidget(self.pdm_search, 1)
+        layout.addLayout(filters)
+        self.pdm_reference_table = QTableWidget(0, 8, self)
+        self.pdm_reference_table.setHorizontalHeaderLabels(["Category", "PDM Text", "Manufacturer", "Program", "Series", "Article", "Source Entity", "Active"])
+        self.pdm_reference_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.pdm_reference_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        standardize_table(self.pdm_reference_table, settings_key="data_centre_pdm_reference")
+        layout.addWidget(self.pdm_reference_table, 1)
+        self.pdm_reference_summary = QLabel("")
+        layout.addWidget(self.pdm_reference_summary)
+        self.pdm_category_filter.currentIndexChanged.connect(self.refresh_pdm_reference)
+        self.pdm_search.returnPressed.connect(self.refresh_pdm_reference)
+        return page
+
+    def _source_mapping_tab(self):
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("Raw Source Occurrence Mapping")
+        title.setFont(theme.font("section_title"))
+        layout.addWidget(title)
+        note = QLabel("Map selected original OCD occurrences to an approved internal standard. Raw records are never changed. Conflicting mappings are rejected atomically and every map/unmap action is retained in history.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        filters = QHBoxLayout()
+        self.mapping_category = QComboBox(self)
+        for key, label in (("option_value", "Option Value"), ("option_name", "Option Name"), ("property_name", "Property Name")):
+            self.mapping_category.addItem(label, key)
+        self.mapping_search = QLineEdit(self)
+        self.mapping_search.setPlaceholderText("Search raw text / article")
+        self.mapping_search_button = QPushButton("Search")
+        self.mapping_search_button.clicked.connect(self.refresh_source_mappings)
+        filters.addWidget(self.mapping_category)
+        filters.addWidget(self.mapping_search, 1)
+        filters.addWidget(self.mapping_search_button)
+        layout.addLayout(filters)
+        self.mapping_table = QTableWidget(0, 9, self)
+        self.mapping_table.setHorizontalHeaderLabels(["Select", "Source Text", "Series", "Article", "Property", "Option", "Source Key", "Mapped Standard", "Status"])
+        self.mapping_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.mapping_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        standardize_table(self.mapping_table, settings_key="data_centre_source_mapping")
+        layout.addWidget(self.mapping_table, 1)
+        controls = QHBoxLayout()
+        self.mapping_standard = QComboBox(self)
+        self.mapping_apply_button = QPushButton("Map Selected to Approved Standard")
+        self.mapping_unmap_button = QPushButton("Unmap Selected")
+        self.mapping_apply_button.clicked.connect(self.map_selected_raw_occurrences)
+        self.mapping_unmap_button.clicked.connect(self.unmap_selected_raw_occurrences)
+        controls.addWidget(self.mapping_standard, 1)
+        controls.addWidget(self.mapping_apply_button)
+        controls.addWidget(self.mapping_unmap_button)
+        layout.addLayout(controls)
+        self.mapping_summary = QLabel("")
+        layout.addWidget(self.mapping_summary)
+        self.mapping_category.currentIndexChanged.connect(self.refresh_source_mappings)
+        return page
+
+    def load_pdm_catalog(self):
+        if self.context is None:
+            QMessageBox.information(self, "PDM Reference", "Open MK Data Centre from the Workbench Tools menu so the configured PDM connection can be used.")
+            return
+        self.pdm_load_catalog_button.setEnabled(False)
+        signals = _PdmReferenceSignals()
+        signals.catalog_loaded.connect(self._pdm_catalog_ready)
+        signals.failed.connect(self._pdm_failed)
+        self._pdm_catalog_signals = signals
+        QThreadPool.globalInstance().start(_PdmCatalogWorker(self.context.config, signals, force_refresh=True))
+
+    def _pdm_catalog_ready(self, payload):
+        self._pdm_groups, _loader = payload
+        self.pdm_load_catalog_button.setEnabled(True)
+        self.pdm_extract_button.setEnabled(bool(self._pdm_groups))
+        self.pdm_catalog_label.setText(f"{len(self._pdm_groups):,} PDM series loaded. Select series to extract.")
+
+    def extract_pdm_series(self):
+        if not self._pdm_groups or self.context is None:
+            return
+        dialog = _PdmSeriesSelectDialog(self._pdm_groups, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        groups = dialog.selected_groups()
+        if not groups:
+            QMessageBox.information(self, "PDM Reference", "Select at least one PDM series.")
+            return
+        self.pdm_extract_button.setEnabled(False)
+        signals = _PdmReferenceSignals()
+        signals.finished.connect(self._pdm_extract_finished)
+        signals.failed.connect(self._pdm_failed)
+        self._pdm_extract_signals = signals
+        QThreadPool.globalInstance().start(_PdmExtractWorker(self.service.database.path, self.context.config, groups, signals))
+
+    def _pdm_extract_finished(self, result):
+        self.pdm_extract_button.setEnabled(bool(self._pdm_groups))
+        if result.get("status") == "completed":
+            QMessageBox.information(self, "PDM Reference", f"Extraction completed.\nSeries: {result.get('series_count', 0)}\nInserted: {result.get('inserted', 0)}\nUpdated: {result.get('updated', 0)}\nInactive reconciliation: deferred because stable PDM scope identity is not available.")
+        else:
+            details = "\n".join(getattr(issue, "message", str(issue)) for issue in result.get("issues", []))
+            QMessageBox.warning(self, "PDM Reference", result.get("message", result.get("status", "Extraction failed")) + ("\n\n" + details if details else ""))
+        self.refresh_pdm_reference()
+
+    def _pdm_failed(self, message):
+        self.pdm_load_catalog_button.setEnabled(True)
+        self.pdm_extract_button.setEnabled(bool(self._pdm_groups))
+        QMessageBox.critical(self, "PDM Reference", message)
+
+    def refresh_pdm_reference(self, *_):
+        if not hasattr(self, "pdm_reference_table"):
+            return
+        result = PdmReferenceRepository(self.service.database).list_page(
+            category=self.pdm_category_filter.currentData() or "",
+            search=self.pdm_search.text().strip(), limit=1000,
+        )
+        table = self.pdm_reference_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        for record in result["rows"]:
+            row = table.rowCount()
+            table.insertRow(row)
+            values = [record["category"], record["source_text"], record["manufacturer"], record["program"], record["series_name"], record["article_nr"], f'{record["source_entity_type"]} / {record["source_entity_id"]} / {record["source_field"]}', "Yes" if record["is_active"] else "No"]
+            for col, value in enumerate(values):
+                table.setItem(row, col, QTableWidgetItem(str(value or "")))
+        table.setSortingEnabled(True)
+        self.pdm_reference_summary.setText(f"Showing {len(result['rows']):,} of {result['total']:,} active PDM reference observations (first 1,000).")
+
+    def refresh_source_mappings(self, *_):
+        if not hasattr(self, "mapping_table"):
+            return
+        category = self.mapping_category.currentData()
+        raw = RawOptionValueInventoryRepository(self.service.database)
+        result = raw.list_page(limit=1000, search=self.mapping_search.text().strip(), active_only=True)
+        standards = StandardisationRepository(self.service.database)
+        approved = standards.list_master(category=category, status="approved", limit=2000)
+        current = standards.list_mappings(category=category, limit=2000)
+        mapped_by_key = {row["source_key"]: row for row in current["rows"]}
+        self.mapping_standard.clear()
+        for standard in approved["rows"]:
+            self.mapping_standard.addItem(standard["standard_text"], standard["standard_id"])
+        table = self.mapping_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        column = {"property_name": "property_name", "option_name": "option_name", "option_value": "option_value"}[category]
+        for record in result["rows"]:
+            row = table.rowCount()
+            table.insertRow(row)
+            mapped = mapped_by_key.get(record["source_key"])
+            values = ["", record[column], record["series_name"], record["article_nr"], record["property_name"], record["option_name"], record["source_key"], mapped["standard_text"] if mapped else "", "Mapped" if mapped else "Unmapped"]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(str(value or ""))
+                if col == 0:
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                if col == 6:
+                    item.setData(Qt.ItemDataRole.UserRole, record["source_key"])
+                table.setItem(row, col, item)
+        table.setSortingEnabled(True)
+        self.mapping_summary.setText(f"Showing {len(result['rows']):,} of {result['total']:,} active raw occurrences. Approved standards: {len(approved['rows']):,}.")
+        self.mapping_apply_button.setEnabled(bool(approved["rows"]))
+
+    def _selected_mapping_keys(self):
+        keys = []
+        for row in range(self.mapping_table.rowCount()):
+            item = self.mapping_table.item(row, 0)
+            if item is not None and item.checkState() == Qt.CheckState.Checked:
+                key_item = self.mapping_table.item(row, 6)
+                if key_item:
+                    keys.append(key_item.data(Qt.ItemDataRole.UserRole))
+        return keys
+
+    def map_selected_raw_occurrences(self):
+        keys = self._selected_mapping_keys()
+        standard_id = self.mapping_standard.currentData()
+        if not keys or not standard_id:
+            QMessageBox.information(self, "Source Mapping", "Select source occurrences and an approved standard.")
+            return
+        if QMessageBox.question(self, "Confirm Source Mapping", f"Map {len(keys):,} selected raw occurrence(s) to the selected approved standard?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = StandardisationRepository(self.service.database).map_source_keys(
+                category=self.mapping_category.currentData(), source_keys=keys,
+                standard_id=standard_id, mapped_by="Workbench User",
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Source Mapping", str(error))
+            return
+        self.refresh_source_mappings()
+        QMessageBox.information(self, "Source Mapping", f"Mapped: {result['mapped']:,}\nAlready mapped to this standard: {result['already_mapped_to_this_standard']:,}")
+
+    def unmap_selected_raw_occurrences(self):
+        keys = self._selected_mapping_keys()
+        if not keys:
+            QMessageBox.information(self, "Source Mapping", "Select mapped source occurrences to unmap.")
+            return
+        if QMessageBox.question(self, "Confirm Unmapping", f"Remove current mappings for {len(keys):,} selected occurrence(s)? History will be retained.") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = StandardisationRepository(self.service.database).unmap_source_keys(source_keys=keys, unmapped_by="Workbench User")
+        except Exception as error:
+            QMessageBox.warning(self, "Source Mapping", str(error))
+            return
+        self.refresh_source_mappings()
+        QMessageBox.information(self, "Source Mapping", f"Unmapped: {result['unmapped']:,}")
+
     def refresh_standardisation(self, *_):
         repo = StandardisationRepository(self.service.database)
         stats = repo.statistics()
@@ -2516,6 +2815,8 @@ class DataCentreWindow(QDialog):
             self.refresh_global_review()
             self.refresh_inventory_analysis()
             self.refresh_standardisation()
+            self.refresh_pdm_reference()
+            self.refresh_source_mappings()
             self.refresh_scan_runs()
             self.refresh_audit()
         except Exception as error:
