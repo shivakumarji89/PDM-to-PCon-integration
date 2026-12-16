@@ -447,12 +447,12 @@ class VarCondGenerationPanel(QWidget):
         }
         handler = handlers.get(action)
         if handler is not None and (action != "base_to_dot" or self._maintenance_check()):
-            handler()
-        self._actions_combo.blockSignals(True)
+            handler()        self._actions_combo.blockSignals(True)
         self._actions_combo.setCurrentIndex(0)
         self._actions_combo.blockSignals(False)
 
-    def _on_compute_action_activated(self, index: int) -> None:        """Dispatch the selected Compute dropdown action and restore its prompt."""
+    def _on_compute_action_activated(self, index: int) -> None:
+        """Dispatch the selected Compute dropdown action and restore its prompt."""
         action = self._compute_combo.itemData(index)
         if action == "selected":
             self._on_compute_relation()
@@ -495,6 +495,7 @@ class VarCondGenerationPanel(QWidget):
         """Compute every relation currently visible in the left-hand list."""
         if self._maintenance_load_task is not None:
             return
+        self._compute_after_load = False
         self._compute_selected_after_load = False
         self._generate_all()
 
@@ -897,8 +898,7 @@ class VarCondGenerationPanel(QWidget):
             f"Computed {len(computed):,} of {total:,} listed price relation(s)."
         )
 
-    def _on_live_all_failed(self, seq: int, message: str) -> None:
-        if not shiboken6.isValid(self) or seq != self._live_seq:
+    def _on_live_all_failed(self, seq: int, message: str) -> None:        if not shiboken6.isValid(self) or seq != self._live_seq:
             return
         self._live_task = None
         self._compute_combo.setEnabled(True)
