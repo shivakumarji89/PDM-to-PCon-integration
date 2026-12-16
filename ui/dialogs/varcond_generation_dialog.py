@@ -359,26 +359,38 @@ class VarCondGenerationPanel(QWidget):
         self._filter_timer.stop()          # this rebuild supersedes a pending debounced one
         self._rules_by_relation.clear()    # prefix length / filter changed: cached rules no longer apply
         current = self._relations.currentItem().text() if self._relations.currentItem() else ""
-        current_prefix = current[3:] if current.startswith("PA_") else current
-        anchor_code = next(
-            (code for code, _label, _article_id in self._article_rows
-             if current_prefix and code.startswith(current_prefix)),
-            "",
-        )
+        current_base = current[3:] if current.startswith("PA_") else current
         needle = self._filter.text().strip().casefold()
         length = self._relation_length.value()
+
+        # Use the same canonical base identity as the Articles workflow and MDB
+        # export: edited reduced_article first, then explicit base-length override.
+        # The dot/prefix rule is only a fallback for articles without an identity.
+        from services.engineering.base_identity import resolve_base_identities
+        identities = resolve_base_identities(self._snapshot) if self._snapshot is not None else None
+        overrides = getattr(self._snapshot, "base_length_overrides", {}) or {}
+        relation_by_article: dict[str, str] = {}
         relation_names: set[str] = set()
-        for code, _label, _article_id in self._article_rows:
+        for code, _label, article_id in self._article_rows:
             if not _article_code_matches_filter(code, needle):
                 continue
-            relation_prefix = self._relation_prefix(code, length)
-            relation_names.add("PA_" + relation_prefix)
+            base = identities.base_of(article_id) if identities is not None else ""
+            if not base:
+                base_length = int(overrides.get(code) or 0)
+                if base_length > 0:
+                    base = code[:base_length]
+            if not base:
+                base = self._relation_prefix(code, length)
+            relation_by_article[article_id] = base
+            relation_names.add("PA_" + base)
+
+        # Preserve the selected base across a list rebuild only when it still exists.
+        anchor_base = current_base if current_base and ("PA_" + current_base) in relation_names else ""
         self._relations.blockSignals(True)
         self._relations.clear()
         for name in sorted(relation_names, key=str.casefold):
             self._relations.addItem(QListWidgetItem(name))
-        target_prefix = self._relation_prefix(anchor_code, length) if anchor_code else ""
-        target_name = "PA_" + target_prefix if target_prefix else current
+        target_name = "PA_" + anchor_base if anchor_base else current
         match = self._relations.findItems(target_name, Qt.MatchFlag.MatchExactly) if target_name else []
         if match:
             self._relations.setCurrentItem(match[0])
