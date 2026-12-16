@@ -52,3 +52,25 @@ def test_detector_does_not_claim_semantic_equivalence():
         {item["left_text"], item["right_text"]} != {"Front Panel", "Front Cover"}
         for item in result["candidate_pairs"]
     )
+
+
+def test_detector_flags_known_abbreviation_as_review_candidate():
+    result = TextDifferenceDetector(minimum_similarity=0.70).compare(
+        ["RH", "Right Hand"]
+    )
+    pair = next(
+        item for item in result["candidate_pairs"]
+        if {item["left_text"], item["right_text"]} == {"RH", "Right Hand"}
+    )
+    assert "known_abbreviation_or_term_alias" in pair["reasons"]
+    assert pair["review_required"] is True
+
+
+def test_detector_finds_single_character_spelling_variation():
+    result = TextDifferenceDetector(minimum_similarity=0.70).compare(
+        ["Zircon", "Zirkon"]
+    )
+    assert any(
+        {item["left_text"], item["right_text"]} == {"Zircon", "Zirkon"}
+        for item in result["candidate_pairs"]
+    )
