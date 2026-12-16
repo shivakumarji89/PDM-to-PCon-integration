@@ -1312,13 +1312,20 @@ class VarCondGenerationPanel(QWidget):
             if scoped:
                 classes = scoped
 
+        # The Attribute Explorer's visible Property column uses the canonical
+        # MDB/text-block identifier, not the human-readable PDM property label.
+        # Substitution targets must match those exact identifiers (e.g. DeskTypeA,
+        # ControlBoxA, AccessDetailA), otherwise generated VARCOND names do not
+        # match the Class Creation Attribute properties.
+        from services.engineering.engineering_text_service import text_block_name
+
         names = {
-            str(getattr(assignment, "property_name", "") or "").strip()
+            text_block_name(str(getattr(assignment, "property_name", "") or "").strip())
             for cls in classes
             for assignment in (getattr(cls, "properties", []) or [])
             if str(getattr(assignment, "property_name", "") or "").strip()
         }
-        return sorted(names, key=str.casefold)
+        return sorted((name for name in names if name), key=str.casefold)
 
     def _edit_substitutions(self) -> None:
         selected = self._relations.currentItem()
