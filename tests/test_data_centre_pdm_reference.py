@@ -131,3 +131,25 @@ def test_extraction_service_does_not_persist_partial_pdm_scan(tmp_path):
     assert result["status"] == "failed"
     assert result["persisted"] == 0
     assert PdmReferenceRepository(database).list_page()["total"] == 0
+
+def test_successful_pdm_extraction_writes_separate_reference_layer(tmp_path):
+    database = DataCentreDatabase(tmp_path / "successful.sqlite3")
+    product = SimpleNamespace(
+        id="P-1", code="SER-1", series_id="SER-1", range_name="Series One",
+        manufacturer="MK",
+    )
+    snapshot = SimpleNamespace(
+        id="snapshot-1", product=product,
+        metadata=SimpleNamespace(product_code="SER-1"),
+        text_blocks=[SimpleNamespace(name="Finish", type_code="option", en="Finish")],
+    )
+    group = SimpleNamespace(series_id="SER-1", series_name="Series One", products=())
+
+    class CompleteLoader:
+        def load_snapshots(self, groups, **kwargs):
+            return SimpleNamespace(snapshots=(snapshot,), issues=(), cancelled=False)
+
+    result = PdmReferenceExtractionService(database, CompleteLoader()).extract([group])
+    assert result["status"] == "completed"
+    assert result["inserted"] == 1
+    assert PdmReferenceRepository(database).list_page()["total"] == 1
