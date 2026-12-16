@@ -2546,7 +2546,7 @@ class DataCentreWindow(QDialog):
             f"Missing source text IDs: {preview['missing_source_text_ids']:,} | Target IDs not found: {absent:,}. "
             f"Target English column: {preview['english_column']}. Preview displays up to 500 rows."
         )
-        self.mdb_apply_button.setEnabled(bool(preview["operations"]))
+        self.mdb_apply_button.setEnabled(bool(preview["can_apply"]))
 
     def apply_mdb_update(self):
         preview = self._mdb_export_preview
