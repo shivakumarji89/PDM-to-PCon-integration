@@ -1321,7 +1321,12 @@ class VarCondGenerationPanel(QWidget):
         return sorted(names, key=str.casefold)
 
     def _edit_substitutions(self) -> None:
-        parent_codes = [row[0] for row in self._article_rows]
+        selected = self._relations.currentItem()
+        if selected is None:
+            self._summary.setText("Select a price relation before editing substitutions.")
+            return
+        relation_name = selected.text()
+        parent_codes = self._codes_for_relation(relation_name)
         properties = self._extract_relation_substitution_names(parent_codes)
         suggestions = self._class_creation_substitution_suggestions(parent_codes)
         class_creation_names = self._class_creation_property_names(parent_codes)
@@ -1383,7 +1388,21 @@ class VarCondGenerationPanel(QWidget):
             self._substitutions.setText(",".join(
                 f"{old}={new}" for old, new in sorted(updated.items(), key=lambda pair: pair[0].casefold())
             ))
-            self._rules_by_relation.clear()
-            self._output.setRowCount(0)
-            self._summary.setText("Settings updated. Click Compute Relation to regenerate.")
+            # Recompute using the new mappings immediately. Keep the old result
+            # visible while the worker runs; do not clear cached relations or
+            # reload PDM sources merely because the dialog was accepted.
+            visible_names = [
+                self._relations.item(i).text()
+                for i in range(self._relations.count())
+            ]
+            all_were_computed = bool(visible_names) and all(
+                name in self._rules_by_relation for name in visible_names
+            )
+            self._summary.setText(
+                "Substitutions applied. Regenerating the affected VARCOND output..."
+            )
+            if all_were_computed:
+                self._generate_all()
+            else:
+                self._on_compute_relation()
 
