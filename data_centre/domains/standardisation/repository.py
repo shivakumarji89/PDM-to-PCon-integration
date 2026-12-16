@@ -269,7 +269,7 @@ class StandardisationRepository:
                     existing[row["source_key"]] = row["standard_id"]
             conflicts = [key for key, mapped_id in existing.items() if mapped_id != standard_id]
             if conflicts:
-                raise ValueError(f"{len(conflicts)} occurrence(s) are already mapped to another standard")
+                raise ValueError(f"{len(conflicts)} occurrence(s) are already mapped to a different standard")
             new_keys = [key for key in keys if key not in existing]
             now = _now()
             connection.executemany(
