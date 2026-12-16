@@ -2095,122 +2095,265 @@ class DataCentreWindow(QDialog):
     def _standardisation_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        note = QLabel('Create draft standards, approve them explicitly, then map raw source groups from Global Review. Raw inventory is never edited.')
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel(
+            "Prepare and review IP Saral's internal terminology standards. "
+            "This workspace does not connect standards to raw source records; source mapping is reserved for a later phase."
+        )
         note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.MUTED};")
         layout.addWidget(note)
+
         self.standardisation_summary = QLabel()
         layout.addWidget(self.standardisation_summary)
+
         filters = QHBoxLayout()
         self.standard_category_filter = QComboBox()
-        self.standard_category_filter.addItem('All Categories', '')
-        for label, key in [('Property Name','property_name'),('Option Name','option_name'),('Option Value','option_value')]:
+        self.standard_category_filter.addItem("All Categories", "")
+        for label, key in [
+            ("Property Name", "property_name"),
+            ("Option Name", "option_name"),
+            ("Option Value", "option_value"),
+        ]:
             self.standard_category_filter.addItem(label, key)
         self.standard_status_filter = QComboBox()
-        self.standard_status_filter.addItem('All Statuses', '')
-        for status in ('draft','approved','archived'): self.standard_status_filter.addItem(status.title(), status)
+        self.standard_status_filter.addItem("All Statuses", "")
+        for status in ("draft", "approved", "archived"):
+            self.standard_status_filter.addItem(status.title(), status)
         self.standard_search = QLineEdit()
-        self.standard_search.setPlaceholderText('Search standard text...')
-        apply = QPushButton('Apply')
+        self.standard_search.setPlaceholderText("Search internal standards...")
+        apply = QPushButton("Apply")
         apply.clicked.connect(self.refresh_standardisation)
         self.standard_category_filter.currentIndexChanged.connect(self.refresh_standardisation)
         self.standard_status_filter.currentIndexChanged.connect(self.refresh_standardisation)
         self.standard_search.returnPressed.connect(self.refresh_standardisation)
-        for widget in (self.standard_category_filter,self.standard_status_filter,self.standard_search,apply): filters.addWidget(widget,1)
+        for widget in (self.standard_category_filter, self.standard_status_filter, self.standard_search, apply):
+            filters.addWidget(widget, 1)
         layout.addLayout(filters)
-        self.standard_master_table = QTableWidget(0,6)
-        self.standard_master_table.setHorizontalHeaderLabels(['Category','Standard Text','Status','Mapped Occurrences','Notes','Standard ID'])
+
+        self.standard_master_table = QTableWidget(0, 7)
+        self.standard_master_table.setHorizontalHeaderLabels([
+            "Category", "Standard Text", "Status", "Revision", "Notes", "Updated By", "Standard ID"
+        ])
         self.standard_master_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.standard_master_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.standard_master_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.standard_master_table.verticalHeader().setVisible(False)
-        standardize_table(self.standard_master_table, settings_key='data_centre_standardisation_master')
+        standardize_table(self.standard_master_table, settings_key="data_centre_standardisation_master")
         self.standard_master_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        layout.addWidget(self.standard_master_table,2)
+        layout.addWidget(self.standard_master_table, 1)
+
         actions = QHBoxLayout()
-        create = QPushButton('Create Draft Standard')
+        create = QPushButton("Create Draft")
+        edit = QPushButton("Edit Selected Draft")
+        approve = QPushButton("Approve Selected")
+        archive = QPushButton("Archive Selected")
+        history = QPushButton("View History")
+        export = QPushButton("Export Standards")
         create.clicked.connect(self.create_standard_draft)
-        approve = QPushButton('Approve Selected Draft')
+        edit.clicked.connect(self.edit_selected_standard)
         approve.clicked.connect(self.approve_selected_standard)
-        actions.addWidget(create); actions.addWidget(approve); actions.addStretch(1)
+        archive.clicked.connect(self.archive_selected_standard)
+        history.clicked.connect(self.show_selected_standard_history)
+        export.clicked.connect(self.export_standardisation_excel)
+        for button in (create, edit, approve, archive, history, export):
+            actions.addWidget(button)
+        actions.addStretch(1)
         layout.addLayout(actions)
-        self.standard_mapping_table = QTableWidget(0,9)
-        self.standard_mapping_table.setHorizontalHeaderLabels(['Category','Standard','Manufacturer','Program','Series','Article','Property ID','Option ID','Original Source Text'])
-        self.standard_mapping_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.standard_mapping_table.verticalHeader().setVisible(False)
-        standardize_table(self.standard_mapping_table, settings_key='data_centre_standardisation_mappings')
-        layout.addWidget(QLabel('Source-to-Standard Mappings'))
-        layout.addWidget(self.standard_mapping_table,2)
         return page
 
     def refresh_standardisation(self, *_):
         repo = StandardisationRepository(self.service.database)
         stats = repo.statistics()
-        self.standardisation_summary.setText('Draft: ' + str(stats['draft']) + ' | Approved: ' + str(stats['approved']) + ' | Mapped occurrences: ' + str(stats['mapped_occurrences']) + ' | Unmapped active occurrences: ' + str(stats['unmapped_active_occurrences']))
-        result = repo.list_master(category=self.standard_category_filter.currentData() or '', status=self.standard_status_filter.currentData() or '', search=self.standard_search.text().strip(), limit=1000)
+        self.standardisation_summary.setText(
+            f"Draft: {stats['draft']}  |  Approved: {stats['approved']}  |  Archived: {stats['archived']}"
+        )
+        result = repo.list_master(
+            category=self.standard_category_filter.currentData() or "",
+            status=self.standard_status_filter.currentData() or "",
+            search=self.standard_search.text().strip(), limit=1000,
+        )
+        self.standard_master_table.setSortingEnabled(False)
         self.standard_master_table.setRowCount(0)
-        for record in result['rows']:
-            row = self.standard_master_table.rowCount(); self.standard_master_table.insertRow(row)
-            values = [record['category'],record['standard_text'],record['status'],str(record['mapped_occurrences']),record['notes'],record['standard_id']]
-            for col,value in enumerate(values):
-                item = QTableWidgetItem(str(value or ''))
-                if col == 5: item.setData(Qt.ItemDataRole.UserRole,record['standard_id'])
-                self.standard_master_table.setItem(row,col,item)
-        mappings = repo.list_mappings(limit=500)
-        self.standard_mapping_table.setRowCount(0)
-        for record in mappings['rows']:
-            row = self.standard_mapping_table.rowCount(); self.standard_mapping_table.insertRow(row)
-            values = [record['category'],record['standard_text'],record['manufacturer'],record['program'],record['series_name'],record['article_nr'],record['property_id'],record['option_id'],(record['property_name'] if record['category'] == 'property_name' else record['option_name'] if record['category'] == 'option_name' else record['option_value'])]
-            for col,value in enumerate(values): self.standard_mapping_table.setItem(row,col,QTableWidgetItem(str(value or '')))
+        for record in result["rows"]:
+            row = self.standard_master_table.rowCount()
+            self.standard_master_table.insertRow(row)
+            values = [
+                record["category"], record["standard_text"], record["status"],
+                str(record.get("revision", 1)), record["notes"], record.get("updated_by", ""),
+                record["standard_id"],
+            ]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(str(value or ""))
+                if col == 6:
+                    item.setData(Qt.ItemDataRole.UserRole, record["standard_id"])
+                self.standard_master_table.setItem(row, col, item)
+        self.standard_master_table.setSortingEnabled(True)
+
+    def _selected_standard(self):
+        selected = self.standard_master_table.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Internal Standards", "Select a standard first.")
+            return None
+        item = self.standard_master_table.item(selected[0].row(), 6)
+        standard_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not standard_id:
+            return None
+        return StandardisationRepository(self.service.database).get(str(standard_id))
 
     def create_standard_draft(self):
-        category, ok = QInputDialog.getItem(self,'Create Draft Standard','Category:',['Property Name','Option Name','Option Value'],0,False)
-        if not ok: return
-        category_key = {'Property Name':'property_name','Option Name':'option_name','Option Value':'option_value'}[category]
-        text, ok = QInputDialog.getText(self,'Create Draft Standard','Canonical standard text:')
-        if not ok or not text.strip(): return
-        try: StandardisationRepository(self.service.database).create_draft(category=category_key,standard_text=text)
-        except Exception as error: QMessageBox.warning(self,'Standardisation',str(error)); return
+        category, ok = QInputDialog.getItem(
+            self, "Create Internal Standard", "Category:",
+            ["Property Name", "Option Name", "Option Value"], 0, False,
+        )
+        if not ok:
+            return
+        category_key = {
+            "Property Name": "property_name",
+            "Option Name": "option_name",
+            "Option Value": "option_value",
+        }[category]
+        text, ok = QInputDialog.getText(self, "Create Internal Standard", "Standard text:")
+        if not ok or not text.strip():
+            return
+        notes, ok = QInputDialog.getMultiLineText(
+            self, "Standard Notes", "Definition, usage guidance or review notes:"
+        )
+        if not ok:
+            return
+        try:
+            StandardisationRepository(self.service.database).create_draft(
+                category=category_key, standard_text=text, notes=notes
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+
+    def edit_selected_standard(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        if record["status"] != "draft":
+            QMessageBox.information(self, "Internal Standards", "Only Draft standards can be edited.")
+            return
+        text, ok = QInputDialog.getText(
+            self, "Edit Draft Standard", "Standard text:", text=record["standard_text"]
+        )
+        if not ok or not text.strip():
+            return
+        notes, ok = QInputDialog.getMultiLineText(
+            self, "Edit Standard Notes", "Notes:", record["notes"]
+        )
+        if not ok:
+            return
+        try:
+            StandardisationRepository(self.service.database).update_draft(
+                record["standard_id"], standard_text=text, notes=notes,
+                expected_revision=record["revision"],
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
         self.refresh_standardisation()
 
     def approve_selected_standard(self):
-        selected = self.standard_master_table.selectionModel().selectedRows()
-        if not selected: QMessageBox.information(self,'Standardisation','Select a Draft standard.'); return
-        row = selected[0].row()
-        if self.standard_master_table.item(row,2).text() != 'draft': QMessageBox.information(self,'Standardisation','Only Draft standards can be approved.'); return
-        standard_id = self.standard_master_table.item(row,5).data(Qt.ItemDataRole.UserRole)
-        answer = QMessageBox.question(self,'Approve Standard','Approve this standard? It can then receive source mappings.')
-        if answer != QMessageBox.StandardButton.Yes: return
-        try: StandardisationRepository(self.service.database).approve(standard_id)
-        except Exception as error: QMessageBox.warning(self,'Standardisation',str(error)); return
+        record = self._selected_standard()
+        if not record:
+            return
+        if record["status"] != "draft":
+            QMessageBox.information(self, "Internal Standards", "Only Draft standards can be approved.")
+            return
+        answer = QMessageBox.question(
+            self, "Approve Internal Standard",
+            f"Approve '{record['standard_text']}'? This records an internal terminology decision. "
+            "It does not map or modify raw source records.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            StandardisationRepository(self.service.database).approve(record["standard_id"])
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
         self.refresh_standardisation()
 
-    def map_selected_review_group(self):
-        selected = self.review_groups.selectionModel().selectedRows()
-        if not selected: QMessageBox.information(self,'Source Mapping','Select one exact text group in Global Review.'); return
-        row = selected[0].row()
-        item = self.review_groups.item(row,0)
-        source_text = item.data(Qt.ItemDataRole.UserRole) if item else ''
-        if not source_text: return
-        category = self.review_category.currentData()
-        repo = StandardisationRepository(self.service.database)
-        approved = repo.list_master(category=category,status='approved',limit=2000)['rows']
-        if not approved: QMessageBox.information(self,'Source Mapping','Create and approve a standard in the Standardisation tab first.'); return
-        labels = [entry['standard_text'] for entry in approved]
-        chosen, ok = QInputDialog.getItem(self,'Map Source Group','Original text: ' + source_text + '\\nSelect approved standard:',labels,0,False)
-        if not ok: return
-        target = next(entry for entry in approved if entry['standard_text'] == chosen)
-        scope, ok = QInputDialog.getItem(self,'Mapping Scope','Which source records?', ['Active occurrences only','Include inactive history'],0,False)
-        if not ok: return
-        active_only = scope == 'Active occurrences only'
-        stats = RawOptionValueInventoryRepository(self.service.database).get_text_group_statistics(category=category,text_value=source_text,active_only=active_only)
-        count = stats['occurrence_count'] if stats else 0
-        answer = QMessageBox.question(self,'Confirm Source Mapping','Map ' + str(count) + ' occurrence(s) of ' + source_text + ' to ' + chosen + '? Raw source rows will not be changed.')
-        if answer != QMessageBox.StandardButton.Yes: return
+    def archive_selected_standard(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        if record["status"] == "archived":
+            QMessageBox.information(self, "Internal Standards", "This standard is already archived.")
+            return
+        answer = QMessageBox.question(
+            self, "Archive Internal Standard",
+            f"Archive '{record['standard_text']}'? The record and its history will be retained.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         try:
-            result = repo.map_source_group(category=category,source_text=source_text,standard_id=target['standard_id'],active_only=active_only)
-        except Exception as error: QMessageBox.warning(self,'Source Mapping',str(error)); return
-        QMessageBox.information(self,'Source Mapping','Matched: ' + str(result['matched_occurrences']) + '\\nNew mappings: ' + str(result['mapped']) + '\\nAlready mapped: ' + str(result['already_mapped_to_this_standard']))
+            StandardisationRepository(self.service.database).archive(record["standard_id"])
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
         self.refresh_standardisation()
+
+    def show_selected_standard_history(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        events = StandardisationRepository(self.service.database).history(record["standard_id"])
+        if not events:
+            QMessageBox.information(self, "Standard History", "No history is available.")
+            return
+        lines = []
+        for event in events:
+            before = json.loads(event["before_json"]) if event["before_json"] else None
+            after = json.loads(event["after_json"]) if event["after_json"] else None
+            lines.append(
+                f"{event['created_at']}  |  {event['action']}  |  {event['actor']}\n"
+                f"Before: {json.dumps(before, ensure_ascii=False) if before else '(new record)'}\n"
+                f"After: {json.dumps(after, ensure_ascii=False) if after else '(none)'}"
+            )
+        QMessageBox.information(
+            self, "Standard History", "\n\n".join(lines[:20])
+        )
+
+    def export_standardisation_excel(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Internal Standards", "internal_standards.xlsx", "Excel Workbook (*.xlsx)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        try:
+            records = StandardisationRepository(self.service.database).list_master(limit=2000)["rows"]
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Internal Standards"
+            sheet.append(["Standard ID", "Category", "Standard Text", "Status", "Notes",
+                          "Revision", "Created At", "Updated At", "Created By", "Updated By"])
+            for record in records:
+                sheet.append([record.get(key, "") for key in (
+                    "standard_id", "category", "standard_text", "status", "notes",
+                    "revision", "created_at", "updated_at", "created_by", "updated_by"
+                )])
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="24415F")
+            sheet.freeze_panes = "A2"
+            sheet.auto_filter.ref = sheet.dimensions
+            for column, header in enumerate(sheet[1], start=1):
+                sheet.column_dimensions[get_column_letter(column)].width = min(
+                    48, max(14, len(str(header.value)) + 2)
+                )
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Internal Standards", f"Export failed.\\n\\n{error}")
+            return
+        QMessageBox.information(self, "Internal Standards", f"Exported {len(records)} standards to:\\n{path}")
+
     def _scan_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
