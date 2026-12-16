@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
