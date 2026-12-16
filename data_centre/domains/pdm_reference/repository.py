@@ -104,9 +104,13 @@ class PdmReferenceRepository:
                 )
                 updated += sum(key in existing for key in keys)
                 inserted += len(keys) - sum(key in existing for key in keys)
+            seen_keys = set()
             for record in records:
                 if not isinstance(record, PdmReferenceRecord):
                     raise TypeError("records must contain PdmReferenceRecord instances")
+                if record.reference_key in seen_keys:
+                    continue
+                seen_keys.add(record.reference_key)
                 batch.append(record)
                 if len(batch) >= size:
                     flush(batch)
