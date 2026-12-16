@@ -374,12 +374,22 @@ class StandardisationRepository:
             )
         return {"selected_occurrences": len(keys), "unmapped": len(removed)}
 
-    def mapping_history(self, *, source_key: str = "", limit: int = 500) -> list[dict]:
+    def mapping_history(self, *, source_key: str = "", category: str = "", limit: int = 500) -> list[dict]:
         limit = max(1, min(int(limit), 2000))
-        where = " WHERE source_key=?" if source_key else ""
-        params = (source_key, limit) if source_key else (limit,)
+        clauses, params = [], []
+        if source_key:
+            clauses.append("source_key=?")
+            params.append(source_key)
+        if category:
+            clauses.append("category=?")
+            params.append(self._category(category))
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with self.database.read_connection() as connection:
-            rows = connection.execute("SELECT * FROM standardisation_mapping_history" + where + " ORDER BY created_at DESC, mapping_event_id DESC LIMIT ?", params).fetchall()
+            rows = connection.execute(
+                "SELECT * FROM standardisation_mapping_history" + where
+                + " ORDER BY created_at DESC, mapping_event_id DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def list_source_candidates(self, *, category: str, search: str = "", limit: int = 500, offset: int = 0) -> dict:
@@ -393,10 +403,10 @@ class StandardisationRepository:
             clauses.append("(s." + column + " LIKE ? OR s.article_nr LIKE ? OR s.series_name LIKE ?)")
             params.extend(["%" + search + "%"] * 3)
         where = " WHERE " + " AND ".join(clauses)
-        sql = ("SELECT s.source_key, s." + column + " AS source_text, s.manufacturer, s.program, s.series_id, s.series_name, s.article_nr, s.property_name, s.option_name, s.option_value, r.standard_id, m.standard_text, m.status AS standard_status FROM raw_option_value_inventory s LEFT JOIN raw_source_standard_mappings r ON r.source_key=s.source_key LEFT JOIN standardisation_master m ON m.standard_id=r.standard_id" + where)
+        sql = ("SELECT s.source_key, s." + column + " AS source_text, s.manufacturer, s.program, s.series_id, s.series_name, s.article_nr, s.property_name, s.option_name, s.option_value, r.standard_id, m.standard_text, m.status AS standard_status FROM raw_option_value_inventory s LEFT JOIN raw_source_standard_mappings r ON r.source_key=s.source_key AND r.category=? LEFT JOIN standardisation_master m ON m.standard_id=r.standard_id" + where)
         with self.database.read_connection() as connection:
             total = int(connection.execute("SELECT COUNT(*) FROM raw_option_value_inventory s" + where, params).fetchone()[0])
-            rows = connection.execute(sql + " ORDER BY s.series_name, s.article_nr, s.property_id, s.option_id, s.option_value_id LIMIT ? OFFSET ?", (*params, limit, offset)).fetchall()
+            rows = connection.execute(sql + " ORDER BY s.series_name, s.article_nr, s.property_id, s.option_id, s.option_value_id LIMIT ? OFFSET ?", (category, *params, limit, offset)).fetchall()
         return {"total": total, "rows": [dict(row) for row in rows]}
 
     def list_mappings(self, *, category: str = "", limit: int = 500, offset: int = 0) -> dict:
