@@ -64,3 +64,23 @@ def test_explicit_mapping_rejects_draft_wrong_category_missing_and_conflicting_k
     with pytest.raises(ValueError, match="already mapped"):
         repo.map_source_keys(category="option_value", source_keys=["raw-1", "raw-2"], standard_id=other)
     assert repo.statistics()["mapped_occurrences"] == 1
+
+def test_one_raw_occurrence_can_be_mapped_independently_in_all_three_categories(tmp_path):
+    repo = _repos(tmp_path)
+    raw_key = "raw-1"
+    for category, text in (
+        ("property_name", "Finish"),
+        ("option_name", "Finish"),
+        ("option_value", "Black"),
+    ):
+        standard_id = repo.create_draft(category=category, standard_text=text)
+        repo.approve(standard_id)
+        result = repo.map_source_keys(
+            category=category, source_keys=[raw_key], standard_id=standard_id
+        )
+        assert result["mapped"] == 1
+    assert repo.statistics()["mapped_occurrences"] == 3
+    assert len(repo.mapping_history(source_key=raw_key)) == 3
+    assert len(repo.list_mappings(category="property_name")["rows"]) == 1
+    assert len(repo.list_mappings(category="option_name")["rows"]) == 1
+    assert len(repo.list_mappings(category="option_value")["rows"]) == 1
