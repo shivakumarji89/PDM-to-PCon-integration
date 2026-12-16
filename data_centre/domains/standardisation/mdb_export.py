@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import shutil
+import json
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -185,6 +188,20 @@ class MappedTerminologyMdbExportService:
             raise RuntimeError(
                 f"MDB read-back verification failed for {len(problems)} text ID(s). "
                 f"The original MDB was restored from backup: {backup}."
+            )
+        now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        with self.repository.database.transaction() as connection:
+            connection.execute(
+                """INSERT INTO audit_events
+                (event_id, entity_type, entity_id, action, before_json, after_json, actor, created_at)
+                VALUES (?, 'mdb_export', ?, 'mapped_terminology_updated', ?, ?, 'Workbench User', ?)""",
+                (
+                    str(uuid.uuid4()), str(path),
+                    json.dumps({"updated_rows": len(operations)}),
+                    json.dumps({"backup_path": str(backup), "verified": True,
+                                "english_column": preview["english_column"]}),
+                    now,
+                ),
             )
         return {
             "updated": len(operations),
