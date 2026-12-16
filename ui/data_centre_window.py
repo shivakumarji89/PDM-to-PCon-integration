@@ -2266,8 +2266,8 @@ class DataCentreWindow(QDialog):
         filters.addWidget(self.pdm_category_filter)
         filters.addWidget(self.pdm_search, 1)
         layout.addLayout(filters)
-        self.pdm_reference_table = QTableWidget(0, 8, self)
-        self.pdm_reference_table.setHorizontalHeaderLabels(["Category", "PDM Text", "Manufacturer", "Program", "Series", "Article", "Source Entity", "Active"])
+        self.pdm_reference_table = QTableWidget(0, 9, self)
+        self.pdm_reference_table.setHorizontalHeaderLabels(["Category", "PDM Text", "Manufacturer", "Program", "Series", "Article", "Source Entity", "Internal Standard", "Comparison"])
         self.pdm_reference_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.pdm_reference_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         standardize_table(self.pdm_reference_table, settings_key="data_centre_pdm_reference")
@@ -2371,7 +2371,7 @@ class DataCentreWindow(QDialog):
     def refresh_pdm_reference(self, *_):
         if not hasattr(self, "pdm_reference_table"):
             return
-        result = PdmReferenceRepository(self.service.database).list_page(
+        result = PdmReferenceRepository(self.service.database).compare_to_internal_standards(
             category=self.pdm_category_filter.currentData() or "",
             search=self.pdm_search.text().strip(), limit=1000,
         )
@@ -2381,11 +2381,11 @@ class DataCentreWindow(QDialog):
         for record in result["rows"]:
             row = table.rowCount()
             table.insertRow(row)
-            values = [record["category"], record["source_text"], record["manufacturer"], record["program"], record["series_name"], record["article_nr"], f'{record["source_entity_type"]} / {record["source_entity_id"]} / {record["source_field"]}', "Yes" if record["is_active"] else "No"]
+            values = [record["category"], record["source_text"], record["manufacturer"], record["program"], record["series_name"], record["article_nr"], f'{record["source_entity_type"]} / {record["source_entity_id"]} / {record["source_field"]}', record.get("standard_text") or "", record["comparison_status"]]
             for col, value in enumerate(values):
                 table.setItem(row, col, QTableWidgetItem(str(value or "")))
         table.setSortingEnabled(True)
-        self.pdm_reference_summary.setText(f"Showing {len(result['rows']):,} of {result['total']:,} active PDM reference observations (first 1,000).")
+        self.pdm_reference_summary.setText(f"Showing {len(result['rows']):,} of {result['total']:,} PDM reference observations compared with Internal Standards (first 1,000).")
 
     def refresh_source_mappings(self, *_):
         if not hasattr(self, "mapping_table"):
