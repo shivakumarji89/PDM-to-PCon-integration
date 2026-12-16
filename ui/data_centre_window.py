@@ -2547,6 +2547,8 @@ class DataCentreWindow(QDialog):
             f"Target English column: {preview['english_column']}. Preview displays up to 500 rows."
         )
         self.mdb_apply_button.setEnabled(bool(preview["can_apply"]))
+        if preview["blocking_issues"]:
+            self.mdb_export_summary.setText(self.mdb_export_summary.text() + "\nBLOCKED: " + " ".join(preview["blocking_issues"]))
 
     def apply_mdb_update(self):
         preview = self._mdb_export_preview
