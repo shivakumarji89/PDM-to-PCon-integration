@@ -1370,11 +1370,25 @@ class VarCondGenerationPanel(QWidget):
             target.addItem("")
             target.addItems(class_creation_names)
             target.setCurrentText(current)
+            target.setMinimumHeight(28)
+            target.setMaximumHeight(28)
+            target.setMinimumWidth(180)
+            target.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
             target.setToolTip(
                 "Choose a target from the Class Creation Attribute properties, "
                 "or type a custom property name."
             )
-            table.setCellWidget(i, 1, target)
+            # Give the editor a small, symmetric inset so it sits centrally
+            # within the table cell rather than touching the row borders.
+            cell = QWidget(table)
+            cell_layout = QHBoxLayout(cell)
+            cell_layout.setContentsMargins(4, 2, 4, 2)
+            cell_layout.setSpacing(0)
+            cell_layout.addWidget(target)
+            table.setCellWidget(i, 1, cell)
+            table.setRowHeight(i, 36)
         layout.addWidget(table, 1)
         search.textChanged.connect(lambda value: [
             table.setRowHidden(i, bool(value.strip()) and value.casefold() not in properties[i].casefold())
@@ -1387,7 +1401,8 @@ class VarCondGenerationPanel(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             updated: dict[str, str] = {}
             for i, name in enumerate(properties):
-                target = table.cellWidget(i, 1)
+                cell = table.cellWidget(i, 1)
+                target = cell.findChild(QComboBox) if cell is not None else None
                 replacement = target.currentText().strip() if target else ""
                 if replacement and replacement != name:
                     updated[name] = replacement
