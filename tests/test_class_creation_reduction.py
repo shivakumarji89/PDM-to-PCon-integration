@@ -422,6 +422,14 @@ def test_variable_length_class_creation_codes_do_not_consume_next_property():
     assert resolved.remaining == ""
     assert resolved.unassigned == ""
 
+    article_set = service.materialize_class_creation_article_sets(snapshot)[0]
+    linked = {
+        attribute.id: {value.code: value.article_ids for value in attribute.values}
+        for attribute in article_set.properties
+    }
+    assert linked["p1"]["A"] == ["a1"]
+    assert linked["p2"]["BC"] == ["a1"]
+
 
 def test_class_creation_split_metadata_round_trips():
     snapshot = _snapshot()
