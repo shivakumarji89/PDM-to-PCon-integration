@@ -354,6 +354,31 @@ class VarCondGenerationPanel(QWidget):
             return value[:adjusted_length]
         return value[:size] if len(value) > size else value
 
+    def _base_article_for(self, code: str, article_id: str) -> str:
+        """Return the canonical Article-workflow base for one parent article."""
+        from services.engineering.base_identity import resolve_base_identities
+
+        snapshot = self._snapshot
+        if snapshot is not None:
+            identities = resolve_base_identities(snapshot)
+            base = identities.base_of(article_id)
+            if base:
+                return base
+            length = int((getattr(snapshot, "base_length_overrides", {}) or {}).get(code) or 0)
+            if length > 0:
+                return code[:length]
+        return self._relation_prefix(code)
+
+    def _codes_for_relation(self, relation_name: str, needle: str | None = None) -> list[str]:
+        """Return exactly the displayed parent articles belonging to a base relation."""
+        base = relation_name[3:] if relation_name.startswith("PA_") else relation_name
+        filter_text = self._filter.text().strip().casefold() if needle is None else needle
+        return [
+            code for code, _label, article_id in self._article_rows
+            if self._base_article_for(code, article_id) == base
+            and _article_code_matches_filter(code, filter_text)
+        ]
+
     def _refresh_relations(self, *_args) -> None:
         """Mirror PDM updateItemList: unique PA_<prefix> entries from filtered items."""
         self._filter_timer.stop()          # this rebuild supersedes a pending debounced one
@@ -478,8 +503,7 @@ class VarCondGenerationPanel(QWidget):
         relation_name = selected.text()
         prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
         needle = self._filter.text().strip().casefold()
-        codes = [code for code, _label, _article_id in self._article_rows
-                 if code.startswith(prefix) and _article_code_matches_filter(code, needle)]
+        codes = self._codes_for_relation(relation_name, needle)
         if not codes:
             self._summary.setText(f"{relation_name} has no matching parent articles.")
             return
@@ -550,8 +574,8 @@ class VarCondGenerationPanel(QWidget):
         for code, _label, _article_id in self._article_rows:
             if not _article_code_matches_filter(code, stream_filter_text):
                 continue
-            prefix = self._relation_prefix(code, stream_prefix_length)
-            relation_groups.setdefault("PA_" + prefix, []).append(code)
+            base = self._base_article_for(code, _article_id)
+            relation_groups.setdefault("PA_" + base, []).append(code)
 
         def load_sources(_progress):
             def report_source_progress(completed, total, parent_code):
@@ -763,11 +787,7 @@ class VarCondGenerationPanel(QWidget):
                     relation_name[3:] if relation_name.startswith("PA_")
                     else relation_name
                 )
-                parent_codes = [
-                    code for code, _label, _article_id in self._article_rows
-                    if code.startswith(relation_prefix)
-                    and _article_code_matches_filter(code, needle)
-                ]
+                parent_codes = self._codes_for_relation(relation_name, needle)
                 if not parent_codes:
                     self._rules_by_relation[relation_name] = []
                     continue
@@ -806,8 +826,7 @@ class VarCondGenerationPanel(QWidget):
         groups = []
         for name in relation_names:
             prefix = name[3:] if name.startswith("PA_") else name
-            codes = [code for code, _label, _article_id in self._article_rows
-                     if code.startswith(prefix) and _article_code_matches_filter(code, needle)]
+            codes = self._codes_for_relation(name, needle)
             if codes:
                 groups.append((name, codes))
         if not groups:
@@ -872,11 +891,7 @@ class VarCondGenerationPanel(QWidget):
         relation_name = selected.text()
         relation_prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
         needle = self._filter.text().strip().casefold()
-        parent_codes = [
-            code for code, _label, _article_id in self._article_rows
-            if code.startswith(relation_prefix)
-            and _article_code_matches_filter(code, needle)
-        ]
+        parent_codes = self._codes_for_relation(relation_name, needle)
         if not parent_codes:
             return
         if self._live_task is not None:
@@ -961,8 +976,8 @@ class VarCondGenerationPanel(QWidget):
             length = self._relation_length.value()
             for row in all_rows:
                 code, _label, article_id = row
-                prefix = self._relation_prefix(code, length)
-                rows_by_prefix.setdefault("PA_" + prefix, []).append(row)
+                base = self._base_article_for(code, article_id)
+                rows_by_prefix.setdefault("PA_" + base, []).append(row)
             selected_rows = []
             for relation_name, rows in rows_by_prefix.items():
                 group_ids = {str(row[2]) for row in rows}
@@ -990,8 +1005,8 @@ class VarCondGenerationPanel(QWidget):
         length = self._relation_length.value()
         groups: dict[str, list[tuple[str, str]]] = {}
         for code, _label, article_id in article_rows:
-            prefix = self._relation_prefix(code, length)
-            groups.setdefault("PA_" + prefix, []).append((code, article_id))
+            base = self._base_article_for(code, article_id)
+            groups.setdefault("PA_" + base, []).append((code, article_id))
 
         xocd = getattr(self._context, "xocd_export_service", None)
         entries = None
