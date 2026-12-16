@@ -53,7 +53,7 @@ def test_explicit_mapping_rejects_draft_wrong_category_missing_and_conflicting_k
     with pytest.raises(ValueError, match="does not match"):
         repo.map_source_keys(category="option_value", source_keys=["raw-1"], standard_id=approved)
 
-    black = repo.create_draft(category="option_value", standard_text="Black")
+    black = draft
     repo.approve(black)
     with pytest.raises(ValueError, match="no longer exist"):
         repo.map_source_keys(category="option_value", source_keys=["missing"], standard_id=black)
