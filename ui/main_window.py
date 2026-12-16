@@ -541,7 +541,7 @@ class MainWindow(QMainWindow):
         if saved:
             try:
                 module = WorkbenchModule(saved)
-            except ValueError:
+            except (TypeError, ValueError):
                 module = None
             if module is not None and is_active_module(module):
                 return module
