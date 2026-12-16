@@ -569,10 +569,10 @@ class EngineeringReductionService(BaseService):
         boundary; Class Creation maps the remaining characters in placement
         order.
 
-        Consumption is positional and deterministic. For each assignment, only
-        the next configured width is considered, and it is consumed only when
-        that exact slice matches a configured Class Creation value code. No
-        matching code is searched for elsewhere in the article.
+        Consumption is positional and deterministic. Width is the maximum
+        capacity for each assignment; the longest configured value code that
+        matches the start of the remaining segment is consumed by its actual
+        length. No matching code is searched for elsewhere in the article.
         """
         if snapshot is None:
             return []
