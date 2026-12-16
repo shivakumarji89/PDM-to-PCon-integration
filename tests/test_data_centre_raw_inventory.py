@@ -293,3 +293,32 @@ def test_text_comparison_candidates_requires_search_term(tmp_path):
         assert "search term" in str(error)
     else:
         raise AssertionError("Unbounded comparison should be rejected")
+
+
+def test_comparison_candidates_include_trigram_spelling_variants(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="Zircon", article="A1"),
+        _record("S1:A2:V1", value="Zirkon", article="A2"),
+        _record("S1:A3:V1", value="Oak", article="A3"),
+    ])
+    rows = repo.list_text_comparison_candidates(
+        category="option_value", search="Zircon", active_only=True
+    )
+    assert {row["text_value"] for row in rows} == {"Zircon", "Zirkon"}
+
+
+def test_comparison_context_preserves_source_relationships(tmp_path):
+    db = DataCentreDatabase(tmp_path / "data.sqlite3")
+    repo = RawOptionValueInventoryRepository(db)
+    repo.upsert_many([
+        _record("S1:A1:V1", value="Zircon", article="A1"),
+        _record("S1:A2:V1", value="Zircon", article="A2"),
+    ])
+    context = repo.get_text_comparison_context(
+        category="option_value", text_value="Zircon", active_only=True
+    )
+    assert context["summary"]["occurrence_count"] == 2
+    assert context["summary"]["article_count"] == 2
+    assert len(context["rows"]) == 2
