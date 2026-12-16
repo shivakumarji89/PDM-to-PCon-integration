@@ -65,7 +65,7 @@ def _difference_reasons(left: str, right: str, left_norm: str, right_norm: str) 
         return list(dict.fromkeys(reasons))
 
     left_tokens, right_tokens = _tokens(left), _tokens(right)
-    if re.sub(r"\\s+", "", left).casefold() == re.sub(r"\\s+", "", right).casefold():
+    if re.sub(r"\s+", "", left).casefold() == re.sub(r"\s+", "", right).casefold():
         reasons.append("spacing_or_unit_format")
         return reasons
 
