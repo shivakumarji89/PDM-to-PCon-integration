@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -175,6 +175,11 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
             mapped_by TEXT NOT NULL DEFAULT 'user'
         )""",
         "CREATE INDEX idx_raw_standard_mappings_master ON raw_source_standard_mappings(standard_id)",
+    ),
+    7: (
+        "ALTER TABLE standardisation_master ADD COLUMN revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+        "ALTER TABLE standardisation_master ADD COLUMN created_by TEXT NOT NULL DEFAULT 'Workbench User'",
+        "ALTER TABLE standardisation_master ADD COLUMN updated_by TEXT NOT NULL DEFAULT 'Workbench User'",
     ),
 }
 
