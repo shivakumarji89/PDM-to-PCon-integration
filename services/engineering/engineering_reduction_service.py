@@ -1307,49 +1307,61 @@ class EngineeringReductionService(BaseService):
             return attributes
 
         for cls in classes:
-            offset = 0
-            for assignment in getattr(cls, "properties", []) or []:
+            ordered_assignments = sorted(
+                getattr(cls, "properties", []) or [],
+                key=lambda item: (int(getattr(item, "placement", 0) or 0), str(getattr(item, "property_id", "") or "")),
+            )
+            for assignment in ordered_assignments:
                 width = max(0, int(getattr(assignment, "width", 0) or 0))
                 manual = [
                     v for v in getattr(assignment, "values", []) or []
                     if getattr(v, "source", "pdm") == "manual" and v.code
                 ]
-                if manual and width:
-                    set_attr = by_id.get(str(assignment.property_id))
-                    if set_attr is None:
-                        set_attr = SetAttribute(
-                            id=str(assignment.property_id),
-                            name=getattr(assignment, "property_name", "")
-                            or prop_names.get(str(assignment.property_id), ""),
-                            values=[],
-                        )
-                        attributes.append(set_attr)
-                        by_id[str(assignment.property_id)] = set_attr
-                    for article_id in target_ids:
-                        article = article_by_id.get(article_id)
-                        if article is None:
-                            continue
-                        pre_dot = extract_pdm_exact_article_code(article.code).match_key
-                        letters = pre_dot[base_length:][offset:offset + width]
-                        match = next((v for v in manual if v.code == letters), None)
-                        if match is None:
-                            continue
-                        existing = next(
-                            (v for v in set_attr.values if v.code == match.code),
-                            None,
-                        )
-                        if existing is None:
-                            set_attr.values.append(
-                                SetValue(
-                                    id=f"manual:{assignment.property_id}:{match.code}",
-                                    value=match.value or "",
-                                    code=match.code,
-                                    article_ids=[article_id],
-                                )
+                if not manual or not width:
+                    continue
+                set_attr = by_id.get(str(assignment.property_id))
+                if set_attr is None:
+                    set_attr = SetAttribute(
+                        id=str(assignment.property_id),
+                        name=getattr(assignment, "property_name", "")
+                        or prop_names.get(str(assignment.property_id), ""),
+                        values=[],
+                    )
+                    attributes.append(set_attr)
+                    by_id[str(assignment.property_id)] = set_attr
+                for article_id in target_ids:
+                    article = article_by_id.get(article_id)
+                    if article is None:
+                        continue
+                    pre_dot = extract_pdm_exact_article_code(article.code).match_key
+                    tail = pre_dot[base_length:]
+                    for previous in ordered_assignments:
+                        if previous is assignment:
+                            break
+                        previous_width = max(0, int(getattr(previous, "width", 0) or 0))
+                        previous_codes = [getattr(value, "code", "") for value in getattr(previous, "values", []) or []]
+                        previous_code = match_configured_code(tail, previous_codes, previous_width)
+                        if previous_code:
+                            tail = tail[len(previous_code):]
+                    letters = match_configured_code(tail, [value.code for value in manual], width)
+                    match = next((value for value in manual if value.code == letters), None)
+                    if match is None:
+                        continue
+                    existing = next(
+                        (value for value in set_attr.values if value.code == match.code),
+                        None,
+                    )
+                    if existing is None:
+                        set_attr.values.append(
+                            SetValue(
+                                id=f"manual:{assignment.property_id}:{match.code}",
+                                value=match.value or "",
+                                code=match.code,
+                                article_ids=[article_id],
                             )
-                        elif article_id not in existing.article_ids:
-                            existing.article_ids.append(article_id)
-                offset += width
+                        )
+                    elif article_id not in existing.article_ids:
+                        existing.article_ids.append(article_id)
         return attributes
 
     @staticmethod
