@@ -19,33 +19,31 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
-from services.engineering import class_naming
-from services.mdb_classification_service import MdbClassificationService
+from services.ocd_classification_service import classify_ocd_property_class
 from services.ocd_engine.generator import (
     match_cycle,
     MODE_FIXED, MODE_MATCH, MODE_SHARED, MODE_VARY, ArticleDescription, GenerationOutcome, PropertyInfo, PropertyRule,
 )
 
 
-GROUP_ATTRIBUTE, GROUP_OPTION, GROUP_VISUAL = "Attribute", "Option", "Visual / Misc"
-GROUPS = (GROUP_ATTRIBUTE, GROUP_OPTION, GROUP_VISUAL)
+GROUP_ATTRIBUTE, GROUP_OPTION, GROUP_VISUAL, GROUP_UNCLASSIFIED = "Attribute", "Option", "Visual / Misc", "Unclassified"
+GROUPS = (GROUP_ATTRIBUTE, GROUP_OPTION, GROUP_VISUAL, GROUP_UNCLASSIFIED)
 
 
-def property_group(class_name: str) -> str:
-    """The popup group of a property, from the *class* it belongs to.
+def property_group(class_name: str, descriptions: Sequence[str] = ()) -> str:
+    """Classify from OCD class ID and linked English PropClassText descriptions.
 
-    Standard and legacy class names (``X_ATTRIBUTE``, ``X_Options``, ``X_VISUAL``) are read by the single class-naming
-    authority; other names go through ``MdbClassificationService`` (explicit Attribute/Option/Misc tokens). A class
-    with no explicit classification lands in Visual / Misc, the catch-all - nothing is guessed from property names."""
-    kind = class_naming.class_kind(class_name)
-    if kind == class_naming.ATTRIBUTE:
-        return GROUP_ATTRIBUTE
-    if kind == class_naming.OPTION:
-        return GROUP_OPTION
-    if kind == class_naming.VISUAL:
-        return GROUP_VISUAL
-    suggested = MdbClassificationService.suggest(class_name)
-    return {"Attribute": GROUP_ATTRIBUTE, "Option": GROUP_OPTION}.get(suggested, GROUP_VISUAL)
+    Uses the same classifier as the Data Centre OCD loader. Unknown or conflicting
+    classes remain visible in their own Unclassified group; property names are never
+    used as a classification signal.
+    """
+    category = classify_ocd_property_class(class_name, descriptions)
+    return {
+        "Attribute": GROUP_ATTRIBUTE,
+        "Option": GROUP_OPTION,
+        "Excluded": GROUP_VISUAL,
+        "Unclassified": GROUP_UNCLASSIFIED,
+    }[category]
 
 
 class SelectionError(ValueError):
@@ -68,6 +66,7 @@ class MergedProperty:
     label: str
     values: tuple[MergedValue, ...]
     articles: tuple[str, ...]               # articles that offer this property at all
+    class_descriptions: tuple[str, ...] = ()
 
     @property
     def display(self) -> str:
@@ -75,7 +74,7 @@ class MergedProperty:
 
     @property
     def group(self) -> str:
-        return property_group(self.class_name)
+        return property_group(self.class_name, self.class_descriptions)
 
 
 @dataclass(frozen=True)
@@ -129,6 +128,7 @@ def merge_descriptions(descriptions: Sequence[ArticleDescription]) -> list[Merge
         prop = first[key]
         merged.append(MergedProperty(
             key=key, class_name=prop.class_name, name=prop.name,
+            class_descriptions=prop.class_descriptions,
             label=next((p.label for d in descriptions for p in d.properties if p.key == key and p.label), ""),
             values=tuple(MergedValue(v.value, v.label, v.is_default, tuple(arts))
                          for v, arts in values[key].values()),
@@ -242,6 +242,6 @@ def pinned_article_warnings(article_numbers: Sequence[str], outcome: GenerationO
             for number in article_numbers if number not in produced]
 
 
-__all__ = ["GROUPS", "GROUP_ATTRIBUTE", "GROUP_OPTION", "GROUP_VISUAL", "Choice", "MatchProblem", "MergedProperty",
+__all__ = ["GROUPS", "GROUP_ATTRIBUTE", "GROUP_OPTION", "GROUP_VISUAL", "GROUP_UNCLASSIFIED", "Choice", "MatchProblem", "MergedProperty",
            "MergedValue", "SelectionError", "build_rules", "initial_choices", "match_problems", "property_group",
            "merge_descriptions", "pin_conflicts", "pinned_article_warnings", "shared_value_conflicts", "upper_bound"]
