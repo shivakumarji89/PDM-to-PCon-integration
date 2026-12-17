@@ -350,9 +350,21 @@ def test_excluded_usage_never_reaches_vary_shared_rules():
 @pytest.mark.parametrize("class_name, group", [
     ("MT_ATTRIBUTE", "Attribute"), ("X_Attr", "Attribute"), ("TBL_OPTION", "Option"), ("TBL_Options", "Option"),
     ("DEMO_OPT", "Option"), ("MT_VISUAL", "Visual / Misc"), ("Foo_Misc", "Visual / Misc"),
-    ("CT", "Visual / Misc"), ("", "Visual / Misc")])
+    ("CUSTOM_SHORTTEXT", "Visual / Misc"), ("CT", "Unclassified"), ("", "Unclassified")])
 def test_property_group_comes_from_the_class_classification_not_the_property_name(class_name, group):
     assert property_group(class_name) == group
+
+
+@pytest.mark.parametrize("class_name, descriptions, group", [
+    ("CUSTOM_CLASS", ("Features",), "Attribute"),
+    ("CUSTOM_CLASS", ("Option",), "Option"),
+    ("CUSTOM_FINISH", ("Finishing",), "Option"),
+    ("CUSTOM_CLASS", (), "Unclassified"),
+    ("CUSTOM_CLASS", ("Features", "Option"), "Unclassified"),
+    ("CUSTOM_VISUAL", ("Features",), "Visual / Misc"),
+])
+def test_property_group_reuses_full_ocd_classification_rules(class_name, descriptions, group):
+    assert property_group(class_name, descriptions) == group
 
 
 def test_merged_properties_carry_their_group(mt):
@@ -360,7 +372,7 @@ def test_merged_properties_carry_their_group(mt):
     assert {p.name: p.group for p in merged} == {
         "Width": "Attribute", "Depth": "Attribute", "Height": "Attribute",
         "Finish": "Option", "Edge": "Option", "Country": "Visual / Misc"}
-    assert GROUPS == ("Attribute", "Option", "Visual / Misc")
+    assert GROUPS == ("Attribute", "Option", "Visual / Misc", "Unclassified")
 
 
 # ------------------------------------------------------------------- the dialog
