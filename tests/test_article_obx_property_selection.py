@@ -367,6 +367,20 @@ def test_property_group_reuses_full_ocd_classification_rules(class_name, descrip
     assert property_group(class_name, descriptions) == group
 
 
+def test_merged_property_uses_linked_class_description_for_group():
+    description = ArticleDescription(
+        article_number="CUSTOM1", label="", scheme_id="",
+        properties=(PropertyInfo(
+            key="CUSTOM_CLASS:Seat", class_name="CUSTOM_CLASS", name="Seat",
+            label="", scope="C", values=(ValueInfo("A"),),
+            class_descriptions=("Features",),
+        ),),
+    )
+    merged = merge_descriptions([description])
+    assert len(merged) == 1
+    assert merged[0].group == "Attribute"
+
+
 def test_merged_properties_carry_their_group(mt):
     merged = merge_descriptions([mt.describe("MT1")])
     assert {p.name: p.group for p in merged} == {
