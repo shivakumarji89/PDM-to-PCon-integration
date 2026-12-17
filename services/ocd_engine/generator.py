@@ -118,6 +118,7 @@ class PropertyInfo:
     relations: tuple[RelationInfo, ...] = ()
     restricted: bool = False          # values limited by the article's ArtBase
     usage: str = ""                   # workbench Usage (Graphic / Display / Configuration ...), "" when unknown
+    class_descriptions: tuple[str, ...] = ()  # linked English OCD PropClassText descriptions
 
     @property
     def default_value(self) -> str | None:
@@ -304,6 +305,28 @@ class OcdArticleGenerator:
         }
         value_text = {(r["prop_class"], r["property"], r["value_from"]): r.get("pval_textnr", "")
                       for rows in dataset.values.values() for r in rows}
+        # The owning class description (PropClassText) is the authoritative fallback
+        # when a manufacturer-specific class ID has no explicit Attribute/Option token.
+        class_text_ids: dict[str, set[str]] = {}
+        for class_row in dataset.classes.get(article_number, []):
+            class_name = str(class_row.get("prop_class") or "").strip()
+            text_id = str(class_row.get("textnr") or "").strip()
+            if class_name and text_id:
+                class_text_ids.setdefault(class_name, set()).add(text_id)
+        class_text_rows = dataset._labels(dataset.tables.get("propclasstext", []))
+        english_order = ("en", "en-us", "en-gb", "en-uk")
+        class_descriptions: dict[str, tuple[str, ...]] = {}
+        for class_name, text_ids in class_text_ids.items():
+            descriptions = []
+            for text_id in sorted(text_ids):
+                language_lines: dict[str, list[str]] = {}
+                for language, line in class_text_rows.get(text_id, ()):
+                    if language in english_order and line:
+                        language_lines.setdefault(language, []).append(line)
+                language = next((item for item in english_order if item in language_lines), None)
+                if language:
+                    descriptions.append(" ".join(language_lines[language]).strip())
+            class_descriptions[class_name] = tuple(item for item in descriptions if item)
         properties = []
         for prop in model.properties:
             allowed = prop.allowed_keys
@@ -322,6 +345,7 @@ class OcdArticleGenerator:
                 scope=prop.scope, values=values, relations=_relation_infos(prop.relations),
                 restricted=allowed is not None,
                 usage=usage_by_property.get((prop.class_name, prop.name), ""),
+                class_descriptions=class_descriptions.get(prop.class_name, ()),
             ))
         notes = tuple(str(d) for d in dataset.sink if d.article in ("", article_number)
                       and d.severity is not dg.Severity.INFO)
