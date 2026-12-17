@@ -53,7 +53,7 @@ def classify_ocd_property_class(class_id: str, descriptions: Iterable[str] = ())
         return "Excluded"
 
     kind = class_naming.class_kind(class_id)
-    if kind == class_naming.VISUAL:
+    if kind == class_naming.VISUAL or name_tokens & {"misc", "miscellaneous", "visual", "graphic"}:
         return "Excluded"
 
     description_suggestions = set()
