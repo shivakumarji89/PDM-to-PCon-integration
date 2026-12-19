@@ -122,15 +122,43 @@ class OapStudioPage(BasePage):
         if not self.session.is_open:             # the user starts working at once: an empty working project
             self.session.new_project()
         self.refresh_all()
+        self.select_section("sources")
 
     def select_section(self, key: str) -> None:
-        """Select one OAP workspace section from the shared Workbench sidebar."""
-        index = {
-            "sources": 0, "types": 1, "design": 2, "assets": 3,
-            "validation": 4, "generation": 5,
-        }.get(str(key))
-        if index is not None:
-            self.tabs.setCurrentIndex(index)
+        """Select a section and synchronize the shared workflow heading with the sidebar."""
+        sections = {
+            "sources": (
+                0, "Source articles",
+                "Select OCD and Metatype articles from the connected HM or Knoll repositories.",
+            ),
+            "types": (
+                1, "Types",
+                "Configure OAP types and map them to the selected source articles.",
+            ),
+            "design": (
+                2, "Design",
+                "Configure interactors, actions and text for the OAP package.",
+            ),
+            "assets": (
+                3, "Assets",
+                "Manage images and other assets referenced by the OAP design.",
+            ),
+            "validation": (
+                4, "Validation",
+                "Review validation findings and resolve errors before generation.",
+            ),
+            "generation": (
+                5, "Generation",
+                "Generate and inspect the OAP 1.6 package.",
+            ),
+        }
+        section = sections.get(str(key))
+        if section is None:
+            return
+        index, title, description = section
+        self.tabs.setCurrentIndex(index)
+        # WorkflowHeader is the shared Product Studio page-header component.
+        self.header.set_heading(title, description)
 
     # -- project lifecycle -------------------------------------------------------------------------
     def attach_file_commands(self, controller: FileCommandController) -> None:
