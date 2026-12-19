@@ -17,7 +17,7 @@ from PySide6.QtGui import (
     QRadialGradient, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
+    QAbstractButton, QFileDialog, QHBoxLayout, QLabel, QPushButton, QMenu, QSizePolicy,
     QVBoxLayout, QWidget,
 )
 
@@ -571,6 +571,13 @@ class ModuleHomePage(QWidget):
         self._active_repository_group = _StatusItem(
             "folder", "Repository", "Not checked", icon_size=34, font_size=12,
         )
+        # The HM / Knoll summary remains compact, but clicking it exposes the
+        # per-manufacturer folder overrides that were available in the earlier dashboard.
+        self._active_repository_group.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._active_repository_group.setToolTip(
+            "HM and Knoll repository status. Click to set a separate repository folder."
+        )
+        self._active_repository_group.clicked.connect(self._show_repository_path_menu)
 
         self._pdm_status = _StatusItem("database", "PDM Database", "Not checked")
         self._pdm_controls = QWidget()
@@ -677,6 +684,19 @@ class ModuleHomePage(QWidget):
         workspace.repository_cleared.connect(self.refresh_status)
         workspace.open_repository()
         self.refresh_status()
+
+    def _show_repository_path_menu(self, _label: str = "") -> None:
+        """Offer separate HM and Knoll repository folder overrides from the dashboard status card."""
+        menu = QMenu(self)
+        hm_action = menu.addAction("Set HM repository folder…")
+        knoll_action = menu.addAction("Set Knoll repository folder…")
+        chosen = menu.exec(self._active_repository_group.mapToGlobal(
+            self._active_repository_group.rect().center()
+        ))
+        if chosen is hm_action:
+            self._choose_manufacturer_repository("HM")
+        elif chosen is knoll_action:
+            self._choose_manufacturer_repository("Knoll")
 
     def _choose_manufacturer_repository(self, manufacturer: str) -> None:
         """Choose and persist a manufacturer repository override; defaults remain unchanged until chosen."""
