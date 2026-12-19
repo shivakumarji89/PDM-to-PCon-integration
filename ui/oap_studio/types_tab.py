@@ -110,22 +110,19 @@ class TypesTab(StudioTab):
         ol = QVBoxLayout(owner)
         self.overlaps = make_table(["State", "OCD article", "Metatype article", "Owner"], self, stretch_col=2)
         self.overlaps.setObjectName("overlaps")
+        self.overlaps.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.overlaps.customContextMenuRequested.connect(self._show_overlap_context_menu)
         ol.addWidget(self.overlaps, 1)
-        orow = ActionRow(owner)
-        orow.addWidget(make_button("Owner: OCD", self, "secondary", "", lambda: self.resolve(SourceKind.OCD), "ownerOcd"))
-        orow.addWidget(make_button("Owner: Metatype", self, "secondary", "", lambda: self.resolve(SourceKind.METATYPE),
-                                   "ownerMetatype"))
-        orow.addStretch(1)
-        ol.addWidget(orow)
         lower.addWidget(owner)
         alias = QGroupBox("Manufacturer / series aliases (commercial <-> OFML)", self)
         al = QVBoxLayout(alias)
         self.aliases = make_table(["Commercial", "OFML", "Note"], self, stretch_col=2)
         self.aliases.setObjectName("aliases")
+        self.aliases.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.aliases.customContextMenuRequested.connect(self._show_alias_context_menu)
         al.addWidget(self.aliases, 1)
         brow = ActionRow(alias)
         brow.addWidget(make_button("Add alias…", self, "secondary", "", self.add_alias, "aliasAdd"))
-        brow.addWidget(make_button("Remove alias", self, "secondary", "", self.remove_alias, "aliasRemove"))
         brow.addStretch(1)
         al.addWidget(brow)
         lower.addWidget(alias)
@@ -337,6 +334,59 @@ class TypesTab(StudioTab):
         self.oam.setPlainText("\n".join(t.oam_classes))
 
     # -- ownership and aliases ---------------------------------------------------------------------
+    def _show_overlap_context_menu(self, position) -> None:
+        row = self.overlaps.rowAt(position.y())
+        if row < 0:
+            return
+        self.overlaps.selectRow(row)
+        data = selected_data(self.overlaps)
+        if data is None:
+            return
+        menu = QMenu(self)
+        ocd_action = menu.addAction("Set owner: OCD")
+        mt_action = menu.addAction("Set owner: Metatype")
+        chosen = menu.exec(self.overlaps.viewport().mapToGlobal(position))
+        if chosen is ocd_action:
+            self.resolve(SourceKind.OCD)
+        elif chosen is mt_action:
+            self.resolve(SourceKind.METATYPE)
+
+    def _show_alias_context_menu(self, position) -> None:
+        row = self.aliases.rowAt(position.y())
+        if row < 0:
+            return
+        self.aliases.selectRow(row)
+        menu = QMenu(self)
+        edit_action = menu.addAction("Edit alias…")
+        remove_action = menu.addAction("Remove alias")
+        chosen = menu.exec(self.aliases.viewport().mapToGlobal(position))
+        if chosen is edit_action:
+            self.edit_alias()
+        elif chosen is remove_action:
+            self.remove_alias()
+
+    def edit_alias(self) -> None:
+        row = selected_row(self.aliases)
+        if row < 0 or not self.session.is_open:
+            show_error(self, "Select an alias.")
+            return
+        aliases = self.session.studio.project.aliases
+        if row >= len(aliases):
+            show_error(self, "That alias no longer exists.")
+            return
+        a = aliases[row]
+        v = ask("Edit alias", [
+            Field("cm", "Commercial manufacturer", default=a.commercial_manufacturer, required=True),
+            Field("cs", "Commercial series", default=a.commercial_series, required=True),
+            Field("om", "OFML manufacturer", default=a.ofml_manufacturer, required=True),
+            Field("os", "OFML series", default=a.ofml_series, required=True),
+            Field("note", "Note", default=a.note),
+        ], self, intro="Update the equivalence between the commercial and OFML manufacturer/series.")
+        if v and guarded(self, lambda: self.session.update_alias(
+                row, AliasEntry(v["cm"], v["cs"], v["om"], v["os"], v["note"]))):
+            self.changed.emit()
+            self._fill_aliases()
+
     def resolve(self, owner: SourceKind) -> None:
         data = selected_data(self.overlaps)
         if data is None:
