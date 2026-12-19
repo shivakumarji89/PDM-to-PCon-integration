@@ -64,7 +64,7 @@ def action_fields(kind: ActionKind, design: OapDesign) -> list[FieldSpec]:
         return [_name(kind), FieldSpec("property", "Property", required=True),
                 FieldSpec("value", "Value", required=True, help="Literal or OFML expression, e.g. @Blue."), obj, cond]
     if kind is ActionKind.PROP_EDIT:
-        return [_name(kind), FieldSpec("title", "Dialog title (text name, no spaces)", required=True),
+        return [_name(kind), FieldSpec("title", "Dialog title (TXT_ suffix)", default=suggest_suffix("text"), required=True, help="TXT_ is added automatically."),
                 FieldSpec("props", "Properties (one per line)", "multiline"),
                 FieldSpec("classes", "Property classes (one per line)", "multiline"),
                 FieldSpec("state", "State restriction", "combo", "None", [(s, s) for s in STATE_RESTRICTIONS]), obj, cond]
@@ -91,7 +91,7 @@ def action_fields(kind: ActionKind, design: OapDesign) -> list[FieldSpec]:
     if kind is ActionKind.SELECT_OBJ:
         return [_name(kind), FieldSpec("object", "Object to select", "combo", "parent", objs), cond]
     if kind is ActionKind.ACTION_CHOICE:
-        return [_name(kind), FieldSpec("title", "Title (text name, no spaces)"),
+        return [_name(kind), FieldSpec("title", "Title (TXT_ suffix)", default=suggest_suffix("text"), help="TXT_ is added automatically."),
                 FieldSpec("view_type", "View type", "combo", "", [("Automatic", "")] + [(v, v) for v in VIEW_TYPES]), cond]
     if kind is ActionKind.METHOD_CALL:
         return [FieldSpec("context", "OFML class", required=True, help="Fully qualified, e.g. ::hmx::series::Class"),
