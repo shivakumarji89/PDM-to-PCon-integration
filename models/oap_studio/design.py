@@ -642,8 +642,14 @@ class OapDesign:
 
     # -- types and languages -------------------------------------------------------------------
     def assign_interactor(self, type_name: str, interactor: Interactor | str) -> None:
+        """Assign an existing interactor to a type once; preserve its explicit display order."""
         iid = interactor.id if isinstance(interactor, Interactor) else interactor
-        self.type_interactors.setdefault(type_name, []).append(iid)
+        if iid not in self.interactors:
+            raise DesignError(f"interactor {iid!r} is not defined")
+        assigned = self.type_interactors.setdefault(type_name, [])
+        if iid in assigned:
+            raise DesignError(f"{iid} is already assigned to type {type_name!r}")
+        assigned.append(iid)
 
     def set_language_mode(self, language: str, mode: str) -> None:
         self.language_modes[language] = mode
