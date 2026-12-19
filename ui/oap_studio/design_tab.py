@@ -9,6 +9,7 @@ from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, 
                                       SymbolType)
 from services.oap_studio import design_actions as da
 from services.oap_studio import design_edit as de
+from services.oap_studio.naming import normalize_suffix, suggest_suffix
 from ui.components.action_row import ActionRow
 from ui.components.workflow_styles import standard_layout
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
@@ -141,11 +142,11 @@ class DesignTab(StudioTab):
             return
         acts = [("(none)", "")] + [(a.id, a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)]
         v = ask("New interactor", [
-            Field("name", "Name", required=True),
+            Field("name", "Name (IA_ prefix is automatic)", default=suggest_suffix("interactor"), required=True, help="Editable suffix; the application adds IA_."),
             Field("symbol", "Symbol", "combo", SymbolType.ADD.value, [(s.value, s.value) for s in SymbolType]),
             Field("size", "Size", "combo", "small", [(s.value, s.value) for s in SymbolSize]),
             Field("action", "First action", "combo", "", acts), Field("condition", "Condition")], self)
-        if v and guarded(self, lambda: da.build_interactor(self.design, v["name"], v["symbol"], v["size"],
+        if v and guarded(self, lambda: da.build_interactor(self.design, normalize_suffix(v["name"], "IA_"), v["symbol"], v["size"],
                                                            v["condition"], [v["action"]] if v["action"] else [])):
             self._done()
 
@@ -410,7 +411,7 @@ class DesignTab(StudioTab):
             (a.id, a.id) for a in sorted(d.actions.values(), key=lambda a: a.id) if a.id != d.choice_action_id(choice)]
         images = [("(none)", "")] + [(i, i) for i in sorted(d.images)]
         v = ask("Add choice item", [
-            Field("action", "Action", "combo", "", actions), Field("name", "Name for a new no-action"),
+            Field("action", "Action", "combo", "", actions), Field("name", "Name for a new no-action (suffix)", default=suggest_suffix("NoAction")),
             Field("text", "Text name (id, no spaces)", help="The visible wording is entered per language in the Texts tab."), Field("image", "Image set", "combo", "", images),
             Field("condition", "Condition")], self)
         if v is None:
@@ -421,7 +422,7 @@ class DesignTab(StudioTab):
             if not aid:
                 if not v["name"]:
                     raise DesignError("Choose an action or enter a name for a new no-action.")
-                aid = d.add_no_action(v["name"]).id
+                aid = d.add_no_action(normalize_suffix(v["name"], "AC_NA_")).id
             d.add_choice_item(choice, aid, v["text"] or None, v["image"], v["condition"])
         if guarded(self, go):
             self._done()
@@ -481,8 +482,8 @@ class DesignTab(StudioTab):
     def new_text(self) -> None:
         if not self._need_project():
             return
-        v = ask("New text", [Field("name", "Text name", required=True, help="Written as TXT_<name>.")], self)
-        if v and guarded(self, lambda: self.design.add_text(v["name"])):
+        v = ask("New text", [Field("name", "Text name (TXT_ prefix is automatic)", default=suggest_suffix("text"), required=True, help="Editable suffix; the application adds TXT_.")], self)
+        if v and guarded(self, lambda: self.design.add_text(normalize_suffix(v["name"], "TXT_"))):
             self._done()
 
     def delete_text(self) -> None:
@@ -549,7 +550,7 @@ class DesignTab(StudioTab):
         if not self._need_project():
             return
         v = ask("New image set", [
-            Field("name", "Name", required=True, help="Written as IMG_<name>; the file name is <name>.png."),
+            Field("name", "Image name (IMG_ prefix is automatic)", default=suggest_suffix("image"), required=True, help="Editable suffix; the application adds IMG_. The file name is the suffix plus .png."),
             Field("size", "Size", "combo", "tile_medium", da.IMAGE_SIZES),
             Field("width", "Custom width (points)"), Field("height", "Custom height (points)"),
             Field("languages", "Languages (comma separated; empty = default)")], self,
@@ -557,7 +558,7 @@ class DesignTab(StudioTab):
         if v is None:
             return
         langs = tuple(x.strip() for x in v["languages"].split(",") if x.strip()) or ("",)
-        if guarded(self, lambda: da.build_image_set(self.design, v["name"], v["size"], v["width"], v["height"],
+        if guarded(self, lambda: da.build_image_set(self.design, normalize_suffix(v["name"], "IMG_"), v["size"], v["width"], v["height"],
                                                     langs, (1, 2))):
             self._done()
 
@@ -603,7 +604,7 @@ class DesignTab(StudioTab):
     def new_object(self) -> None:
         if not self._need_project():
             return
-        v = ask("New method-call object", [Field("name", "Object name", required=True)] + _fields(
+        v = ask("New method-call object", [Field("name", "Object name (OB_ prefix is automatic)", default=suggest_suffix("object"), required=True, help="Editable suffix; the application adds OB_.")] + _fields(
             da.action_fields(ActionKind.METHOD_CALL, self.design)), self,
             intro="The object is the result of the method call.")
         if v is None:
@@ -611,7 +612,7 @@ class DesignTab(StudioTab):
 
         def go():
             action = da.build_action(self.design, ActionKind.METHOD_CALL, v)
-            self.design.add_method_call_object(v["name"], MethodCallRef(action.id, action.parameter))
+            self.design.add_method_call_object(normalize_suffix(v["name"], "OB_"), MethodCallRef(action.id, action.parameter))
         if guarded(self, go):
             self._done()
 
