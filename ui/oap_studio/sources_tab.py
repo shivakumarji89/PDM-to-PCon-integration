@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSplitter, QVBoxLayout,
+from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSplitter, QVBoxLayout, QMenu,
                                QWidget)
 
 from models.oap_studio.model import SourceKind, key_fields
 from services.oap_studio.validator import source_status
 from ui import theme
-from ui.components.action_row import ActionRow
 from ui.components.dropdown import DropdownSelector
 from ui.components.filter_bar import FilterBar
 from ui.oap_studio.common import (caption, fill_table, guarded, make_button, make_table, selected_data,
@@ -90,13 +89,10 @@ class SourcesTab(StudioTab):
                                          "Source status", "Conflicts"], self, single=False, stretch_col=4)
         self.project_table.setObjectName("projectArticles")
         cl.addWidget(self.project_table, 1)
-        buttons = ActionRow(chosen)
-        buttons.addWidget(make_button("Remove selected", self, "secondary", "", self.remove_selected, "articleRemove"))
-        buttons.addWidget(make_button("Check against sources", self, "secondary",
-                                      "Compare every article with its source (current / changed / missing).",
-                                      self.check_sources, "articleCheck"))
-        buttons.addStretch(1)
-        cl.addWidget(buttons)
+        # Keep the project table as large as possible. Row actions are available
+        # from its context menu instead of consuming a permanent toolbar row.
+        self.project_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.project_table.customContextMenuRequested.connect(self._project_context_menu)
         split.addWidget(chosen)
 
         rel = QGroupBox("Relationships of the selected record (OCD ↔ Metatype)", self)
@@ -283,6 +279,25 @@ class SourcesTab(StudioTab):
         self.changed.emit()
 
     # -- project articles -------------------------------------------------------------------------
+    def _project_context_menu(self, position) -> None:
+        """Show project-article actions on right-click without reserving table space."""
+        item = self.project_table.itemAt(position)
+        if item is not None:
+            row = item.row()
+            selected_rows = {index.row() for index in self.project_table.selectionModel().selectedRows()}
+            if row not in selected_rows:
+                self.project_table.clearSelection()
+                self.project_table.selectRow(row)
+
+        menu = QMenu(self.project_table)
+        remove_action = menu.addAction("Remove selected")
+        check_action = menu.addAction("Check all against sources")
+        chosen = menu.exec(self.project_table.viewport().mapToGlobal(position))
+        if chosen is remove_action:
+            self.remove_selected()
+        elif chosen is check_action:
+            self.check_sources()
+
     def remove_selected(self) -> None:
         rows = sorted({i.row() for i in self.project_table.selectionModel().selectedRows()}, reverse=True)
         uids = [self.project_table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in rows]
