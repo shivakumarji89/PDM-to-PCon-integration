@@ -64,34 +64,34 @@ def action_fields(kind: ActionKind, design: OapDesign) -> list[FieldSpec]:
         return [_name(kind), FieldSpec("property", "Property", required=True),
                 FieldSpec("value", "Value", required=True, help="Literal or OFML expression, e.g. @Blue."), obj, cond]
     if kind is ActionKind.PROP_EDIT:
-        return [_name(), FieldSpec("title", "Dialog title (text name, no spaces)", required=True),
+        return [_name(kind), FieldSpec("title", "Dialog title (text name, no spaces)", required=True),
                 FieldSpec("props", "Properties (one per line)", "multiline"),
                 FieldSpec("classes", "Property classes (one per line)", "multiline"),
                 FieldSpec("state", "State restriction", "combo", "None", [(s, s) for s in STATE_RESTRICTIONS]), obj, cond]
     if kind is ActionKind.CREATE_OBJ:
-        return [_name(), FieldSpec("parent", "Parent object", "combo", "parent", objs),
+        return [_name(kind), FieldSpec("parent", "Parent object", "combo", "parent", objs),
                 FieldSpec("mode", "Article specification", "combo", "Explicit", [("Explicit", "Explicit"), ("Self", "Self")]),
                 FieldSpec("package", "Package"), FieldSpec("article", "Article"), FieldSpec("var_code", "Variant code"),
                 FieldSpec("arg1", "Position argument 1"), FieldSpec("arg2", "Position argument 2"),
                 FieldSpec("arg3", "Position argument 3"), cond]
     if kind is ActionKind.SHOW_MEDIA:
-        return [_name(), FieldSpec("media_type", "Media type", "combo", "YouTube", [("YouTube", "YouTube"), ("PIM", "PIM")]),
+        return [_name(kind), FieldSpec("media_type", "Media type", "combo", "YouTube", [("YouTube", "YouTube"), ("PIM", "PIM")]),
                 FieldSpec("media", "Media id / URL", required=True), FieldSpec("language", "Language"), cond]
     if kind is ActionKind.DIM_CHANGE:
-        return [_name(), FieldSpec("dimension", "Dimension", "combo", "X", [(d, d) for d in ("X", "Y", "Z")]),
+        return [_name(kind), FieldSpec("dimension", "Dimension", "combo", "X", [(d, d) for d in ("X", "Y", "Z")]),
                 FieldSpec("property", "Property", required=True), FieldSpec("multiplier", "Multiplier", default="0.001", required=True),
                 FieldSpec("precision", "Precision", default="0.001", required=True), cond]
     if kind is ActionKind.MESSAGE:
-        return [_name(), FieldSpec("arg_type", "Message from", "combo", "Text", [("Fixed text", "Text"), ("Method call", "Method")]),
+        return [_name(kind), FieldSpec("arg_type", "Message from", "combo", "Text", [("Fixed text", "Text"), ("Method call", "Method")]),
                 FieldSpec("text", "Text name (for fixed text)"),
                 FieldSpec("method", "Method call action (for method)", "combo", "", [("", "")] + method_call_action_options(design)),
                 cond]
     if kind is ActionKind.DELETE_OBJ:
-        return [_name(), FieldSpec("object", "Object to delete", "combo", "self", objs), cond]
+        return [_name(kind), FieldSpec("object", "Object to delete", "combo", "self", objs), cond]
     if kind is ActionKind.SELECT_OBJ:
-        return [_name(), FieldSpec("object", "Object to select", "combo", "parent", objs), cond]
+        return [_name(kind), FieldSpec("object", "Object to select", "combo", "parent", objs), cond]
     if kind is ActionKind.ACTION_CHOICE:
-        return [_name(), FieldSpec("title", "Title (text name, no spaces)"),
+        return [_name(kind), FieldSpec("title", "Title (text name, no spaces)"),
                 FieldSpec("view_type", "View type", "combo", "", [("Automatic", "")] + [(v, v) for v in VIEW_TYPES]), cond]
     if kind is ActionKind.METHOD_CALL:
         return [FieldSpec("context", "OFML class", required=True, help="Fully qualified, e.g. ::hmx::series::Class"),
@@ -111,6 +111,9 @@ def build_action(design: OapDesign, kind: ActionKind, v: dict) -> Action:
     v = dict(v)
     if "name" in v:
         v["name"] = normalize_suffix(v["name"], f"AC_{ACTION_PREFIX[kind]}_")
+    for key in ("title", "text"):
+        if v.get(key):
+            v[key] = normalize_suffix(v[key], "TXT_")
     cond = v.get("condition", "")
     if kind is ActionKind.NO_ACTION:
         return design.add_no_action(v["name"], cond)
