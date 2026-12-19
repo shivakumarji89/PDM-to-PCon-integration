@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSplitter, QVBoxLayout, QMenu,
+from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSplitter, QVBoxLayout, QMenu, QMessageBox, QTableWidgetItem,
                                QWidget)
 
 from models.oap_studio.model import SourceKind, key_fields
@@ -70,31 +70,17 @@ class SourcesTab(StudioTab):
         chosen = QGroupBox("Articles in the project", self)
         cl = QVBoxLayout(chosen)
         self.project_table = make_table(["Source", "Manufacturer", "Series", "Identifier", "Label", "Covers",
-                                         "Source status", "Conflicts"], self, single=False, stretch_col=4)
+                                         "Source status", "Conflicts", "Select"], self, single=False, stretch_col=4)
         self.project_table.setObjectName("projectArticles")
         cl.addWidget(self.project_table, 1)
-        # Keep the project table as large as possible. Row actions are available
-        # from its context menu instead of consuming a permanent toolbar row.
+        # Use explicit row checkboxes for project actions, matching Product Studio.
         self.project_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.project_table.customContextMenuRequested.connect(self._project_context_menu)
         split.addWidget(chosen)
 
-        rel = QGroupBox("Relationships of the selected record (OCD ↔ Metatype)", self)
-        rl = QVBoxLayout(rel)
-        self.links_view = QPlainTextEdit(self)
-        self.links_view.setObjectName("sourceLinks")
-        self.links_view.setReadOnly(True)
-        self.links_view.setMaximumHeight(110)
-        self.links_view.setPlaceholderText("Select an article to see which OCD / Metatype records it is related to. "
-                                           "Only relationships stated by the data or by an explicit alias are shown.")
-        rl.addWidget(self.links_view)
-        split.addWidget(rel)
-
         self.repository.currentIndexChanged.connect(self._fill_filters)
         self.kind.currentIndexChanged.connect(self._fill_filters)
         self.manufacturer.currentIndexChanged.connect(self._fill_series)
-        self.available.itemSelectionChanged.connect(lambda: self._show_links(self.available))
-        self.project_table.itemSelectionChanged.connect(lambda: self._show_links(self.project_table))
         self._fill_repositories()
 
     # -- connection ------------------------------------------------------------------------------
@@ -273,27 +259,31 @@ class SourcesTab(StudioTab):
         self.changed.emit()
 
     # -- project articles -------------------------------------------------------------------------
-    def _project_context_menu(self, position) -> None:
-        """Show project-article actions on right-click without reserving table space."""
-        item = self.project_table.itemAt(position)
-        if item is not None:
-            row = item.row()
-            selected_rows = {index.row() for index in self.project_table.selectionModel().selectedRows()}
-            if row not in selected_rows:
-                self.project_table.clearSelection()
-                self.project_table.selectRow(row)
+    def _checked_project_rows(self) -> list[int]:
+        return [row for row in range(self.project_table.rowCount())
+                if self.project_table.item(row, self.project_table.columnCount() - 1) is not None
+                and self.project_table.item(row, self.project_table.columnCount() - 1).checkState()
+                == Qt.CheckState.Checked]
 
+    def _project_context_menu(self, position) -> None:
+        """Show actions for checked project articles without a permanent action row."""
+        item = self.project_table.itemAt(position)
         menu = QMenu(self.project_table)
-        remove_action = menu.addAction("Remove selected")
+        remove_action = menu.addAction("Remove checked articles")
         check_action = menu.addAction("Check all against sources")
+        menu.addSeparator()
+        links_action = menu.addAction("View relationships for this article")
+        links_action.setEnabled(item is not None)
         chosen = menu.exec(self.project_table.viewport().mapToGlobal(position))
         if chosen is remove_action:
             self.remove_selected()
         elif chosen is check_action:
             self.check_sources()
+        elif chosen is links_action and item is not None:
+            self._show_relationships(item.row())
 
     def remove_selected(self) -> None:
-        rows = sorted({i.row() for i in self.project_table.selectionModel().selectedRows()}, reverse=True)
+        rows = sorted(self._checked_project_rows(), reverse=True)
         uids = [self.project_table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in rows]
         if not uids:
             show_error(self, "Select the articles to remove.")
@@ -328,38 +318,29 @@ class SourcesTab(StudioTab):
         self._status = dict(status)
         self.refresh()
 
-    def _show_links(self, table) -> None:
-        """Relationships of the first selected record of ``table`` (read-only)."""
-        rows = sorted({i.row() for i in table.selectionModel().selectedRows()})
-        if not rows:
-            self.links_view.setPlainText("")
+    def _show_relationships(self, row: int) -> None:
+        """Show relationship diagnostics on demand instead of reserving a panel."""
+        data = self.project_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        art = self.session.studio.project.articles.get(data) if self.session.is_open else None
+        if art is None:
             return
-        data = table.item(rows[0], 0).data(Qt.ItemDataRole.UserRole)
-        if table is self.available:
-            key, covered = data.key, data.covered_article_nrs
-        else:
-            art = self.session.studio.project.articles.get(data) if self.session.is_open else None
-            if art is None:
-                return
-            key, covered = art.key, art.covered_article_nrs
         try:
-            links = self.session.links_for(key, covered)
-        except Exception as exc:                                         # noqa: BLE001 - shown, not fatal
-            self.links_view.setPlainText(f"Relationships could not be read: {exc}")
-            return
-        head = "/".join(key_fields(key))
-        lines = [f"{'OCD' if key.kind is SourceKind.OCD else 'Metatype'} {head}"]
-        shown, same = [], 0
-        for l in links:
-            if l.relation == "same-article":
-                same += 1
-                if same > 10:
-                    continue
-            shown.append(l)
-        lines += [f"  - {l.text}" + (f"  [{l.basis}]" if l.basis else "") for l in shown]
-        if same > 10:
-            lines.append(f"  - … and {same - 10} more related record(s)")
-        self.links_view.setPlainText("\n".join(lines))
+            links = self.session.links_for(art.key, art.covered_article_nrs)
+            head = "/".join(key_fields(art.key))
+            lines = [f"{'OCD' if art.key.kind is SourceKind.OCD else 'Metatype'} {head}"]
+            shown, same = [], 0
+            for link in links:
+                if link.relation == "same-article":
+                    same += 1
+                    if same > 10:
+                        continue
+                shown.append(link)
+            lines += [f"  - {link.text}" + (f"  [{link.basis}]" if link.basis else "") for link in shown]
+            if same > 10:
+                lines.append(f"  - … and {same - 10} more related record(s)")
+            QMessageBox.information(self, "Article relationships", "\n".join(lines))
+        except Exception as exc:  # noqa: BLE001 - shown, not fatal
+            QMessageBox.warning(self, "Article relationships", f"Relationships could not be read: {exc}")
 
     def navigate(self, where) -> bool:
         for w in where:
@@ -388,4 +369,10 @@ class SourcesTab(StudioTab):
                          "; ".join(sorted({f.code for f in conflicts.get(art.uid, []) if f.blocking}))))
             data.append(art.uid)
         fill_table(self.project_table, rows, data)
+        for row in range(self.project_table.rowCount()):
+            item = QTableWidgetItem()
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            item.setToolTip("Check this article for project actions.")
+            self.project_table.setItem(row, self.project_table.columnCount() - 1, item)
         self._apply_filter()
