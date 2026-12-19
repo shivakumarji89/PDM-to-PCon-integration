@@ -649,14 +649,17 @@ class MainWindow(QMainWindow):
             SimpleNamespace(step="generation", title="Generation",
                             description="Generate and inspect OAP 1.6 packages."),
         ]
+        section_keys = ("sources", "types", "design", "assets", "validation", "generation")
+        current_section = section_keys[self._oap_studio_page.tabs.currentIndex()]
         self._sidebar.set_static_module(
             module_title(module),
             next((item.description for item in MODULE_ITEMS if item.module == module), ""),
             items,
-            "sources",
+            current_section,
         )
         if not getattr(self, "_oap_sidebar_connected", False):
             self._sidebar.step_selected.connect(self._on_oap_sidebar_selected)
+            self._oap_studio_page.tabs.currentChanged.connect(self._on_oap_tab_changed)
             self._oap_sidebar_connected = True
 
         self._left_panel.show()
@@ -676,6 +679,12 @@ class MainWindow(QMainWindow):
             return
         self._oap_studio_page.select_section(section)
         self._sidebar.set_static_selection(section)
+
+    def _on_oap_tab_changed(self, index: int) -> None:
+        """Keep shared navigation in sync with programmatic OAP section changes."""
+        keys = ("sources", "types", "design", "assets", "validation", "generation")
+        if 0 <= index < len(keys) and self._active_module == WorkbenchModule.OAP_STUDIO:
+            self._sidebar.set_static_selection(keys[index])
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
