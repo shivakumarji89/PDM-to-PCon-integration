@@ -690,8 +690,12 @@ class WorkflowSidebar(QWidget):
         self._items = {item.step: item for item in items}
         self.identity.set_module(title, description)
         self.nav.set_steps(items)
-        self.tips.set_tip("")
         self.set_static_selection(active_step if active_step is not None else (items[0].step if items else None))
+
+    def set_static_tip(self, text: str) -> None:
+        """Show module guidance in the same shared bottom tips card."""
+        if self._static_navigation:
+            self.tips.set_tip(text)
 
     def set_static_selection(self, step) -> None:
         if not self._static_navigation:
