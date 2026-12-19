@@ -722,11 +722,34 @@ class ModuleHomePage(QWidget):
             if custom:
                 setattr(config, attr, custom)
         workspaces = getattr(config, "manufacturer_workspaces", {}) or {}
+        # The HM and Knoll Metatype roots are separate. Reuse the repository
+        # scanner's BUILT classification so the dashboard reports created
+        # Metatypes against the total discoverable product series.
+        from models.metatype_scan import ScanStatus
+        from services.metatype.repository_scanner import MetatypeRepositoryScanner
+
+        metatype_roots = {
+            "HM": getattr(config, "metatype_repository_root", ""),
+            "Knoll": getattr(config, "knoll_repository_workspace", ""),
+        }
+        scanner = MetatypeRepositoryScanner()
         for label, item in items.items():
             status = check_location(workspaces.get(label, ""))
             if status.connected:
-                item.set_value("Connected", "Connected")
-                item.setToolTip(status.path)
+                root = metatype_roots.get(label, "")
+                try:
+                    result = scanner.scan(root) if root else None
+                    if result is not None and result.status is not ScanStatus.FAILED:
+                        progress = f"({result.summary.built}/{result.summary.series_count})"
+                        detail = f"{progress} · Metatypes built / total series"
+                    else:
+                        detail = "(—/—)"
+                except (OSError, ValueError) as exc:
+                    detail = "(—/—)"
+                    item.setToolTip(f"{status.path}\\nMetatype scan unavailable: {exc}")
+                else:
+                    item.setToolTip(f"{status.path}\\n{detail[1:-1] if detail.startswith('(') else detail}")
+                item.set_value("Connected", detail)
             else:
                 item.set_value("Not connected", f"Not connected - {status.detail}")
                 item.setToolTip(status.detail)
