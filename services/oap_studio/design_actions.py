@@ -9,9 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from models.oap_studio.design import (BUILTIN_OBJECTS, STATE_RESTRICTIONS, VIEW_TYPES, Action, ActionKind,
+from models.oap_studio.design import (ACTION_PREFIX, BUILTIN_OBJECTS, STATE_RESTRICTIONS, VIEW_TYPES, Action, ActionKind,
                                       DesignError, ImageSize, Interactor, OapDesign, PropEditClass, PropEditProp,
                                       SymbolSize, SymbolType, TILE_SIZES)
+from services.oap_studio.naming import normalize_suffix, suggest_suffix
 
 
 @dataclass
@@ -46,8 +47,11 @@ def method_call_action_options(design: OapDesign) -> list[tuple[str, object]]:
     return [(a.id, a.id) for a in sorted(design.actions.values(), key=lambda a: a.id) if a.kind is ActionKind.METHOD_CALL]
 
 
-def _name() -> FieldSpec:
-    return FieldSpec("name", "Name", required=True, help="Letters, digits, _ and - only. The id prefix is added automatically.")
+def _name(kind: ActionKind) -> FieldSpec:
+    prefix = f"AC_{ACTION_PREFIX[kind]}_"
+    return FieldSpec("name", f"Name (ID suffix; {prefix} is automatic)",
+                     default=suggest_suffix(kind.value), required=True,
+                     help=f"Editable suffix. The application adds the required {prefix} prefix.")
 
 
 def action_fields(kind: ActionKind, design: OapDesign) -> list[FieldSpec]:
@@ -55,9 +59,9 @@ def action_fields(kind: ActionKind, design: OapDesign) -> list[FieldSpec]:
     cond = FieldSpec("condition", "Condition", help="OFML expression; empty = always.")
     obj = FieldSpec("object", "Object", "combo", "self", objs)
     if kind is ActionKind.NO_ACTION:
-        return [_name(), cond]
+        return [_name(kind), cond]
     if kind is ActionKind.PROP_CHANGE:
-        return [_name(), FieldSpec("property", "Property", required=True),
+        return [_name(kind), FieldSpec("property", "Property", required=True),
                 FieldSpec("value", "Value", required=True, help="Literal or OFML expression, e.g. @Blue."), obj, cond]
     if kind is ActionKind.PROP_EDIT:
         return [_name(), FieldSpec("title", "Dialog title (text name, no spaces)", required=True),
@@ -103,6 +107,10 @@ def _lines(text: str) -> list[str]:
 
 
 def build_action(design: OapDesign, kind: ActionKind, v: dict) -> Action:
+    # Accept either an editable suffix or a full prefixed ID pasted by the user.
+    v = dict(v)
+    if "name" in v:
+        v["name"] = normalize_suffix(v["name"], f"AC_{ACTION_PREFIX[kind]}_")
     cond = v.get("condition", "")
     if kind is ActionKind.NO_ACTION:
         return design.add_no_action(v["name"], cond)
