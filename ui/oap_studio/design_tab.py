@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QTabWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QGroupBox, QHBoxLayout, QLabel, QMenu, QPushButton, QSplitter,
+                               QStackedWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, MethodCallRef, SymbolSize,
                                       SymbolType)
@@ -23,15 +23,49 @@ class DesignTab(StudioTab):
     def __init__(self, session, parent=None) -> None:
         super().__init__(session, parent)
         root = QVBoxLayout(self)
-        self.sections = QTabWidget(self)
+        # Design is a nested workflow: six editors in a content stack with
+        # compact substep navigation instead of a second tab strip.
+        self.sections = QStackedWidget(self)
         self.sections.setObjectName("designSections")
-        root.addWidget(self.sections)
+        self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects")
+        self.section_nav = QWidget(self)
+        self.section_nav.setObjectName("designSubWorkflow")
+        nav_layout = QHBoxLayout(self.section_nav)
+        nav_layout.setContentsMargins(0, 0, 0, 0)
+        nav_layout.setSpacing(4)
+        self.section_group = QButtonGroup(self.section_nav)
+        self.section_group.setExclusive(True)
+        self.section_buttons = []
+        for index, name in enumerate(self.section_names):
+            button = QPushButton(name, self.section_nav)
+            button.setObjectName(f"designSubstep{index}")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(
+                "QPushButton { padding: 6px 12px; border: 1px solid #DCE2E8; "
+                "border-radius: 5px; background: #F5F7F8; color: #526170; }"
+                "QPushButton:hover { background: #EAF2DE; }"
+                "QPushButton:checked { background: #E5F0D5; color: #426B12; "
+                "border: 1px solid #BFD69A; font-weight: 600; }"
+            )
+            self.section_group.addButton(button, index)
+            button.clicked.connect(lambda _checked=False, i=index: self.sections.setCurrentIndex(i))
+            nav_layout.addWidget(button)
+            self.section_buttons.append(button)
+        nav_layout.addStretch(1)
+        root.addWidget(self.section_nav)
+        root.addWidget(self.sections, 1)
+        self.sections.currentChanged.connect(self._sync_section_navigation)
         self._build_interactors()
         self._build_actions()
         self._build_choices()
         self._build_texts()
         self._build_images()
         self._build_objects()
+
+    def _sync_section_navigation(self, index: int) -> None:
+        if 0 <= index < len(self.section_buttons):
+            self.section_buttons[index].setChecked(True)
 
     @property
     def design(self):
@@ -112,7 +146,7 @@ class DesignTab(StudioTab):
         rl.addWidget(trow)
         split.addWidget(right)
         split.setStretchFactor(1, 2)
-        self.sections.addTab(page, "Interactors")
+        self.sections.addWidget(page)
 
     def current_interactor(self):
         iid = selected_data(self.ia_table)
@@ -314,7 +348,7 @@ class DesignTab(StudioTab):
                                   "actionCondition"))
         row.addStretch(1)
         layout.addWidget(row)
-        self.sections.addTab(page, "Actions")
+        self.sections.addWidget(page)
 
     def new_standalone_action(self, kind: ActionKind) -> None:
         if self._need_project() and self._create_action(kind) is not None:
@@ -374,7 +408,7 @@ class DesignTab(StudioTab):
         row.addStretch(1)
         rl.addWidget(row)
         layout.addWidget(right, 2)
-        self.sections.addTab(page, "Choice lists")
+        self.sections.addWidget(page)
 
     def _current_choice(self):
         cid = selected_data(self.choice_table)
@@ -455,7 +489,7 @@ class DesignTab(StudioTab):
         row.addWidget(make_button("Delete text", page, "secondary", "", self.delete_text, "textDelete"))
         row.addStretch(1)
         layout.addWidget(row)
-        self.sections.addTab(page, "Texts")
+        self.sections.addWidget(page)
 
     def new_text(self) -> None:
         if not self._need_project():
@@ -522,7 +556,7 @@ class DesignTab(StudioTab):
         row.addWidget(make_button("Delete image set", page, "secondary", "", self.delete_image_set, "imageDelete"))
         row.addStretch(1)
         layout.addWidget(row)
-        self.sections.addTab(page, "Image sets")
+        self.sections.addWidget(page)
 
     def new_image_set(self) -> None:
         if not self._need_project():
@@ -577,7 +611,7 @@ class DesignTab(StudioTab):
         row.addWidget(make_button("Delete object", page, "secondary", "", self.delete_object, "objectDelete"))
         row.addStretch(1)
         layout.addWidget(row)
-        self.sections.addTab(page, "Objects")
+        self.sections.addWidget(page)
 
     def new_object(self) -> None:
         if not self._need_project():
