@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QButtonGroup, QGroupBox, QHBoxLayout, QLabel, QMenu, QPushButton, QSplitter,
-                               QStackedWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QStackedWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, MethodCallRef, SymbolSize,
                                       SymbolType)
 from services.oap_studio import design_actions as da
 from services.oap_studio import design_edit as de
 from ui.components.action_row import ActionRow
+from ui.components.sub_navigation import SubNavigationGroup
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
                                   selected_row, show_error)
 from ui.oap_studio.tabs import StudioTab
@@ -23,38 +24,22 @@ class DesignTab(StudioTab):
     def __init__(self, session, parent=None) -> None:
         super().__init__(session, parent)
         root = QVBoxLayout(self)
-        # Design is a nested workflow: six editors in a content stack with
-        # compact substep navigation instead of a second tab strip.
+        # Design is a nested workflow: a vertical substep navigator sits beside
+        # the active editor. This is deliberately not a horizontal tab strip.
+        workflow = QHBoxLayout()
+        workflow.setContentsMargins(0, 0, 0, 0)
+        workflow.setSpacing(8)
         self.sections = QStackedWidget(self)
         self.sections.setObjectName("designSections")
         self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects")
-        self.section_nav = QWidget(self)
+        self.section_nav = SubNavigationGroup(self.section_names, self)
         self.section_nav.setObjectName("designSubWorkflow")
-        nav_layout = QHBoxLayout(self.section_nav)
-        nav_layout.setContentsMargins(0, 0, 0, 0)
-        nav_layout.setSpacing(4)
-        self.section_group = QButtonGroup(self.section_nav)
-        self.section_group.setExclusive(True)
-        self.section_buttons = []
-        for index, name in enumerate(self.section_names):
-            button = QPushButton(name, self.section_nav)
-            button.setObjectName(f"designSubstep{index}")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setStyleSheet(
-                "QPushButton { padding: 6px 12px; border: 1px solid #DCE2E8; "
-                "border-radius: 5px; background: #F5F7F8; color: #526170; }"
-                "QPushButton:hover { background: #EAF2DE; }"
-                "QPushButton:checked { background: #E5F0D5; color: #426B12; "
-                "border: 1px solid #BFD69A; font-weight: 600; }"
-            )
-            self.section_group.addButton(button, index)
-            button.clicked.connect(lambda _checked=False, i=index: self.sections.setCurrentIndex(i))
-            nav_layout.addWidget(button)
-            self.section_buttons.append(button)
-        nav_layout.addStretch(1)
-        root.addWidget(self.section_nav)
-        root.addWidget(self.sections, 1)
+        self.section_nav.setMinimumWidth(142)
+        self.section_nav.setMaximumWidth(180)
+        self.section_nav.selected.connect(self.sections.setCurrentIndex)
+        workflow.addWidget(self.section_nav, 0)
+        workflow.addWidget(self.sections, 1)
+        root.addLayout(workflow, 1)
         self.sections.currentChanged.connect(self._sync_section_navigation)
         self._build_interactors()
         self._build_actions()
@@ -62,11 +47,10 @@ class DesignTab(StudioTab):
         self._build_texts()
         self._build_images()
         self._build_objects()
-        self.section_buttons[0].setChecked(True)
+        self.section_nav.select(0)
 
     def _sync_section_navigation(self, index: int) -> None:
-        if 0 <= index < len(self.section_buttons):
-            self.section_buttons[index].setChecked(True)
+        self.section_nav.select(index)
 
     @property
     def design(self):
