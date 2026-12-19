@@ -936,7 +936,7 @@ def _tick_first_export_row(page, checked=True):
 
 def test_real_articles_checkbox_selection_drives_the_generated_xocd_package(window, monkeypatch, tmp_path):
     # Ticking marks the snapshot modified; closing the window must not open the discard dialog.
-    monkeypatch.setattr(window, "_confirm_discard_if_modified", lambda *a, **k: True)
+    monkeypatch.setattr(window._file_commands, "confirm_exit", lambda: True)
     ctx = window._context
     snapshot = ctx.active_snapshot
     ctx.engineering_reduction_service.materialize_class_creation_article_sets(snapshot)
@@ -971,7 +971,7 @@ def test_real_articles_checkbox_selection_drives_the_generated_xocd_package(wind
 
 def test_real_articles_page_empty_selection_refuses_the_export(window, monkeypatch, tmp_path):
     # Ticking marks the snapshot modified; closing the window must not open the discard dialog.
-    monkeypatch.setattr(window, "_confirm_discard_if_modified", lambda *a, **k: True)
+    monkeypatch.setattr(window._file_commands, "confirm_exit", lambda: True)
     dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
     del window._xocd_selected_article_ids
     page = _real_articles_page(window)
@@ -1040,7 +1040,7 @@ def test_exporter_receives_the_active_workflow_and_follows_its_program_label(win
     """Product panel label -> snapshot -> prepared copy -> export_series -> the one series in the CSVs."""
     import csv
 
-    monkeypatch.setattr(window, "_confirm_discard_if_modified", lambda *a, **k: True)
+    monkeypatch.setattr(window._file_commands, "confirm_exit", lambda: True)
     ctx = window._context
     snapshot = ctx.active_snapshot
     ctx.engineering_reduction_service.materialize_class_creation_article_sets(snapshot)

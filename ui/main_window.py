@@ -66,6 +66,9 @@ from ui.pages.metatype_creation_page import MetatypeCreationPage
 from ui.pages.module_home_page import ModuleHomePage
 from ui.pages.module_placeholder_page import ModulePlaceholderPage
 from ui.pages.oap_studio_page import OapStudioPage
+from core.file_operations import FileCommandController, ModuleFileOperations
+from ui.dialogs.unsaved_changes_dialog import ask_unsaved_changes
+from ui.workbench_project_file_operations import WorkbenchProjectFileOperations
 from workflow.host import WorkspaceHost
 from workflow.manager import WorkflowManager
 from ui.widgets.activity_panel import ActivityPanel
@@ -142,7 +145,17 @@ class MainWindow(QMainWindow):
         self._module_home.module_selected.connect(self._on_module_selected)
         self._module_home.pdm_changes_requested.connect(self._on_check_pdm_changes)
         self._module_home.data_centre_requested.connect(self._on_open_data_centre)
-        self._module_placeholder.back_button.clicked.connect(self._show_module_home)
+        self._module_placeholder.back_button.clicked.connect(self._request_module_home)
+
+        # Central File commands: the window owns menu + shortcuts, modules own their file operations.
+        self._project_opening = False
+        self._project_file_ops = WorkbenchProjectFileOperations(self)
+        self._module_file_ops: dict[WorkbenchModule, ModuleFileOperations] = {}
+        self._file_commands = FileCommandController(
+            self.active_file_operations,
+            lambda handler: ask_unsaved_changes(self, handler),
+            self._all_file_operations,
+        )
 
         self._build_pages()
 
@@ -567,11 +580,15 @@ class MainWindow(QMainWindow):
         """Enter Level 2 and expose only the workflows for the selected module."""
         if not is_active_module(module):
             return  # archived modules (e.g. Development) cannot be entered
+        current = self._file_handler_for(self._active_module)
+        if current is not self._file_handler_for(module) and not self._file_commands.confirm_leave(current):
+            return
         self._active_module = module
         self._last_active_module = module
         self._product_page.set_module(module)
         steps = list(module_workflows(module))
 
+        self._refresh_file_actions()
         self._module_home.hide()
         self._module_placeholder.hide()
         self._assistant_dock.hide()
@@ -605,7 +622,10 @@ class MainWindow(QMainWindow):
         """MK OAP Studio has no PDM-backed workflow steps: it owns one self-contained page (read-only sources)."""
         if self._oap_studio_page is None:
             page = OapStudioPage(self._context, self)
-            page.back_requested.connect(self._show_module_home)
+            page.back_requested.connect(self._request_module_home)
+            page.attach_file_commands(self._file_commands)
+            page.file_state_changed.connect(self._refresh_file_actions)
+            self.register_file_operations(WorkbenchModule.OAP_STUDIO, page.file_operations)
             self._stack.addWidget(page)
             self._oap_studio_page = page
         self._apply_shell_chrome(module, [])
@@ -894,6 +914,7 @@ class MainWindow(QMainWindow):
     def _show_module_home(self) -> None:
         """Return to Level 1 and hide all workflow-specific UI."""
         self._active_module = None
+        self._refresh_file_actions()
         self._apply_shell_chrome(None, [])
         self._left_panel.hide()
         self._nav_footer.hide()
@@ -1045,7 +1066,7 @@ class MainWindow(QMainWindow):
         self._modules_btn = footer_widget.modules_button
         self._back_btn = footer_widget.back_button
         self._continue_btn = footer_widget.continue_button
-        self._modules_btn.clicked.connect(self._show_module_home)
+        self._modules_btn.clicked.connect(self._request_module_home)
         self._back_btn.clicked.connect(self._on_nav_back)
         self._continue_btn.clicked.connect(self._on_nav_continue)
         self._nav_footer = footer_widget
@@ -1072,22 +1093,24 @@ class MainWindow(QMainWindow):
         menu_bar: QMenuBar = self.menuBar()
 
         file_menu = menu_bar.addMenu("&File")
-        new_action = QAction("New", self)
-        new_action.setShortcut("Ctrl+N")
-        new_action.triggered.connect(self._on_file_new)
-        file_menu.addAction(new_action)
-        open_action = QAction("Open...", self)
-        open_action.setShortcut("Ctrl+O")
-        open_action.triggered.connect(self._on_file_open)
-        file_menu.addAction(open_action)
-        save_action = QAction("Save", self)
-        save_action.setShortcut("Ctrl+S")
-        save_action.triggered.connect(self._on_file_save)
-        file_menu.addAction(save_action)
+        self._file_menu = file_menu
+        self._file_actions: dict[str, QAction] = {}
+        for command, text, shortcut in (
+            ("new", "New", "Ctrl+N"), ("open", "Open...", "Ctrl+O"),
+            ("save", "Save", "Ctrl+S"), ("save_as", "Save As...", None),
+        ):
+            action = QAction(text, self)
+            if shortcut:
+                action.setShortcut(shortcut)
+            action.triggered.connect(lambda _checked=False, c=command: getattr(self._file_commands, c)())
+            file_menu.addAction(action)
+            self._file_actions[command] = action
+        file_menu.aboutToShow.connect(self._refresh_file_actions)
         file_menu.addSeparator()
         exit_action = self._make_action("Exit")
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
+        self._refresh_file_actions()
 
         view_menu = menu_bar.addMenu("&View")
 
@@ -1231,46 +1254,44 @@ class MainWindow(QMainWindow):
         if path:
             QSettings().setValue("lastProjectDir", str(Path(path).resolve().parent))
 
-    def _confirm_discard_if_modified(self) -> bool:
-        """Prompt Save/Discard/Cancel when there are unsaved changes.
+    # -- central File commands ---------------------------------------------------------------
+    def register_file_operations(self, module: WorkbenchModule, handler: ModuleFileOperations) -> None:
+        """Let ``module`` own its File operations; the central menu then routes to it while it is active."""
+        self._module_file_ops[module] = handler
+        self._refresh_file_actions()
 
-        Returns ``True`` to proceed (saved or discarded) or ``False`` to cancel.
-        """
-        if not self._context.snapshot_manager.is_modified():
-            return True
-        from PySide6.QtWidgets import QMessageBox
+    def _file_handler_for(self, module) -> ModuleFileOperations:
+        return self._module_file_ops.get(module, self._project_file_ops)
 
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Unsaved Changes")
-        box.setText("You have unsaved changes. Save before continuing?")
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Save
-            | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel
-        )
-        box.setDefaultButton(QMessageBox.StandardButton.Save)
-        choice = box.exec()
-        if choice == QMessageBox.StandardButton.Save:
-            return self._on_file_save()
-        if choice == QMessageBox.StandardButton.Discard:
-            return True
-        return False
+    def active_file_operations(self) -> ModuleFileOperations:
+        return self._file_handler_for(self._active_module)
 
-    def _on_file_new(self) -> None:
-        """Start a fresh project (prompting to save any unsaved changes first)."""
-        if not self._confirm_discard_if_modified():
-            return
+    def _all_file_operations(self) -> list[ModuleFileOperations]:
+        return [self._project_file_ops, *self._module_file_ops.values()]
+
+    def _refresh_file_actions(self) -> None:
+        """Enable each File command only if the active module supports it right now."""
+        for command, action in getattr(self, "_file_actions", {}).items():
+            action.setEnabled(self._file_commands.is_available(command))
+
+    def _request_module_home(self) -> None:
+        """Back to Modules: resolve the active module's unsaved work first."""
+        if self._file_commands.confirm_leave(self.active_file_operations()):
+            self._show_module_home()
+
+    def _do_file_new(self) -> bool:
+        """Start a fresh workbench project (unsaved changes were already resolved by the File controller)."""
         self._context.project_service.new_project()
         self._product_status.setText("No Product Selected")
         self._manager.reset()
         self.refresh_workspaces()
         self.statusBar().showMessage("New project")
+        return True
 
-    def _on_file_open(self) -> None:
-        """Open a saved project with visible progress and background deserialization."""
-        if self._project_opening or not self._confirm_discard_if_modified():
-            return
+    def _do_file_open(self) -> bool:
+        """Choose a saved project and open it with visible progress and background deserialization."""
+        if self._project_opening:
+            return False
         from PySide6.QtWidgets import QFileDialog
 
         path, _ = QFileDialog.getOpenFileName(
@@ -1279,12 +1300,15 @@ class MainWindow(QMainWindow):
             self._last_project_dir(),
             "MK Project (*.mkproj);;All Files (*)",
         )
-        if path:
-            self._start_project_open(path)
+        if not path:
+            return False
+        self._start_project_open(path)
+        return True
 
     def _start_project_open(self, path: str) -> None:
         """Show progress immediately, then deserialize the project off the UI thread."""
         self._project_opening = True
+        self._refresh_file_actions()
         self._project_open_path = path
 
         from ui.dialogs.progress_dialog import ProgressDialog
@@ -1421,6 +1445,7 @@ class MainWindow(QMainWindow):
     def _finish_project_open(self) -> None:
         """Release worker/progress state after success or failure."""
         self._project_opening = False
+        self._refresh_file_actions()
         progress = self._project_open_progress
         self._project_open_progress = None
         if progress is not None:
@@ -2991,7 +3016,7 @@ class MainWindow(QMainWindow):
         return QAction(text, self)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        if not self._confirm_discard_if_modified():
+        if not self._file_commands.confirm_exit():
             event.ignore()
             return
         self._save_layout()

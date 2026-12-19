@@ -122,9 +122,8 @@ def test_auto_connect_on_first_show(repo_page):
     t = repo_page.sources_tab
     assert not repo_page.session.hub.sources
     repo_page.show()
-    # the Project tab is the first one shown: it reads the repositories for its manufacturer / series lists ...
-    assert repo_page.session.hub.sources and t.repositories_table.rowCount() == 0
-    repo_page.tabs.setCurrentWidget(t)
-    # ... and the Source articles tab shows what was read, without reading again
+    # Source articles is the first tab: showing the page reads the repositories and lists them at once
+    assert repo_page.tabs.currentWidget() is t
+    assert repo_page.session.hub.sources
     assert t.repositories_table.rowCount() == 1 and t.manufacturer.count() >= 1
     repo_page.hide()

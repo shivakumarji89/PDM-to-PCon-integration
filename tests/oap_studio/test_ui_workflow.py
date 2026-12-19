@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from models.oap_studio.model import SourceKind
 from services.oap_studio.session import StudioSession
 from tests.oap_studio.e2e_fixtures import make_session, write_png
-from ui.oap_studio import assets_tab, common, design_tab, generation_tab, project_tab, sources_tab, tabs, types_tab
+from ui.oap_studio import assets_tab, common, design_tab, generation_tab, sources_tab, tabs, types_tab
 from ui.pages.oap_studio_page import OapStudioPage
 
 pytestmark = pytest.mark.usefixtures("qapp_offscreen")
@@ -50,17 +50,17 @@ def script(monkeypatch, *answers):
             missing = [f.key for f in fields if f.required and not value.get(f.key)]
             assert not missing, f"{title}: required field(s) empty: {missing}"
         return value
-    for module in (common, project_tab, sources_tab, types_tab, design_tab, assets_tab, generation_tab):
+    for module in (common, sources_tab, types_tab, design_tab, assets_tab, generation_tab):
         if hasattr(module, "ask"):
             monkeypatch.setattr(module, "ask", fake)
-    import ui.pages.oap_studio_page as page_module
-    monkeypatch.setattr(page_module, "ask", fake)
     return queue
 
 
 def new_project(page, monkeypatch, name="UI Project", langs="en,de"):
-    script(monkeypatch, {"name": name, "man": "mk", "series": "demo", "languages": langs, "description": ""})
-    page.new_project()
+    """A working project with the given name / languages (there is no Project tab to type them into)."""
+    page.session.new_project(name, "mk", "demo", langs.split(","))
+    page.session.dirty = True
+    page.refresh_all()
 
 
 def save(page, path):
@@ -78,43 +78,21 @@ def select_rows(table, texts, column=3):
 
 
 # ========================================================================================= project
-def test_page_starts_without_a_project_and_controls_are_disabled(page):
+def test_page_starts_with_an_empty_working_project_on_source_articles(page):
     assert page.header.status_pill is not None
-    assert not page.save_button.isEnabled() and not page.project_tab.apply.isEnabled()
-    assert "No project" in page.project_tab.status.text()
-    assert not page.generation_tab.generate_button.isEnabled()
+    assert page.session.is_open and not page.session.dirty and page.session.path is None
+    assert page.session.studio.project.name == "Untitled OAP project" and not page.session.studio.project.articles
+    assert page.tabs.currentWidget() is page.sources_tab
 
 
-def test_new_project_creates_and_shows_status(page, monkeypatch):
+def test_new_project_through_the_file_controller_replaces_the_work(page, monkeypatch):
     new_project(page, monkeypatch)
-    assert page.session.is_open and page.session.studio.project.name == "UI Project"
-    assert page.project_tab.name.text() == "UI Project"
-    assert page.project_tab.languages.text() == "en, de"
-    assert page.save_button.isEnabled()
-    assert "0 article(s)" in page.project_tab.status.text()
-
-
-def test_new_project_cancel_and_validation(page, monkeypatch):
-    script(monkeypatch, None)
+    page.session.add_type("T1")
+    page._file_commands.prompt = lambda h: __import__("core.file_operations", fromlist=["x"]).UnsavedChoice.DISCARD
     page.new_project()
-    assert not page.session.is_open
-    script(monkeypatch, {"name": "X", "man": "", "series": "", "languages": " , ", "description": ""})
-    page.new_project()                                       # no usable language -> message, no project
-    assert not page.session.is_open
-
-
-def test_metadata_apply_updates_the_project(page, monkeypatch):
-    new_project(page, monkeypatch)
-    t = page.project_tab
-    t.name.setText("Renamed")
-    t.languages.setText("en, de, fr")
-    t.mode.setCurrentIndex(t.mode.findData("Full"))
-    t.apply.click()
     p = page.session.studio.project
-    # no repository offers "mk"/"demo" here: the saved values stay in the project (see test_project_metadata.py)
-    assert (p.name, p.oap_manufacturer, p.oap_series, p.languages.languages, p.languages.update_mode) == (
-        "Renamed", "mk", "demo", ("en", "de", "fr"), "Full")
-    assert page.session.dirty
+    assert p.name == "Untitled OAP project" and not p.types and not page.session.dirty
+    assert page.tabs.currentWidget() is page.sources_tab
 
 
 def test_save_as_open_and_dirty_prompt(page, monkeypatch, tmp_path):
@@ -123,11 +101,12 @@ def test_save_as_open_and_dirty_prompt(page, monkeypatch, tmp_path):
     assert page.session.path.name == "proj.oapstudio" and not page.session.dirty
     page.session.touch()
     asked = []
-    page._confirm_discard = lambda: asked.append(1) or False
+    from core.file_operations import UnsavedChoice
+    page._file_commands.prompt = lambda h: asked.append(1) or UnsavedChoice.CANCEL
     page._choose_open = lambda: str(tmp_path / "proj.oapstudio")
     page.open_project()                                       # dirty -> asks, user declines -> nothing changes
     assert asked and page.session.dirty
-    page._confirm_discard = lambda: True
+    page._file_commands.prompt = lambda h: UnsavedChoice.DISCARD
     page.open_project()
     assert not page.session.dirty and page.session.studio.project.name == "UI Project"
 
@@ -139,14 +118,11 @@ def test_save_without_path_falls_back_to_save_as(page, monkeypatch, tmp_path):
     assert (tmp_path / "viaSave.oapstudio").is_file()
 
 
-def test_back_button_emits_and_respects_unsaved_changes(page, monkeypatch):
+def test_back_button_asks_the_host_to_leave(page, monkeypatch):
+    """The page only requests navigation; the Workbench resolves unsaved changes (tests/test_central_file_menu.py)."""
     new_project(page, monkeypatch)
     got = []
     page.back_requested.connect(lambda: got.append(1))
-    page._confirm_discard = lambda: False
-    page.back_button.click()
-    assert not got
-    page._confirm_discard = lambda: True
     page.back_button.click()
     assert got == [1]
 
@@ -674,7 +650,6 @@ def test_generate_from_the_page_writes_the_package_and_shows_files(page, monkeyp
     names = [g.files.item(r, 0).text() for r in range(g.files.rowCount())]
     assert "oap_article2type.csv" in names and "oap.inp_descr" in names
     assert "SUCCESS" in g.report.toPlainText() and "ARTICLES" in g.report.toPlainText()
-    assert "SUCCESS" in page.project_tab.generation.text()
 
 
 def test_generation_blocked_shows_reason_and_writes_nothing(page, monkeypatch, tmp_path):
@@ -736,7 +711,7 @@ def test_main_window_opens_the_studio_page_and_returns(tmp_path, sync, monkeypat
         window._on_module_selected(WorkbenchModule.OAP_STUDIO)
         page = window._oap_studio_page
         assert isinstance(page, OapStudioPage) and window._stack.currentWidget() is page
-        assert page.tabs.count() == 7 and [page.tabs.tabText(i) for i in range(7)][0] == "1 Project"
+        assert page.tabs.count() == 6 and [page.tabs.tabText(i) for i in range(6)][0] == "1 Source articles"
         page.back_button.click()
         assert window._active_module is None and not page.isVisible()
         window._on_module_selected(WorkbenchModule.OAP_STUDIO)
@@ -759,4 +734,4 @@ def test_no_button_is_disconnected(page):
         if b.text() and b.menu() is None and b.receivers("2clicked(bool)") == 0:
             orphans.append(("page", b.text()))
     assert not orphans, orphans
-    assert page.tabs.count() == 7
+    assert page.tabs.count() == 6

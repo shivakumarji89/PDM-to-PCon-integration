@@ -5,7 +5,7 @@ Status: implemented, **uncommitted**, awaiting review. Nothing here has been liv
 ## 1. Architecture
 
 ```
-ui/pages/oap_studio_page.py        OapStudioPage (BasePage) – header actions, 7 tabs, navigate()
+ui/pages/oap_studio_page.py        OapStudioPage (BasePage) – header (Back to Modules only), 6 tabs, navigate()
 ui/oap_studio/*                    one StudioTab per area; no business logic
 services/oap_studio/session.py     StudioSession – Qt-free controller used by the UI and by tests
 services/oap_studio/runtime.py     SourceHub – opens OCD / Metatype read-only from AppConfig
@@ -62,8 +62,9 @@ Success is only reported after the completeness check (all 22 tables + images pr
 1. **Open** – start the Workbench (`python main.py`), choose the **OAP Studio** tile on the module home. *← Back to Modules* returns.
 2. **Prepare** – make sure OCD workspace(s) (`manufacturer_workspaces` / `repository_workspaces`) and
    `metatype_repository_root` (default `…\_repository\hmx`) are configured in Settings.
-3. **Create project** – *New project…* (name, manufacturer, series, languages), then *Save As…* (`.oapstudio`; assets go
-   to `<name>.assets`).
+3. **Working project** – a new empty project exists on entry (File ▸ *New* starts another). Use File ▸ *Save As…*
+   (`.oapstudio`; assets go to `<name>.assets`) and File ▸ *Open…* to resume. OAP manufacturer/series are taken from the
+   first articles you add; there is no Project tab.
 4. **Select articles** – tab *Source articles*: open OCD and/or Metatype, filter manufacturer/series, add articles.
    Mixed projects are allowed; source identity is kept per article. Check *properties* and completeness shown there.
 5. **Types** – tab *Type assignment*: add types, assign articles (and OAM classes); resolve overlaps; add aliases for
@@ -109,11 +110,10 @@ services/oap_studio/links.py                                           OCD <-> M
   `test_repository_real_data.py` (configured HM/Knoll; skips, never fakes, when a repository is unreachable; run with `-s`).
 
 ### First manual acceptance test
-1. `python main.py` → *OAP Studio* tile. 2. *New project…* (name, OAP manufacturer/series, languages). 3. Open tab
-*2 Source articles*: the repository table fills (HM and Knoll: state *connected*). 4. Repository = HM, Source = OCD,
+1. `python main.py` → *OAP Studio* tile. 2. A working project is already open; the first tab is *1 Source articles*: the repository table fills (HM and Knoll: state *connected*). 4. Repository = HM, Source = OCD,
 Manufacturer = HM, Series = AERON → *List articles* → select `AER1A11` (the relationships panel shows its OFML class and
 "no alias") → *Add selected*. 5. Source = Metatype, Series = aeron → *List articles* → select `MT_Aeron` (identifier is
-`go_articles.id`, *Covers* lists article numbers) → *Add selected*. 6. Tab *3 Types* → add alias HM/AERON ↔ hmx/aeron; back
-in tab 2 select `MT_Aeron` in the project table: 32 OCD articles are listed as the same articles; the overlap with
-`AER1A11` is now an `OAP-SRC-OVERLAP` error until you choose an owner in *Types*. 7. *Save As…*, restart, *Open…*, tab 2 →
+`go_articles.id`, *Covers* lists article numbers) → *Add selected*. 6. Tab *2 Types* → add alias HM/AERON ↔ hmx/aeron; back
+in tab 1 select `MT_Aeron` in the project table: 32 OCD articles are listed as the same articles; the overlap with
+`AER1A11` is now an `OAP-SRC-OVERLAP` error until you choose an owner in *Types*. 7. File ▸ *Save As…*, restart, File ▸ *Open…*, tab 1 →
 *Connect / refresh* → *Check against sources*: all rows *current*.

@@ -20,6 +20,9 @@ from services.oap_studio.studio_validation import StudioReport, validate_studio
 from services.oap_studio.validator import ProjectValidator
 
 
+DEFAULT_PROJECT_NAME = "Untitled OAP project"
+
+
 class SessionError(ValueError):
     """A user-facing refusal (message is shown as is)."""
 
@@ -59,8 +62,10 @@ class StudioSession:
         return self.studio.project.name + (" *" if self.dirty else "")
 
     # -- project lifecycle -----------------------------------------------------------------------
-    def new_project(self, name: str, oap_manufacturer: str = "", oap_series: str = "", languages=("en",),
-                    description: str = "") -> StudioProject:
+    def new_project(self, name: str = DEFAULT_PROJECT_NAME, oap_manufacturer: str = "", oap_series: str = "",
+                    languages=("en",), description: str = "") -> StudioProject:
+        """Start a fresh working project. The manufacturer / series identifiers are taken from the source articles
+        that are added later (see ``add_articles``); the project is a save-and-resume container, not metadata."""
         if not name.strip():
             raise SessionError("A project needs a name.")
         langs = tuple(dict.fromkeys(x.strip() for x in languages if x.strip()))
@@ -69,7 +74,7 @@ class StudioSession:
         self.studio = studio_store.new_project(name.strip(), oap_manufacturer.strip(), oap_series.strip(), langs,
                                                description)
         self.path = None
-        self.dirty = True
+        self.dirty = False                      # nothing worth saving until the user changes something
         self.last_validation = self.last_generation = None
         return self.studio
 
@@ -95,12 +100,23 @@ class StudioSession:
         if target.suffix != studio_store.FILE_SUFFIX:
             target = target.with_name(target.name + studio_store.FILE_SUFFIX)
         old_assets = self.assets_dir
-        self._write(studio, target)
+        renamed = studio.project.name == DEFAULT_PROJECT_NAME
+        previous_name = studio.project.name
+        if renamed:                                    # an untitled project takes the name of its file
+            studio.project.name = studio_store.assets_folder(target).stem
+        try:
+            self._write(studio, target)
+        except SessionError:
+            studio.project.name = previous_name
+            raise
+        self.path = target
         new_assets = studio_store.assets_folder(target)
         if old_assets is not None and old_assets.is_dir() and old_assets != new_assets:
             import shutil
-            shutil.copytree(old_assets, new_assets, dirs_exist_ok=True)
-        self.path = target
+            try:
+                shutil.copytree(old_assets, new_assets, dirs_exist_ok=True)
+            except OSError as exc:
+                raise SessionError(f"The project was saved, but its images could not be copied: {exc}") from exc
         return target
 
     def _write(self, studio: StudioProject, target: Path) -> None:
@@ -129,12 +145,6 @@ class StudioSession:
             self.hub.refresh_repositories()
         return notes
 
-    def metadata_options(self):
-        """Manufacturer / series choices for the project metadata, from the repositories the hub has read (no new
-        connection; read-only). See ``services.oap_studio.metadata_options``."""
-        from services.oap_studio.metadata_options import build_options
-        return build_options(self.hub)
-
     def links_for(self, key, covered=()):
         """OCD <-> Metatype relationships of one source record (read-only; see ``services.oap_studio.links``)."""
         from services.oap_studio.links import links_of
@@ -162,8 +172,19 @@ class StudioSession:
             art = studio.project.add_article(use.key, use.label, use.fingerprint, use.covered_article_nrs)
             added.append(art.uid)
         if added:
+            self._adopt_identifiers(studio.project, [studio.project.articles[u] for u in added])
             self.touch()
         return added, skipped
+
+    @staticmethod
+    def _adopt_identifiers(project, articles) -> None:
+        """Fill the project's OAP manufacturer / series from the first articles added, only while they are empty.
+        The values come from the source records; a project that already has them (older files) keeps them."""
+        if not project.oap_manufacturer:
+            ordered = sorted(articles, key=lambda a: a.source is not SourceKind.METATYPE)   # Metatype = OFML id
+            project.oap_manufacturer = next((a.manufacturer for a in ordered if a.manufacturer), "")
+        if not project.oap_series:
+            project.oap_series = next((a.series for a in articles if a.series), "")
 
     def remove_article(self, uid: ArticleUid) -> None:
         p = self._need().project
@@ -249,21 +270,6 @@ class StudioSession:
         if 0 <= index < len(p.aliases):
             del p.aliases[index]
             self.touch()
-
-    def update_metadata(self, name: str, oap_manufacturer: str, oap_series: str, description: str,
-                        languages: list[str], update_mode: str) -> None:
-        from dataclasses import replace
-        studio = self._need()
-        p = studio.project
-        if not name.strip():
-            raise SessionError("A project needs a name.")
-        langs = tuple(dict.fromkeys(x.strip() for x in languages if x.strip()))
-        if not langs:
-            raise SessionError("Enter at least one language.")
-        p.name, p.oap_manufacturer, p.oap_series, p.description = name.strip(), oap_manufacturer.strip(), \
-            oap_series.strip(), description
-        p.languages = replace(p.languages, languages=langs, update_mode=update_mode)
-        self.touch()
 
     def set_destination(self, destination: str, package_name: str = "") -> None:
         s = self._need().settings

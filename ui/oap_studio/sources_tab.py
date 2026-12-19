@@ -280,12 +280,22 @@ class SourcesTab(StudioTab):
                 return
         self.changed.emit()
 
-    def check_sources(self) -> None:
+    def check_after_open(self) -> None:
+        """After a saved project was opened: compare its articles with the sources when they are connected. Never
+        changes the project; with no source connected the saved articles stay and are reported as unavailable."""
+        self._status = {}
+        if self.session.is_open and self.session.hub.sources and self.session.studio.project.articles:
+            self.check_sources(quiet=True)
+        else:
+            self.refresh()
+
+    def check_sources(self, quiet: bool = False) -> None:
         if not self.session.is_open:
             return
         sources = self.session.hub.sources
         if not sources:
-            show_error(self, "No source is connected. Use “Connect / refresh repositories” first.")
+            if not quiet:
+                show_error(self, "No source is connected. Use “Connect / refresh repositories” first.")
             return
         project = self.session.studio.project
         self.run_background("Comparing with the sources…", lambda progress: source_status(project, sources),
@@ -350,7 +360,8 @@ class SourcesTab(StudioTab):
             rows.append(("OCD" if art.source is SourceKind.OCD else "Metatype", art.manufacturer, art.series,
                          art.source_id, art.label, ", ".join(sorted(art.covered_article_nrs)[:6]) +
                          (" …" if len(art.covered_article_nrs) > 6 else ""),
-                         st.value if st else "not checked",
+                         st.value if st else ("not checked" if self.session.hub.sources.get(art.source) is not None
+                                              else "source not connected"),
                          "; ".join(sorted({f.code for f in conflicts.get(art.uid, []) if f.blocking}))))
             data.append(art.uid)
         fill_table(self.project_table, rows, data)
