@@ -28,6 +28,7 @@ class SourcesTab(StudioTab):
         root.setSpacing(theme.SPACE_2)
 
         browse = QGroupBox("Available articles", self)
+        self.browse_group = browse
         bl = QVBoxLayout(browse)
         filters = FilterBar(browse)
         self.repository = DropdownSelector(self)
@@ -192,7 +193,7 @@ class SourcesTab(StudioTab):
         mt = self.session.hub.metatype
         if mt is not None and mt.skipped and SourceKind(self.kind.currentData()) is SourceKind.METATYPE:
             extra = f" {len(mt.skipped)} row(s) without a metatype id were skipped."
-        self.available.parentWidget().setTitle(f"Available articles — {len(self._listed)}{extra}")
+        self.browse_group.setTitle(f"Available articles — {len(self._listed)}{extra}")
         self._apply_filter()
 
     def _apply_filter(self) -> None:
