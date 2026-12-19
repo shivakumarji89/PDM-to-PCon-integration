@@ -37,6 +37,8 @@ class SourcesTab(StudioTab):
         self.kind.setObjectName("browseSource")
         self.kind.addItem("OCD", SourceKind.OCD)
         self.kind.addItem("Metatype", SourceKind.METATYPE)
+        # OAP starts with Metatype as the primary article source; users can switch to OCD when needed.
+        self.kind.setCurrentIndex(self.kind.findData(SourceKind.METATYPE))
         self.manufacturer = DropdownSelector(self)
         self.manufacturer.setObjectName("browseManufacturer")
         self.series = DropdownSelector(self)
