@@ -37,6 +37,9 @@ def normalize_suffix(value: str, prefix: str = "") -> str:
     result = str(value or "").strip()
     if prefix and result.startswith(prefix):
         result = result[len(prefix):]
+    error = validate_oap_id(result)
+    if error:
+        raise ValueError(error)
     return result
 
 
