@@ -171,6 +171,18 @@ class StudioSession:
                 continue
             art = studio.project.add_article(use.key, use.label, use.fingerprint, use.covered_article_nrs)
             added.append(art.uid)
+
+            # Metatype identifiers follow MT_<project-short-code>_<type-name>.
+            # Derive the OAP type from the final underscore-delimited segment and
+            # automatically bind the article. Reuse an existing type when several
+            # articles resolve to the same OAP type. OCD identifiers are not inferred.
+            if art.source is SourceKind.METATYPE and art.source_id.startswith("MT_"):
+                type_suffix = art.source_id.rsplit("_", 1)[-1].strip()
+                if type_suffix:
+                    type_name = f"OAP_{type_suffix}"
+                    if not any(item.name == type_name for item in studio.project.types):
+                        studio.project.add_type(type_name)
+                    studio.project.bind(type_name, art.uid, VarCodeType.NONE, "")
         if added:
             self._adopt_identifiers(studio.project, [studio.project.articles[u] for u in added])
             self.touch()
