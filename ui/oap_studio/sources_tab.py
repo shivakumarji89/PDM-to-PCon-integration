@@ -38,12 +38,6 @@ class SourcesTab(StudioTab):
         bar.addWidget(self.source_status, 1)
         root.addLayout(bar)
 
-        self.repositories_table = make_table(["Repository", "State", "OCD manufacturers", "Metatype manufacturers",
-                                              "Metatype series", "Detail"], self, single=True, stretch_col=5)
-        self.repositories_table.setObjectName("repositories")
-        self.repositories_table.setMaximumHeight(110)
-        root.addWidget(self.repositories_table)
-
         split = QSplitter(Qt.Orientation.Vertical, self)
         root.addWidget(split, 1)
 
@@ -128,8 +122,8 @@ class SourcesTab(StudioTab):
         if self.auto_connect and not self._auto_tried and hub.config is not None and not hub.sources:
             self._auto_tried = True
             self.connect_sources()
-        elif hub.sources and hub.snapshot is not None and self.repositories_table.rowCount() == 0:
-            # another tab (Project) connected the repositories first: show what it read
+        elif hub.sources and hub.snapshot is not None:
+            # another tab (Project) connected the repositories first: refresh the repository choices.
             self._fill_repositories()
             self._fill_filters()
 
@@ -156,10 +150,8 @@ class SourcesTab(StudioTab):
         hub = self.session.hub
         snap = hub.snapshot
         infos = list(snap.repositories) if snap is not None else []
-        rows = [(r.label, r.state if not r.connected else "connected", ", ".join(r.ocd_manufacturers) or "-",
-                 ", ".join(r.metatype_manufacturers) or "-", len(r.metatype_series) or "-",
-                 r.status.detail or "; ".join(r.notes)) for r in infos]
-        fill_table(self.repositories_table, rows, [r.label for r in infos])
+        # Repository diagnostics remain available in the connection summary and snapshot;
+        # the per-repository diagnostics table is intentionally not part of the working UI.
         current = self.repository.currentData() if self.repository.count() else ""
         self.repository.blockSignals(True)
         self.repository.clear()
