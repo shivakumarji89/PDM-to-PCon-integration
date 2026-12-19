@@ -27,8 +27,6 @@ class SourcesTab(StudioTab):
         root = QVBoxLayout(self)
         root.setSpacing(theme.SPACE_2)
 
-        root.addWidget(self._build_available_group(), 1)
-
         browse = QGroupBox("Available articles", self)
         bl = QVBoxLayout(browse)
         filters = FilterBar(browse)
@@ -63,6 +61,7 @@ class SourcesTab(StudioTab):
         # One table handles browsing and project selection.
         self.available.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.available.customContextMenuRequested.connect(self._available_context_menu)
+        root.addWidget(browse, 1)
 
         self.repository.currentIndexChanged.connect(self._fill_filters)
         self.kind.currentIndexChanged.connect(self._fill_filters)
