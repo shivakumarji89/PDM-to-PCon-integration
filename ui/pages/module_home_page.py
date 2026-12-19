@@ -566,30 +566,19 @@ class ModuleHomePage(QWidget):
         # --- status strip ---------------------------------------------------
         strip = _StatusStrip()
 
-        # Active Repository is the parent concept; HM and Knoll are the two
-        # independent manufacturer workspaces nested beneath it.
-        self._repository_status = _StatusItem(
-            "folder", "Repository location", "Not linked", icon_size=22, font_size=11, show_value=True
-        )
-        self._repository_status.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._repository_status.clicked.connect(lambda _label: self._choose_workspace_location())
-        self._repository_status.setToolTip("Click to link or change the workspace folder.")
+        # Keep only the compact manufacturer entries; repository locations
+        # remain configurable through each entry's click action.
         self._hm_repository_status = _CompactRepositoryStatus("HM")
         self._knoll_repository_status = _CompactRepositoryStatus("Knoll")
         self._hm_repository_status.clicked.connect(self._choose_manufacturer_repository)
         self._knoll_repository_status.clicked.connect(self._choose_manufacturer_repository)
         self._active_repository_group = QWidget()
-        repository_group_layout = QVBoxLayout(self._active_repository_group)
-        repository_group_layout.setContentsMargins(0, 0, 0, 0)
-        repository_group_layout.setSpacing(3)
-        repository_group_layout.addWidget(self._repository_status)
-        manufacturer_row = QHBoxLayout()
-        manufacturer_row.setContentsMargins(42, 0, 0, 0)
+        manufacturer_row = QHBoxLayout(self._active_repository_group)
+        manufacturer_row.setContentsMargins(0, 0, 0, 0)
         manufacturer_row.setSpacing(16)
         manufacturer_row.addWidget(self._hm_repository_status)
         manufacturer_row.addWidget(self._knoll_repository_status)
         manufacturer_row.addStretch(1)
-        repository_group_layout.addLayout(manufacturer_row)
 
         self._pdm_status = _StatusItem("database", "PDM Database", "Not checked")
         self._pdm_controls = QWidget()
@@ -802,7 +791,6 @@ class ModuleHomePage(QWidget):
             else:
                 self._pdm_status.set_value("Not verified", f"{label} · Not verified")
                 self._pdm_status.setToolTip(f"{preset} · connection not yet verified")
-            self._refresh_repository_status(config, context)
             self._refresh_manufacturer_repository_status(config)
         imported = getattr(context, "mdb_import_snapshot", None)
         self._mdb_status.set_value(
