@@ -112,6 +112,10 @@ class OapStudioPage(BasePage):
         self.generation_tab = GenerationTab(s, self)
         self._tabs = [self.sources_tab, self.types_tab, self.design_tab, self.assets_tab, self.validation_tab,
                       self.generation_tab]
+        # OAP sections use the exact same centralized content spacing and
+        # titled-card treatment as the other Workbench workflow pages.
+        for tab in self._tabs:
+            BasePage.normalize_content_subtree(tab)
         for tab, title in zip(self._tabs, ("1 Source articles", "2 Types", "3 Design", "4 Assets", "5 Validation",
                                            "6 Generation")):
             self.tabs.addTab(tab, title)
