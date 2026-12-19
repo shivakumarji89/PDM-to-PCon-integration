@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtWidgets import QVBoxLayout,  QApplication, QGroupBox
+from PySide6.QtWidgets import QApplication, QGroupBox
 
 from core.modules import WorkbenchModule
 from ui.components.action_row import ActionRow
@@ -138,18 +138,21 @@ def test_filter_bar_wraps_instead_of_widening_and_search_fills_the_row():
 
 
 
-def test_design_uses_vertical_nested_subworkflow_instead_of_tabs(window):
-    from PySide6.QtWidgets import QStackedWidget, QTabWidget
+def test_design_subworkflow_uses_shared_left_sidebar(window):
+    from PySide6.QtWidgets import QStackedWidget
     design = window._oap_studio_page.design_tab
     assert isinstance(design.sections, QStackedWidget)
-    assert not design.findChildren(QTabWidget)
-    assert [button.text() for button in design.section_nav.buttons] == [
+    assert not hasattr(design, "section_nav")
+    subnav = window._sidebar.nav.subnav("design")
+    assert subnav is not None
+    assert [button.text() for button in subnav.buttons] == [
         "Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects"
     ]
-    assert design.section_nav.layout().direction() == QVBoxLayout.Direction.TopToBottom
+    window._on_oap_sidebar_selected("design")
+    assert subnav.isVisible()
     assert design.sections.currentIndex() == 0
-    design.section_nav.buttons[3].click()
+    subnav.buttons[3].click()
     assert design.sections.currentIndex() == 3
-    assert design.section_nav.selected_index == 3
+    assert subnav.selected_index == 3
     design.sections.setCurrentIndex(5)
-    assert design.section_nav.selected_index == 5
+    assert subnav.selected_index == 5
