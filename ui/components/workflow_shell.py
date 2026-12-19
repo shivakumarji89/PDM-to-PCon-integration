@@ -568,6 +568,7 @@ class WorkflowSidebar(QWidget):
         col.addWidget(scroll, 1)
         col.addWidget(self.tips)
         self._manager = None
+        self._static_navigation = False
         self._items: dict = {}
         self.nav.step_clicked.connect(self._on_step_clicked)
         self.nav.subsection_selected.connect(self.subsection_selected)
@@ -676,6 +677,7 @@ class WorkflowSidebar(QWidget):
         manager.step_changed.connect(lambda *_: self.render())
 
     def set_module(self, title: str, description: str, items) -> None:
+        self._static_navigation = False
         items = list(items)
         self._items = {item.step: item for item in items}
         self.identity.set_module(title, description)
@@ -684,7 +686,7 @@ class WorkflowSidebar(QWidget):
 
     def set_static_module(self, title: str, description: str, items, active_step=None) -> None:
         """Use the shared sidebar for modules whose sections are page-local, not PDM workflows."""
-        self._manager = None
+        self._static_navigation = True
         items = list(items)
         self._items = {item.step: item for item in items}
         self.identity.set_module(title, description)
@@ -692,7 +694,7 @@ class WorkflowSidebar(QWidget):
         self.set_static_selection(active_step if active_step is not None else (items[0].step if items else None))
 
     def set_static_selection(self, step) -> None:
-        if self._manager is not None:
+        if not self._static_navigation:
             return
         for key in self._items:
             self.nav.set_state(key, "current" if key == step else "not_started")
@@ -700,13 +702,13 @@ class WorkflowSidebar(QWidget):
     def _on_step_clicked(self, step) -> None:
         # Workflow modules delegate readiness to the manager; page-local modules
         # receive the selection and own only their section content.
-        if self._manager is not None:
-            self._manager.jump_to(step)
-        else:
+        if self._static_navigation:
             self.step_selected.emit(step)
+        elif self._manager is not None:
+            self._manager.jump_to(step)
 
     def render(self) -> None:
-        if self._manager is None or not self._items:
+        if self._static_navigation or self._manager is None or not self._items:
             return
         current = self._manager.current_step()
         for step in self._items:
