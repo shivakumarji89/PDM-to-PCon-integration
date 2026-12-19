@@ -135,15 +135,12 @@ class SourcesTab(StudioTab):
 
     def _connected(self, notes) -> None:
         hub = self.session.hub
-        parts = []
-        if hub.ocd is not None:
-            parts.append(f"OCD: {len(hub.ocd.program_names())} program(s), {len(hub.ocd.manufacturers())} manufacturer(s)")
-        if hub.metatype is not None:
-            parts.append(f"Metatype: {len(hub.metatype_series())} series")
-        parts += list(notes)
+        # Repository inventory totals are already shown on the Dashboard.
+        # Keep this workflow header for actionable connection diagnostics only.
+        parts = list(notes)
         if hub.snapshot is not None:
             parts += list(hub.snapshot.warnings)
-        self.source_status.setText("; ".join(parts) if parts else "No source could be opened.")
+        self.source_status.setText("; ".join(parts) if parts else "Repositories connected.")
         self._fill_repositories()
         self._fill_filters()
         self.changed.emit()
