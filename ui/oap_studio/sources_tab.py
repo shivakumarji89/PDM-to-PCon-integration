@@ -27,8 +27,7 @@ class SourcesTab(StudioTab):
         root = QVBoxLayout(self)
         root.setSpacing(theme.SPACE_2)
 
-        split = QSplitter(Qt.Orientation.Vertical, self)
-        root.addWidget(split, 1)
+        root.addWidget(self._build_available_group(), 1)
 
         browse = QGroupBox("Available articles", self)
         bl = QVBoxLayout(browse)
@@ -55,28 +54,15 @@ class SourcesTab(StudioTab):
         filters.add_control(self.load_button)
         filters.add_search(self.search)
         bl.addWidget(filters)
-        self.available = make_table(["Source", "Manufacturer", "Series", "Identifier", "Label", "In project", "Covers"],
+        self.available = make_table(["Select", "Source", "Manufacturer", "Series", "Identifier", "Label", "In project", "Covers"],
                                     self, single=False, stretch_col=4)
         self.available.setToolTip("OCD: identifier = article number. Metatype: identifier = go_articles.id "
                                   "(one Metatype can cover several article numbers).")
         self.available.setObjectName("availableArticles")
         bl.addWidget(self.available, 1)
-        # Article actions are available from the table context menu to maximize
-        # the vertical space available for browsing results.
+        # One table handles browsing and project selection.
         self.available.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.available.customContextMenuRequested.connect(self._available_context_menu)
-        split.addWidget(browse)
-
-        chosen = QGroupBox("Articles in the project", self)
-        cl = QVBoxLayout(chosen)
-        self.project_table = make_table(["Source", "Manufacturer", "Series", "Identifier", "Label", "Covers",
-                                         "Source status", "Conflicts", "Select"], self, single=False, stretch_col=4)
-        self.project_table.setObjectName("projectArticles")
-        cl.addWidget(self.project_table, 1)
-        # Use explicit row checkboxes for project actions, matching Product Studio.
-        self.project_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.project_table.customContextMenuRequested.connect(self._project_context_menu)
-        split.addWidget(chosen)
 
         self.repository.currentIndexChanged.connect(self._fill_filters)
         self.kind.currentIndexChanged.connect(self._fill_filters)
