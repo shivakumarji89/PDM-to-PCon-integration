@@ -57,7 +57,8 @@ def normalize_workflow_sections(root: QWidget) -> None:
     for section in sections:
         layout = section.layout()
         if layout is not None:
-            standard_layout(layout, "section")
+            standard_layout(layout, "card")
+        section.setStyleSheet(group_box_qss())
 
     cards = [
         frame for frame in root.findChildren(QFrame)
@@ -69,6 +70,20 @@ def normalize_workflow_sections(root: QWidget) -> None:
         layout = card.layout()
         if layout is not None:
             standard_layout(layout, "card")
+
+
+def group_box_qss() -> str:
+    """Shared card surface for titled workflow sections built with QGroupBox."""
+    return (
+        f"QGroupBox {{ background: {theme.WB_SURFACE}; "
+        f"border: 1px solid {theme.WB_BORDER}; border-radius: {theme.RADIUS_LG}px; "
+        f"margin-top: 10px; padding: {theme.CARD_PADDING_Y}px {theme.CARD_PADDING_X}px "
+        f"{theme.CARD_PADDING_Y}px {theme.CARD_PADDING_X}px; "
+        f"color: {theme.WB_NAVY}; font-family: '{theme.FONT_FAMILY}'; "
+        f"font-size: {theme._ROLES['wf_card_title'][0]}px; font-weight: 600; }}"
+        f"QGroupBox::title {{ subcontrol-origin: margin; left: 12px; "
+        f"padding: 0 5px; color: {theme.WB_NAVY}; }}"
+    )
 
 
 def style_workspace_container(frame: QFrame) -> None:
