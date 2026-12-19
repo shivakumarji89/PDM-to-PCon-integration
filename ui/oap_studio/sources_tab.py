@@ -163,29 +163,52 @@ class SourcesTab(StudioTab):
         current = self.repository.currentData() if self.repository.count() else ""
         self.repository.blockSignals(True)
         self.repository.clear()
-        self.repository.addItem("(all repositories)", "")
         for r in infos:
             self.repository.addItem(r.label + ("" if r.connected else f" - {r.state}"), r.label)
-        self.repository.setCurrentIndex(max(0, self.repository.findData(current or "")))
+        if self.repository.count():
+            index = self.repository.findData(current) if current else -1
+            self.repository.setCurrentIndex(index if index >= 0 else 0)
         self.repository.blockSignals(False)
+
+    @staticmethod
+    def _manufacturer_for_repository(repository: str, manufacturers: list[str]) -> str:
+        """Choose the manufacturer belonging to the active HM/Knoll repository, without user selection."""
+        if not manufacturers:
+            return ""
+        repo_key = "".join(ch for ch in repository.casefold() if ch.isalnum())
+        # Prefer an explicit repository/manufacturer identity match (e.g. HM -> HM, Knoll -> KNOLL).
+        matches = [m for m in manufacturers
+                   if "".join(ch for ch in m.casefold() if ch.isalnum()) in repo_key
+                   or repo_key in "".join(ch for ch in m.casefold() if ch.isalnum())]
+        if len(matches) == 1:
+            return matches[0]
+        # A repository with exactly one manufacturer is unambiguous even when its internal ID differs.
+        return manufacturers[0] if len(manufacturers) == 1 else ""
 
     def _fill_filters(self) -> None:
         hub = self.session.hub
         kind = SourceKind(self.kind.currentData())
         repo = self.repository.currentData() or ""
         self.manufacturer.clear()
+        self.manufacturer.setEnabled(False)
         self.series.clear()
         self._series_roots.clear()
         if kind is SourceKind.OCD and hub.ocd is not None:
             known = set(hub.ocd.manufacturers())
             mans = [m for m in hub.ocd_manufacturers(repo) if m in known] if repo else sorted(known, key=str.lower)
-            for m in mans:
-                self.manufacturer.addItem(m, m)
+            manufacturer = self._manufacturer_for_repository(repo, mans)
+            if manufacturer:
+                self.manufacturer.addItem(manufacturer, manufacturer)
+            else:
+                self.manufacturer.addItem("(repository manufacturer)", "")
             self._fill_series()
         elif kind is SourceKind.METATYPE and hub.metatype is not None:
-            self.manufacturer.addItem("(from data)", "")
-            for m in (hub.metatype_manufacturers(repo) if hasattr(hub, "metatype_manufacturers") else []):
-                self.manufacturer.addItem(m, m)
+            mans = hub.metatype_manufacturers(repo) if hasattr(hub, "metatype_manufacturers") else []
+            manufacturer = self._manufacturer_for_repository(repo, mans)
+            if manufacturer:
+                self.manufacturer.addItem(manufacturer, manufacturer)
+            else:
+                self.manufacturer.addItem("(repository manufacturer)", "")
             entries = hub.metatype_series_entries(repo) if repo else None
             if entries is None:
                 for s in hub.metatype_series():
