@@ -10,6 +10,7 @@ from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, 
 from services.oap_studio import design_actions as da
 from services.oap_studio import design_edit as de
 from ui.components.action_row import ActionRow
+from ui.components.workflow_styles import standard_layout
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
                                   selected_row, show_error)
 from ui.oap_studio.tabs import StudioTab
@@ -23,6 +24,7 @@ class DesignTab(StudioTab):
     def __init__(self, session, parent=None) -> None:
         super().__init__(session, parent)
         root = QVBoxLayout(self)
+        standard_layout(root, "section")
         # The shared Workbench sidebar owns Design's nested navigation,
         # matching Product Studio. This page contains only the editor stack.
         self.sections = QStackedWidget(self)
@@ -75,10 +77,12 @@ class DesignTab(StudioTab):
     def _build_interactors(self) -> None:
         page = QWidget(self)
         layout = QVBoxLayout(page)
+        standard_layout(layout, "section")
         split = QSplitter(Qt.Orientation.Horizontal, page)
         layout.addWidget(split, 1)
         left = QGroupBox("Interactors", page)
         ll = QVBoxLayout(left)
+        standard_layout(ll, "card")
         self.ia_table = make_table(["Interactor", "Symbol", "Size", "Condition", "Types"], page, stretch_col=3)
         self.ia_table.setObjectName("interactorTable")
         self.ia_table.itemSelectionChanged.connect(self._fill_ia_detail)
@@ -92,6 +96,7 @@ class DesignTab(StudioTab):
 
         right = QGroupBox("Selected interactor", page)
         rl = QVBoxLayout(right)
+        standard_layout(rl, "card")
         self.ia_actions = make_table(["Action", "Kind", "Parameter", "Condition"], page, stretch_col=3)
         self.ia_actions.setObjectName("interactorActions")
         rl.addWidget(self.ia_actions, 1)
@@ -309,6 +314,7 @@ class DesignTab(StudioTab):
     def _build_actions(self) -> None:
         page = QWidget(self)
         layout = QVBoxLayout(page)
+        standard_layout(layout, "section")
         layout.addWidget(caption("All actions of the design. An action can be used by several interactors and "
                                  "choice items; it can only be deleted when nothing uses it.", page))
         self.action_table = make_table(["Action", "Kind", "Parameter", "Objects", "Condition", "Used by"], page,
@@ -365,8 +371,10 @@ class DesignTab(StudioTab):
     def _build_choices(self) -> None:
         page = QWidget(self)
         layout = QHBoxLayout(page)
+        standard_layout(layout, "section")
         left = QGroupBox("Choice lists", page)
         ll = QVBoxLayout(left)
+        standard_layout(ll, "card")
         self.choice_table = make_table(["Choice", "Title", "View"], page, stretch_col=1)
         self.choice_table.setObjectName("choiceTable")
         self.choice_table.itemSelectionChanged.connect(self._fill_choice_items)
@@ -376,6 +384,7 @@ class DesignTab(StudioTab):
         layout.addWidget(left, 1)
         right = QGroupBox("Items", page)
         rl = QVBoxLayout(right)
+        standard_layout(rl, "card")
         self.item_table = make_table(["#", "Action", "Text", "Image", "Condition"], page, stretch_col=1)
         self.item_table.setObjectName("choiceItems")
         self._set_context_menu(self.item_table, [("Remove item", self.remove_choice_item)])
@@ -451,6 +460,7 @@ class DesignTab(StudioTab):
     def _build_texts(self) -> None:
         page = QWidget(self)
         layout = QVBoxLayout(page)
+        standard_layout(layout, "section")
         layout.addWidget(caption("Double-click a cell to enter or change a translation. A missing translation is "
                                  "written as the text id itself and reported as a warning.", page))
         self.text_table = make_table(["Text id"], page, stretch_col=0)
