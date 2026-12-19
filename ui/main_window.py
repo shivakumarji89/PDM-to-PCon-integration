@@ -619,7 +619,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
 
     def _show_oap_studio(self, module: WorkbenchModule) -> None:
-        """MK OAP Studio has no PDM-backed workflow steps: it owns one self-contained page (read-only sources)."""
+        """Show OAP's page-local sections inside the shared Workbench shell."""
+        from types import SimpleNamespace
+
         if self._oap_studio_page is None:
             page = OapStudioPage(self._context, self)
             page.back_requested.connect(self._request_module_home)
@@ -628,12 +630,52 @@ class MainWindow(QMainWindow):
             self.register_file_operations(WorkbenchModule.OAP_STUDIO, page.file_operations)
             self._stack.addWidget(page)
             self._oap_studio_page = page
-        self._apply_shell_chrome(module, [])
-        self._left_panel.hide()
+
+        # Reuse the same app header, left panel, sidebar card, page viewport,
+        # splitter and theme as Product Studio. The sidebar supports page-local
+        # section keys, so OAP does not need fake PDM workflow steps.
+        self._apply_shell_chrome(module, [WorkflowStep.PRODUCT])
+        items = [
+            SimpleNamespace(step="sources", title="Source articles",
+                            description="Select OCD and Metatype source articles."),
+            SimpleNamespace(step="types", title="Types",
+                            description="Configure OAP types and their source mappings."),
+            SimpleNamespace(step="design", title="Design",
+                            description="Configure OAP interactors, actions and text."),
+            SimpleNamespace(step="assets", title="Assets",
+                            description="Manage images and other OAP assets."),
+            SimpleNamespace(step="validation", title="Validation",
+                            description="Review validation findings and resolve issues."),
+            SimpleNamespace(step="generation", title="Generation",
+                            description="Generate and inspect OAP 1.6 packages."),
+        ]
+        self._sidebar.set_static_module(
+            module_title(module),
+            next((item.description for item in MODULE_ITEMS if item.module == module), ""),
+            items,
+            "sources",
+        )
+        if not getattr(self, "_oap_sidebar_connected", False):
+            self._sidebar.step_selected.connect(self._on_oap_sidebar_selected)
+            self._oap_sidebar_connected = True
+
+        self._left_panel.show()
+        self._sidebar.show()
         self._nav_footer.hide()
+        self._assistant_dock.hide()
+        self._activity_dock.hide()
+        self._toggle_navigator_action.setEnabled(True)
+        self._toggle_navigator_action.setChecked(True)
         self._oap_studio_page.show()
         self._stack.setCurrentWidget(self._oap_studio_page)
         self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
+
+    def _on_oap_sidebar_selected(self, section: str) -> None:
+        """Route shared sidebar selection to the existing OAP content stack."""
+        if self._oap_studio_page is None:
+            return
+        self._oap_studio_page.select_section(section)
+        self._sidebar.set_static_selection(section)
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
