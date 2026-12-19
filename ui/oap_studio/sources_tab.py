@@ -55,8 +55,8 @@ class SourcesTab(StudioTab):
         filters.add_control(self.load_button)
         filters.add_search(self.search)
         bl.addWidget(filters)
-        self.available = make_table(["Select", "Source", "Manufacturer", "Series", "Identifier", "Label", "In project", "Covers"],
-                                    self, single=False, stretch_col=4)
+        self.available = make_table(["", "Article Identifier", "In project", "Covers"],
+                                    self, single=False, stretch_col=1)
         self.available.setToolTip("OCD: identifier = article number. Metatype: identifier = go_articles.id "
                                   "(one Metatype can cover several article numbers).")
         self.available.setObjectName("availableArticles")
@@ -215,10 +215,9 @@ class SourcesTab(StudioTab):
             if text and text not in ident.casefold() and text not in sa.label.casefold():
                 continue
             k = sa.key
-            rows.append(("", k.kind.value.upper() if k.kind is SourceKind.OCD else "Metatype",
-                         k.manufacturer, k.series, ident, sa.label,
-                         "yes" if any(key_fields(k) == key_fields(x) and k.kind is x.kind
-                                      for x in in_project) else "",
+            rows.append(("", ident,
+                         "✓" if any(key_fields(k) == key_fields(x) and k.kind is x.kind
+                                    for x in in_project) else "—",
                          ", ".join(sorted(sa.covered_article_nrs)[:4]) + (" …" if len(sa.covered_article_nrs) > 4 else "")))
             data.append(sa)
         fill_table(self.available, rows, data)
