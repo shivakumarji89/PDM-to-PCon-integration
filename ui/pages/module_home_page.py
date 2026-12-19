@@ -716,7 +716,7 @@ class ModuleHomePage(QWidget):
             "Knoll": getattr(config, "knoll_repository_workspace", ""),
         }
         scanner = MetatypeRepositoryScanner()
-        for label, item in items.items():
+        for label in ("HM", "Knoll"):
             status = check_location(workspaces.get(label, ""))
             if status.connected:
                 root = metatype_roots.get(label, "")
