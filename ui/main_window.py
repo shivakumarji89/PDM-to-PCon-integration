@@ -700,6 +700,8 @@ class MainWindow(QMainWindow):
         if 0 <= index < len(keys) and self._active_module == WorkbenchModule.OAP_STUDIO:
             self._sidebar.set_static_selection(keys[index])
             self._set_oap_sidebar_tip(keys[index])
+            if self._oap_studio_page is not None:
+                self._oap_studio_page.select_section(keys[index])
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
