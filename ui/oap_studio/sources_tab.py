@@ -205,83 +205,74 @@ class SourcesTab(StudioTab):
             if text and text not in ident.casefold() and text not in sa.label.casefold():
                 continue
             k = sa.key
-            rows.append((k.kind.value.upper() if k.kind is SourceKind.OCD else "Metatype", k.manufacturer, k.series,
-                         ident, sa.label, "yes" if any(key_fields(k) == key_fields(x) and k.kind is x.kind
-                                                        for x in in_project) else "",
+            rows.append(("", k.kind.value.upper() if k.kind is SourceKind.OCD else "Metatype",
+                         k.manufacturer, k.series, ident, sa.label,
+                         "yes" if any(key_fields(k) == key_fields(x) and k.kind is x.kind
+                                      for x in in_project) else "",
                          ", ".join(sorted(sa.covered_article_nrs)[:4]) + (" …" if len(sa.covered_article_nrs) > 4 else "")))
             data.append(sa)
         fill_table(self.available, rows, data)
+        for row, article in enumerate(data):
+            checkbox = QTableWidgetItem()
+            checkbox.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            checkbox.setCheckState(Qt.CheckState.Unchecked)
+            checkbox.setData(Qt.ItemDataRole.UserRole, article)
+            self.available.setItem(row, 0, checkbox)
+
+    def _checked_available_articles(self) -> list:
+        return [self.available.item(row, 0).data(Qt.ItemDataRole.UserRole)
+                for row in range(self.available.rowCount())
+                if self.available.item(row, 0) is not None
+                and self.available.item(row, 0).checkState() == Qt.CheckState.Checked]
 
     def _available_context_menu(self, position) -> None:
-        """Show the add action on right-click without reserving a toolbar row."""
         item = self.available.itemAt(position)
-        if item is not None:
-            row = item.row()
-            selected_rows = {index.row() for index in self.available.selectionModel().selectedRows()}
-            if row not in selected_rows:
-                self.available.clearSelection()
-                self.available.selectRow(row)
-
         menu = QMenu(self.available)
-        add_action = menu.addAction("Add selected to project")
+        add_action = menu.addAction("Add checked articles to project")
+        remove_action = menu.addAction("Remove checked articles from project")
+        check_action = menu.addAction("Check project articles against sources")
+        links_action = menu.addAction("View relationships for this article")
+        links_action.setEnabled(item is not None)
         chosen = menu.exec(self.available.viewport().mapToGlobal(position))
         if chosen is add_action:
             self.add_selected()
-
-    def add_selected(self) -> None:
-        if not self.session.is_open:
-            show_error(self, "Create or open a project first.")
-            return
-        rows = sorted({i.row() for i in self.available.selectionModel().selectedRows()})
-        picked = [self.available.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in rows]
-        if not picked:
-            show_error(self, "Select one or more articles in the list.")
-            return
-        self.run_background("Reading article properties…", lambda progress: self.session.resolve_full(picked),
-                            self._resolved)
-
-    def _resolved(self, full) -> None:
-        added, skipped = self.session.add_articles(full, resolved=True)
-        self.changed.emit()
-
-    # -- project articles -------------------------------------------------------------------------
-    def _checked_project_rows(self) -> list[int]:
-        return [row for row in range(self.project_table.rowCount())
-                if self.project_table.item(row, self.project_table.columnCount() - 1) is not None
-                and self.project_table.item(row, self.project_table.columnCount() - 1).checkState()
-                == Qt.CheckState.Checked]
-
-    def _project_context_menu(self, position) -> None:
-        """Show actions for checked project articles without a permanent action row."""
-        item = self.project_table.itemAt(position)
-        menu = QMenu(self.project_table)
-        remove_action = menu.addAction("Remove checked articles")
-        check_action = menu.addAction("Check all against sources")
-        menu.addSeparator()
-        links_action = menu.addAction("View relationships for this article")
-        links_action.setEnabled(item is not None)
-        chosen = menu.exec(self.project_table.viewport().mapToGlobal(position))
-        if chosen is remove_action:
+        elif chosen is remove_action:
             self.remove_selected()
         elif chosen is check_action:
             self.check_sources()
         elif chosen is links_action and item is not None:
             self._show_relationships(item.row())
 
+    def add_selected(self) -> None:
+        if not self.session.is_open:
+            show_error(self, "Create or open a project first.")
+            return
+        picked = self._checked_available_articles()
+        if not picked:
+            show_error(self, "Check one or more articles in Available Articles.")
+            return
+        self.run_background("Reading article properties…", lambda progress: self.session.resolve_full(picked),
+                            self._resolved)
+
     def remove_selected(self) -> None:
-        rows = sorted(self._checked_project_rows(), reverse=True)
-        uids = [self.project_table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in rows]
+        if not self.session.is_open:
+            return
+        checked = self._checked_available_articles()
+        project_by_key = {article.key: article.uid for article in self.session.studio.project.articles.values()}
+        uids = [project_by_key[article.key] for article in checked if article.key in project_by_key]
         if not uids:
-            show_error(self, "Select the articles to remove.")
+            show_error(self, "Check one or more articles that are already in the project.")
             return
         for uid in uids:
-            if not guarded(self, lambda u=uid: self.session.remove_article(u)):
+            if not guarded(self, lambda value=uid: self.session.remove_article(value)):
                 return
         self.changed.emit()
 
+    def _resolved(self, full) -> None:
+        added, skipped = self.session.add_articles(full, resolved=True)
+        self.changed.emit()
+
     def check_after_open(self) -> None:
-        """After a saved project was opened: compare its articles with the sources when they are connected. Never
-        changes the project; with no source connected the saved articles stay and are reported as unavailable."""
         self._status = {}
         if self.session.is_open and self.session.hub.sources and self.session.studio.project.articles:
             self.check_sources(quiet=True)
@@ -302,63 +293,36 @@ class SourcesTab(StudioTab):
 
     def _checked(self, status) -> None:
         self._status = dict(status)
-        self.refresh()
+        self._apply_filter()
 
     def _show_relationships(self, row: int) -> None:
-        """Show relationship diagnostics on demand instead of reserving a panel."""
-        data = self.project_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-        art = self.session.studio.project.articles.get(data) if self.session.is_open else None
-        if art is None:
+        checkbox = self.available.item(row, 0)
+        article = checkbox.data(Qt.ItemDataRole.UserRole) if checkbox else None
+        if article is None:
             return
         try:
-            links = self.session.links_for(art.key, art.covered_article_nrs)
-            head = "/".join(key_fields(art.key))
-            lines = [f"{'OCD' if art.key.kind is SourceKind.OCD else 'Metatype'} {head}"]
-            shown, same = [], 0
-            for link in links:
-                if link.relation == "same-article":
-                    same += 1
-                    if same > 10:
-                        continue
-                shown.append(link)
-            lines += [f"  - {link.text}" + (f"  [{link.basis}]" if link.basis else "") for link in shown]
-            if same > 10:
-                lines.append(f"  - … and {same - 10} more related record(s)")
-            QMessageBox.information(self, "Article relationships", "\n".join(lines))
-        except Exception as exc:  # noqa: BLE001 - shown, not fatal
+            links = self.session.links_for(article.key, article.covered_article_nrs)
+            head = "/".join(key_fields(article.key))
+            lines = [f"{'OCD' if article.key.kind is SourceKind.OCD else 'Metatype'} {head}"]
+            lines.extend(f"  - {link.text}" + (f"  [{link.basis}]" if link.basis else "") for link in links)
+            QMessageBox.information(self, "Article relationships", "\\n".join(lines))
+        except Exception as exc:
             QMessageBox.warning(self, "Article relationships", f"Relationships could not be read: {exc}")
 
     def navigate(self, where) -> bool:
-        for w in where:
-            if w.startswith("article:"):
-                uid = w[8:]
-                for r in range(self.project_table.rowCount()):
-                    if str(self.project_table.item(r, 0).data(Qt.ItemDataRole.UserRole)) == uid:
-                        self.project_table.selectRow(r)
-                        return True
+        for target in where:
+            if target.startswith("article:") and self.session.is_open:
+                uid = target[8:]
+                article = next((a for a in self.session.studio.project.articles.values()
+                                if str(a.uid) == uid), None)
+                if article:
+                    for row in range(self.available.rowCount()):
+                        item = self.available.item(row, 0)
+                        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+                        if data is not None and data.key == article.key:
+                            self.available.selectRow(row)
+                            return True
         return False
 
     def refresh(self) -> None:
-        if not self.session.is_open:
-            fill_table(self.project_table, [])
-            return
-        project = self.session.studio.project
-        conflicts = self.session.article_conflicts()
-        rows, data = [], []
-        for art in sorted(project.articles.values(), key=lambda a: (a.source.value, a.manufacturer, a.series, a.source_id)):
-            st = self._status.get(art.uid)
-            rows.append(("OCD" if art.source is SourceKind.OCD else "Metatype", art.manufacturer, art.series,
-                         art.source_id, art.label, ", ".join(sorted(art.covered_article_nrs)[:6]) +
-                         (" …" if len(art.covered_article_nrs) > 6 else ""),
-                         st.value if st else ("not checked" if self.session.hub.sources.get(art.source) is not None
-                                              else "source not connected"),
-                         "; ".join(sorted({f.code for f in conflicts.get(art.uid, []) if f.blocking}))))
-            data.append(art.uid)
-        fill_table(self.project_table, rows, data)
-        for row in range(self.project_table.rowCount()):
-            item = QTableWidgetItem()
-            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Unchecked)
-            item.setToolTip("Check this article for project actions.")
-            self.project_table.setItem(row, self.project_table.columnCount() - 1, item)
         self._apply_filter()
