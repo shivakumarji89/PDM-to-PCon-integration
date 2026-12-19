@@ -1,6 +1,6 @@
 # MK OAP Studio — handover to the next session
 
-**Written:** 2026-12-19. **Next task: M2 (native OAP CSV generation). Do not start before reading this file.**
+**Written:** 2026-12-19. **M1 is COMMITTED: `6d78e970d6c0b582ab6e50b89f7a1ba7042d8870` — `feat(oap): implement OAP Studio foundation and M1 data model`** (33 files, 3566 insertions, 3 deletions; a second small docs commit may follow that only records this hash). **Next task: M2 (native OAP CSV generation). Do not start before reading this file.**
 Create OAP licence and the investigation resources expire **30 Dec 2026**: any golden material still missing must be collected before then (section 6).
 
 ## 1. Completed phases
@@ -77,12 +77,22 @@ Existing suites, same as baseline (not caused by OAP work):
 Not run: full suite (over the cap), application restart.
 Suggestion (not done): a repo-wide `tests/conftest.py` that makes `PDMRepository.get_connection` raise would remove the live-PDM race everywhere.
 
-## 8. Git state
+## 8. Git state (final)
 
-Nothing committed. Modified by OAP work: `core/modules.py`, `ui/pages/module_home_page.py`, `tests/test_modules.py`, `tests/test_module_home_page.py`, `tests/test_navigation_refresh.py`. New (untracked): `models/oap_studio/`, `services/oap_studio/`, `tests/oap_studio/`, `tests/test_oap_studio_*.py`, `docs/oap_studio/`, `tools/oap_investigation/`.
-The user's unrelated work-in-progress is preserved: `services/price_update_service.py`, `services/xocd_*.py`, `tests/test_article_relation_binding.py`, `tests/test_background_exports.py`, `tests/test_maintenance_snapshot_consistency.py`, `ui/main_window.py`, `ui/pages/articles_page.py`, `docs/03_Workflows/XOCD_Export_Parity.md`, `tests/test_xocd_*.py`, `tests/test_articles_base_length_selection.py`. Stage by explicit path only; never `git add -A`. Commit attribution line: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+M1 is committed as `6d78e970` (message above, with the `Co-Authored-By: Claude Sonnet 5.5` line). Committed: the five registration/test files (`core/modules.py`, `ui/pages/module_home_page.py`, `tests/test_modules.py`, `tests/test_module_home_page.py`, `tests/test_navigation_refresh.py`), `models/oap_studio/`, `services/oap_studio/`, `tests/oap_studio/`, `tests/test_oap_studio_*.py`, `docs/oap_studio/` (only `_local/.gitignore` from `_local`), `tools/oap_investigation/`. Staged by explicit path; no golden data, binaries, `.pyc`, csv or json inventories are in the commit.
+Re-verified before the commit: `tests/oap_studio` + registration + integration + modules + navigation + home page = **199 passed** (152 of them M1).
 
-## 9. Exact next task: M2 — native OAP CSV generation
+**Unrelated user work-in-progress, still uncommitted and untouched** (stage by explicit path only, never `git add -A`): modified `services/price_update_service.py`, `services/xocd_export_service.py`, `services/xocd_svn_service.py`, `tests/test_article_relation_binding.py`, `tests/test_background_exports.py`, `tests/test_maintenance_snapshot_consistency.py`, `ui/main_window.py`, `ui/pages/articles_page.py`; untracked `docs/03_Workflows/XOCD_Export_Parity.md`, `tests/test_xocd_*.py` (6 files), `tests/test_articles_base_length_selection.py`. Do not mix these into OAP commits. Attribution for future commits: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+
+**Outstanding technical gaps:** golden items not collected (PIM, SelectObj, attach areas, extra ActionChoice view types, real ebase build; licence ends 30 Dec 2026); M1 fingerprints identity+label only; Metatype coverage unknown; `MetatypeKey.metatype_id` semantics to be confirmed; no UI beyond the placeholder; tile title fit unchecked on a real display; full suite and app restart not run.
+
+## 8a. Rules the next session must preserve
+
+Clean-room (no decompiling, installation read-only, no licence bypass); no PDM connection and no import of `pdm_*`/`pyodbc`/writers in OAP code (enforced by `tests/oap_studio/test_sources.py`); OCD and Metatype services unmodified; source identity never merged; D1–D7 as in section 2; validator returns findings only; generation refuses when `ValidationReport.can_generate` is False; golden data stays in `C:\OAP_Investigation\golden\` (not in git, tests must skip when `OAP_GOLDEN_DIR` is unset); reuse M1 classes — do not duplicate models, allocators, adapters or validator.
+
+## 9. Exact next task: M2 — native OAP CSV generation (defined, NOT started)
+
+Scope: independent native generation of all 22 OAP 1.6 tables from an `OapProject`, then comparison with the golden references. **First task for the new session:** read this file, `golden_reference_inventory.md` and `phase_2_data_model_and_golden_strategy.md`, run `python -m pytest tests/oap_studio -q` (expect 152 passed), then create `services/oap_studio/oap_tables/` with the shared CSV writer (CRLF, `;`, quoting, NFC) and the first writer, `oap_type.csv`/`oap_article2type.csv`/`oap_metatype2type.csv`, tested against golden case `01_using_articles` and `02_using_metatypes`.
 
 1. Create `services/oap_studio/oap_tables/` with one writer per table (start with the 7-table core: Type, Article2Type, Metatype2Type, NumTripel, Text, Image, Languages; then interactors/actions; PropEdit trio last).
 2. Formatting rules from inventory sections 2–4: CRLF, `;` delimiter, CSV-quoting of `;` and `"`, NFC, ordering and banners as in the golden outputs, trailing-space padding of text ids as presentation only, `oap.inp_descr` generation.
