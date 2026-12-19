@@ -468,6 +468,25 @@ class WorkflowStepNav(QWidget):
         self._selected[step] = index
         self.subsection_selected.emit(step, index)
 
+    def set_subsections(self, step, sections) -> SubNavigationGroup:
+        """Create or replace indented navigation beneath an existing step."""
+        old = self._subnavs.pop(step, None)
+        if old is not None:
+            self._col.removeWidget(old)
+            old.hide()
+            old.setParent(None)
+            old.deleteLater()
+        row = self._rows.get(step)
+        if row is None:
+            raise KeyError(f"Unknown workflow step: {step!r}")
+        group = SubNavigationGroup(sections, self)
+        group.select(self._selected.get(step, 0))
+        group.selected.connect(lambda idx, key=step: self._on_subsection(key, idx))
+        group.hide()
+        self._col.insertWidget(self._col.indexOf(row) + 1, group)
+        self._subnavs[step] = group
+        return group
+
     def subnav(self, step) -> SubNavigationGroup | None:
         return self._subnavs.get(step)
 
@@ -698,6 +717,10 @@ class WorkflowSidebar(QWidget):
         """Show module guidance in the same shared bottom tips card."""
         if self._static_navigation:
             self.tips.set_tip(text)
+
+    def set_static_subsections(self, step, sections):
+        """Add Product-style nested navigation beneath a page-local module step."""
+        return self.nav.set_subsections(step, sections)
 
     def set_static_selection(self, step) -> None:
         if not self._static_navigation:
