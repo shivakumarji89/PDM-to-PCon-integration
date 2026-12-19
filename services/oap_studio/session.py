@@ -287,6 +287,13 @@ class StudioSession:
         self._need().project.add_alias(entry)
         self.touch()
 
+    def update_alias(self, index: int, entry: AliasEntry) -> None:
+        p = self._need().project
+        if not (0 <= index < len(p.aliases)):
+            raise SessionError("That alias no longer exists.")
+        p.aliases[index] = entry
+        self.touch()
+
     def remove_alias(self, index: int) -> None:
         p = self._need().project
         if 0 <= index < len(p.aliases):
