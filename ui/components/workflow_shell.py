@@ -535,6 +535,7 @@ class WorkflowTipsCard(Card):
 
 class WorkflowSidebar(QWidget):
     subsection_selected = Signal(object, int)
+    step_selected = Signal(object)
     """Module identity + vertical workflow steps + tips, bound to the manager.
 
     Painted as one white rounded card with a faint corner tint (no images)."""
@@ -681,10 +682,28 @@ class WorkflowSidebar(QWidget):
         self.nav.set_steps(items)
         self.render()
 
+    def set_static_module(self, title: str, description: str, items, active_step=None) -> None:
+        """Use the shared sidebar for modules whose sections are page-local, not PDM workflows."""
+        self._manager = None
+        items = list(items)
+        self._items = {item.step: item for item in items}
+        self.identity.set_module(title, description)
+        self.nav.set_steps(items)
+        self.set_static_selection(active_step if active_step is not None else (items[0].step if items else None))
+
+    def set_static_selection(self, step) -> None:
+        if self._manager is not None:
+            return
+        for key in self._items:
+            self.nav.set_state(key, "current" if key == step else "not_started")
+
     def _on_step_clicked(self, step) -> None:
-        # Navigation and readiness rules stay entirely in the manager.
+        # Workflow modules delegate readiness to the manager; page-local modules
+        # receive the selection and own only their section content.
         if self._manager is not None:
             self._manager.jump_to(step)
+        else:
+            self.step_selected.emit(step)
 
     def render(self) -> None:
         if self._manager is None or not self._items:
