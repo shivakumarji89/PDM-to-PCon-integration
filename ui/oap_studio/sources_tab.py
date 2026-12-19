@@ -32,11 +32,8 @@ class SourcesTab(StudioTab):
                                           "Connect the configured repositories and re-read their OCD and Metatype "
                                           "data (read-only). Use it after the repositories changed.",
                                           self.connect_sources, "sourcesConnect")
-        self.source_status = QLabel("Sources are not connected.", self)
-        self.source_status.setObjectName("sourcesStatus")
-        self.source_status.setWordWrap(True)
         bar.addWidget(self.connect_button)
-        bar.addWidget(self.source_status, 1)
+        bar.addStretch(1)
         root.addLayout(bar)
 
         split = QSplitter(Qt.Orientation.Vertical, self)
@@ -131,12 +128,8 @@ class SourcesTab(StudioTab):
 
     def _connected(self, notes) -> None:
         hub = self.session.hub
-        # Repository inventory totals are already shown on the Dashboard.
-        # Keep this workflow header for actionable connection diagnostics only.
-        parts = list(notes)
-        if hub.snapshot is not None:
-            parts += list(hub.snapshot.warnings)
-        self.source_status.setText("; ".join(parts) if parts else "Repositories connected.")
+        # Connection state and repository inventory are available on the Dashboard.
+        # Keep the Sources toolbar focused on the connect / refresh action.
         self._fill_repositories()
         self._fill_filters()
         self.changed.emit()
