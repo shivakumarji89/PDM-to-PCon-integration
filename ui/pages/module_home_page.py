@@ -575,7 +575,13 @@ class ModuleHomePage(QWidget):
         self._active_repository_group = QWidget()
         manufacturer_row = QHBoxLayout(self._active_repository_group)
         manufacturer_row.setContentsMargins(0, 0, 0, 0)
-        manufacturer_row.setSpacing(16)
+        manufacturer_row.setSpacing(10)
+        repository_heading = QLabel("Repository", self._active_repository_group)
+        repository_heading.setStyleSheet(
+            f"color:{_INK}; font-size:10px; font-weight:700; background:transparent;"
+        )
+        manufacturer_row.addWidget(repository_heading)
+        manufacturer_row.addSpacing(4)
         manufacturer_row.addWidget(self._hm_repository_status)
         manufacturer_row.addWidget(self._knoll_repository_status)
         manufacturer_row.addStretch(1)
