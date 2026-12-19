@@ -15,7 +15,7 @@ PRIMARY = (
     WorkbenchModule.MAINTENANCE,
     WorkbenchModule.METATYPE,
     WorkbenchModule.QA_VALIDATION,
-    WorkbenchModule.OAP,
+    WorkbenchModule.OAP_STUDIO,
     WorkbenchModule.BULK_UPDATE,
 )
 

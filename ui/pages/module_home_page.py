@@ -38,7 +38,7 @@ _PRIMARY_MODULES = (
     (WorkbenchModule.MAINTENANCE, "01", "database", _RED, "Product Development &\nConfiguration"),
     (WorkbenchModule.METATYPE, "02", "layers", _GREEN, "Series, Articles and\nMeta Properties"),
     (WorkbenchModule.QA_VALIDATION, "03", "check", _RED, "OBX Validation\nData Quality Checks"),
-    (WorkbenchModule.OAP, "04", "nodes", _GREEN, "Options, Conditions\nand Parametric Approach"),
+    (WorkbenchModule.OAP_STUDIO, "04", "nodes", _GREEN, "Generate OAP from OCD\nand Metatype Articles"),
     (WorkbenchModule.BULK_UPDATE, "05", "cube", _RED, "Mass Updates and\nData Operations"),
 )
 
@@ -48,7 +48,7 @@ _TILE_RECTS = {
     WorkbenchModule.MAINTENANCE: (217, 494, 298, 186),
     WorkbenchModule.METATYPE: (217, 183, 301, 220),
     WorkbenchModule.QA_VALIDATION: (626, 100, 285, 196),
-    WorkbenchModule.OAP: (1019, 183, 301, 220),
+    WorkbenchModule.OAP_STUDIO: (1019, 183, 301, 220),
     WorkbenchModule.BULK_UPDATE: (1019, 457, 301, 223),
 }
 _RING_CENTER = (768.0, 470.0)

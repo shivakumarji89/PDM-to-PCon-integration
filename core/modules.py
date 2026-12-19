@@ -27,6 +27,10 @@ class WorkbenchModule(Enum):
     QA_VALIDATION = "qa_validation"
     METATYPE = "metatype"
     OAP = "oap"
+    # MK OAP Studio: independent OAP generation (OCD and/or Metatype sources).
+    # Registered with no workflow steps, so it opens the module placeholder shell
+    # until its Phase 2 pages exist. It never opens a PDM connection; its readers are read-only.
+    OAP_STUDIO = "oap_studio"
     BULK_UPDATE = "bulk_update"
 
 
@@ -59,6 +63,11 @@ MODULE_ITEMS: tuple[ModuleItem, ...] = (
         WorkbenchModule.OAP,
         "OAP",
         "Create and validate OAP definitions and packages.",
+    ),
+    ModuleItem(
+        WorkbenchModule.OAP_STUDIO,
+        "MK OAP Studio",
+        "Generate OAP tables from OCD and Metatype articles.",
     ),
     ModuleItem(
         WorkbenchModule.BULK_UPDATE,

@@ -1,0 +1,3 @@
+# Local-only inventories of the licensed Create OAP installation (metadata). Never commit.
+*
+!.gitignore
