@@ -27,15 +27,6 @@ class SourcesTab(StudioTab):
         root = QVBoxLayout(self)
         root.setSpacing(theme.SPACE_2)
 
-        bar = QHBoxLayout()
-        self.connect_button = make_button("Connect / refresh repositories", self, "secondary",
-                                          "Connect the configured repositories and re-read their OCD and Metatype "
-                                          "data (read-only). Use it after the repositories changed.",
-                                          self.connect_sources, "sourcesConnect")
-        bar.addWidget(self.connect_button)
-        bar.addStretch(1)
-        root.addLayout(bar)
-
         split = QSplitter(Qt.Orientation.Vertical, self)
         root.addWidget(split, 1)
 
@@ -215,7 +206,7 @@ class SourcesTab(StudioTab):
         kind = SourceKind(self.kind.currentData())
         source = hub.sources.get(kind)
         if source is None:
-            show_error(self, "That source is not connected. Use “Connect / refresh repositories” first.")
+            show_error(self, "That source is not connected. Open Dashboard to connect or refresh repositories first.")
             return
         man, series = self.manufacturer.currentData() or "", self.series.currentData() or ""
         if kind is SourceKind.METATYPE and not series:
@@ -317,7 +308,7 @@ class SourcesTab(StudioTab):
         sources = self.session.hub.sources
         if not sources:
             if not quiet:
-                show_error(self, "No source is connected. Use “Connect / refresh repositories” first.")
+                show_error(self, "No source is connected. Open Dashboard to connect or refresh repositories first.")
             return
         project = self.session.studio.project
         self.run_background("Comparing with the sources…", lambda progress: source_status(project, sources),
