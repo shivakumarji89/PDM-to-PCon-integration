@@ -168,11 +168,13 @@ class SourcesTab(StudioTab):
         self.series.addItem("(all series)", "")
         # Show the actual repository folder name, not the internal OCD program/series code.
         # Keep the series id as item data because the OCD source adapter needs it for filtering.
-        from pathlib import Path
         for program in hub.ocd.programs():
             if program.manufacturer_id != man:
                 continue
-            folder_name = Path(program.db_dir).parent.name
+            # The OCD repository folder is the program/range directory directly under
+            # the repository root. db_dir is nested under region/version/db and must
+            # not be used to derive the displayed folder name.
+            folder_name = program.program
             for series_id in program.series_ids:
                 self.series.addItem(folder_name, series_id)
 
