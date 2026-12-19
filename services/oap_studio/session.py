@@ -261,8 +261,8 @@ class StudioSession:
         if t is None or not (0 <= index < len(t.bindings)):
             raise SessionError("That assignment does not exist.")
         binding = t.bindings[index]
-        binding.var_type = var_type
-        binding.variant = variant.strip()
+        # ArticleBinding is frozen; replace the value in the list instead of mutating it.
+        t.bindings[index] = type(binding)(binding.article, var_type, variant.strip())
         self.touch()
 
     def unassign(self, type_name: str, index: int) -> None:
