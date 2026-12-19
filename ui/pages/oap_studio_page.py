@@ -99,6 +99,10 @@ class OapStudioPage(BasePage):
 
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("oapTabs")
+        # Section selection is presented by the shared Workbench sidebar.
+        # Keep QTabWidget as the existing content stack to preserve all tab
+        # lifecycle and signal wiring without maintaining a second navigation UI.
+        self.tabs.tabBar().hide()
         s = self.session
         self.sources_tab = SourcesTab(s, self)
         self.types_tab = TypesTab(s, self)
@@ -118,6 +122,15 @@ class OapStudioPage(BasePage):
         if not self.session.is_open:             # the user starts working at once: an empty working project
             self.session.new_project()
         self.refresh_all()
+
+    def select_section(self, key: str) -> None:
+        """Select one OAP workspace section from the shared Workbench sidebar."""
+        index = {
+            "sources": 0, "types": 1, "design": 2, "assets": 3,
+            "validation": 4, "generation": 5,
+        }.get(str(key))
+        if index is not None:
+            self.tabs.setCurrentIndex(index)
 
     # -- project lifecycle -------------------------------------------------------------------------
     def attach_file_commands(self, controller: FileCommandController) -> None:
