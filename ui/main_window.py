@@ -657,6 +657,7 @@ class MainWindow(QMainWindow):
             items,
             current_section,
         )
+        self._set_oap_sidebar_tip(current_section)
         if not getattr(self, "_oap_sidebar_connected", False):
             self._sidebar.step_selected.connect(self._on_oap_sidebar_selected)
             self._oap_studio_page.tabs.currentChanged.connect(self._on_oap_tab_changed)
@@ -679,12 +680,26 @@ class MainWindow(QMainWindow):
             return
         self._oap_studio_page.select_section(section)
         self._sidebar.set_static_selection(section)
+        self._set_oap_sidebar_tip(section)
+
+    def _set_oap_sidebar_tip(self, section: str) -> None:
+        """Keep OAP guidance in the shared Workflow Tips card at the sidebar bottom."""
+        tips = {
+            "sources": "Select the HM or Knoll repository, then list and add the required OCD and Metatype articles.",
+            "types": "Define OAP types and verify that each type is mapped to the correct source articles.",
+            "design": "Configure interactors, actions and text before moving on to asset preparation.",
+            "assets": "Add and review the images and other assets referenced by the OAP design.",
+            "validation": "Resolve validation errors and review warnings before generating the package.",
+            "generation": "Generate the OAP 1.6 package after validation and inspect the generated output.",
+        }
+        self._sidebar.set_static_tip(tips.get(section, ""))
 
     def _on_oap_tab_changed(self, index: int) -> None:
         """Keep shared navigation in sync with programmatic OAP section changes."""
         keys = ("sources", "types", "design", "assets", "validation", "generation")
         if 0 <= index < len(keys) and self._active_module == WorkbenchModule.OAP_STUDIO:
             self._sidebar.set_static_selection(keys[index])
+            self._set_oap_sidebar_tip(keys[index])
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
