@@ -207,7 +207,7 @@ class SourcesTab(StudioTab):
         mt = self.session.hub.metatype
         if mt is not None and mt.skipped and SourceKind(self.kind.currentData()) is SourceKind.METATYPE:
             extra = f" {len(mt.skipped)} row(s) without a metatype id were skipped."
-        self.list_note.setText(f"{len(self._listed)} article(s).{extra}")
+        self.available.parentWidget().setTitle(f"Available articles — {len(self._listed)}{extra}")
         self._apply_filter()
 
     def _apply_filter(self) -> None:
