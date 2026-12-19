@@ -297,6 +297,7 @@ class TypesTab(StudioTab):
             for t in self.session.studio.project.types:
                 item = QListWidgetItem(t.name)
                 item.setData(Qt.ItemDataRole.UserRole, t.name)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
                 self.types.addItem(item)
         self.types.blockSignals(False)
         if keep:
