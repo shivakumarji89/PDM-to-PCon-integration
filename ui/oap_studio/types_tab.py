@@ -74,15 +74,12 @@ class TypesTab(StudioTab):
         # Auto-generated OAP types remain directly editable in the list.
         self.types.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
                                    QAbstractItemView.EditTrigger.EditKeyPressed)
-        self.types.setToolTip("Double-click a type name (or press F2) to rename it.")
+        self.types.setToolTip("Right-click for New, Rename or Delete. Double-click a type name or press F2 to edit it.")
+        self.types.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.types.customContextMenuRequested.connect(self._show_type_context_menu)
         self.types.currentItemChanged.connect(lambda *_: self._fill_assignments())
         self.types.itemChanged.connect(self._inline_rename_type)
         ll.addWidget(self.types, 1)
-        row = ActionRow(left)
-        for text, slot, name in (("New", self.new_type, "typeNew"), ("Rename", self.rename_type, "typeRename"),
-                                 ("Delete", self.delete_type, "typeDelete")):
-            row.addWidget(make_button(text, self, "secondary", "", slot, name))
-        ll.addWidget(row)
         split.addWidget(left)
 
         right = QGroupBox("Assigned articles", self)
@@ -173,6 +170,28 @@ class TypesTab(StudioTab):
         for i in range(self.types.count()):
             if self.types.item(i).text() == name:
                 self.types.setCurrentRow(i)
+
+    def _show_type_context_menu(self, position) -> None:
+        """Show type-management actions at the clicked item or empty list area."""
+        from PySide6.QtWidgets import QMenu
+
+        item = self.types.itemAt(position)
+        if item is not None:
+            self.types.setCurrentItem(item)
+        menu = QMenu(self)
+        add_action = menu.addAction("New type…")
+        rename_action = menu.addAction("Rename type")
+        delete_action = menu.addAction("Delete type")
+        has_item = item is not None
+        rename_action.setEnabled(has_item)
+        delete_action.setEnabled(has_item)
+        chosen = menu.exec(self.types.viewport().mapToGlobal(position))
+        if chosen is add_action:
+            self.new_type()
+        elif chosen is rename_action:
+            self.rename_type()
+        elif chosen is delete_action:
+            self.delete_type()
 
     def _inline_rename_type(self, item: QListWidgetItem) -> None:
         """Persist edits made directly in the OAP types list."""
