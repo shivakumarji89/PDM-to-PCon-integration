@@ -255,6 +255,16 @@ class StudioSession:
             raise SessionError(f"Unknown type or article: {exc}") from exc
         self.touch()
 
+    def update_assignment(self, type_name: str, index: int, var_type: VarCodeType, variant: str = "") -> None:
+        """Update the variant rule for one existing type/article binding."""
+        t = next((t for t in self._need().project.types if t.name == type_name), None)
+        if t is None or not (0 <= index < len(t.bindings)):
+            raise SessionError("That assignment does not exist.")
+        binding = t.bindings[index]
+        binding.var_type = var_type
+        binding.variant = variant.strip()
+        self.touch()
+
     def unassign(self, type_name: str, index: int) -> None:
         t = next((t for t in self._need().project.types if t.name == type_name), None)
         if t is None or not (0 <= index < len(t.bindings)):
