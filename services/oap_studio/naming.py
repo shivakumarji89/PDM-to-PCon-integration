@@ -12,15 +12,16 @@ ACTION_PREFIXES = {
     "NoAction": "AC_NA_", "PropChange": "AC_PC_", "PropEdit": "AC_PE_",
     "CreateObj": "AC_CO_", "ShowMedia": "AC_SM_", "ActionChoice": "AC_choice_",
     "MethodCall": "AC_call_", "Message": "AC_MSG_", "DimChange": "AC_DC_",
-    "DeleteObj": "AC_DEL_", "SelectObj": "AC_SEL_",
+    "DeleteObj": "AC_DL_", "SelectObj": "AC_SO_",
 }
 TABLE_PREFIXES = {
-    "interactor": "IA_", "action_choice": "ACH_", "action_list": "ACL_",
+    "interactor": "IA_", "action": "AC_", "action_choice": "ACH_", "action_list": "ACL_",
     "create_object": "CO_", "dimension_change": "DC_", "external_media": "XM_",
     "image": "IMG_", "method_call": "MC_", "message": "MSG_",
     "num_triple": "NT_", "type": "OAP_", "object": "OB_",
     "property_change": "PC_", "property_edit": "PE_", "property_edit_property": "PE_PR_",
     "property_edit_class": "PE_CL_", "text": "TXT_", "text_title": "TXT_Title_",
+    "action_delete_object": "AC_DL_", "action_select_object": "AC_SO_",
 }
 
 SUGGESTIONS = {
@@ -57,6 +58,15 @@ def validate_oap_id(value: str, *, symbol: bool = False) -> str | None:
         allowed = "letters, digits, underscores and hyphens" if not symbol else "letters, digits and underscores"
         return f"Use {allowed}; the first character cannot be a digit."
     return None
+
+
+def build_oap_id(category: str, name: str) -> str:
+    """Build a full identifier from the shared Styleguide prefix registry."""
+    try:
+        prefix = TABLE_PREFIXES[category]
+    except KeyError as exc:
+        raise ValueError(f"Unknown OAP identifier category: {category}") from exc
+    return prefix + normalize_suffix(name, prefix)
 
 
 def method_call_action_id(method_call_id: str) -> str:
