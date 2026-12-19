@@ -90,17 +90,14 @@ class TypesTab(StudioTab):
         self.assignments.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.assignments.customContextMenuRequested.connect(self._show_assignment_context_menu)
         rl.addWidget(self.assignments, 1)
-        arow = ActionRow(right)
-        arow.addWidget(make_button("Assign articles…", self, "primary", "", self.assign, "assignAdd"))
-        arow.addStretch(1)
-        rl.addWidget(arow)
         rl.addWidget(caption("OAM classes (one per line; every article of the class is added, OCD only):", self, secondary=False))
         self.oam = QPlainTextEdit(self)
         self.oam.setObjectName("oamClasses")
         self.oam.setFixedHeight(64)
         self.oam.setPlaceholderText("::ofml::oi::OiOdbPlElement")
         rl.addWidget(self.oam)
-        rl.addWidget(make_button("Apply OAM classes", self, "secondary", "", self.apply_oam, "oamApply"))
+        self.oam.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.oam.customContextMenuRequested.connect(self._show_oam_context_menu)
         split.addWidget(right)
         split.setStretchFactor(1, 3)
 
@@ -121,10 +118,6 @@ class TypesTab(StudioTab):
         self.aliases.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.aliases.customContextMenuRequested.connect(self._show_alias_context_menu)
         al.addWidget(self.aliases, 1)
-        brow = ActionRow(alias)
-        brow.addWidget(make_button("Add alias…", self, "secondary", "", self.add_alias, "aliasAdd"))
-        brow.addStretch(1)
-        al.addWidget(brow)
         lower.addWidget(alias)
 
     # -- types -----------------------------------------------------------------------------------
@@ -242,14 +235,19 @@ class TypesTab(StudioTab):
     def _show_assignment_context_menu(self, position) -> None:
         """Offer assignment editing and removal on the selected table row."""
         row = self.assignments.rowAt(position.y())
-        if row < 0:
-            return
-        self.assignments.selectRow(row)
+        if row >= 0:
+            self.assignments.selectRow(row)
         menu = QMenu(self)
+        add_action = menu.addAction("Assign articles…")
         edit_action = menu.addAction("Edit variant rule…")
         remove_action = menu.addAction("Remove assignment")
+        has_row = row >= 0
+        edit_action.setEnabled(has_row)
+        remove_action.setEnabled(has_row)
         chosen = menu.exec(self.assignments.viewport().mapToGlobal(position))
-        if chosen is edit_action:
+        if chosen is add_action:
+            self.assign()
+        elif chosen is edit_action:
             self.edit_assignment()
         elif chosen is remove_action:
             self.unassign()
@@ -353,17 +351,29 @@ class TypesTab(StudioTab):
 
     def _show_alias_context_menu(self, position) -> None:
         row = self.aliases.rowAt(position.y())
-        if row < 0:
-            return
-        self.aliases.selectRow(row)
+        if row >= 0:
+            self.aliases.selectRow(row)
         menu = QMenu(self)
+        add_action = menu.addAction("Add alias…")
         edit_action = menu.addAction("Edit alias…")
         remove_action = menu.addAction("Remove alias")
+        has_row = row >= 0
+        edit_action.setEnabled(has_row)
+        remove_action.setEnabled(has_row)
         chosen = menu.exec(self.aliases.viewport().mapToGlobal(position))
-        if chosen is edit_action:
+        if chosen is add_action:
+            self.add_alias()
+        elif chosen is edit_action:
             self.edit_alias()
         elif chosen is remove_action:
             self.remove_alias()
+
+    def _show_oam_context_menu(self, position) -> None:
+        menu = QMenu(self)
+        apply_action = menu.addAction("Apply OAM classes to selected type")
+        chosen = menu.exec(self.oam.mapToGlobal(position))
+        if chosen is apply_action:
+            self.apply_oam()
 
     def edit_alias(self) -> None:
         row = selected_row(self.aliases)
