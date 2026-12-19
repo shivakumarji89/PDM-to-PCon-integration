@@ -694,6 +694,10 @@ class MainWindow(QMainWindow):
             self._update_oap_nav(keys[index])
             if self._oap_studio_page is not None:
                 self._oap_studio_page.select_section(keys[index])
+                if keys[index] == "design":
+                    self._sidebar.nav.set_subsection(
+                        "design", self._oap_studio_page.design_tab.sections.currentIndex()
+                    )
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
