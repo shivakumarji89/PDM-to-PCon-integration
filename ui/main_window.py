@@ -643,6 +643,10 @@ class MainWindow(QMainWindow):
             current_section,
         )
         self._set_oap_sidebar_tip(current_section)
+        design_subnav = self._sidebar.set_static_subsections(
+            "design", ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects")
+        )
+        design_subnav.selected.connect(self._on_oap_design_subsection)
         if not getattr(self, "_oap_sidebar_connected", False):
             self._sidebar.step_selected.connect(self._on_oap_sidebar_selected)
             self._oap_studio_page.tabs.currentChanged.connect(self._on_oap_tab_changed)
@@ -670,6 +674,11 @@ class MainWindow(QMainWindow):
         self._sidebar.set_static_selection(section)
         self._set_oap_sidebar_tip(section)
         self._update_oap_nav(section)
+
+    def _on_oap_design_subsection(self, index: int) -> None:
+        """Open a Design editor from the nested shared sidebar navigation."""
+        if self._oap_studio_page is not None:
+            self._oap_studio_page.design_tab.select_subsection(index)
 
     def _set_oap_sidebar_tip(self, section: str) -> None:
         """Keep OAP guidance in the shared Workflow Tips card at the sidebar bottom."""
