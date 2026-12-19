@@ -650,6 +650,9 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_oap_sidebar_connected", False):
             self._sidebar.step_selected.connect(self._on_oap_sidebar_selected)
             self._oap_studio_page.tabs.currentChanged.connect(self._on_oap_tab_changed)
+            self._oap_studio_page.design_tab.sections.currentChanged.connect(
+                lambda index: self._sidebar.nav.set_subsection("design", index)
+            )
             self._oap_sidebar_connected = True
 
         self._left_panel.show()
