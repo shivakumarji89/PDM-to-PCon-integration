@@ -101,7 +101,7 @@ ACTION_PREFIX = {
     ActionKind.NO_ACTION: "NA", ActionKind.PROP_CHANGE: "PC", ActionKind.PROP_EDIT: "PE",
     ActionKind.CREATE_OBJ: "CO", ActionKind.SHOW_MEDIA: "SM", ActionKind.ACTION_CHOICE: "choice",
     ActionKind.METHOD_CALL: "call", ActionKind.MESSAGE: "MSG", ActionKind.DIM_CHANGE: "DC",
-    ActionKind.DELETE_OBJ: "DEL", ActionKind.SELECT_OBJ: "SEL",   # the last two: no golden, our own choice
+    ActionKind.DELETE_OBJ: "DL", ActionKind.SELECT_OBJ: "SO",
 }
 
 STATE_RESTRICTIONS = ("None", "Visible", "VisibleEditable")
