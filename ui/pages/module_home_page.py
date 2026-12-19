@@ -737,19 +737,21 @@ class ModuleHomePage(QWidget):
             status = check_location(workspaces.get(label, ""))
             if status.connected:
                 root = metatype_roots.get(label, "")
+                scan_error = ""
                 try:
                     result = scanner.scan(root) if root else None
                     if result is not None and result.status is not ScanStatus.FAILED:
-                        progress = f"({result.summary.built}/{result.summary.series_count})"
-                        detail = f"{progress} · Metatypes built / total series"
+                        detail = f"({result.summary.built}/{result.summary.series_count})"
                     else:
                         detail = "(—/—)"
                 except (OSError, ValueError) as exc:
                     detail = "(—/—)"
-                    item.setToolTip(f"{status.path}\\nMetatype scan unavailable: {exc}")
-                else:
-                    item.setToolTip(f"{status.path}\\n{detail[1:-1] if detail.startswith('(') else detail}")
+                    scan_error = str(exc)
                 item.set_value("Connected", detail)
+                tooltip = f"{status.path}\\nMetatypes built / total series: {detail}"
+                if scan_error:
+                    tooltip += f"\\nMetatype scan unavailable: {scan_error}"
+                item.setToolTip(tooltip)
             else:
                 item.set_value("Not connected", f"Not connected - {status.detail}")
                 item.setToolTip(status.detail)
