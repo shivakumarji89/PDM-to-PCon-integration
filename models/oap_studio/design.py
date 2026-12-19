@@ -415,6 +415,8 @@ class OapDesign:
         return nid
 
     def add_text(self, name: str, translations: dict[str, str] | None = None) -> str:
+        # Accept a suffix or a complete styleguide ID from imported/manual input.
+        name = name[4:] if name.startswith("TXT_") else name
         tid = "TXT_" + name
         if tid not in self.texts:
             self._allocate("text", "text", name)
@@ -425,6 +427,7 @@ class OapDesign:
 
     def add_image_set(self, name: str, size: ImageSize, languages: Iterable[str] = ("",),
                       dprs: Iterable[int] = (1, 2)) -> str:
+        name = name[4:] if name.startswith("IMG_") else name
         iid = "IMG_" + name
         if iid not in self.images:
             self._allocate("image", "image", name)
@@ -460,6 +463,7 @@ class OapDesign:
         return MethodCallRef(ac_id, mc_id)
 
     def add_method_call_object(self, name: str, call: MethodCallRef) -> str:
+        name = name[3:] if name.startswith("OB_") else name
         oid = self._allocate("object", "objectbase", name)
         self._fresh(self.objects, oid, "object")
         self.objects[oid] = ObjectDef(oid, "MethodCall", call.action_id)
