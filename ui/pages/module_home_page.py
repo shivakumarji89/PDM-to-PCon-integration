@@ -566,25 +566,11 @@ class ModuleHomePage(QWidget):
         # --- status strip ---------------------------------------------------
         strip = _StatusStrip()
 
-        # Keep only the compact manufacturer entries; repository locations
-        # remain configurable through each entry's click action.
-        self._hm_repository_status = _CompactRepositoryStatus("HM")
-        self._knoll_repository_status = _CompactRepositoryStatus("Knoll")
-        self._hm_repository_status.clicked.connect(self._choose_manufacturer_repository)
-        self._knoll_repository_status.clicked.connect(self._choose_manufacturer_repository)
-        self._active_repository_group = QWidget()
-        manufacturer_row = QHBoxLayout(self._active_repository_group)
-        manufacturer_row.setContentsMargins(0, 0, 0, 0)
-        manufacturer_row.setSpacing(10)
-        repository_heading = QLabel("Repository", self._active_repository_group)
-        repository_heading.setStyleSheet(
-            f"color:{_INK}; font-size:10px; font-weight:700; background:transparent;"
+        # Repository uses the same large icon / status / two-line typography
+        # as PDM Database, MDB Snapshot and the other shared status items.
+        self._active_repository_group = _StatusItem(
+            "folder", "Repository", "Not checked", icon_size=34, font_size=12,
         )
-        manufacturer_row.addWidget(repository_heading)
-        manufacturer_row.addSpacing(4)
-        manufacturer_row.addWidget(self._hm_repository_status)
-        manufacturer_row.addWidget(self._knoll_repository_status)
-        manufacturer_row.addStretch(1)
 
         self._pdm_status = _StatusItem("database", "PDM Database", "Not checked")
         self._pdm_controls = QWidget()
@@ -710,8 +696,10 @@ class ModuleHomePage(QWidget):
         """HM and Knoll are each checked on their own configured workspace; neither result affects the other."""
         from core.repository_workspace import check_location
 
-        items = {"HM": self._hm_repository_status, "Knoll": self._knoll_repository_status}
         settings = QSettings()
+        repository_details = []
+        repository_tooltips = []
+        all_connected = True
         for key, attr in (("HM", "hm_repository_workspace"), ("Knoll", "knoll_repository_workspace")):
             custom = settings.value(f"manufacturer_repository/{key}", "", type=str)
             if custom:
@@ -742,14 +730,17 @@ class ModuleHomePage(QWidget):
                 except (OSError, ValueError) as exc:
                     detail = "(—/—)"
                     scan_error = str(exc)
-                item.set_value("Connected", detail)
-                tooltip = f"{status.path}\\nMetatypes built / total series: {detail}"
+                repository_details.append(f"{label} {detail}")
+                repository_tooltips.append(f"{label}: {status.path}\\nMetatypes built / total series: {detail}")
                 if scan_error:
-                    tooltip += f"\\nMetatype scan unavailable: {scan_error}"
-                item.setToolTip(tooltip)
+                    repository_tooltips.append(f"{label} scan unavailable: {scan_error}")
             else:
-                item.set_value("Not connected", f"Not connected - {status.detail}")
-                item.setToolTip(status.detail)
+                all_connected = False
+                repository_details.append(f"{label} unavailable")
+                repository_tooltips.append(f"{label}: {status.detail}")
+        state = "Connected" if all_connected else "Not connected"
+        self._active_repository_group.set_value(state, " · ".join(repository_details))
+        self._active_repository_group.setToolTip("\\n".join(repository_tooltips))
 
     def _refresh_repository_status(self, config, context) -> None:
         """Connected only for locations that can be listed on this computer; otherwise say why not."""
