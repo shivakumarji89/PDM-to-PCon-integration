@@ -77,7 +77,7 @@ def group_box_qss() -> str:
     return (
         f"QGroupBox {{ background: {theme.WB_SURFACE}; "
         f"border: 1px solid {theme.WB_BORDER}; border-radius: {theme.RADIUS_LG}px; "
-        f"margin-top: 10px; padding: {theme.GROUP_PADDING}px; "
+        f"margin-top: 10px; padding: 0; "
         f"color: {theme.WB_NAVY}; font-family: '{theme.FONT_FAMILY}'; "
         f"font-size: {theme._ROLES['wf_card_title'][0]}px; font-weight: 600; }}"
         f"QGroupBox::title {{ subcontrol-origin: margin; left: {theme.GROUP_PADDING}px; "
