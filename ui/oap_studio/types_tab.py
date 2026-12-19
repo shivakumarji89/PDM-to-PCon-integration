@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPlainTextEdit, QSplitter, QVBoxLayout, QAbstractItemView)
+                               QListWidgetItem, QPlainTextEdit, QSplitter, QVBoxLayout, QAbstractItemView, QMenu)
 
 from models.oap_studio.model import AliasEntry, SourceKind, VarCodeType, key_fields
 from services.oap_studio.validator import ProjectValidator
@@ -87,10 +87,11 @@ class TypesTab(StudioTab):
         self.assignments = make_table(["Source", "Manufacturer", "Series", "Identifier", "Variant kind", "Variant",
                                        "Also in types"], self, stretch_col=5)
         self.assignments.setObjectName("assignments")
+        self.assignments.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.assignments.customContextMenuRequested.connect(self._show_assignment_context_menu)
         rl.addWidget(self.assignments, 1)
         arow = ActionRow(right)
         arow.addWidget(make_button("Assign articles…", self, "primary", "", self.assign, "assignAdd"))
-        arow.addWidget(make_button("Remove assignment", self, "secondary", "", self.unassign, "assignRemove"))
         arow.addStretch(1)
         rl.addWidget(arow)
         rl.addWidget(caption("OAM classes (one per line; every article of the class is added, OCD only):", self, secondary=False))
@@ -240,6 +241,62 @@ class TypesTab(StudioTab):
                 self.session.assign(name, uid, var, variant)
         guarded(self, go)
         self.changed.emit()
+
+    def _show_assignment_context_menu(self, position) -> None:
+        """Offer assignment editing and removal on the selected table row."""
+        row = self.assignments.rowAt(position.y())
+        if row < 0:
+            return
+        self.assignments.selectRow(row)
+        menu = QMenu(self)
+        edit_action = menu.addAction("Edit variant rule…")
+        remove_action = menu.addAction("Remove assignment")
+        chosen = menu.exec(self.assignments.viewport().mapToGlobal(position))
+        if chosen is edit_action:
+            self.edit_assignment()
+        elif chosen is remove_action:
+            self.unassign()
+
+    def edit_assignment(self) -> None:
+        name, row = self.current_type(), selected_row(self.assignments)
+        if not name or row < 0:
+            show_error(self, "Select an assignment.")
+            return
+        project = self.session.studio.project
+        t = next((t for t in project.types if t.name == name), None)
+        if t is None or row >= len(t.bindings):
+            show_error(self, "That assignment no longer exists.")
+            return
+        binding = t.bindings[row]
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Edit article variant rule")
+        dialog.setMinimumWidth(420)
+        layout = QVBoxLayout(dialog)
+        row_layout = QHBoxLayout()
+        kind = DropdownSelector(dialog)
+        for value in VarCodeType:
+            kind.addItem(value.value, value)
+        index = kind.findData(binding.var_type)
+        if index >= 0:
+            kind.setCurrentIndex(index)
+        variant = QLineEdit(binding.variant, dialog)
+        variant.setPlaceholderText("variant code / expression")
+        variant.setToolTip(VAR_HELP)
+        row_layout.addWidget(QLabel("Variant kind", dialog))
+        row_layout.addWidget(kind)
+        row_layout.addWidget(variant, 1)
+        layout.addLayout(row_layout)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
+                                   dialog)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if guarded(self, lambda: self.session.update_assignment(name, row, VarCodeType(kind.currentData()),
+                                                                variant.text())):
+            self.changed.emit()
+            self._fill_assignments()
 
     def unassign(self) -> None:
         name, row = self.current_type(), selected_row(self.assignments)
