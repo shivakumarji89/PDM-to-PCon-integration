@@ -60,24 +60,12 @@ class SourcesTab(StudioTab):
         self.search.setObjectName("browseSearch")
         self.search.textChanged.connect(self._apply_filter)
 
-        # Keep the filter controls compact instead of allowing each dropdown
-        # to expand across the full available width.
-        for selector, width in (
-            (self.repository, 112),
-            (self.kind, 104),
-            (self.manufacturer, 112),
-            (self.series, 112),
-        ):
-            selector.setFixedWidth(width)
-        self.search.setFixedWidth(300)
-
         for label, w in (("Repository", self.repository), ("Source", self.kind), ("Manufacturer", self.manufacturer),
                          ("Series", self.series)):
             filters.addWidget(QLabel(label, self))
             filters.addWidget(w)
         filters.addWidget(self.load_button)
-        filters.addWidget(self.search)
-        filters.addStretch(1)
+        filters.addWidget(self.search, 1)
         bl.addLayout(filters)
         self.available = make_table(["Source", "Manufacturer", "Series", "Identifier", "Label", "In project", "Covers"],
                                     self, single=False, stretch_col=4)
