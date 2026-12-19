@@ -41,6 +41,22 @@ class DesignTab(StudioTab):
         if 0 <= index < self.sections.count():
             self.sections.setCurrentIndex(index)
 
+    def _set_context_menu(self, table, entries) -> None:
+        """Attach row-aware secondary actions to a table's right-click menu."""
+        table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+
+        def show_menu(position):
+            row = table.rowAt(position.y())
+            if row >= 0:
+                table.selectRow(row)
+            menu = QMenu(table)
+            for label, callback in entries:
+                action = menu.addAction(label)
+                action.triggered.connect(callback)
+            menu.exec(table.viewport().mapToGlobal(position))
+
+        table.customContextMenuRequested.connect(show_menu)
+
     @property
     def design(self):
         return self.session.studio.design
@@ -66,10 +82,10 @@ class DesignTab(StudioTab):
         self.ia_table = make_table(["Interactor", "Symbol", "Size", "Condition", "Types"], page, stretch_col=3)
         self.ia_table.setObjectName("interactorTable")
         self.ia_table.itemSelectionChanged.connect(self._fill_ia_detail)
+        self._set_context_menu(self.ia_table, [("Delete interactor", self.delete_interactor)])
         ll.addWidget(self.ia_table, 1)
         row = ActionRow(left)
         row.addWidget(make_button("New interactor…", page, "primary", "", self.new_interactor, "iaNew"))
-        row.addWidget(make_button("Delete", page, "secondary", "", self.delete_interactor, "iaDelete"))
         row.addStretch(1)
         ll.addWidget(row)
         split.addWidget(left)
@@ -79,6 +95,7 @@ class DesignTab(StudioTab):
         self.ia_actions = make_table(["Action", "Kind", "Parameter", "Condition"], page, stretch_col=3)
         self.ia_actions.setObjectName("interactorActions")
         rl.addWidget(self.ia_actions, 1)
+        self._set_context_menu(self.ia_actions, [("Remove action from interactor", self.remove_interactor_action)])
         arow = ActionRow(right)
         self.add_action_button = make_button("Add action ▾", page, "secondary",
                                              "Create a new action or use an existing one.", None, "iaAddAction")
@@ -89,10 +106,6 @@ class DesignTab(StudioTab):
         menu.addAction("Existing action…", self.add_existing_action)
         self.add_action_button.setMenu(menu)
         arow.addWidget(self.add_action_button)
-        arow.addWidget(make_button("Remove action", page, "secondary", "", self.remove_interactor_action,
-                                   "iaRemoveAction"))
-        arow.addWidget(make_button("Interactor condition…", page, "secondary", "", self.set_ia_condition,
-                                   "iaCondition"))
         arow.addStretch(1)
         rl.addWidget(arow)
         rl.addWidget(QLabel("Display (position and 3D view)", page))
@@ -100,24 +113,16 @@ class DesignTab(StudioTab):
         self.ia_displays.setObjectName("interactorDisplays")
         self.ia_displays.setMaximumHeight(110)
         rl.addWidget(self.ia_displays)
-        drow = ActionRow(right)
-        drow.addWidget(make_button("Set position…", page, "secondary", "", self.set_position, "iaPosition"))
-        drow.addWidget(make_button("3D view…", page, "secondary", "Direction and view angle of the symbol.",
-                                   self.set_3d, "ia3d"))
-        drow.addStretch(1)
-        rl.addWidget(drow)
+        self._set_context_menu(self.ia_displays, [("Set position…", self.set_position), ("3D view…", self.set_3d)])
         rl.addWidget(QLabel("Assigned to OAP types", page))
         self.ia_types = make_table(["Type", "Position in type"], page, stretch_col=0)
         self.ia_types.setObjectName("interactorTypes")
         self.ia_types.setMaximumHeight(110)
         rl.addWidget(self.ia_types)
-        trow = ActionRow(right)
-        trow.addWidget(make_button("Assign to type…", page, "secondary", "", self.assign_to_type, "iaAssign"))
-        trow.addWidget(make_button("Unassign", page, "secondary", "", self.unassign_from_type, "iaUnassign"))
-        trow.addWidget(make_button("Move up", page, "secondary", "", lambda: self.move_in_type(-1), "iaUp"))
-        trow.addWidget(make_button("Move down", page, "secondary", "", lambda: self.move_in_type(1), "iaDown"))
-        trow.addStretch(1)
-        rl.addWidget(trow)
+        self._set_context_menu(self.ia_types, [("Assign to type…", self.assign_to_type),
+                                               ("Unassign from selected type", self.unassign_from_type),
+                                               ("Move up", lambda: self.move_in_type(-1)),
+                                               ("Move down", lambda: self.move_in_type(1))])
         split.addWidget(right)
         split.setStretchFactor(1, 2)
         self.sections.addWidget(page)
@@ -310,6 +315,7 @@ class DesignTab(StudioTab):
                                        stretch_col=5)
         self.action_table.setObjectName("actionTable")
         layout.addWidget(self.action_table, 1)
+        self._set_context_menu(self.action_table, [("Set condition…", self.set_action_condition), ("Delete action", self.delete_action)])
         row = ActionRow(page)
         self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
         menu = QMenu(self.new_action_button)
@@ -317,9 +323,6 @@ class DesignTab(StudioTab):
             menu.addAction(label + "…", lambda k=kind: self.new_standalone_action(k))
         self.new_action_button.setMenu(menu)
         row.addWidget(self.new_action_button)
-        row.addWidget(make_button("Delete action", page, "secondary", "", self.delete_action, "actionDelete"))
-        row.addWidget(make_button("Action condition…", page, "secondary", "", self.set_action_condition,
-                                  "actionCondition"))
         row.addStretch(1)
         layout.addWidget(row)
         self.sections.addWidget(page)
@@ -375,10 +378,10 @@ class DesignTab(StudioTab):
         rl = QVBoxLayout(right)
         self.item_table = make_table(["#", "Action", "Text", "Image", "Condition"], page, stretch_col=1)
         self.item_table.setObjectName("choiceItems")
+        self._set_context_menu(self.item_table, [("Remove item", self.remove_choice_item)])
         rl.addWidget(self.item_table, 1)
         row = ActionRow(right)
         row.addWidget(make_button("Add item…", page, "primary", "", self.add_choice_item, "choiceItemAdd"))
-        row.addWidget(make_button("Remove item", page, "secondary", "", self.remove_choice_item, "choiceItemRemove"))
         row.addStretch(1)
         rl.addWidget(row)
         layout.addWidget(right, 2)
@@ -455,12 +458,12 @@ class DesignTab(StudioTab):
         self.text_table.setEditTriggers(self.text_table.EditTrigger.DoubleClicked |
                                         self.text_table.EditTrigger.EditKeyPressed)
         self.text_table.itemChanged.connect(self._text_edited)
+        self._set_context_menu(self.text_table, [("Delete text", self.delete_text)])
         self._text_langs: list[str] = []
         self._filling_texts = False
         layout.addWidget(self.text_table, 1)
         row = ActionRow(page)
         row.addWidget(make_button("New text…", page, "primary", "", self.new_text, "textNew"))
-        row.addWidget(make_button("Delete text", page, "secondary", "", self.delete_text, "textDelete"))
         row.addStretch(1)
         layout.addWidget(row)
         self.sections.addWidget(page)
@@ -524,10 +527,10 @@ class DesignTab(StudioTab):
                                  "imported in the Assets tab; nothing is generated for you.", page))
         self.image_table = make_table(["Image set", "Size", "Languages", "DPR", "Used by"], page, stretch_col=4)
         self.image_table.setObjectName("imageSetTable")
+        self._set_context_menu(self.image_table, [("Delete image set", self.delete_image_set)])
         layout.addWidget(self.image_table, 1)
         row = ActionRow(page)
         row.addWidget(make_button("New image set…", page, "primary", "", self.new_image_set, "imageNew"))
-        row.addWidget(make_button("Delete image set", page, "secondary", "", self.delete_image_set, "imageDelete"))
         row.addStretch(1)
         layout.addWidget(row)
         self.sections.addWidget(page)
@@ -579,10 +582,10 @@ class DesignTab(StudioTab):
                                  "objects are created here from a method call.", page))
         self.object_table = make_table(["Object", "Category", "Argument"], page, stretch_col=2)
         self.object_table.setObjectName("objectTable")
+        self._set_context_menu(self.object_table, [("Delete object", self.delete_object)])
         layout.addWidget(self.object_table, 1)
         row = ActionRow(page)
         row.addWidget(make_button("New method-call object…", page, "primary", "", self.new_object, "objectNew"))
-        row.addWidget(make_button("Delete object", page, "secondary", "", self.delete_object, "objectDelete"))
         row.addStretch(1)
         layout.addWidget(row)
         self.sections.addWidget(page)
