@@ -10,7 +10,6 @@ from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, 
 from services.oap_studio import design_actions as da
 from services.oap_studio import design_edit as de
 from ui.components.action_row import ActionRow
-from ui.components.sub_navigation import SubNavigationGroup
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
                                   selected_row, show_error)
 from ui.oap_studio.tabs import StudioTab
@@ -24,33 +23,23 @@ class DesignTab(StudioTab):
     def __init__(self, session, parent=None) -> None:
         super().__init__(session, parent)
         root = QVBoxLayout(self)
-        # Design is a nested workflow: a vertical substep navigator sits beside
-        # the active editor. This is deliberately not a horizontal tab strip.
-        workflow = QHBoxLayout()
-        workflow.setContentsMargins(0, 0, 0, 0)
-        workflow.setSpacing(8)
+        # The shared Workbench sidebar owns Design's nested navigation,
+        # matching Product Studio. This page contains only the editor stack.
         self.sections = QStackedWidget(self)
         self.sections.setObjectName("designSections")
         self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects")
-        self.section_nav = SubNavigationGroup(self.section_names, self)
-        self.section_nav.setObjectName("designSubWorkflow")
-        self.section_nav.setMinimumWidth(142)
-        self.section_nav.setMaximumWidth(180)
-        self.section_nav.selected.connect(self.sections.setCurrentIndex)
-        workflow.addWidget(self.section_nav, 0)
-        workflow.addWidget(self.sections, 1)
-        root.addLayout(workflow, 1)
-        self.sections.currentChanged.connect(self._sync_section_navigation)
+        root.addWidget(self.sections, 1)
         self._build_interactors()
         self._build_actions()
         self._build_choices()
         self._build_texts()
         self._build_images()
         self._build_objects()
-        self.section_nav.select(0)
 
-    def _sync_section_navigation(self, index: int) -> None:
-        self.section_nav.select(index)
+    def select_subsection(self, index: int) -> None:
+        """Select the editor requested by the shared workflow sidebar."""
+        if 0 <= index < self.sections.count():
+            self.sections.setCurrentIndex(index)
 
     @property
     def design(self):
