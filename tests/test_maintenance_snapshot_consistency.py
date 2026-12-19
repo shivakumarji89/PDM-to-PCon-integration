@@ -251,7 +251,7 @@ def test_articles_mdb_stays_read_only():
     assert not page._dot_base_btn.isEnabled()
     before = [(m.reduced_article, m.short_description)
               for f in ctx.mdb_import_snapshot.engineering.families for m in f.members]
-    page._base_len_spin.setValue(3)
+    page._base_len_spin.setText("3")
     page._on_apply_base_length()
     page._on_clear_short()
     after = [(m.reduced_article, m.short_description)

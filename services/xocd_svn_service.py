@@ -126,6 +126,26 @@ class XocdSvnService:
         return [str(exe), "add", "--parents", *[str(path) for path in paths]]
 
     @classmethod
+    def delete_args(cls, paths: list[Path]) -> list[str]:
+        """``svn delete`` (schedule only - nothing is committed) for stale files already removed from disk."""
+        exe = cls.svn_exe()
+        if exe is None:
+            raise FileNotFoundError(
+                "svn.exe was not found. Install the TortoiseSVN command-line tools."
+            )
+        return [str(exe), "delete", *[str(path) for path in paths]]
+
+    @classmethod
+    def stale_delete_paths(cls, status_xml: str, base: Path, removed_names: list[str]) -> list[Path]:
+        """Versioned files among the stale value tables the export removed (SVN status ``missing``).
+
+        Only files the export itself reported as removed are considered - nothing else is ever scheduled
+        for deletion - and a file SVN does not track (never committed) needs no ``svn delete``."""
+        statuses = cls.parse_status_items(status_xml, base)
+        removed = {(base / name).resolve() for name in removed_names}
+        return sorted((p for p in removed if statuses.get(p) == "missing"), key=lambda p: str(p).lower())
+
+    @classmethod
     def commit_args(cls, paths: list[Path], message: str) -> list[str]:
         exe = cls.svn_exe()
         if exe is None:

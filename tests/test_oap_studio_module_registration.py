@@ -17,8 +17,8 @@ def test_oap_studio_is_a_separate_active_module():
     assert [i.module for i in MODULE_ITEMS].count(WorkbenchModule.OAP_STUDIO) == 1
 
 
-def test_oap_studio_has_no_workflow_steps_yet():
-    # No steps -> the shell shows the module placeholder instead of any PDM-backed page.
+def test_oap_studio_has_no_workflow_steps():
+    # No steps: the main window shows the self-contained MK OAP Studio page, never a PDM-backed workflow.
     assert module_workflows(WorkbenchModule.OAP_STUDIO) == ()
 
 

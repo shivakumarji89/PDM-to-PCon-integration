@@ -1,0 +1,310 @@
+"""C. Article / type assignment: OAP types, bindings, OAM classes, ownership conflicts and aliases."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QPlainTextEdit, QSplitter, QVBoxLayout, QAbstractItemView)
+
+from models.oap_studio.model import AliasEntry, SourceKind, VarCodeType, key_fields
+from services.oap_studio.validator import ProjectValidator
+from ui import theme
+from ui.components.dropdown import DropdownSelector
+from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
+                                  selected_row, show_error)
+from ui.oap_studio.tabs import StudioTab
+
+VAR_HELP = ("None: the article itself. PVC: variant code text (wildcards allowed). Expr: an OFML expression "
+            "on the article's properties.")
+
+
+class AssignDialog(QDialog):
+    def __init__(self, session, type_name: str, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(f"Assign articles to {type_name}")
+        self.setMinimumSize(520, 420)
+        layout = QVBoxLayout(self)
+        layout.addWidget(caption("Choose project articles. An article may be in several types as long as the "
+                                 "variants do not collide (the validation checks this).", self))
+        self.list = QListWidget(self)
+        self.list.setObjectName("assignList")
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        project = session.studio.project
+        for art in sorted(project.articles.values(), key=lambda a: (a.source.value, a.manufacturer, a.series, a.source_id)):
+            item = QListWidgetItem(f"[{'OCD' if art.source is SourceKind.OCD else 'MT'}] "
+                                   f"{art.manufacturer}/{art.series}/{art.source_id}  {art.label}")
+            item.setData(Qt.ItemDataRole.UserRole, art.uid)
+            self.list.addItem(item)
+        layout.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        self.var = DropdownSelector(self)
+        self.var.setObjectName("assignVarType")
+        for v in VarCodeType:
+            self.var.addItem(v.value, v)
+        self.variant = QLineEdit(self)
+        self.variant.setObjectName("assignVariant")
+        self.variant.setPlaceholderText("variant code / expression")
+        self.variant.setToolTip(VAR_HELP)
+        row.addWidget(QLabel("Variant kind", self))
+        row.addWidget(self.var)
+        row.addWidget(self.variant, 1)
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def chosen(self):
+        return [i.data(Qt.ItemDataRole.UserRole) for i in self.list.selectedItems()], VarCodeType(self.var.currentData()), \
+            self.variant.text().strip()
+
+
+class TypesTab(StudioTab):
+    def __init__(self, session, parent=None) -> None:
+        super().__init__(session, parent)
+        root = QVBoxLayout(self)
+        root.setSpacing(theme.SPACE_2)
+        split = QSplitter(Qt.Orientation.Horizontal, self)
+        root.addWidget(split, 3)
+
+        left = QGroupBox("OAP types", self)
+        ll = QVBoxLayout(left)
+        self.types = QListWidget(self)
+        self.types.setObjectName("typeList")
+        self.types.currentItemChanged.connect(lambda *_: self._fill_assignments())
+        ll.addWidget(self.types, 1)
+        row = QHBoxLayout()
+        for text, slot, name in (("New", self.new_type, "typeNew"), ("Rename", self.rename_type, "typeRename"),
+                                 ("Delete", self.delete_type, "typeDelete")):
+            row.addWidget(make_button(text, self, "secondary", "", slot, name))
+        ll.addLayout(row)
+        split.addWidget(left)
+
+        right = QGroupBox("Assigned articles", self)
+        rl = QVBoxLayout(right)
+        self.assignments = make_table(["Source", "Manufacturer", "Series", "Identifier", "Variant kind", "Variant",
+                                       "Also in types"], self, stretch_col=5)
+        self.assignments.setObjectName("assignments")
+        rl.addWidget(self.assignments, 1)
+        arow = QHBoxLayout()
+        arow.addWidget(make_button("Assign articles…", self, "primary", "", self.assign, "assignAdd"))
+        arow.addWidget(make_button("Remove assignment", self, "secondary", "", self.unassign, "assignRemove"))
+        arow.addStretch(1)
+        rl.addLayout(arow)
+        rl.addWidget(QLabel("OAM classes (one per line; every article of the class is added, OCD only):", self))
+        self.oam = QPlainTextEdit(self)
+        self.oam.setObjectName("oamClasses")
+        self.oam.setFixedHeight(64)
+        self.oam.setPlaceholderText("::ofml::oi::OiOdbPlElement")
+        rl.addWidget(self.oam)
+        rl.addWidget(make_button("Apply OAM classes", self, "secondary", "", self.apply_oam, "oamApply"))
+        split.addWidget(right)
+        split.setStretchFactor(1, 3)
+
+        lower = QSplitter(Qt.Orientation.Horizontal, self)
+        root.addWidget(lower, 2)
+        owner = QGroupBox("Ownership conflicts (OCD / Metatype)", self)
+        ol = QVBoxLayout(owner)
+        self.overlaps = make_table(["State", "OCD article", "Metatype article", "Owner"], self, stretch_col=2)
+        self.overlaps.setObjectName("overlaps")
+        ol.addWidget(self.overlaps, 1)
+        orow = QHBoxLayout()
+        orow.addWidget(make_button("Owner: OCD", self, "secondary", "", lambda: self.resolve(SourceKind.OCD), "ownerOcd"))
+        orow.addWidget(make_button("Owner: Metatype", self, "secondary", "", lambda: self.resolve(SourceKind.METATYPE),
+                                   "ownerMetatype"))
+        orow.addStretch(1)
+        ol.addLayout(orow)
+        lower.addWidget(owner)
+        alias = QGroupBox("Manufacturer / series aliases (commercial <-> OFML)", self)
+        al = QVBoxLayout(alias)
+        self.aliases = make_table(["Commercial", "OFML", "Note"], self, stretch_col=2)
+        self.aliases.setObjectName("aliases")
+        al.addWidget(self.aliases, 1)
+        brow = QHBoxLayout()
+        brow.addWidget(make_button("Add alias…", self, "secondary", "", self.add_alias, "aliasAdd"))
+        brow.addWidget(make_button("Remove alias", self, "secondary", "", self.remove_alias, "aliasRemove"))
+        brow.addStretch(1)
+        al.addLayout(brow)
+        lower.addWidget(alias)
+
+    # -- types -----------------------------------------------------------------------------------
+    def current_type(self) -> str:
+        item = self.types.currentItem()
+        return item.text() if item else ""
+
+    def new_type(self) -> None:
+        if not self.session.is_open:
+            show_error(self, "Create or open a project first.")
+            return
+        v = ask("New OAP type", [Field("name", "Type name", required=True,
+                                       help="Written as OAP_<name>; letters, digits, _ and - only.")], self)
+        if v and guarded(self, lambda: self.session.add_type(v["name"])):
+            self.changed.emit()
+            self._select(v["name"])
+
+    def rename_type(self) -> None:
+        old = self.current_type()
+        if not old:
+            show_error(self, "Select a type.")
+            return
+        v = ask("Rename type", [Field("name", "New name", default=old, required=True)], self)
+        if v and guarded(self, lambda: self.session.rename_type(old, v["name"])):
+            self.changed.emit()
+            self._select(v["name"])
+
+    def delete_type(self) -> None:
+        name = self.current_type()
+        if not name:
+            show_error(self, "Select a type.")
+            return
+        from PySide6.QtWidgets import QMessageBox
+        if QMessageBox.question(self, "Delete type", f"Delete type {name!r}, its assignments and its interactor "
+                                "assignments?") != QMessageBox.StandardButton.Yes:
+            return
+        if guarded(self, lambda: self.session.remove_type(name)):
+            self.changed.emit()
+
+    def _select(self, name: str) -> None:
+        for i in range(self.types.count()):
+            if self.types.item(i).text() == name:
+                self.types.setCurrentRow(i)
+
+    # -- assignments -------------------------------------------------------------------------------
+    def assign(self) -> None:
+        name = self.current_type()
+        if not name:
+            show_error(self, "Select a type first.")
+            return
+        if not self.session.studio.project.articles:
+            show_error(self, "The project has no articles yet. Add them in the Source Articles tab.")
+            return
+        dialog = AssignDialog(self.session, name, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        uids, var, variant = dialog.chosen()
+        if not uids:
+            return
+
+        def go():
+            for uid in uids:
+                self.session.assign(name, uid, var, variant)
+        guarded(self, go)
+        self.changed.emit()
+
+    def unassign(self) -> None:
+        name, row = self.current_type(), selected_row(self.assignments)
+        if not name or row < 0:
+            show_error(self, "Select an assignment.")
+            return
+        if guarded(self, lambda: self.session.unassign(name, row)):
+            self.changed.emit()
+
+    def apply_oam(self) -> None:
+        name = self.current_type()
+        if not name:
+            show_error(self, "Select a type first.")
+            return
+        if guarded(self, lambda: self.session.set_oam_classes(name, self.oam.toPlainText().splitlines())):
+            self.changed.emit()
+
+    def _fill_assignments(self) -> None:
+        name = self.current_type()
+        if not self.session.is_open or not name:
+            fill_table(self.assignments, [])
+            self.oam.setPlainText("")
+            return
+        project = self.session.studio.project
+        t = next((t for t in project.types if t.name == name), None)
+        if t is None:
+            return
+        rows = []
+        for b in t.bindings:
+            art = project.articles.get(b.article)
+            if art is None:
+                rows.append(("?", "", "", str(b.article), b.var_type.value, b.variant, ""))
+                continue
+            others = sorted({x.name for x in project.types if x is not t and any(y.article == b.article for y in x.bindings)})
+            rows.append(("OCD" if art.source is SourceKind.OCD else "Metatype", art.manufacturer, art.series,
+                         art.source_id, b.var_type.value, b.variant, ", ".join(others)))
+        fill_table(self.assignments, rows)
+        self.oam.setPlainText("\n".join(t.oam_classes))
+
+    # -- ownership and aliases ---------------------------------------------------------------------
+    def resolve(self, owner: SourceKind) -> None:
+        data = selected_data(self.overlaps)
+        if data is None:
+            show_error(self, "Select a conflict in the list.")
+            return
+        ocd_uid, mt_uid = data
+        if guarded(self, lambda: self.session.resolve_overlap(ocd_uid, mt_uid, owner)):
+            self.changed.emit()
+
+    def add_alias(self) -> None:
+        if not self.session.is_open:
+            return
+        v = ask("Add alias", [Field("cm", "Commercial manufacturer", required=True), Field("cs", "Commercial series", required=True),
+                              Field("om", "OFML manufacturer", required=True), Field("os", "OFML series", required=True),
+                              Field("note", "Note")], self,
+                intro="An alias states that a commercial (OCD) manufacturer/series and an OFML (Metatype) one are the "
+                      "same range. It is only used to detect articles present in both sources.")
+        if v and guarded(self, lambda: self.session.add_alias(AliasEntry(v["cm"], v["cs"], v["om"], v["os"], v["note"]))):
+            self.changed.emit()
+
+    def remove_alias(self) -> None:
+        row = selected_row(self.aliases)
+        if row < 0:
+            show_error(self, "Select an alias.")
+            return
+        self.session.remove_alias(row)
+        self.changed.emit()
+
+    def refresh(self) -> None:
+        keep = self.current_type()
+        self.types.blockSignals(True)
+        self.types.clear()
+        if self.session.is_open:
+            for t in self.session.studio.project.types:
+                self.types.addItem(t.name)
+        self.types.blockSignals(False)
+        if keep:
+            self._select(keep)
+        if self.types.currentRow() < 0 and self.types.count():
+            self.types.setCurrentRow(0)
+        self._fill_assignments()
+        self._fill_overlaps()
+        self._fill_aliases()
+
+    def _fill_overlaps(self) -> None:
+        if not self.session.is_open:
+            fill_table(self.overlaps, [])
+            return
+        project = self.session.studio.project
+        rows, data = [], []
+        resolved = {(r.ocd_article, r.metatype_article): r.owner for r in project.overlap_resolutions}
+        for f in ProjectValidator(project).validate().findings:
+            if f.code not in ("OAP-SRC-OVERLAP", "OAP-SRC-OVERLAP-RESOLVED") or len(f.where) < 2:
+                continue
+            from models.oap_studio.model import ArticleUid
+            o, m = ArticleUid(f.where[0][8:]), ArticleUid(f.where[1][8:])
+            oa, ma = project.articles.get(o), project.articles.get(m)
+            if oa is None or ma is None:
+                continue
+            owner = resolved.get((o, m))
+            rows.append(("resolved" if owner else "CONFLICT", "/".join(key_fields(oa.key)),
+                         "/".join(key_fields(ma.key)), owner.value if owner else ""))
+            data.append((o, m))
+        fill_table(self.overlaps, rows, data)
+
+    def _fill_aliases(self) -> None:
+        if not self.session.is_open:
+            fill_table(self.aliases, [])
+            return
+        fill_table(self.aliases, [(f"{a.commercial_manufacturer}/{a.commercial_series}",
+                                   f"{a.ofml_manufacturer}/{a.ofml_series}", a.note)
+                                  for a in self.session.studio.project.aliases])
+
+    def navigate(self, where) -> bool:
+        for w in where:
+            if w.startswith("type:"):
+                self._select(w[5:])
+                return True
+        return False

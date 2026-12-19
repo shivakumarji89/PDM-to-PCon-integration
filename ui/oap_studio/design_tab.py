@@ -1,0 +1,634 @@
+"""D. Design builder: interactors, actions, choice lists, texts, image sets and objects."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QTabWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
+
+from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, MethodCallRef, SymbolSize,
+                                      SymbolType)
+from services.oap_studio import design_actions as da
+from services.oap_studio import design_edit as de
+from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
+                                  selected_row, show_error)
+from ui.oap_studio.tabs import StudioTab
+
+
+def _fields(specs) -> list[Field]:
+    return [Field(s.key, s.label, s.kind, s.default, s.options, required=s.required, help=s.help) for s in specs]
+
+
+class DesignTab(StudioTab):
+    def __init__(self, session, parent=None) -> None:
+        super().__init__(session, parent)
+        root = QVBoxLayout(self)
+        self.sections = QTabWidget(self)
+        self.sections.setObjectName("designSections")
+        root.addWidget(self.sections)
+        self._build_interactors()
+        self._build_actions()
+        self._build_choices()
+        self._build_texts()
+        self._build_images()
+        self._build_objects()
+
+    @property
+    def design(self):
+        return self.session.studio.design
+
+    def _need_project(self) -> bool:
+        if not self.session.is_open:
+            show_error(self, "Create or open a project first.")
+            return False
+        return True
+
+    def _done(self) -> None:
+        self.session.touch()
+        self.changed.emit()
+
+    # ------------------------------------------------------------------------------ interactors
+    def _build_interactors(self) -> None:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        split = QSplitter(Qt.Orientation.Horizontal, page)
+        layout.addWidget(split, 1)
+        left = QGroupBox("Interactors", page)
+        ll = QVBoxLayout(left)
+        self.ia_table = make_table(["Interactor", "Symbol", "Size", "Condition", "Types"], page, stretch_col=3)
+        self.ia_table.setObjectName("interactorTable")
+        self.ia_table.itemSelectionChanged.connect(self._fill_ia_detail)
+        ll.addWidget(self.ia_table, 1)
+        row = QHBoxLayout()
+        row.addWidget(make_button("New interactor…", page, "primary", "", self.new_interactor, "iaNew"))
+        row.addWidget(make_button("Delete", page, "secondary", "", self.delete_interactor, "iaDelete"))
+        row.addStretch(1)
+        ll.addLayout(row)
+        split.addWidget(left)
+
+        right = QGroupBox("Selected interactor", page)
+        rl = QVBoxLayout(right)
+        self.ia_actions = make_table(["Action", "Kind", "Parameter", "Condition"], page, stretch_col=3)
+        self.ia_actions.setObjectName("interactorActions")
+        rl.addWidget(self.ia_actions, 1)
+        arow = QHBoxLayout()
+        self.add_action_button = make_button("Add action ▾", page, "secondary",
+                                             "Create a new action or use an existing one.", None, "iaAddAction")
+        menu = QMenu(self.add_action_button)
+        for kind, label in da.ACTION_KIND_LABELS.items():
+            menu.addAction(label + "…", lambda k=kind: self.new_action_for_interactor(k))
+        menu.addSeparator()
+        menu.addAction("Existing action…", self.add_existing_action)
+        self.add_action_button.setMenu(menu)
+        arow.addWidget(self.add_action_button)
+        arow.addWidget(make_button("Remove action", page, "secondary", "", self.remove_interactor_action,
+                                   "iaRemoveAction"))
+        arow.addWidget(make_button("Interactor condition…", page, "secondary", "", self.set_ia_condition,
+                                   "iaCondition"))
+        arow.addStretch(1)
+        rl.addLayout(arow)
+        rl.addWidget(QLabel("Display (position and 3D view)", page))
+        self.ia_displays = make_table(["#", "Position", "Direction", "Angle", "Orientation"], page, stretch_col=1)
+        self.ia_displays.setObjectName("interactorDisplays")
+        self.ia_displays.setMaximumHeight(110)
+        rl.addWidget(self.ia_displays)
+        drow = QHBoxLayout()
+        drow.addWidget(make_button("Set position…", page, "secondary", "", self.set_position, "iaPosition"))
+        drow.addWidget(make_button("3D view…", page, "secondary", "Direction and view angle of the symbol.",
+                                   self.set_3d, "ia3d"))
+        drow.addStretch(1)
+        rl.addLayout(drow)
+        rl.addWidget(QLabel("Assigned to OAP types", page))
+        self.ia_types = make_table(["Type", "Position in type"], page, stretch_col=0)
+        self.ia_types.setObjectName("interactorTypes")
+        self.ia_types.setMaximumHeight(110)
+        rl.addWidget(self.ia_types)
+        trow = QHBoxLayout()
+        trow.addWidget(make_button("Assign to type…", page, "secondary", "", self.assign_to_type, "iaAssign"))
+        trow.addWidget(make_button("Unassign", page, "secondary", "", self.unassign_from_type, "iaUnassign"))
+        trow.addWidget(make_button("Move up", page, "secondary", "", lambda: self.move_in_type(-1), "iaUp"))
+        trow.addWidget(make_button("Move down", page, "secondary", "", lambda: self.move_in_type(1), "iaDown"))
+        trow.addStretch(1)
+        rl.addLayout(trow)
+        split.addWidget(right)
+        split.setStretchFactor(1, 2)
+        self.sections.addTab(page, "Interactors")
+
+    def current_interactor(self):
+        iid = selected_data(self.ia_table)
+        return self.design.interactors.get(iid) if (iid and self.session.is_open) else None
+
+    def new_interactor(self) -> None:
+        if not self._need_project():
+            return
+        acts = [("(none)", "")] + [(a.id, a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)]
+        v = ask("New interactor", [
+            Field("name", "Name", required=True),
+            Field("symbol", "Symbol", "combo", SymbolType.ADD.value, [(s.value, s.value) for s in SymbolType]),
+            Field("size", "Size", "combo", "small", [(s.value, s.value) for s in SymbolSize]),
+            Field("action", "First action", "combo", "", acts), Field("condition", "Condition")], self)
+        if v and guarded(self, lambda: da.build_interactor(self.design, v["name"], v["symbol"], v["size"],
+                                                           v["condition"], [v["action"]] if v["action"] else [])):
+            self._done()
+
+    def delete_interactor(self) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            show_error(self, "Select an interactor.")
+            return
+        if guarded(self, lambda: de.remove_interactor(self.design, ia.id)):
+            self._done()
+
+    def new_action_for_interactor(self, kind: ActionKind) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            show_error(self, "Select an interactor first.")
+            return
+        action = self._create_action(kind)
+        if action is not None and guarded(self, lambda: de.add_action_to_interactor(self.design, ia, action)):
+            self._done()
+        elif action is not None:
+            self._done()
+
+    def _create_action(self, kind: ActionKind):
+        v = ask(da.ACTION_KIND_LABELS[kind], _fields(da.action_fields(kind, self.design)), self)
+        if v is None:
+            return None
+        holder: list = []
+        if guarded(self, lambda: holder.append(da.build_action(self.design, kind, v))):
+            self.session.touch()
+            return holder[0]
+        return None
+
+    def add_existing_action(self) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            show_error(self, "Select an interactor first.")
+            return
+        opts = [(f"{a.id}  [{a.kind.value}]", a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)]
+        if not opts:
+            show_error(self, "There is no action yet. Create one with “Add action”.")
+            return
+        v = ask("Existing action", [Field("action", "Action", "combo", opts[0][1], opts)], self)
+        if v and guarded(self, lambda: de.add_action_to_interactor(self.design, ia, v["action"])):
+            self._done()
+
+    def remove_interactor_action(self) -> None:
+        ia, aid = self.current_interactor(), selected_data(self.ia_actions)
+        if ia is None or not aid:
+            show_error(self, "Select an action of the interactor.")
+            return
+        if guarded(self, lambda: de.remove_action_from_interactor(ia, aid)):
+            self._done()
+
+    def set_ia_condition(self) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            show_error(self, "Select an interactor.")
+            return
+        v = ask("Interactor condition", [Field("condition", "Condition", default=ia.condition)], self)
+        if v is not None:
+            de.set_interactor_condition(ia, v["condition"])
+            self._done()
+
+    def set_position(self) -> None:
+        ia = self.current_interactor()
+        if ia is None or not ia.symbol_displays:
+            show_error(self, "Select an interactor with a display.")
+            return
+        v = ask("Position", [
+            Field("mode", "Kind", "combo", "Tripel", [("Number triple (x, y, z)", "Tripel"), ("Expression", "Expr")]),
+            Field("x", "x", default="0"), Field("y", "y", default="0"), Field("z", "z", default="0"),
+            Field("expr", "Expression (for kind Expression)")], self)
+        if v is None:
+            return
+
+        def go():
+            if v["mode"] == "Expr":
+                if not v["expr"]:
+                    raise DesignError("Enter the position expression.")
+                self.design.set_position_expr(ia, v["expr"])
+            else:
+                self.design.set_position(ia, v["x"], v["y"], v["z"])
+        if guarded(self, go):
+            self._done()
+
+    def set_3d(self) -> None:
+        ia = self.current_interactor()
+        if ia is None or not ia.symbol_displays:
+            show_error(self, "Select an interactor with a display.")
+            return
+        dirs = [(d, d) for d in self.design.DIRECTIONS]
+        v = ask("3D view", [Field("direction", "Direction", "combo", dirs[0][1], dirs),
+                            Field("angle", "View angle", default="120", required=True)], self,
+                intro="Only directions pinned by reference data are offered; others are not invented.")
+        if v and guarded(self, lambda: self.design.make_3d(ia.symbol_displays[0], v["direction"], v["angle"])):
+            self._done()
+
+    def assign_to_type(self) -> None:
+        ia = self.current_interactor()
+        types = [t.name for t in self.session.studio.project.types] if self.session.is_open else []
+        if ia is None or not types:
+            show_error(self, "Select an interactor and create a type first.")
+            return
+        v = ask("Assign to type", [Field("type", "Type", "combo", types[0], [(t, t) for t in types])], self)
+        if v and guarded(self, lambda: self.design.assign_interactor(v["type"], ia)):
+            self._done()
+
+    def unassign_from_type(self) -> None:
+        ia, tname = self.current_interactor(), selected_data(self.ia_types)
+        if ia is None or not tname:
+            show_error(self, "Select a type in the list.")
+            return
+        if guarded(self, lambda: de.unassign_interactor(self.design, tname, ia.id)):
+            self._done()
+
+    def move_in_type(self, delta: int) -> None:
+        ia, tname = self.current_interactor(), selected_data(self.ia_types)
+        if ia is None or not tname:
+            show_error(self, "Select a type in the list.")
+            return
+        de.move_interactor(self.design, tname, ia.id, delta)
+        self._done()
+
+    def _display_text(self, sd) -> str:
+        d = self.design
+        if sd.offset_type == "Tripel" and sd.offset in d.numtripels:
+            t = d.numtripels[sd.offset]
+            return f"Tripel: {t.x}, {t.y}, {t.z}"
+        return f"{sd.offset_type}: {sd.offset}"
+
+    def _fill_ia_detail(self) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            for t in (self.ia_actions, self.ia_displays, self.ia_types):
+                fill_table(t, [])
+            return
+        d = self.design
+        rows, data = [], []
+        for aid in ia.actions:
+            a = d.actions.get(aid)
+            rows.append((aid, a.kind.value if a else "MISSING", a.parameter if a else "", a.condition if a else ""))
+            data.append(aid)
+        fill_table(self.ia_actions, rows, data)
+        fill_table(self.ia_displays, [(i, self._display_text(sd), sd.direction, sd.view_angle, sd.orientation_x)
+                                      for i, sd in enumerate(ia.symbol_displays)])
+        types = [(t, ids.index(ia.id) + 1) for t, ids in sorted(d.type_interactors.items()) if ia.id in ids]
+        fill_table(self.ia_types, types, [t for t, _ in types])
+
+    def _fill_interactors(self) -> None:
+        keep = selected_data(self.ia_table)
+        if not self.session.is_open:
+            fill_table(self.ia_table, [])
+            return
+        d = self.design
+        rows, data = [], []
+        for ia in sorted(d.interactors.values(), key=lambda i: i.id):
+            rows.append((ia.id, ia.symbol_type.value, ia.symbol_size.value, ia.condition,
+                         ", ".join(t for t, ids in sorted(d.type_interactors.items()) if ia.id in ids)))
+            data.append(ia.id)
+        fill_table(self.ia_table, rows, data)
+        if keep in data:
+            self.ia_table.selectRow(data.index(keep))
+        self._fill_ia_detail()
+
+    # ------------------------------------------------------------------------------ actions
+    def _build_actions(self) -> None:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        layout.addWidget(caption("All actions of the design. An action can be used by several interactors and "
+                                 "choice items; it can only be deleted when nothing uses it.", page))
+        self.action_table = make_table(["Action", "Kind", "Parameter", "Objects", "Condition", "Used by"], page,
+                                       stretch_col=5)
+        self.action_table.setObjectName("actionTable")
+        layout.addWidget(self.action_table, 1)
+        row = QHBoxLayout()
+        self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
+        menu = QMenu(self.new_action_button)
+        for kind, label in da.ACTION_KIND_LABELS.items():
+            menu.addAction(label + "…", lambda k=kind: self.new_standalone_action(k))
+        self.new_action_button.setMenu(menu)
+        row.addWidget(self.new_action_button)
+        row.addWidget(make_button("Delete action", page, "secondary", "", self.delete_action, "actionDelete"))
+        row.addWidget(make_button("Action condition…", page, "secondary", "", self.set_action_condition,
+                                  "actionCondition"))
+        row.addStretch(1)
+        layout.addLayout(row)
+        self.sections.addTab(page, "Actions")
+
+    def new_standalone_action(self, kind: ActionKind) -> None:
+        if self._need_project() and self._create_action(kind) is not None:
+            self._done()
+
+    def delete_action(self) -> None:
+        aid = selected_data(self.action_table)
+        if not aid:
+            show_error(self, "Select an action.")
+            return
+        if guarded(self, lambda: de.remove_action(self.design, aid)):
+            self._done()
+
+    def set_action_condition(self) -> None:
+        aid = selected_data(self.action_table)
+        if not aid:
+            show_error(self, "Select an action.")
+            return
+        v = ask("Action condition", [Field("condition", "Condition", default=self.design.actions[aid].condition)], self)
+        if v is not None:
+            de.set_action_condition(self.design, aid, v["condition"])
+            self._done()
+
+    def _fill_actions(self) -> None:
+        if not self.session.is_open:
+            fill_table(self.action_table, [])
+            return
+        refs = de.reference_map(self.design)
+        rows, data = [], []
+        for a in sorted(self.design.actions.values(), key=lambda a: a.id):
+            rows.append((a.id, a.kind.value, a.parameter, ", ".join(a.objects), a.condition,
+                         ", ".join(sorted(refs.get(a.id, ())))))
+            data.append(a.id)
+        fill_table(self.action_table, rows, data)
+
+    # ------------------------------------------------------------------------------ choices
+    def _build_choices(self) -> None:
+        page = QWidget(self)
+        layout = QHBoxLayout(page)
+        left = QGroupBox("Choice lists", page)
+        ll = QVBoxLayout(left)
+        self.choice_table = make_table(["Choice", "Title", "View"], page, stretch_col=1)
+        self.choice_table.setObjectName("choiceTable")
+        self.choice_table.itemSelectionChanged.connect(self._fill_choice_items)
+        ll.addWidget(self.choice_table, 1)
+        ll.addWidget(make_button("New choice list…", page, "primary", "",
+                                 lambda: self.new_standalone_action(ActionKind.ACTION_CHOICE), "choiceNew"))
+        layout.addWidget(left, 1)
+        right = QGroupBox("Items", page)
+        rl = QVBoxLayout(right)
+        self.item_table = make_table(["#", "Action", "Text", "Image", "Condition"], page, stretch_col=1)
+        self.item_table.setObjectName("choiceItems")
+        rl.addWidget(self.item_table, 1)
+        row = QHBoxLayout()
+        row.addWidget(make_button("Add item…", page, "primary", "", self.add_choice_item, "choiceItemAdd"))
+        row.addWidget(make_button("Remove item", page, "secondary", "", self.remove_choice_item, "choiceItemRemove"))
+        row.addStretch(1)
+        rl.addLayout(row)
+        layout.addWidget(right, 2)
+        self.sections.addTab(page, "Choice lists")
+
+    def _current_choice(self):
+        cid = selected_data(self.choice_table)
+        return self.design.choices.get(cid) if (cid and self.session.is_open) else None
+
+    def add_choice_item(self) -> None:
+        choice = self._current_choice()
+        if choice is None:
+            show_error(self, "Select a choice list.")
+            return
+        d = self.design
+        actions = [("(create a new no-action)", "")] + [
+            (a.id, a.id) for a in sorted(d.actions.values(), key=lambda a: a.id) if a.id != d.choice_action_id(choice)]
+        images = [("(none)", "")] + [(i, i) for i in sorted(d.images)]
+        v = ask("Add choice item", [
+            Field("action", "Action", "combo", "", actions), Field("name", "Name for a new no-action"),
+            Field("text", "Text name (id, no spaces)", help="The visible wording is entered per language in the Texts tab."), Field("image", "Image set", "combo", "", images),
+            Field("condition", "Condition")], self)
+        if v is None:
+            return
+
+        def go():
+            aid = v["action"]
+            if not aid:
+                if not v["name"]:
+                    raise DesignError("Choose an action or enter a name for a new no-action.")
+                aid = d.add_no_action(v["name"]).id
+            d.add_choice_item(choice, aid, v["text"] or None, v["image"], v["condition"])
+        if guarded(self, go):
+            self._done()
+
+    def remove_choice_item(self) -> None:
+        choice, row = self._current_choice(), selected_row(self.item_table)
+        if choice is None or row < 0:
+            show_error(self, "Select an item.")
+            return
+        de.remove_choice_item(self.design, choice.id, row)
+        self._done()
+
+    def _fill_choice_items(self) -> None:
+        choice = self._current_choice()
+        if choice is None:
+            fill_table(self.item_table, [])
+            return
+        fill_table(self.item_table, [(i + 1, it.action, it.text, it.image, it.condition)
+                                     for i, it in enumerate(choice.items)])
+
+    def _fill_choices(self) -> None:
+        keep = selected_data(self.choice_table)
+        if not self.session.is_open:
+            fill_table(self.choice_table, [])
+            return
+        rows, data = [], []
+        for c in sorted(self.design.choices.values(), key=lambda c: c.id):
+            rows.append((c.id, c.title, c.view_type or "automatic"))
+            data.append(c.id)
+        fill_table(self.choice_table, rows, data)
+        if keep in data:
+            self.choice_table.selectRow(data.index(keep))
+        self._fill_choice_items()
+
+    # ------------------------------------------------------------------------------ texts
+    def _build_texts(self) -> None:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        layout.addWidget(caption("Double-click a cell to enter or change a translation. A missing translation is "
+                                 "written as the text id itself and reported as a warning.", page))
+        self.text_table = make_table(["Text id"], page, stretch_col=0)
+        self.text_table.setObjectName("textTable")
+        self.text_table.setEditTriggers(self.text_table.EditTrigger.DoubleClicked |
+                                        self.text_table.EditTrigger.EditKeyPressed)
+        self.text_table.itemChanged.connect(self._text_edited)
+        self._text_langs: list[str] = []
+        self._filling_texts = False
+        layout.addWidget(self.text_table, 1)
+        row = QHBoxLayout()
+        row.addWidget(make_button("New text…", page, "primary", "", self.new_text, "textNew"))
+        row.addWidget(make_button("Delete text", page, "secondary", "", self.delete_text, "textDelete"))
+        row.addStretch(1)
+        layout.addLayout(row)
+        self.sections.addTab(page, "Texts")
+
+    def new_text(self) -> None:
+        if not self._need_project():
+            return
+        v = ask("New text", [Field("name", "Text name", required=True, help="Written as TXT_<name>.")], self)
+        if v and guarded(self, lambda: self.design.add_text(v["name"])):
+            self._done()
+
+    def delete_text(self) -> None:
+        tid = selected_data(self.text_table)
+        if not tid:
+            show_error(self, "Select a text.")
+            return
+        if guarded(self, lambda: de.remove_text(self.design, tid)):
+            self._done()
+
+    def _text_edited(self, item: QTableWidgetItem) -> None:
+        if self._filling_texts or item.column() == 0 or not self.session.is_open:
+            return
+        tid = self.text_table.item(item.row(), 0).data(Qt.ItemDataRole.UserRole)
+        lang = self._text_langs[item.column() - 1]
+        value = item.text()
+        if value:
+            self.design.set_translation(tid, lang, value)
+        else:
+            self.design.texts[tid].pop(lang, None)
+        self.session.touch()
+        self.changed.emit()
+
+    def _fill_texts(self) -> None:
+        self._filling_texts = True
+        try:
+            if not self.session.is_open:
+                self.text_table.setRowCount(0)
+                return
+            langs = list(self.session.studio.project.languages.languages)
+            self._text_langs = langs
+            self.text_table.setColumnCount(1 + len(langs))
+            self.text_table.setHorizontalHeaderLabels(["Text id"] + langs)
+            texts = self.design.texts
+            self.text_table.setRowCount(len(texts))
+            for r, tid in enumerate(sorted(texts)):
+                head = QTableWidgetItem(tid)
+                head.setData(Qt.ItemDataRole.UserRole, tid)
+                head.setFlags(head.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.text_table.setItem(r, 0, head)
+                for c, lang in enumerate(langs, 1):
+                    self.text_table.setItem(r, c, QTableWidgetItem(texts[tid].get(lang, "")))
+            self.text_table.resizeColumnsToContents()
+        finally:
+            self._filling_texts = False
+
+    # ------------------------------------------------------------------------------ images
+    def _build_images(self) -> None:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        layout.addWidget(caption("Image sets describe which image files the package needs. The files themselves are "
+                                 "imported in the Assets tab; nothing is generated for you.", page))
+        self.image_table = make_table(["Image set", "Size", "Languages", "DPR", "Used by"], page, stretch_col=4)
+        self.image_table.setObjectName("imageSetTable")
+        layout.addWidget(self.image_table, 1)
+        row = QHBoxLayout()
+        row.addWidget(make_button("New image set…", page, "primary", "", self.new_image_set, "imageNew"))
+        row.addWidget(make_button("Delete image set", page, "secondary", "", self.delete_image_set, "imageDelete"))
+        row.addStretch(1)
+        layout.addLayout(row)
+        self.sections.addTab(page, "Image sets")
+
+    def new_image_set(self) -> None:
+        if not self._need_project():
+            return
+        v = ask("New image set", [
+            Field("name", "Name", required=True, help="Written as IMG_<name>; the file name is <name>.png."),
+            Field("size", "Size", "combo", "tile_medium", da.IMAGE_SIZES),
+            Field("width", "Custom width (points)"), Field("height", "Custom height (points)"),
+            Field("languages", "Languages (comma separated; empty = default)")], self,
+            intro="The specification requires an image file for DPR 1 and for DPR 2; both slots are created.")
+        if v is None:
+            return
+        langs = tuple(x.strip() for x in v["languages"].split(",") if x.strip()) or ("",)
+        if guarded(self, lambda: da.build_image_set(self.design, v["name"], v["size"], v["width"], v["height"],
+                                                    langs, (1, 2))):
+            self._done()
+
+    def delete_image_set(self) -> None:
+        iid = selected_data(self.image_table)
+        if not iid:
+            show_error(self, "Select an image set.")
+            return
+        if guarded(self, lambda: de.remove_image_set(self.design, iid)):
+            for key in [k for k in self.session.studio.assets if k[0] == iid]:
+                self.session.remove_asset(key)
+            self._done()
+
+    def _fill_images(self) -> None:
+        if not self.session.is_open:
+            fill_table(self.image_table, [])
+            return
+        refs = de.reference_map(self.design)
+        rows, data = [], []
+        for s in sorted(self.design.images.values(), key=lambda s: s.id):
+            size = s.size.name if s.size.name != "custom" else f"custom {s.size.width}x{s.size.height}"
+            rows.append((s.id, size, ", ".join(l or "default" for l in s.languages), ", ".join(map(str, s.dprs)),
+                         ", ".join(sorted(refs.get(s.id, ())))))
+            data.append(s.id)
+        fill_table(self.image_table, rows, data)
+
+    # ------------------------------------------------------------------------------ objects
+    def _build_objects(self) -> None:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        layout.addWidget(caption("Objects that actions can refer to. self, parent and top always exist; method-call "
+                                 "objects are created here from a method call.", page))
+        self.object_table = make_table(["Object", "Category", "Argument"], page, stretch_col=2)
+        self.object_table.setObjectName("objectTable")
+        layout.addWidget(self.object_table, 1)
+        row = QHBoxLayout()
+        row.addWidget(make_button("New method-call object…", page, "primary", "", self.new_object, "objectNew"))
+        row.addWidget(make_button("Delete object", page, "secondary", "", self.delete_object, "objectDelete"))
+        row.addStretch(1)
+        layout.addLayout(row)
+        self.sections.addTab(page, "Objects")
+
+    def new_object(self) -> None:
+        if not self._need_project():
+            return
+        v = ask("New method-call object", [Field("name", "Object name", required=True)] + _fields(
+            da.action_fields(ActionKind.METHOD_CALL, self.design)), self,
+            intro="The object is the result of the method call.")
+        if v is None:
+            return
+
+        def go():
+            action = da.build_action(self.design, ActionKind.METHOD_CALL, v)
+            self.design.add_method_call_object(v["name"], MethodCallRef(action.id, action.parameter))
+        if guarded(self, go):
+            self._done()
+
+    def delete_object(self) -> None:
+        oid = selected_data(self.object_table)
+        if not oid or oid not in self.design.objects:
+            show_error(self, "Select a method-call object (built-in objects cannot be deleted).")
+            return
+        if guarded(self, lambda: de.remove_object(self.design, oid)):
+            self._done()
+
+    def _fill_objects(self) -> None:
+        if not self.session.is_open:
+            fill_table(self.object_table, [])
+            return
+        rows = [(o, c, "") for o, c in BUILTIN_OBJECTS.items()]
+        rows += [(o.id, o.category, o.argument1) for o in sorted(self.design.objects.values(), key=lambda o: o.id)]
+        fill_table(self.object_table, rows, [r[0] for r in rows])
+
+    # ------------------------------------------------------------------------------ common
+    def refresh(self) -> None:
+        self._fill_interactors()
+        self._fill_actions()
+        self._fill_choices()
+        self._fill_texts()
+        self._fill_images()
+        self._fill_objects()
+
+    def navigate(self, where) -> bool:
+        pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table), "text": (3, self.text_table),
+                 "image": (4, self.image_table)}
+        for w in where:
+            kind, _, ident = w.partition(":")
+            if kind in pages and ident:
+                index, table = pages[kind]
+                for r in range(table.rowCount()):
+                    item = table.item(r, 0)
+                    if item and item.data(Qt.ItemDataRole.UserRole) == ident:
+                        self.sections.setCurrentIndex(index)
+                        table.selectRow(r)
+                        return True
+        return False

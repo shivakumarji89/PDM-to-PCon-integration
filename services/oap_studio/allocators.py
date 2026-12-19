@@ -76,6 +76,15 @@ class OapIdAllocator:
 
     _tables: dict[str, dict[str, tuple[str, str]]] = field(default_factory=dict)  # table -> folded -> (id, owner)
 
+    def restore(self, table: str, oap_id: str, owner: str) -> None:
+        """Re-register an already allocated id (used when a saved design is loaded). No checks are made: the ids
+        were validated when they were first allocated."""
+        self._tables.setdefault(table, {})[oap_id.casefold()] = (oap_id, owner)
+
+    def release(self, table: str, oap_id: str) -> None:
+        """Forget an id (used when a design element is deleted)."""
+        self._tables.get(table, {}).pop(oap_id.casefold(), None)
+
     def allocate(self, table: str, role: str, name: str, owner: str | None = None) -> AllocationResult:
         owner = owner if owner is not None else name
         where = (f"table:{table}", f"name:{name}")

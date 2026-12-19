@@ -65,6 +65,7 @@ from ui.pages.metatype_repository_page import MetatypeRepositoryPage
 from ui.pages.metatype_creation_page import MetatypeCreationPage
 from ui.pages.module_home_page import ModuleHomePage
 from ui.pages.module_placeholder_page import ModulePlaceholderPage
+from ui.pages.oap_studio_page import OapStudioPage
 from workflow.host import WorkspaceHost
 from workflow.manager import WorkflowManager
 from ui.widgets.activity_panel import ActivityPanel
@@ -135,6 +136,7 @@ class MainWindow(QMainWindow):
         self._stack = CurrentPageStack(self)
         self._module_home = ModuleHomePage(self._context, self)
         self._module_placeholder = ModulePlaceholderPage(self)
+        self._oap_studio_page: OapStudioPage | None = None   # built on first entry (MK OAP Studio)
         self._stack.addWidget(self._module_home)
         self._stack.addWidget(self._module_placeholder)
         self._module_home.module_selected.connect(self._on_module_selected)
@@ -576,6 +578,10 @@ class MainWindow(QMainWindow):
         self._activity_dock.hide()
         self._toggle_navigator_action.setEnabled(True)
 
+        if module is WorkbenchModule.OAP_STUDIO:
+            self._show_oap_studio(module)
+            return
+
         if not steps:
             self._apply_shell_chrome(module, [])
             self._left_panel.hide()
@@ -593,6 +599,20 @@ class MainWindow(QMainWindow):
         self._left_panel.show()
         self._nav_footer.show()
         self._stack.setCurrentWidget(self._pages[self._manager.current_step()])
+        self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
+
+    def _show_oap_studio(self, module: WorkbenchModule) -> None:
+        """MK OAP Studio has no PDM-backed workflow steps: it owns one self-contained page (read-only sources)."""
+        if self._oap_studio_page is None:
+            page = OapStudioPage(self._context, self)
+            page.back_requested.connect(self._show_module_home)
+            self._stack.addWidget(page)
+            self._oap_studio_page = page
+        self._apply_shell_chrome(module, [])
+        self._left_panel.hide()
+        self._nav_footer.hide()
+        self._oap_studio_page.show()
+        self._stack.setCurrentWidget(self._oap_studio_page)
         self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
 
     #: Every module uses the same shell. Keep this derived from the enum so
@@ -882,6 +902,8 @@ class MainWindow(QMainWindow):
         self._toggle_navigator_action.setEnabled(False)
         self._toggle_navigator_action.setChecked(False)
         self._module_placeholder.hide()
+        if self._oap_studio_page is not None:
+            self._oap_studio_page.hide()
         self._module_home.refresh_status()
         self._module_home.show()
         self._stack.setCurrentWidget(self._module_home)
@@ -1603,6 +1625,10 @@ class MainWindow(QMainWindow):
         if self._xocd_source_snapshot() is None:
             QMessageBox.information(self, "Export XOCD", "Load a product first.")
             return
+        _ids, problem = self._xocd_selection()
+        if problem:
+            QMessageBox.information(self, "Export XOCD", problem)
+            return
 
         xocd = Path(self._context.config.xocd_svn_path)
         if not xocd.is_dir():
@@ -1653,6 +1679,8 @@ class MainWindow(QMainWindow):
         self._xocd_publish_stage = "cleanup"
         self._xocd_publish_tortoise = fallback_tortoise
         self._xocd_publish_files = []
+        self._xocd_publish_removed = []
+        self._xocd_publish_delete_paths = []
         self._xocd_publish_progress = XocdPublishProgress(self)
         self._xocd_publish_progress.show()
         self._xocd_publish_progress.raise_()
@@ -1795,6 +1823,24 @@ class MainWindow(QMainWindow):
                 )
                 dialog.append_output(f"New files to add: {len(to_add)}")
 
+            try:
+                to_delete = service.stale_delete_paths(
+                    status_xml, xocd, list(getattr(self, "_xocd_publish_removed", []) or []))
+            except Exception as exc:
+                self._xocd_publish_failed(f"Could not determine the stale XOCD files to delete.\n\n{exc}")
+                return
+            self._xocd_publish_delete_paths = to_delete
+            if to_delete:
+                if dialog is not None:
+                    dialog.append_output(
+                        f"Stale value tables to schedule for deletion: {len(to_delete)}")
+                self._xocd_publish_stage = "delete"
+                self._set_xocd_publish_stage(
+                    4, "5. Delete Stale Files",
+                    f"Scheduling {len(to_delete)} stale file(s) for SVN deletion (not committed yet)...")
+                self._start_xocd_svn_process(service.delete_args(to_delete))
+                return
+
             if to_add:
                 self._xocd_publish_stage = "add"
                 self._set_xocd_publish_stage(
@@ -1807,6 +1853,22 @@ class MainWindow(QMainWindow):
                     4, "5. Prepare Commit", "Checking that the repository is still current..."
                 )
                 self._start_xocd_svn_process(service.status_args(xocd, show_updates=True))
+            return
+
+        if stage == "delete":
+            to_add = list(getattr(self, "_xocd_publish_add_paths", []) or [])
+            if to_add:
+                self._xocd_publish_stage = "add"
+                self._set_xocd_publish_stage(
+                    4, "5. Add XOCD Files", f"Adding {len(to_add)} new file(s)..."
+                )
+                self._start_xocd_svn_process(service.add_args(to_add))
+                return
+            self._xocd_publish_stage = "remote_check"
+            self._set_xocd_publish_stage(
+                4, "5. Prepare Commit", "Checking that the repository is still current..."
+            )
+            self._start_xocd_svn_process(service.status_args(xocd, show_updates=True))
             return
 
         if stage == "add":
@@ -1836,7 +1898,7 @@ class MainWindow(QMainWindow):
                 (xocd / name).resolve()
                 for name in self._xocd_publish_files
                 if (xocd / name).is_file()
-            ]
+            ] + list(getattr(self, "_xocd_publish_delete_paths", []) or [])
             if not commit_paths:
                 self._xocd_publish_failed("No generated XOCD files are available to commit.")
                 return
@@ -1917,6 +1979,46 @@ class MainWindow(QMainWindow):
             )
             return
 
+    _XOCD_NO_SELECTION_MESSAGE = (
+        "Select one or more articles in the Articles page Export column first. "
+        "XOCD exports only the selected articles."
+    )
+
+    def _xocd_selected_article_ids(self) -> set[str]:
+        """The Articles page Export selection (empty = nothing selected)."""
+        page = next(
+            (item for item in (getattr(self, "_pages", {}) or {}).values()
+             if callable(getattr(item, "selected_export_article_ids", None))), None)
+        return {str(v) for v in page.selected_export_article_ids()} if page is not None else set()
+
+    _XOCD_SOURCE_MISMATCH_MESSAGE = (
+        "The Articles page is showing a different source than the one XOCD exports. "
+        "Switch the Articles page to the PDM source and tick the articles to export there."
+    )
+
+    def _xocd_selection(self, export_snapshot=None) -> tuple[set[str], str]:
+        """``(selected article ids, problem)``; ``problem`` is "" when the export may proceed.
+
+        The ids come from the Articles page, which lists the ACTIVE snapshot. They are only valid
+        for the snapshot XOCD exports (Maintenance: the PDM snapshot). With the released-MDB import
+        active the page lists ``mdb:article:*`` ids that do not exist in the PDM snapshot, so the
+        export is refused rather than guessed (same rule as the VARCOND export's MDB view)."""
+        source = self._xocd_source_snapshot()
+        if source is not None and source is not self._context.active_snapshot:
+            return set(), self._XOCD_SOURCE_MISMATCH_MESSAGE
+        ids = self._xocd_selected_article_ids()
+        if not ids:
+            return set(), self._XOCD_NO_SELECTION_MESSAGE
+        target = export_snapshot if export_snapshot is not None else source
+        valid = {str(getattr(a, "id", "")) for a in (getattr(target, "articles", None) or [])}
+        unknown = sorted(ids - valid)
+        if unknown:
+            return set(), (
+                "Some selected articles are not in the snapshot being exported: "
+                + ", ".join(unknown[:5]) + ". Re-tick the articles in the Articles page."
+            )
+        return ids, ""
+
     def _xocd_source_snapshot(self):
         """The snapshot XOCD is exported from.
 
@@ -1951,6 +2053,12 @@ class MainWindow(QMainWindow):
         """
         import copy
 
+        # Selection is taken (and validated) before anything runs: an empty selection never
+        # becomes a whole-series export.
+        selected_ids, problem = self._xocd_selection(snapshot)
+        if problem:
+            on_error(problem)
+            return
         runner = self._exports()
         if not runner.begin("Export XOCD", popup=False):
             on_error("Another export is still running. Wait for it to finish first.")
@@ -1963,7 +2071,8 @@ class MainWindow(QMainWindow):
             raise
 
         def work(emit):
-            return service.export_series(export_snapshot, xocd, force=True)
+            return service.export_series(
+                export_snapshot, xocd, force=True, selected_article_ids=selected_ids)
 
         def finished(result) -> None:
             runner.end()
@@ -1988,11 +2097,19 @@ class MainWindow(QMainWindow):
         self._xocd_publish_files = sorted(result.files.keys())
         total = len(self._xocd_publish_files)
         rows = sum(result.files.values())
+        removed = list(getattr(result, "removed", []) or [])
+        self._xocd_publish_removed = removed
         if dialog is not None:
             dialog.set_files(self._xocd_publish_files)
             dialog.append_output(
                 f"Generated {total} XOCD file(s), {rows} row(s)."
             )
+            if removed:
+                dialog.append_output(
+                    f"Removed {len(removed)} stale value-table file(s) no longer produced: "
+                    + ", ".join(removed)
+                    + ". Versioned ones are scheduled for SVN deletion and committed with the publish."
+                )
 
         self._xocd_publish_stage = "status"
         self._set_xocd_publish_stage(
@@ -2078,6 +2195,11 @@ class MainWindow(QMainWindow):
                 f"Generated {len(self._xocd_publish_files)} file(s). "
                 "Select only these generated files in the TortoiseSVN commit dialog."
             )
+            if getattr(result, "removed", None):
+                dialog.append_output(
+                    "Stale value tables removed from disk (select them for deletion in the TortoiseSVN dialog): "
+                    + ", ".join(result.removed)
+                )
             comment = f"{result.program} - Updating OAS"
             self._xocd_publish_stage = "commit"
             self._set_xocd_publish_stage(

@@ -65,7 +65,8 @@ def test_no_duplicate_module_registration():
 def test_oap_studio_opens_in_main_window(window):
     window._on_module_selected(WorkbenchModule.OAP_STUDIO)
     assert window._active_module == WorkbenchModule.OAP_STUDIO
-    assert window._stack.currentWidget() is window._module_placeholder
+    assert window._oap_studio_page is not None
+    assert window._stack.currentWidget() is window._oap_studio_page      # the Studio page, not the placeholder
     assert module_workflows(WorkbenchModule.OAP_STUDIO) == ()
 
 
@@ -121,7 +122,7 @@ def test_home_tile_04_opens_oap_studio_and_returns_home(window):
     assert WorkbenchModule.OAP not in [t.module for t in tiles]
     _tile(window, WorkbenchModule.OAP_STUDIO).click()
     assert window._active_module == WorkbenchModule.OAP_STUDIO
-    assert window._stack.currentWidget() is window._module_placeholder
+    assert window._stack.currentWidget() is window._oap_studio_page
     window._show_module_home()
     assert window._active_module is None
     # and straight on to a neighbouring tile

@@ -2951,12 +2951,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                         if getattr(m, "reduced_article", "")
                     ]
                     if lengths:
-                        self._base_len_spin.setValue(max(lengths))
+                        self._base_len_spin.setText(str(max(lengths)))
                 else:
                     member = record[1]
                     reduced = getattr(member, "reduced_article", "") or ""
                     if reduced:
-                        self._base_len_spin.setValue(len(reduced))
+                        self._base_len_spin.setText(str(len(reduced)))
         if self._populating:
             return
         rows = self._table.selectionModel().selectedRows()

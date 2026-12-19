@@ -215,7 +215,9 @@ def source_status(project: OapProject, sources: dict[SourceKind, object]) -> dic
         if current is None:
             result[uid] = SourceStatus.MISSING
         else:
-            result[uid] = SourceStatus.CURRENT if current.fingerprint == art.fingerprint else SourceStatus.STALE
+            # "f1:" fingerprints cover identity + label + properties; older ones identity + label only
+            comparable = current.fingerprint if art.fingerprint.startswith("f1:") else current.identity_fingerprint
+            result[uid] = SourceStatus.CURRENT if comparable == art.fingerprint else SourceStatus.STALE
     return result
 
 

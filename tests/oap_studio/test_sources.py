@@ -75,8 +75,9 @@ def test_ocd_fingerprint_stable_and_changes_with_label(ocd_source, ocd_repo):
 
 # -- Metatype -----------------------------------------------------------------------------------
 def fake_result(*articles):
-    rows = [ArticleRow({"manufacturer": m, "program": "p", "article": a}, "go_articles.csv", i,
-                       (m, "p", a), "Mapped") for i, (m, a) in enumerate(articles, 1)]
+    """``(manufacturer, article, metatype id)`` rows; the id column is ``metatypeid`` (as a series declares it)."""
+    rows = [ArticleRow({"metatypeid": mt, "manufacturer": m, "program": "p", "article": a}, "go_articles.csv", i,
+                       (m, "p", a), "Mapped") for i, (m, a, mt) in enumerate(articles, 1)]
     return ArticleReconciliation("atlas", ReconciliationStatus.COMPLETE, directory="/x", rows=rows)
 
 
@@ -85,39 +86,43 @@ def test_metatype_namespace_and_kind():
     assert src.kind is SourceKind.METATYPE and src.namespace is IdNamespace.OFML
 
 
-def test_metatype_list_uses_ofml_identity():
-    src = MetatypeArticleSource(lambda s: fake_result(("hmx", "A2"), ("hmx", "A1"), ("other", "B1")))
+def test_metatype_list_is_keyed_by_metatype_id_with_covered_articles():
+    src = MetatypeArticleSource(lambda s: fake_result(("hmx", "A2", "MT_B"), ("hmx", "A1", "MT_A"),
+                                                      ("hmx", "A3", "MT_A"), ("other", "B1", "MT_C")))
     found = src.list_articles("hmx", "atlas")
     assert [(a.key.manufacturer, a.key.series, a.key.metatype_id) for a in found] == [
-        ("hmx", "atlas", "A1"), ("hmx", "atlas", "A2")]
+        ("hmx", "atlas", "MT_A"), ("hmx", "atlas", "MT_B")]
+    assert found[0].covered_article_nrs == frozenset({"A1", "A3"})
     assert all(isinstance(a.key, MetatypeKey) and a.key.series_dir == "/x" for a in found)
 
 
-def test_metatype_skips_rows_without_identity():
-    result = fake_result(("hmx", "A1"))
+def test_metatype_trims_the_padded_id_column():
+    src = MetatypeArticleSource(lambda s: fake_result(("hmx", "A1", "MT_A      ")))
+    assert src.list_articles("hmx", "atlas")[0].key.metatype_id == "MT_A"
+
+
+def test_metatype_skips_rows_without_identity_or_metatype_id_and_reports_them():
+    result = fake_result(("hmx", "A1", "MT_A"), ("hmx", "A2", ""))
     result.rows.append(ArticleRow({}, "f", 9, None, "Invalid identity"))
-    assert len(MetatypeArticleSource(lambda s: result).list_articles("hmx", "atlas")) == 1
-
-
-def test_metatype_coverage_is_unknown_not_guessed():
-    found = MetatypeArticleSource(lambda s: fake_result(("hmx", "A1"))).list_articles("hmx", "atlas")
-    assert found[0].covered_article_nrs == frozenset()
+    src = MetatypeArticleSource(lambda s: result)
+    assert len(src.list_articles("hmx", "atlas")) == 1
+    assert src.skipped == ["A2 (line 2): no metatype id"]
 
 
 def test_metatype_needs_a_series():
-    assert MetatypeArticleSource(lambda s: fake_result(("hmx", "A1"))).list_articles("hmx") == []
+    assert MetatypeArticleSource(lambda s: fake_result(("hmx", "A1", "MT_A"))).list_articles("hmx") == []
 
 
 def test_metatype_get_article_and_missing():
-    src = MetatypeArticleSource(lambda s: fake_result(("hmx", "A1")))
-    assert src.get_article(MetatypeKey("hmx", "atlas", "A1")) is not None
+    src = MetatypeArticleSource(lambda s: fake_result(("hmx", "A1", "MT_A")))
+    assert src.get_article(MetatypeKey("hmx", "atlas", "MT_A")) is not None
     assert src.get_article(MetatypeKey("hmx", "atlas", "ZZ")) is None
-    assert src.get_article(OcdKey("hmx", "atlas", "A1")) is None
+    assert src.get_article(OcdKey("hmx", "atlas", "MT_A")) is None
 
 
 def test_metatype_fingerprint_changes_with_row_values():
-    a = MetatypeArticleSource(lambda s: fake_result(("hmx", "A1"))).list_articles("hmx", "atlas")[0]
-    result = fake_result(("hmx", "A1"))
+    a = MetatypeArticleSource(lambda s: fake_result(("hmx", "A1", "MT_A"))).list_articles("hmx", "atlas")[0]
+    result = fake_result(("hmx", "A1", "MT_A"))
     result.rows[0].values["configid"] = "CHANGED"
     b = MetatypeArticleSource(lambda s: result).list_articles("hmx", "atlas")[0]
     assert a.fingerprint != b.fingerprint
@@ -129,7 +134,10 @@ def test_metatype_through_real_article_service(tmp_path):
     make_series(root, {"go_articles.csv": "MT_A;hmx;prog;ART1;CFG1;P1\n;hmx;prog;ART2;CFG2;\n"}, EXAMPLE)
     ctx = ApplicationContext(AppConfig(metatype_repository_root=str(root)))
     src = MetatypeArticleSource(lambda s: ctx.metatype_article_service.reconcile(s, root=root))
-    assert [a.key.metatype_id for a in src.list_articles("hmx", "atlas")] == ["ART1", "ART2"]
+    found = src.list_articles("hmx", "atlas")
+    assert [a.key.metatype_id for a in found] == ["MT_A"]           # ART2 has no metatype id
+    assert found[0].covered_article_nrs == frozenset({"ART1"})
+    assert src.skipped and "ART2" in src.skipped[0]
 
 
 # -- refresh against the source ---------------------------------------------------------------------
@@ -205,4 +213,4 @@ def test_no_database_connection_is_opened(monkeypatch, ocd_source):
     import pyodbc
     monkeypatch.setattr(pyodbc, "connect", lambda *a, **k: (_ for _ in ()).throw(AssertionError("DB access")))
     ocd_source.list_articles("HM")
-    MetatypeArticleSource(lambda s: fake_result(("hmx", "A"))).list_articles("hmx", "atlas")
+    MetatypeArticleSource(lambda s: fake_result(("hmx", "A", "MT_A"))).list_articles("hmx", "atlas")
