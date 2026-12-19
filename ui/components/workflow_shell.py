@@ -534,11 +534,10 @@ class WorkflowTipsCard(Card):
 
 
 class WorkflowSidebar(QWidget):
+    """Shared module identity and vertical navigation, bound to workflow or page-local state."""
+
     subsection_selected = Signal(object, int)
     step_selected = Signal(object)
-    """Module identity + vertical workflow steps + tips, bound to the manager.
-
-    Painted as one white rounded card with a faint corner tint (no images)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -691,6 +690,7 @@ class WorkflowSidebar(QWidget):
         self._items = {item.step: item for item in items}
         self.identity.set_module(title, description)
         self.nav.set_steps(items)
+        self.tips.set_tip("")
         self.set_static_selection(active_step if active_step is not None else (items[0].step if items else None))
 
     def set_static_selection(self, step) -> None:
