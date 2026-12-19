@@ -166,9 +166,15 @@ class SourcesTab(StudioTab):
         man = self.manufacturer.currentData()
         self.series.clear()
         self.series.addItem("(all series)", "")
-        for m, s in hub.ocd.available_series():
-            if m == man:
-                self.series.addItem(s, s)
+        # Show the actual repository folder name, not the internal OCD program/series code.
+        # Keep the series id as item data because the OCD source adapter needs it for filtering.
+        from pathlib import Path
+        for program in hub.ocd.programs():
+            if program.manufacturer_id != man:
+                continue
+            folder_name = Path(program.db_dir).parent.name
+            for series_id in program.series_ids:
+                self.series.addItem(folder_name, series_id)
 
     # -- browsing --------------------------------------------------------------------------------
     def list_articles(self) -> None:
