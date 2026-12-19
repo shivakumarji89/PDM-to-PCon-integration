@@ -61,14 +61,10 @@ class SourcesTab(StudioTab):
                                   "(one Metatype can cover several article numbers).")
         self.available.setObjectName("availableArticles")
         bl.addWidget(self.available, 1)
-        self.add_button = make_button("Add selected to project", self, "primary",
-                                      "Adds the selected articles with their current properties.",
-                                      self.add_selected, "browseAdd")
-        self.list_note = caption("", self)
-        row = QHBoxLayout()
-        row.addWidget(self.add_button)
-        row.addWidget(self.list_note, 1)
-        bl.addLayout(row)
+        # Article actions are available from the table context menu to maximize
+        # the vertical space available for browsing results.
+        self.available.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.available.customContextMenuRequested.connect(self._available_context_menu)
         split.addWidget(browse)
 
         chosen = QGroupBox("Articles in the project", self)
@@ -244,6 +240,22 @@ class SourcesTab(StudioTab):
             data.append(sa)
         fill_table(self.available, rows, data)
 
+    def _available_context_menu(self, position) -> None:
+        """Show the add action on right-click without reserving a toolbar row."""
+        item = self.available.itemAt(position)
+        if item is not None:
+            row = item.row()
+            selected_rows = {index.row() for index in self.available.selectionModel().selectedRows()}
+            if row not in selected_rows:
+                self.available.clearSelection()
+                self.available.selectRow(row)
+
+        menu = QMenu(self.available)
+        add_action = menu.addAction("Add selected to project")
+        chosen = menu.exec(self.available.viewport().mapToGlobal(position))
+        if chosen is add_action:
+            self.add_selected()
+
     def add_selected(self) -> None:
         if not self.session.is_open:
             show_error(self, "Create or open a project first.")
@@ -258,8 +270,6 @@ class SourcesTab(StudioTab):
 
     def _resolved(self, full) -> None:
         added, skipped = self.session.add_articles(full, resolved=True)
-        if skipped:
-            self.list_note.setText(f"Added {len(added)}; skipped: " + "; ".join(skipped[:3]))
         self.changed.emit()
 
     # -- project articles -------------------------------------------------------------------------
