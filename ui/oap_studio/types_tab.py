@@ -71,7 +71,12 @@ class TypesTab(StudioTab):
         ll = QVBoxLayout(left)
         self.types = QListWidget(self)
         self.types.setObjectName("typeList")
+        # Auto-generated OAP types remain directly editable in the list.
+        self.types.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
+                                   QAbstractItemView.EditTrigger.EditKeyPressed)
+        self.types.setToolTip("Double-click a type name (or press F2) to rename it.")
         self.types.currentItemChanged.connect(lambda *_: self._fill_assignments())
+        self.types.itemChanged.connect(self._inline_rename_type)
         ll.addWidget(self.types, 1)
         row = ActionRow(left)
         for text, slot, name in (("New", self.new_type, "typeNew"), ("Rename", self.rename_type, "typeRename"),
@@ -169,6 +174,32 @@ class TypesTab(StudioTab):
             if self.types.item(i).text() == name:
                 self.types.setCurrentRow(i)
 
+    def _inline_rename_type(self, item: QListWidgetItem) -> None:
+        """Persist edits made directly in the OAP types list."""
+        old = str(item.data(Qt.ItemDataRole.UserRole) or "").strip()
+        new = item.text().strip()
+        if not old:
+            # The item was just populated by refresh; establish its original value.
+            item.setData(Qt.ItemDataRole.UserRole, new)
+            return
+        if new == old:
+            return
+        if not new:
+            self.types.blockSignals(True)
+            item.setText(old)
+            self.types.blockSignals(False)
+            show_error(self, "A type name cannot be empty.")
+            return
+        if not guarded(self, lambda: self.session.rename_type(old, new)):
+            self.types.blockSignals(True)
+            item.setText(old)
+            self.types.blockSignals(False)
+            return
+        item.setText(new)
+        item.setData(Qt.ItemDataRole.UserRole, new)
+        self.changed.emit()
+        self._fill_assignments()
+
     # -- assignments -------------------------------------------------------------------------------
     def assign(self) -> None:
         name = self.current_type()
@@ -264,7 +295,9 @@ class TypesTab(StudioTab):
         self.types.clear()
         if self.session.is_open:
             for t in self.session.studio.project.types:
-                self.types.addItem(t.name)
+                item = QListWidgetItem(t.name)
+                item.setData(Qt.ItemDataRole.UserRole, t.name)
+                self.types.addItem(item)
         self.types.blockSignals(False)
         if keep:
             self._select(keep)
