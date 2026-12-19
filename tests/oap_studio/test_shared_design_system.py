@@ -135,3 +135,20 @@ def test_filter_bar_wraps_instead_of_widening_and_search_fills_the_row():
     bar.resize(300, 40)
     QApplication.processEvents()
     assert bar.minimumSizeHint().width() < 300 and bar.height() > 40   # wraps onto more rows
+
+
+
+def test_design_uses_nested_subworkflow_instead_of_tabs(window):
+    from PySide6.QtWidgets import QStackedWidget, QTabWidget
+    design = window._oap_studio_page.design_tab
+    assert isinstance(design.sections, QStackedWidget)
+    assert not design.findChildren(QTabWidget)
+    assert [button.text() for button in design.section_buttons] == [
+        "Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects"
+    ]
+    assert design.sections.currentIndex() == 0
+    design.section_buttons[3].click()
+    assert design.sections.currentIndex() == 3
+    assert design.section_buttons[3].isChecked()
+    design.sections.setCurrentIndex(5)
+    assert design.section_buttons[5].isChecked()
