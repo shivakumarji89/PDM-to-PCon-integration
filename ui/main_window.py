@@ -65,6 +65,7 @@ from ui.pages.metatype_repository_page import MetatypeRepositoryPage
 from ui.pages.metatype_creation_page import MetatypeCreationPage
 from ui.pages.module_home_page import ModuleHomePage
 from ui.pages.module_placeholder_page import ModulePlaceholderPage
+from ui.oap_studio.sections import OAP_SECTION_KEYS, OAP_SECTIONS
 from ui.pages.oap_studio_page import OapStudioPage
 from core.file_operations import FileCommandController, ModuleFileOperations
 from ui.dialogs.unsaved_changes_dialog import ask_unsaved_changes
@@ -620,8 +621,6 @@ class MainWindow(QMainWindow):
 
     def _show_oap_studio(self, module: WorkbenchModule) -> None:
         """Show OAP's page-local sections inside the shared Workbench shell."""
-        from types import SimpleNamespace
-
         if self._oap_studio_page is None:
             page = OapStudioPage(self._context, self)
             page.back_requested.connect(self._request_module_home)
@@ -635,26 +634,12 @@ class MainWindow(QMainWindow):
         # splitter and theme as Product Studio. The sidebar supports page-local
         # section keys, so OAP does not need fake PDM workflow steps.
         self._apply_shell_chrome(module, [WorkflowStep.PRODUCT])
-        items = [
-            SimpleNamespace(step="sources", title="Source articles",
-                            description="Select OCD and Metatype source articles."),
-            SimpleNamespace(step="types", title="Types",
-                            description="Configure OAP types and their source mappings."),
-            SimpleNamespace(step="design", title="Design",
-                            description="Configure OAP interactors, actions and text."),
-            SimpleNamespace(step="assets", title="Assets",
-                            description="Manage images and other OAP assets."),
-            SimpleNamespace(step="validation", title="Validation",
-                            description="Review validation findings and resolve issues."),
-            SimpleNamespace(step="generation", title="Generation",
-                            description="Generate and inspect OAP 1.6 packages."),
-        ]
-        section_keys = ("sources", "types", "design", "assets", "validation", "generation")
+        section_keys = OAP_SECTION_KEYS
         current_section = section_keys[self._oap_studio_page.tabs.currentIndex()]
         self._sidebar.set_static_module(
             module_title(module),
             next((item.description for item in MODULE_ITEMS if item.module == module), ""),
-            items,
+            OAP_SECTIONS,
             current_section,
         )
         self._set_oap_sidebar_tip(current_section)
@@ -665,7 +650,10 @@ class MainWindow(QMainWindow):
 
         self._left_panel.show()
         self._sidebar.show()
-        self._nav_footer.hide()
+        # Same shared footer as Product Studio: Modules / Back / Continue step through the OAP sections.
+        self._nav_footer.show()
+        self._oap_studio_page.back_button.hide()
+        self._update_oap_nav(current_section)
         self._assistant_dock.hide()
         self._activity_dock.hide()
         self._toggle_navigator_action.setEnabled(True)
@@ -681,25 +669,20 @@ class MainWindow(QMainWindow):
         self._oap_studio_page.select_section(section)
         self._sidebar.set_static_selection(section)
         self._set_oap_sidebar_tip(section)
+        self._update_oap_nav(section)
 
     def _set_oap_sidebar_tip(self, section: str) -> None:
         """Keep OAP guidance in the shared Workflow Tips card at the sidebar bottom."""
-        tips = {
-            "sources": "Select the HM or Knoll repository, then list and add the required OCD and Metatype articles.",
-            "types": "Define OAP types and verify that each type is mapped to the correct source articles.",
-            "design": "Configure interactors, actions and text before moving on to asset preparation.",
-            "assets": "Add and review the images and other assets referenced by the OAP design.",
-            "validation": "Resolve validation errors and review warnings before generating the package.",
-            "generation": "Generate the OAP 1.6 package after validation and inspect the generated output.",
-        }
+        tips = {s.step: s.tip for s in OAP_SECTIONS}
         self._sidebar.set_static_tip(tips.get(section, ""))
 
     def _on_oap_tab_changed(self, index: int) -> None:
         """Keep shared navigation in sync with programmatic OAP section changes."""
-        keys = ("sources", "types", "design", "assets", "validation", "generation")
+        keys = OAP_SECTION_KEYS
         if 0 <= index < len(keys) and self._active_module == WorkbenchModule.OAP_STUDIO:
             self._sidebar.set_static_selection(keys[index])
             self._set_oap_sidebar_tip(keys[index])
+            self._update_oap_nav(keys[index])
             if self._oap_studio_page is not None:
                 self._oap_studio_page.select_section(keys[index])
 
@@ -1145,12 +1128,34 @@ class MainWindow(QMainWindow):
         return container
 
     def _on_nav_back(self) -> None:
+        if self._active_module == WorkbenchModule.OAP_STUDIO:
+            self._step_oap_section(-1)
+            return
         self._manager.back()
 
     def _on_nav_continue(self) -> None:
+        if self._active_module == WorkbenchModule.OAP_STUDIO:
+            self._step_oap_section(+1)
+            return
         self._manager.next()
 
+    def _step_oap_section(self, delta: int) -> None:
+        page = self._oap_studio_page
+        if page is None:
+            return
+        index = page.tabs.currentIndex() + delta
+        if 0 <= index < len(OAP_SECTION_KEYS):
+            self._on_oap_sidebar_selected(OAP_SECTION_KEYS[index])
+
+    def _update_oap_nav(self, section: str) -> None:
+        index = OAP_SECTION_KEYS.index(section)
+        last = len(OAP_SECTIONS) - 1
+        self._nav_footer.set_navigation_state(
+            index > 0, index < last, OAP_SECTIONS[index + 1].title if index < last else "")
+
     def _update_nav_buttons(self) -> None:
+        if self._active_module == WorkbenchModule.OAP_STUDIO:
+            return
         steps = self._manager.steps()
         index = steps.index(self._manager.current_step())
         next_title = self._manager.title(steps[index + 1]) if index + 1 < len(steps) else ""

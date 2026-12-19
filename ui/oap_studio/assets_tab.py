@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QVBoxLayout
 
 from services.oap_studio import assets as asset_service
 from ui import theme
+from ui.components.action_row import ActionRow
 from ui.oap_studio.common import caption, fill_table, guarded, make_button, make_table, selected_data, show_error
 from ui.oap_studio.tabs import StudioTab
 
@@ -27,7 +28,7 @@ class AssetsTab(StudioTab):
                                 stretch_col=6)
         self.table.setObjectName("assetTable")
         root.addWidget(self.table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(self)
         row.addWidget(make_button("Import file…", self, "primary", "Use a compliant PNG exactly as it is.",
                                   lambda: self.import_selected(False), "assetImport"))
         row.addWidget(make_button("Import & convert…", self, "secondary",
@@ -38,7 +39,7 @@ class AssetsTab(StudioTab):
                                   self.import_all_dprs, "assetAllDpr"))
         row.addWidget(make_button("Remove", self, "secondary", "", self.remove_selected, "assetRemove"))
         row.addStretch(1)
-        root.addLayout(row)
+        root.addWidget(row)
         self.summary = QLabel("", self)
         self.summary.setObjectName("assetSummary")
         root.addWidget(self.summary)

@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlain
 from models.oap_studio.model import SourceKind, key_fields
 from services.oap_studio.validator import source_status
 from ui import theme
+from ui.components.action_row import ActionRow
 from ui.components.dropdown import DropdownSelector
+from ui.components.filter_bar import FilterBar
 from ui.oap_studio.common import (caption, fill_table, guarded, make_button, make_table, selected_data,
                                   show_error)
 from ui.oap_studio.tabs import StudioTab
@@ -43,7 +45,7 @@ class SourcesTab(StudioTab):
 
         browse = QGroupBox("Available articles", self)
         bl = QVBoxLayout(browse)
-        filters = QHBoxLayout()
+        filters = FilterBar(browse)
         self.repository = DropdownSelector(self)
         self.repository.setObjectName("browseRepository")
         self.kind = DropdownSelector(self)
@@ -62,11 +64,10 @@ class SourcesTab(StudioTab):
 
         for label, w in (("Repository", self.repository), ("Source", self.kind), ("Manufacturer", self.manufacturer),
                          ("Series", self.series)):
-            filters.addWidget(QLabel(label, self))
-            filters.addWidget(w)
-        filters.addWidget(self.load_button)
-        filters.addWidget(self.search, 1)
-        bl.addLayout(filters)
+            filters.add_field(label, w)
+        filters.add_control(self.load_button)
+        filters.add_search(self.search)
+        bl.addWidget(filters)
         self.available = make_table(["Source", "Manufacturer", "Series", "Identifier", "Label", "In project", "Covers"],
                                     self, single=False, stretch_col=4)
         self.available.setToolTip("OCD: identifier = article number. Metatype: identifier = go_articles.id "
@@ -89,13 +90,13 @@ class SourcesTab(StudioTab):
                                          "Source status", "Conflicts"], self, single=False, stretch_col=4)
         self.project_table.setObjectName("projectArticles")
         cl.addWidget(self.project_table, 1)
-        buttons = QHBoxLayout()
+        buttons = ActionRow(chosen)
         buttons.addWidget(make_button("Remove selected", self, "secondary", "", self.remove_selected, "articleRemove"))
         buttons.addWidget(make_button("Check against sources", self, "secondary",
                                       "Compare every article with its source (current / changed / missing).",
                                       self.check_sources, "articleCheck"))
         buttons.addStretch(1)
-        cl.addLayout(buttons)
+        cl.addWidget(buttons)
         split.addWidget(chosen)
 
         rel = QGroupBox("Relationships of the selected record (OCD ↔ Metatype)", self)

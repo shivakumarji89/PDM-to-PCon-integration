@@ -29,6 +29,10 @@ class CurrentPageStack(QStackedWidget):
         # so one tall hidden page would force all pages (and the scroll area)
         # to that height. Only the visible page counts.
         page = self.currentWidget()
+        if getattr(page, "FIT_VIEWPORT", False):
+            # The page shrinks to the viewport (tables/splitters absorb the space); the scroll
+            # area then falls back to the page's minimum size instead of its preferred height.
+            return -1
         layout = page.layout() if page is not None else None
         if layout is not None and layout.hasHeightForWidth():
             return layout.heightForWidth(width)

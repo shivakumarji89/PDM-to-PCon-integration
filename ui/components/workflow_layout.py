@@ -131,7 +131,7 @@ class WorkflowHeader(QWidget):
         outer.addLayout(text, 1)
 
         self.status_pill = StatusPill("", "neutral", self)
-        outer.addWidget(self.status_pill, 0, Qt.AlignmentFlag.AlignTop)
+        outer.addWidget(self.status_pill, 0, Qt.AlignmentFlag.AlignVCenter)
         self._actions = QHBoxLayout()
         self._actions.setSpacing(theme.SPACE_2)
         outer.addLayout(self._actions)

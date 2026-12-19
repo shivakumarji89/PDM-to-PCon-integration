@@ -9,6 +9,7 @@ from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, 
                                       SymbolType)
 from services.oap_studio import design_actions as da
 from services.oap_studio import design_edit as de
+from ui.components.action_row import ActionRow
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
                                   selected_row, show_error)
 from ui.oap_studio.tabs import StudioTab
@@ -58,11 +59,11 @@ class DesignTab(StudioTab):
         self.ia_table.setObjectName("interactorTable")
         self.ia_table.itemSelectionChanged.connect(self._fill_ia_detail)
         ll.addWidget(self.ia_table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(left)
         row.addWidget(make_button("New interactor…", page, "primary", "", self.new_interactor, "iaNew"))
         row.addWidget(make_button("Delete", page, "secondary", "", self.delete_interactor, "iaDelete"))
         row.addStretch(1)
-        ll.addLayout(row)
+        ll.addWidget(row)
         split.addWidget(left)
 
         right = QGroupBox("Selected interactor", page)
@@ -70,7 +71,7 @@ class DesignTab(StudioTab):
         self.ia_actions = make_table(["Action", "Kind", "Parameter", "Condition"], page, stretch_col=3)
         self.ia_actions.setObjectName("interactorActions")
         rl.addWidget(self.ia_actions, 1)
-        arow = QHBoxLayout()
+        arow = ActionRow(right)
         self.add_action_button = make_button("Add action ▾", page, "secondary",
                                              "Create a new action or use an existing one.", None, "iaAddAction")
         menu = QMenu(self.add_action_button)
@@ -85,30 +86,30 @@ class DesignTab(StudioTab):
         arow.addWidget(make_button("Interactor condition…", page, "secondary", "", self.set_ia_condition,
                                    "iaCondition"))
         arow.addStretch(1)
-        rl.addLayout(arow)
+        rl.addWidget(arow)
         rl.addWidget(QLabel("Display (position and 3D view)", page))
         self.ia_displays = make_table(["#", "Position", "Direction", "Angle", "Orientation"], page, stretch_col=1)
         self.ia_displays.setObjectName("interactorDisplays")
         self.ia_displays.setMaximumHeight(110)
         rl.addWidget(self.ia_displays)
-        drow = QHBoxLayout()
+        drow = ActionRow(right)
         drow.addWidget(make_button("Set position…", page, "secondary", "", self.set_position, "iaPosition"))
         drow.addWidget(make_button("3D view…", page, "secondary", "Direction and view angle of the symbol.",
                                    self.set_3d, "ia3d"))
         drow.addStretch(1)
-        rl.addLayout(drow)
+        rl.addWidget(drow)
         rl.addWidget(QLabel("Assigned to OAP types", page))
         self.ia_types = make_table(["Type", "Position in type"], page, stretch_col=0)
         self.ia_types.setObjectName("interactorTypes")
         self.ia_types.setMaximumHeight(110)
         rl.addWidget(self.ia_types)
-        trow = QHBoxLayout()
+        trow = ActionRow(right)
         trow.addWidget(make_button("Assign to type…", page, "secondary", "", self.assign_to_type, "iaAssign"))
         trow.addWidget(make_button("Unassign", page, "secondary", "", self.unassign_from_type, "iaUnassign"))
         trow.addWidget(make_button("Move up", page, "secondary", "", lambda: self.move_in_type(-1), "iaUp"))
         trow.addWidget(make_button("Move down", page, "secondary", "", lambda: self.move_in_type(1), "iaDown"))
         trow.addStretch(1)
-        rl.addLayout(trow)
+        rl.addWidget(trow)
         split.addWidget(right)
         split.setStretchFactor(1, 2)
         self.sections.addTab(page, "Interactors")
@@ -301,7 +302,7 @@ class DesignTab(StudioTab):
                                        stretch_col=5)
         self.action_table.setObjectName("actionTable")
         layout.addWidget(self.action_table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(page)
         self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
         menu = QMenu(self.new_action_button)
         for kind, label in da.ACTION_KIND_LABELS.items():
@@ -312,7 +313,7 @@ class DesignTab(StudioTab):
         row.addWidget(make_button("Action condition…", page, "secondary", "", self.set_action_condition,
                                   "actionCondition"))
         row.addStretch(1)
-        layout.addLayout(row)
+        layout.addWidget(row)
         self.sections.addTab(page, "Actions")
 
     def new_standalone_action(self, kind: ActionKind) -> None:
@@ -367,11 +368,11 @@ class DesignTab(StudioTab):
         self.item_table = make_table(["#", "Action", "Text", "Image", "Condition"], page, stretch_col=1)
         self.item_table.setObjectName("choiceItems")
         rl.addWidget(self.item_table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(right)
         row.addWidget(make_button("Add item…", page, "primary", "", self.add_choice_item, "choiceItemAdd"))
         row.addWidget(make_button("Remove item", page, "secondary", "", self.remove_choice_item, "choiceItemRemove"))
         row.addStretch(1)
-        rl.addLayout(row)
+        rl.addWidget(row)
         layout.addWidget(right, 2)
         self.sections.addTab(page, "Choice lists")
 
@@ -449,11 +450,11 @@ class DesignTab(StudioTab):
         self._text_langs: list[str] = []
         self._filling_texts = False
         layout.addWidget(self.text_table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(page)
         row.addWidget(make_button("New text…", page, "primary", "", self.new_text, "textNew"))
         row.addWidget(make_button("Delete text", page, "secondary", "", self.delete_text, "textDelete"))
         row.addStretch(1)
-        layout.addLayout(row)
+        layout.addWidget(row)
         self.sections.addTab(page, "Texts")
 
     def new_text(self) -> None:
@@ -516,11 +517,11 @@ class DesignTab(StudioTab):
         self.image_table = make_table(["Image set", "Size", "Languages", "DPR", "Used by"], page, stretch_col=4)
         self.image_table.setObjectName("imageSetTable")
         layout.addWidget(self.image_table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(page)
         row.addWidget(make_button("New image set…", page, "primary", "", self.new_image_set, "imageNew"))
         row.addWidget(make_button("Delete image set", page, "secondary", "", self.delete_image_set, "imageDelete"))
         row.addStretch(1)
-        layout.addLayout(row)
+        layout.addWidget(row)
         self.sections.addTab(page, "Image sets")
 
     def new_image_set(self) -> None:
@@ -571,11 +572,11 @@ class DesignTab(StudioTab):
         self.object_table = make_table(["Object", "Category", "Argument"], page, stretch_col=2)
         self.object_table.setObjectName("objectTable")
         layout.addWidget(self.object_table, 1)
-        row = QHBoxLayout()
+        row = ActionRow(page)
         row.addWidget(make_button("New method-call object…", page, "primary", "", self.new_object, "objectNew"))
         row.addWidget(make_button("Delete object", page, "secondary", "", self.delete_object, "objectDelete"))
         row.addStretch(1)
-        layout.addLayout(row)
+        layout.addWidget(row)
         self.sections.addTab(page, "Objects")
 
     def new_object(self) -> None:

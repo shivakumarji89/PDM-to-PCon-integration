@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
                                QPlainTextEdit, QProgressBar, QSplitter, QVBoxLayout)
 
 from ui import theme
+from ui.components.action_row import ActionRow
 from ui.components.workflow_styles import style_progress_bar
 from ui.oap_studio.common import caption, fill_table, guarded, make_button, make_table, show_error
 from ui.oap_studio.tabs import StudioTab
@@ -44,7 +45,7 @@ class GenerationTab(StudioTab):
         self.pre_status.setObjectName("generationPreStatus")
         self.pre_status.setWordWrap(True)
         root.addWidget(self.pre_status)
-        bar = QHBoxLayout()
+        bar = ActionRow(self)
         self.generate_button = make_button("Generate OAP package", self, "primary",
                                            "Validates, generates the 22 tables, oap.inp_descr and images, then verifies.",
                                            self.generate, "generationRun")
@@ -52,7 +53,7 @@ class GenerationTab(StudioTab):
         bar.addWidget(self.generate_button)
         bar.addWidget(self.open_button)
         bar.addStretch(1)
-        root.addLayout(bar)
+        root.addWidget(bar)
         self.progress = QProgressBar(self)
         self.progress.setObjectName("generationProgress")
         style_progress_bar(self.progress)

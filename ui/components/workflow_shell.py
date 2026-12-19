@@ -443,6 +443,8 @@ class WorkflowStepNav(QWidget):
         """``items``: iterable of objects with ``step``, ``title``, ``description``."""
         for widget in (*self._rows.values(), *self._subnavs.values()):
             self._col.removeWidget(widget)
+            widget.hide()          # deleteLater() is deferred: never leave a stale row painted meanwhile
+            widget.setParent(None)
             widget.deleteLater()
         self._rows = {}
         self._subnavs = {}

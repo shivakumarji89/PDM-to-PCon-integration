@@ -22,6 +22,7 @@ from ui.oap_studio.assets_tab import AssetsTab
 from ui.oap_studio.common import guarded, make_button, show_error
 from ui.oap_studio.design_tab import DesignTab
 from ui.oap_studio.generation_tab import GenerationTab
+from ui.oap_studio.sections import OAP_SECTION_KEYS, OAP_SECTIONS
 from ui.oap_studio.sources_tab import SourcesTab
 from ui.oap_studio.types_tab import TypesTab
 from ui.oap_studio.validation_tab import ValidationTab
@@ -72,6 +73,9 @@ class OapFileOperations(ModuleFileOperations):
 class OapStudioPage(BasePage):
     """The MK OAP Studio module page (shown by the main window, with its own back button)."""
 
+    #: sections are laid out to the viewport (see ``CurrentPageStack``), not to their preferred height
+    FIT_VIEWPORT = True
+
     back_requested = Signal()
     file_state_changed = Signal()
 
@@ -103,6 +107,9 @@ class OapStudioPage(BasePage):
         # Keep QTabWidget as the existing content stack to preserve all tab
         # lifecycle and signal wiring without maintaining a second navigation UI.
         self.tabs.tabBar().hide()
+        # No tab frame: sections sit directly on the shared page surface, like Product Studio pages.
+        self.tabs.setDocumentMode(True)
+        self.tabs.setStyleSheet("QTabWidget#oapTabs::pane { border: 0; background: transparent; }")
         s = self.session
         self.sources_tab = SourcesTab(s, self)
         self.types_tab = TypesTab(s, self)
@@ -116,9 +123,8 @@ class OapStudioPage(BasePage):
         # titled-card treatment as the other Workbench workflow pages.
         for tab in self._tabs:
             BasePage.normalize_content_subtree(tab)
-        for tab, title in zip(self._tabs, ("1 Source articles", "2 Types", "3 Design", "4 Assets", "5 Validation",
-                                           "6 Generation")):
-            self.tabs.addTab(tab, title)
+        for number, (tab, section) in enumerate(zip(self._tabs, OAP_SECTIONS), start=1):
+            self.tabs.addTab(tab, f"{number} {section.title}")
             tab.changed.connect(self.refresh_all)
             tab.busy.connect(self._on_busy)
         self.validation_tab.navigate_requested.connect(self.navigate)
@@ -130,39 +136,13 @@ class OapStudioPage(BasePage):
 
     def select_section(self, key: str) -> None:
         """Select a section and synchronize the shared workflow heading with the sidebar."""
-        sections = {
-            "sources": (
-                0, "Source articles",
-                "Select OCD and Metatype articles from the connected HM or Knoll repositories.",
-            ),
-            "types": (
-                1, "Types",
-                "Configure OAP types and map them to the selected source articles.",
-            ),
-            "design": (
-                2, "Design",
-                "Configure interactors, actions and text for the OAP package.",
-            ),
-            "assets": (
-                3, "Assets",
-                "Manage images and other assets referenced by the OAP design.",
-            ),
-            "validation": (
-                4, "Validation",
-                "Review validation findings and resolve errors before generation.",
-            ),
-            "generation": (
-                5, "Generation",
-                "Generate and inspect the OAP 1.6 package.",
-            ),
-        }
-        section = sections.get(str(key))
+        section = next((s for s in OAP_SECTIONS if s.step == str(key)), None)
         if section is None:
             return
-        index, title, description = section
+        index = OAP_SECTION_KEYS.index(section.step)
         self.tabs.setCurrentIndex(index)
         # WorkflowHeader is the shared Product Studio page-header component.
-        self.header.set_heading(title, description)
+        self.header.set_heading(section.title, section.heading)
 
     # -- project lifecycle -------------------------------------------------------------------------
     def attach_file_commands(self, controller: FileCommandController) -> None:

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout
 from models.oap_studio.model import AliasEntry, SourceKind, VarCodeType, key_fields
 from services.oap_studio.validator import ProjectValidator
 from ui import theme
+from ui.components.action_row import ActionRow
 from ui.components.dropdown import DropdownSelector
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
                                   selected_row, show_error)
@@ -72,11 +73,11 @@ class TypesTab(StudioTab):
         self.types.setObjectName("typeList")
         self.types.currentItemChanged.connect(lambda *_: self._fill_assignments())
         ll.addWidget(self.types, 1)
-        row = QHBoxLayout()
+        row = ActionRow(left)
         for text, slot, name in (("New", self.new_type, "typeNew"), ("Rename", self.rename_type, "typeRename"),
                                  ("Delete", self.delete_type, "typeDelete")):
             row.addWidget(make_button(text, self, "secondary", "", slot, name))
-        ll.addLayout(row)
+        ll.addWidget(row)
         split.addWidget(left)
 
         right = QGroupBox("Assigned articles", self)
@@ -85,12 +86,12 @@ class TypesTab(StudioTab):
                                        "Also in types"], self, stretch_col=5)
         self.assignments.setObjectName("assignments")
         rl.addWidget(self.assignments, 1)
-        arow = QHBoxLayout()
+        arow = ActionRow(right)
         arow.addWidget(make_button("Assign articles…", self, "primary", "", self.assign, "assignAdd"))
         arow.addWidget(make_button("Remove assignment", self, "secondary", "", self.unassign, "assignRemove"))
         arow.addStretch(1)
-        rl.addLayout(arow)
-        rl.addWidget(QLabel("OAM classes (one per line; every article of the class is added, OCD only):", self))
+        rl.addWidget(arow)
+        rl.addWidget(caption("OAM classes (one per line; every article of the class is added, OCD only):", self, secondary=False))
         self.oam = QPlainTextEdit(self)
         self.oam.setObjectName("oamClasses")
         self.oam.setFixedHeight(64)
@@ -107,23 +108,23 @@ class TypesTab(StudioTab):
         self.overlaps = make_table(["State", "OCD article", "Metatype article", "Owner"], self, stretch_col=2)
         self.overlaps.setObjectName("overlaps")
         ol.addWidget(self.overlaps, 1)
-        orow = QHBoxLayout()
+        orow = ActionRow(owner)
         orow.addWidget(make_button("Owner: OCD", self, "secondary", "", lambda: self.resolve(SourceKind.OCD), "ownerOcd"))
         orow.addWidget(make_button("Owner: Metatype", self, "secondary", "", lambda: self.resolve(SourceKind.METATYPE),
                                    "ownerMetatype"))
         orow.addStretch(1)
-        ol.addLayout(orow)
+        ol.addWidget(orow)
         lower.addWidget(owner)
         alias = QGroupBox("Manufacturer / series aliases (commercial <-> OFML)", self)
         al = QVBoxLayout(alias)
         self.aliases = make_table(["Commercial", "OFML", "Note"], self, stretch_col=2)
         self.aliases.setObjectName("aliases")
         al.addWidget(self.aliases, 1)
-        brow = QHBoxLayout()
+        brow = ActionRow(alias)
         brow.addWidget(make_button("Add alias…", self, "secondary", "", self.add_alias, "aliasAdd"))
         brow.addWidget(make_button("Remove alias", self, "secondary", "", self.remove_alias, "aliasRemove"))
         brow.addStretch(1)
-        al.addLayout(brow)
+        al.addWidget(brow)
         lower.addWidget(alias)
 
     # -- types -----------------------------------------------------------------------------------
