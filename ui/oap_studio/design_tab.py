@@ -62,6 +62,7 @@ class DesignTab(StudioTab):
         self._build_texts()
         self._build_images()
         self._build_objects()
+        self.section_buttons[0].setChecked(True)
 
     def _sync_section_navigation(self, index: int) -> None:
         if 0 <= index < len(self.section_buttons):
