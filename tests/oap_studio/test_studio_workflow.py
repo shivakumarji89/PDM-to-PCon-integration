@@ -306,10 +306,15 @@ def test_ocd_only_and_metatype_only_projects_generate(tmp_path):
         s.save_as(root / "p")
         art = pick(s.hub.ocd, "MK", "DM", "CHAIR1") if ocd_only else pick(s.hub.metatype, "hmx", "layout", "MT_Desk")
         (uid,), _ = s.add_articles([art])
-        s.add_type("T")
-        s.assign("T", uid)
+        if ocd_only:
+            s.add_type("T")
+            s.assign("T", uid)
+            type_name = "T"
+        else:
+            # Metatype article already has its automatically inferred OAP_Desk binding.
+            type_name = "OAP_Desk"
         d = s.studio.design
-        d.assign_interactor("T", d.add_interactor("A", SymbolType.ADD, SymbolSize.SMALL, [d.add_no_action("N")]))
+        d.assign_interactor(type_name, d.add_interactor("A", SymbolType.ADD, SymbolSize.SMALL, [d.add_no_action("N")]))
         s.touch()
         s.set_destination(str(root / "out"))
         g = s.generate()
