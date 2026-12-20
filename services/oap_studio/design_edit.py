@@ -386,3 +386,20 @@ def edit_method_call_object(design: OapDesign, object_id: str, action_id: str) -
         raise DesignError(f"{action_id!r} is not a defined MethodCall action")
     design.objects[object_id] = replace(row, argument1=action_id)
     mark_customized(design, "object", object_id)
+
+
+def edit_action_objects(design: OapDesign, action_id: str, objects: list[str] | tuple[str, ...]) -> None:
+    """Replace an action's object targets after resolving every object ID."""
+    action = design.actions.get(action_id)
+    if action is None:
+        raise DesignError(f"action {action_id!r} is not defined")
+    if action.kind in {ActionKind.ACTION_CHOICE, ActionKind.CREATE_OBJ, ActionKind.DIM_CHANGE,
+                       ActionKind.MESSAGE, ActionKind.SHOW_MEDIA, ActionKind.NO_ACTION}:
+        raise DesignError(f"{action.kind.value} does not support object targets")
+    resolved = tuple(design.object_id(value[3:] if value.startswith("OB_") else value) for value in objects)
+    if not resolved:
+        raise DesignError("At least one target object is required.")
+    if len(set(resolved)) != len(resolved):
+        raise DesignError("Target objects must be unique.")
+    action.objects = resolved
+    mark_customized(design, "action", action_id)
