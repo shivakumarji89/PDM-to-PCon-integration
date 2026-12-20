@@ -127,7 +127,7 @@ def _fail(stage: str, message: str, report: StudioReport | None = None, **kw) ->
 
 def generate_package(studio: StudioProject, *, sources: dict | None = None, assets_dir: Path | None = None,
                      overwrite: bool = False, progress: Callable[[int, int, str], None] | None = None,
-                     report_in_package: bool = True) -> GenerationReport:
+                     report_in_package: bool = True, validation_report: StudioReport | None = None) -> GenerationReport:
     """Run the full workflow. Never raises for expected failures; they are returned as a failed report."""
     total = len(STAGES) - 1
 
@@ -138,7 +138,7 @@ def generate_package(studio: StudioProject, *, sources: dict | None = None, asse
     fingerprint = input_fingerprint(studio)
     target = package_target(studio)
     step(0, "Validating project")
-    vr = validate_studio(studio, sources=sources, assets_dir=assets_dir)
+    # Reuse the exact validated table snapshot when the session supplies its still-current report.\n    # Callers without a cached report retain the safe full-validation behavior.\n    vr = validation_report or validate_studio(studio, sources=sources, assets_dir=assets_dir)
     if not vr.can_generate:
         n = len(vr.blocking)
         return _fail("validation", f"Generation blocked by {n} validation error(s); nothing was written.", vr,
