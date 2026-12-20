@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from models.oap_studio.design import (Action, ActionKind, DesignError, Interactor, OapDesign, SymbolDisplay,\n                                      PropEditProp, PropEditClass, DimChangeEntry)
+from models.oap_studio.design import (Action, ActionKind, DesignError, Interactor, OapDesign, SymbolDisplay,
+                                      PropEditProp, PropEditClass, DimChangeEntry)
 
 #: action kind -> (registry name, allocator table) of its parameter row
 _PARAM = {
