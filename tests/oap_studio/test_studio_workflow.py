@@ -686,11 +686,11 @@ def test_source_record_inventory_projects_live_records_and_relationships():
 
     # Generated child-table rows must expose their owning parent records too.
     action_lists = [ref for record in by_table["actionlist"] for ref in record.references]
-    assert any(ref.relation.startswith("ACH_") for ref in action_lists)
+    assert any(ref.source_id.startswith("ACH_") for ref in action_lists)
     property_rows = by_table.get("propeditprops", []) + by_table.get("propeditclasses", [])
     if property_rows:
         assert all(record.references for record in property_rows)
-        assert all(any(ref.relation.startswith("PE_") for ref in record.references)
+        assert all(any(ref.source_id.startswith("PE_") for ref in record.references)
                    for record in property_rows)
 
     # Inventory is a projection only: asking for it cannot mutate the export model.
