@@ -303,9 +303,6 @@ class StudioSession:
             parameter_table = parameter_tables.get(action.kind.value)
             if parameter_table and action.parameter:
                 design_edit.mark_standard(design, parameter_table, action.parameter)
-            if action.kind.value == "ActionChoice":
-                choice = design.choices[action.parameter]
-                design_edit.mark_standard(design, "actionlist", choice.list_id)
 
             interactor = interactors[suffix]
             # A customized interactor or action is user-owned. Never silently append
