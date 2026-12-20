@@ -163,6 +163,7 @@ class StudioSession:
             self.hub.refresh_repositories()
         # Source adapters may now expose different records; discard any prior table snapshot.
         self.last_validation = None
+        self._last_validation_fingerprint = ""
         return notes
 
     def links_for(self, key, covered=()):
