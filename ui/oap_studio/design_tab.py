@@ -177,23 +177,33 @@ class DesignTab(StudioTab):
     def _fill_live_table(self) -> None:
         if not self.session.is_open:
             self.live_table.setRowCount(0)
+            self.live_row_details.setRowCount(0)
             self.live_table_status.setText("Create or open a project to preview OAP tables.")
             return
         stem = self.live_table_selector.currentData()
         if not stem:
             return
-        report = ProjectValidator(self.session.studio.project).validate()
-        if not report.can_generate:
-            self.live_table.setRowCount(0)
-            self.live_row_details.setRowCount(0)
-            self.live_table_status.setText("Table preview is unavailable until project-level blocking issues are resolved. Review Validation.")
-            return
         try:
-            generated = generate_tables(self.session.studio.project, self.design, report=report, strict=False)
+            # Use the complete Studio validation result, which builds tables with the same connected
+            # source adapters and OAM resolver as Validation and Generation.
+            report = self.session.last_validation or self.session.validate()
+            generated = report.tables
+            if generated is None:
+                self.live_table.setRowCount(0)
+                self.live_row_details.setRowCount(0)
+                self.live_table_status.setText("Table preview is unavailable because project-level validation blocks table generation. Review Validation.")
+                return
         except Exception as exc:
             self.live_table.setRowCount(0)
+            self.live_row_details.setRowCount(0)
             self.live_table_status.setText(f"Table preview failed: {exc}")
             return
+        self._live_generated = generated
+        self._live_id_index = {}
+        for target_stem, target_output in generated.outputs.items():
+            for target_row, target_values in enumerate(target_output.rows):
+                if target_values and target_values[0]:
+                    self._live_id_index.setdefault(str(target_values[0]), []).append((target_stem, target_row))
         output = generated.outputs[stem]
         schema = SCHEMAS[stem]
         self.live_table.clear()
@@ -204,7 +214,9 @@ class DesignTab(StudioTab):
             for column_index, value in enumerate(values):
                 self.live_table.setItem(row_index, column_index, QTableWidgetItem(str(value)))
         self.live_table.resizeColumnsToContents()
-        self.live_table_status.setText(f"{schema.filename}: {len(output.rows)} generated row(s). Preview and export use the same native CSV engine.")
+        self.live_table_status.setText(
+            f"{schema.filename}: {len(output.rows)} generated row(s). "
+            f"{len(generated.issues)} table issue(s). Data is from the full validated native engine run.")
         self.live_row_details.setRowCount(0)
 
     def _show_live_row_details(self) -> None:
@@ -212,12 +224,29 @@ class DesignTab(StudioTab):
         if row < 0:
             self.live_row_details.setRowCount(0)
             return
-        schema = SCHEMAS[self.live_table_selector.currentData()]
+        stem = self.live_table_selector.currentData()
+        schema = SCHEMAS[stem]
+        self.live_row_details.setColumnCount(3)
+        self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value", "Resolved relationship"])
         self.live_row_details.setRowCount(len(schema.columns))
         for index, column in enumerate(schema.columns):
-            value = self.live_table.item(row, index)
+            value_item = self.live_table.item(row, index)
+            value = value_item.text() if value_item else ""
+            resolved = []
+            # Only resolve values that can represent OAP references; exact ID matching avoids guessing.
+            if value and column.name.casefold() in {
+                "interactors", "actions", "parameter", "objects", "parent", "title",
+                "listid", "textid", "imageid", "argument", "article",
+            }:
+                for token in (part.strip() for part in value.split(",")):
+                    for target_stem, target_row in self._live_id_index.get(token, []):
+                        target_schema = SCHEMAS[target_stem]
+                        target_id = self._live_generated.outputs[target_stem].rows[target_row][0]
+                        resolved.append(f"{target_schema.filename} · row {target_row + 1} · {target_id}")
             self.live_row_details.setItem(index, 0, QTableWidgetItem(column.name))
-            self.live_row_details.setItem(index, 1, QTableWidgetItem(value.text() if value else ""))
+            self.live_row_details.setItem(index, 1, QTableWidgetItem(value))
+            self.live_row_details.setItem(index, 2, QTableWidgetItem("; ".join(resolved)))
+        self.live_row_details.resizeColumnsToContents()
     def current_interactor(self):
         iid = selected_data(self.ia_table)
         return self.design.interactors.get(iid) if (iid and self.session.is_open) else None
