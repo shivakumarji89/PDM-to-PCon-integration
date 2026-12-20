@@ -109,11 +109,14 @@ def _lines(text: str) -> list[str]:
 def build_action(design: OapDesign, kind: ActionKind, v: dict) -> Action:
     # Accept either an editable suffix or a full prefixed ID pasted by the user.
     v = dict(v)
-    if "name" in v:
-        v["name"] = normalize_suffix(v["name"], f"AC_{ACTION_PREFIX[kind]}_")
-    for key in ("title", "text"):
-        if v.get(key):
-            v[key] = normalize_suffix(v[key], "TXT_")
+    try:
+        if "name" in v:
+            v["name"] = normalize_suffix(v["name"], f"AC_{ACTION_PREFIX[kind]}_")
+        for key in ("title", "text"):
+            if v.get(key):
+                v[key] = normalize_suffix(v[key], "TXT_")
+    except ValueError as exc:
+        raise DesignError(str(exc)) from exc
     cond = v.get("condition", "")
     if kind is ActionKind.NO_ACTION:
         return design.add_no_action(v["name"], cond)
