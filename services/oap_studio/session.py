@@ -284,10 +284,6 @@ class StudioSession:
             design.add_choice(f"{type_suffix}_MATERIAL", f"{type_suffix}_MATERIAL_TITLE")
         design.add_text(f"{type_suffix}_EDIT_TITLE")
         design.add_text(f"{type_suffix}_MATERIAL_TITLE")
-        if f"IMG_{type_suffix}_MATERIAL" not in design.images:
-            design.add_image_set(f"{type_suffix}_MATERIAL", ImageSize("tile_medium"),
-                                 studio.project.languages.languages, (1, 2))
-
         action_ids = (("ADD", add_action_id), ("DELETE", delete_action_id),
                       ("EDIT", edit_action_id), ("MATERIAL", material_action_id))
         parameter_tables = {
@@ -315,9 +311,6 @@ class StudioSession:
 
         for text_id in (f"TXT_{type_suffix}_EDIT_TITLE", f"TXT_{type_suffix}_MATERIAL_TITLE"):
             design_edit.mark_standard(design, "text", text_id)
-        image_id = f"IMG_{type_suffix}_MATERIAL"
-        if image_id in design.images:
-            design_edit.mark_standard(design, "image", image_id)
     def rename_type(self, old: str, new: str) -> None:
         studio = self._need()
         new = new.strip()
