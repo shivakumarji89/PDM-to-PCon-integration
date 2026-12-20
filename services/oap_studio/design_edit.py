@@ -206,6 +206,8 @@ def remove_action_from_interactor(ia: Interactor, aid: str) -> None:
 def remove_choice_item(design: OapDesign, choice_id: str, index: int) -> None:
     choice = design.choices[choice_id]
     del choice.items[index]
+    if not choice.items:
+        design.record_lifecycle.pop(lifecycle_key("actionlist", choice.list_id), None)
 
 
 def set_interactor_condition(ia: Interactor, condition: str) -> None:
