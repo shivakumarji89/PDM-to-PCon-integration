@@ -578,6 +578,29 @@ def complete_project(page, monkeypatch, tmp_path):
     page.refresh_all()
 
 
+def test_live_design_table_uses_validated_output_and_resolves_type_interactors(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    report = page.session.validate()
+    assert report.tables is not None
+    t = page.design_tab
+    t.live_table_selector.setCurrentIndex(t.live_table_selector.findData("type"))
+    t._fill_live_table()
+    assert t.live_table.rowCount() == len(report.tables.rows("type"))
+    assert t.live_table.rowCount() > 0
+
+    # Select a type row and verify the interactor IDs resolve to actual generated rows.
+    for row in range(t.live_table.rowCount()):
+        if t.live_table.item(row, 0).text() == "T_Chair":
+            t.live_table.selectRow(row)
+            break
+    else:
+        pytest.fail("T_Chair is missing from generated oap_type.csv")
+    t._show_live_row_details()
+    relationship_column = 2
+    resolved = [t.live_row_details.item(i, relationship_column).text()
+                for i in range(t.live_row_details.rowCount())]
+    assert any("oap_interactor.csv" in value for value in resolved)
+
 def test_validation_groups_by_severity_and_filters(page, monkeypatch, tmp_path):
     new_project(page, monkeypatch)
     v = page.validation_tab
