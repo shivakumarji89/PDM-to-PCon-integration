@@ -388,6 +388,8 @@ class OapDesign:
     language_modes: dict[str, str] = field(default_factory=dict)         # language -> update mode override
     extra_languages: list[str] = field(default_factory=list)             # languages beyond the project's
     existing_text_rows: list[TextRow] = field(default_factory=list)
+    # table:id -> standard | project-specific | customized; absent entries default to project-specific.
+    record_lifecycle: dict[str, str] = field(default_factory=dict)
     ids: OapIdAllocator = field(default_factory=OapIdAllocator, repr=False)
 
     # -- identity helpers ----------------------------------------------------------------------
