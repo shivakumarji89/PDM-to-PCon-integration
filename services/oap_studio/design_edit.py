@@ -219,11 +219,15 @@ def set_action_condition(design: OapDesign, aid: str, condition: str) -> None:
 def remove_type_references(design: OapDesign, type_name: str) -> None:
     """Called when a type is deleted from the project."""
     design.type_interactors.pop(type_name, None)
+    design.record_lifecycle.pop(lifecycle_key("type", type_name), None)
 
 
 def rename_type_references(design: OapDesign, old: str, new: str) -> None:
     if old in design.type_interactors:
         design.type_interactors[new] = design.type_interactors.pop(old)
+    lifecycle = design.record_lifecycle.pop(lifecycle_key("type", old), None)
+    if lifecycle is not None:
+        design.record_lifecycle[lifecycle_key("type", new)] = lifecycle
 
 
 def unused_elements(design: OapDesign) -> dict[str, list[str]]:
