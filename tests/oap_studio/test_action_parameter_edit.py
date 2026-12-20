@@ -246,3 +246,14 @@ def test_failed_parameter_edit_does_not_change_record_lifecycle():
         edit_action_parameter(design, action.id, {"arg_type": "Text", "argument": "TXT_missing"})
     assert record_lifecycle(design, "action", action.id) == "standard"
     assert record_lifecycle(design, "message", action.parameter) == "standard"
+
+
+def test_type_lifecycle_metadata_follows_rename_and_is_removed_on_delete():
+    from services.oap_studio.design_edit import record_lifecycle, set_record_lifecycle, rename_type_references, remove_type_references
+
+    design = OapDesign()
+    set_record_lifecycle(design, "type", "OAP_DESK", "standard")
+    rename_type_references(design, "OAP_DESK", "OAP_TABLE")
+    assert record_lifecycle(design, "type", "OAP_TABLE") == "standard"
+    remove_type_references(design, "OAP_TABLE")
+    assert record_lifecycle(design, "type", "OAP_TABLE") == "project-specific"
