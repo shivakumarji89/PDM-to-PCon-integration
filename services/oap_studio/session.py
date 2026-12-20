@@ -321,7 +321,9 @@ class StudioSession:
             design.add_choice(f"{type_suffix}_MATERIAL")
         material_choice = design.choices[design.actions[material_action_id].parameter]
         placeholder_action_id = f"AC_NA_{type_suffix}_MATERIAL_PLACEHOLDER"
-        if not material_choice.items:
+        if (not material_choice.items
+                and not design_edit.is_customized(design, "actionchoice", material_choice.id)
+                and not design_edit.is_customized(design, "actionlist", material_choice.list_id)):
             if placeholder_action_id not in design.actions:
                 design.add_no_action(f"{type_suffix}_MATERIAL_PLACEHOLDER")
             design.add_choice_item(material_choice, placeholder_action_id)
