@@ -82,4 +82,4 @@ def test_metatype_article_reuses_one_existing_type_with_matching_suffix(tmp_path
     added, _ = s.add_articles([pick(s.hub.metatype, "hmx", "layout", "MT_Desk")])
     assert [item.name for item in s.studio.project.types] == ["T_Desk"]
     assert [binding.article for binding in s.studio.project.types[0].bindings] == added
-    assert "IA_DESK_ADD" in s.studio.design.interactors
+    assert "IA_T_DESK_ADD" in s.studio.design.interactors
