@@ -238,6 +238,16 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
     if not action.parameter:
         raise DesignError(f"{aid} has no editable parameter record")
     v = dict(values)
+    parameter_tables = {
+        ActionKind.PROP_CHANGE: "propchange", ActionKind.PROP_EDIT: "propedit2",
+        ActionKind.CREATE_OBJ: "createobj", ActionKind.SHOW_MEDIA: "extmedia",
+        ActionKind.DIM_CHANGE: "dimchange", ActionKind.MESSAGE: "message",
+        ActionKind.ACTION_CHOICE: "actionchoice", ActionKind.METHOD_CALL: "methodcall",
+    }
+    mark_customized(design, "action", aid)
+    parameter_table = parameter_tables.get(action.kind)
+    if parameter_table:
+        mark_customized(design, parameter_table, action.parameter)
     if action.kind is ActionKind.PROP_CHANGE:
         row = design.propchanges[action.parameter]
         design.propchanges[action.parameter] = replace(row, property=v["property"], value=v["value"])
