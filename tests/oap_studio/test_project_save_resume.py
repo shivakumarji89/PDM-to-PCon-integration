@@ -12,6 +12,7 @@ from core.file_operations import UnsavedChoice
 from models.oap_studio.model import SourceKind, VarCodeType
 from services.oap_studio import studio_store
 from services.oap_studio.runtime import SourceHub
+from models.oap_studio.model import SourceStatus
 from services.oap_studio.session import DEFAULT_PROJECT_NAME, SessionError, StudioSession
 from services.oap_studio.validator import source_status
 from tests.oap_studio.e2e_fixtures import make_session, pick, project_with_design
@@ -186,8 +187,8 @@ def test_open_reports_missing_and_changed_sources_without_rewriting_the_project(
     page.open_project()
     statuses = source_status(page.session.studio.project, page.session.hub.sources)
     assert len(statuses) == 2
-    assert set(statuses.values()) == {__import__("models.oap_studio.model", fromlist=["SourceStatus"]).SourceStatus.MISSING,
-                                      __import__("models.oap_studio.model", fromlist=["SourceStatus"]).SourceStatus.CURRENT}
+    assert set(statuses.values()) == {SourceStatus.MISSING,
+                                      SourceStatus.CURRENT}
     assert studio_store.to_dict(page.session.studio) == before and not page.session.dirty
     page.deleteLater()
 
