@@ -264,6 +264,9 @@ class StudioSession:
             if interactor.id not in assigned:
                 design.assign_interactor(type_name, interactor)
             design_edit.mark_standard(design, "interactor", interactor.id)
+            for display in interactor.symbol_displays:
+                if display.offset_type == "Tripel" and display.offset:
+                    design_edit.mark_standard(design, "numtripel", display.offset)
             interactors[suffix] = interactor
 
         # Provision standardized action records once, then link each to its matching interactor.
