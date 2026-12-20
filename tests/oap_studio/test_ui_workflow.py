@@ -346,6 +346,7 @@ def select_first(table):
 
 def test_interactor_with_action_assignment_and_order(page, monkeypatch):
     seed_types(page, monkeypatch)
+    page.session.studio.design.type_interactors["T_Chair"].clear()
     t = page.design_tab
     script(monkeypatch, {"name": "Edit", "symbol": "Edit", "size": "small", "action": "", "condition": ""})
     t.new_interactor()
