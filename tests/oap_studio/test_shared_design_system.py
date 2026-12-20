@@ -103,7 +103,7 @@ def test_sections_use_the_shared_card_and_layout_helpers(window):
     assert boxes
     from ui.components.workflow_styles import group_box_qss
     assert all(b.styleSheet() == group_box_qss() for b in boxes)
-    assert page.sources_tab.findChildren(FilterBar) and page.types_tab.findChildren(ActionRow)
+    assert page.sources_tab.findChildren(FilterBar) and page.assets_tab.findChildren(ActionRow)
 
 
 def test_button_rows_wrap_so_sections_never_force_horizontal_scrolling(window):
