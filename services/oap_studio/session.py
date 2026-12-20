@@ -146,6 +146,8 @@ class StudioSession:
                 notes.append(f"{name}: {exc}")
         if self.hub.snapshot is None:
             self.hub.refresh_repositories()
+        # Source adapters may now expose different records; discard any prior table snapshot.
+        self.last_validation = None
         return notes
 
     def links_for(self, key, covered=()):
@@ -399,7 +401,8 @@ class StudioSession:
     def generate(self, overwrite: bool = False, progress: Callable[[int, int, str], None] | None = None) -> GenerationReport:
         studio = self._need()
         self.last_generation = generate_package(studio, sources=self.hub.sources, assets_dir=self.assets_dir,
-                                                overwrite=overwrite, progress=progress)
+                                                overwrite=overwrite, progress=progress,
+                                                validation_report=self.last_validation)
         if self.last_generation.success:
             self.dirty = self.dirty                         # generation does not change the project
         return self.last_generation
