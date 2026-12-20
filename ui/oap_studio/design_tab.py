@@ -150,6 +150,9 @@ class DesignTab(StudioTab):
         self.live_table_selector.setObjectName("liveOapTableSelector")
         for stem in TABLE_ORDER:
             self.live_table_selector.addItem(SCHEMAS[stem].filename, stem)
+        action_index = self.live_table_selector.findData("action")
+        if action_index >= 0:
+            self.live_table_selector.setCurrentIndex(action_index)
         self.live_table_selector.currentIndexChanged.connect(self._fill_live_table)
         top.addWidget(self.live_table_selector, 1)
         layout.addLayout(top)
