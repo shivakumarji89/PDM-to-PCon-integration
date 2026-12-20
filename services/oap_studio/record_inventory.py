@@ -58,8 +58,7 @@ def source_record_inventory(studio: StudioProject) -> tuple[SourceRecord, ...]:
         records.append(SourceRecord(table, record_id, category, tuple(sorted(set(owners))), refs))
 
     for oap_type in sorted(studio.project.types, key=lambda item: item.name):
-        add("type", oap_type.name, "OAP type",
-            (str(binding.article) for binding in oap_type.bindings))
+        add("type", oap_type.name, f"OAP type · {len(oap_type.bindings)} article binding(s)")
     for interactor_id, interactor in sorted(design.interactors.items()):
         add("interactor", interactor_id, "Interactor", owners_by_interactor.get(interactor_id, ()))
     for action_id, action in sorted(design.actions.items()):
