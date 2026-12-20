@@ -140,9 +140,15 @@ def build_relationship_graph(outputs) -> RelationshipGraph:
                 matches = [ref for key, ref in target_index.items() if key and key[0] == value]
                 if matches:
                     edges.extend(Relationship(source, ref, field, kind) for ref in matches)
-            # List-valued columns are semicolon/comma separated in native CSV rows.
-            if field == "Actions":
+            # List-valued reference columns are serialized as comma/semicolon-separated IDs.
+            # Resolve each token independently (Type.Interactors, Interactor.Actions,
+            # and Action.Objects); scalar references above remain unchanged.
+            if (source_table, field) in {
+                ("type", "Interactors"), ("interactor", "Actions"), ("action", "Objects")
+            }:
                 for token in (part.strip() for part in value.replace(";", ",").split(",")):
+                    if not token:
+                        continue
                     target = target_index.get((token,))
                     if target is not None:
                         edge = Relationship(source, target, field, kind)
