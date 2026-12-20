@@ -796,3 +796,18 @@ def test_source_record_inventory_opens_existing_editor_on_double_click(page, mon
     assert tab.ia_table.currentRow() >= 0
     selected = tab.ia_table.item(tab.ia_table.currentRow(), 0)
     assert selected.data(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.ItemDataRole.UserRole) == "IA_Nothing"
+
+def test_source_inventory_parameter_record_opens_owning_action_editor(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    tab = page.design_tab
+    tab._fill_source_records()
+    action = next(a for a in page.session.studio.design.actions.values()
+                  if a.kind.value == "CreateObj")
+    row = next(i for i in range(tab.source_record_table.rowCount())
+               if tab.source_record_table.item(i, 0).text() == "createobj"
+               and tab.source_record_table.item(i, 1).text() == action.parameter)
+    tab._open_source_record(row, 1)
+    assert tab.sections.currentIndex() == tab.section_names.index("Actions")
+    selected = tab.action_table.item(tab.action_table.currentRow(), 0)
+    assert selected.data(Qt.ItemDataRole.UserRole) == action.id
+
