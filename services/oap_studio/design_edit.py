@@ -248,7 +248,7 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
     if action is None:
         raise DesignError(f"action {aid!r} is not defined")
     if not action.parameter:
-        raise DesignError(f"{aid} has no editable parameter record")
+        raise DesignError(f"{aid} has no parameter record to edit")
     v = dict(values)
     parameter_tables = {
         ActionKind.PROP_CHANGE: "propchange", ActionKind.PROP_EDIT: "propedit2",
