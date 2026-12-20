@@ -822,6 +822,8 @@ def test_source_record_inventory_opens_existing_editor_on_double_click(page, mon
 def test_source_inventory_parameter_record_opens_owning_action_editor(page, monkeypatch, tmp_path):
     complete_project(page, monkeypatch, tmp_path)
     tab = page.design_tab
+    page.session.validate()
+    tab._fill_live_table()
     tab._fill_source_records()
     action = next(a for a in page.session.studio.design.actions.values()
                   if a.kind.value == "CreateObj")
