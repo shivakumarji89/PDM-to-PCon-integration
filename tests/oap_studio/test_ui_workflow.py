@@ -439,13 +439,13 @@ def test_delete_action_is_guarded_by_references(page, monkeypatch):
     t = page.design_tab
     script(monkeypatch, {"name": "I", "symbol": "Add", "size": "small", "action": "", "condition": ""})
     t.new_interactor()
-    select_first(t.ia_table)
+    select_id(t.ia_table, "IA_I")
     script(monkeypatch, {"name": "N", "condition": ""})
     t.new_action_for_interactor(ActionKind.NO_ACTION)
     select_id(t.action_table, "AC_NA_N")
     t.delete_action()                                                    # used by IA_I -> refused
     assert "AC_NA_N" in page.session.studio.design.actions
-    select_first(t.ia_actions)
+    select_id(t.ia_actions, "AC_NA_N")
     t.remove_interactor_action()
     select_id(t.action_table, "AC_NA_N")
     t.delete_action()
