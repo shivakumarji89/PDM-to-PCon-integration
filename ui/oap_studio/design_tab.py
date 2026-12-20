@@ -91,9 +91,6 @@ class DesignTab(StudioTab):
         ll.addWidget(self.ia_table, 1)
         row = ActionRow(left)
         row.addWidget(make_button("New interactor…", page, "primary", "", self.new_interactor, "iaNew"))
-        row.addWidget(make_button("Apply type template…", page, "secondary",
-                                  "Create the standard Add, Delete, Edit and Material interactors for an OAP type.",
-                                  self.apply_type_template, "iaApplyTypeTemplate"))
         row.addStretch(1)
         ll.addWidget(row)
         split.addWidget(left)
@@ -139,65 +136,6 @@ class DesignTab(StudioTab):
     def current_interactor(self):
         iid = selected_data(self.ia_table)
         return self.design.interactors.get(iid) if (iid and self.session.is_open) else None
-
-    def apply_type_template(self) -> None:
-        """Create the standard interaction set for one type without inventing property/action rules."""
-        if not self._need_project():
-            return
-        types = [t.name for t in self.session.studio.project.types]
-        if not types:
-            show_error(self, "Create at least one OAP type in the Types step first.")
-            return
-        v = ask("Apply standard interaction template", [
-            Field("type", "OAP type", "combo", types[0], [(name, name) for name in types])
-        ], self, intro=("Creates four editable interactors: Add, Delete, Edit and Material. "
-                        "Action definitions are left unconfigured because their parameters depend on the source "
-                        "article and must not be guessed."))
-        if not v:
-            return
-
-        type_name = v["type"]
-        standard = (
-            ("Add", SymbolType.ADD, SymbolSize.LARGE),
-            ("Delete", SymbolType.DELETE, SymbolSize.SMALL),
-            ("Edit", SymbolType.EDIT, SymbolSize.SMALL),
-            ("Material", SymbolType.MATERIAL, SymbolSize.MEDIUM),
-        )
-
-        def apply():
-            created = 0
-            existing = 0
-            assigned = self.design.type_interactors.setdefault(type_name, [])
-            # OAP_ identifies the project type, not the interactor name.
-            # Interactor IDs use the type's actual suffix: IA_DESK_ADD, not IA_OAP_Desk_Add.
-            type_suffix = type_name.strip()
-            if type_suffix.upper().startswith("OAP_"):
-                type_suffix = type_suffix[4:]
-            type_suffix = type_suffix.upper()
-            for suffix, symbol, size in standard:
-                interactor_name = normalize_suffix(f"{type_suffix}_{suffix.upper()}", "IA_")
-                iid = "IA_" + interactor_name
-                ia = self.design.interactors.get(iid)
-                if ia is None:
-                    ia = da.build_interactor(self.design, interactor_name, symbol.value, size.value)
-                    created += 1
-                else:
-                    existing += 1
-                if ia.id not in assigned:
-                    self.design.assign_interactor(type_name, ia)
-            return created, existing
-
-        result = []
-        if guarded(self, lambda: result.append(apply())):
-            created, existing = result[0]
-            self._done()
-            from PySide6.QtWidgets import QMessageBox
-            if created == 0:
-                message = "The standard interactors already exist and are assigned."
-            else:
-                message = (f"Created {created} standard interactor(s); {existing} already existed. "
-                           "Configure each interactor's action before validation.")
-            QMessageBox.information(self, "Interaction template", message)
 
     def new_interactor(self) -> None:
         if not self._need_project():
