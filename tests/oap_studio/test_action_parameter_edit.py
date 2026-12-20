@@ -128,3 +128,27 @@ def test_edit_choice_rejects_invalid_tile_argument_without_mutation():
         edit_choice(design, choice.id, title=choice.title, view_type="Tile", argument="extra-large")
     assert choice.view_type == ""
     assert choice.argument == ""
+
+
+def test_edit_method_call_object_changes_only_its_action_reference():
+    from services.oap_studio.design_edit import edit_method_call_object
+
+    design = OapDesign()
+    first = design.method_call("::hmx::Desk", "create", basename="Desk")
+    second = design.method_call("::hmx::Desk", "update", basename="Desk")
+    object_id = design.add_method_call_object("DeskResult", first)
+    edit_method_call_object(design, object_id, second.action_id)
+    assert design.objects[object_id].argument1 == second.action_id
+    assert design.objects[object_id].id == object_id
+
+
+def test_edit_method_call_object_rejects_non_method_action_without_mutation():
+    from services.oap_studio.design_edit import edit_method_call_object
+
+    design = OapDesign()
+    method = design.method_call("::hmx::Desk", "create", basename="Desk")
+    object_id = design.add_method_call_object("DeskResult", method)
+    ordinary = design.add_no_action("ordinary")
+    with pytest.raises(DesignError, match="not a defined MethodCall"):
+        edit_method_call_object(design, object_id, ordinary.id)
+    assert design.objects[object_id].argument1 == method.action_id
