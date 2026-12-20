@@ -180,6 +180,26 @@ def test_image_set_form_rules():
         da.build_image_set(d, "img3", "custom", "x", "y", [""], [1, 2])
 
 
+def test_new_type_automatically_provisions_standard_design_scaffold(session):
+    session.add_type("OAP_DeskAuto")
+    design = session.studio.design
+
+    expected_interactors = {
+        "IA_DESKAUTO_ADD", "IA_DESKAUTO_DELETE",
+        "IA_DESKAUTO_EDIT", "IA_DESKAUTO_MATERIAL",
+    }
+    assert expected_interactors.issubset(design.type_interactors["OAP_DeskAuto"])
+    assert "AC_CO_DESKAUTO_ADD" in design.actions
+    assert "AC_DL_DESKAUTO_DELETE" in design.actions
+    assert "AC_PE_DESKAUTO_EDIT" in design.actions
+    assert "AC_choice_DESKAUTO_MATERIAL" in design.actions
+    assert "TXT_DESKAUTO_EDIT_TITLE" in design.texts
+    assert "TXT_DESKAUTO_MATERIAL_TITLE" in design.texts
+    assert "IMG_DESKAUTO_MATERIAL" in design.images
+    # Definitions are provisioned now and linked in the later action workflow.
+    assert all(not design.interactors[iid].actions for iid in expected_interactors)
+
+
 # ============================================================================================ project model
 def test_rename_type_moves_interactor_assignments(session):
     session.rename_type("T_Chair", "T_Seat")
