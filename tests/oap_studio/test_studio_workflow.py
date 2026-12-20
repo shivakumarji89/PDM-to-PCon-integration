@@ -180,7 +180,7 @@ def test_image_set_form_rules():
         da.build_image_set(d, "img3", "custom", "x", "y", [""], [1, 2])
 
 
-def test_new_type_automatically_provisions_standard_design_scaffold(session):
+def test_new_type_automatically_provisions_and_links_standard_design_scaffold(session):
     session.add_type("OAP_DeskAuto")
     design = session.studio.design
 
@@ -189,18 +189,28 @@ def test_new_type_automatically_provisions_standard_design_scaffold(session):
         "IA_DESKAUTO_EDIT", "IA_DESKAUTO_MATERIAL",
     }
     assert expected_interactors.issubset(design.type_interactors["OAP_DeskAuto"])
-    assert "AC_CO_DESKAUTO_ADD" in design.actions
-    assert "AC_DL_DESKAUTO_DELETE" in design.actions
-    assert "AC_PE_DESKAUTO_EDIT" in design.actions
-    assert "AC_choice_DESKAUTO_MATERIAL" in design.actions
+    expected_actions = {
+        "IA_DESKAUTO_ADD": "AC_CO_DESKAUTO_ADD",
+        "IA_DESKAUTO_DELETE": "AC_DL_DESKAUTO_DELETE",
+        "IA_DESKAUTO_EDIT": "AC_PE_DESKAUTO_EDIT",
+        "IA_DESKAUTO_MATERIAL": "AC_choice_DESKAUTO_MATERIAL",
+    }
+    for interactor_id, action_id in expected_actions.items():
+        assert action_id in design.actions
+        assert action_id in design.interactors[interactor_id].actions
     assert "TXT_DESKAUTO_EDIT_TITLE" in design.texts
     assert "TXT_DESKAUTO_MATERIAL_TITLE" in design.texts
     assert "IMG_DESKAUTO_MATERIAL" in design.images
-    # Definitions are provisioned now and linked in the later action workflow.
-    assert all(not design.interactors[iid].actions for iid in expected_interactors)
 
+    # Re-running provisioning must not duplicate records or erase custom actions.
+    custom = design.add_no_action("CUSTOM_KEEP")
+    design.interactors["IA_DESKAUTO_ADD"].actions.append(custom.id)
+    before = (set(design.interactors), set(design.actions), set(design.texts), set(design.images))
+    session._provision_type_design(session.studio, "OAP_DeskAuto")
+    after = (set(design.interactors), set(design.actions), set(design.texts), set(design.images))
+    assert after == before
+    assert custom.id in design.interactors["IA_DESKAUTO_ADD"].actions
 
-# ============================================================================================ project model
 def test_rename_type_moves_interactor_assignments(session):
     session.rename_type("T_Chair", "T_Seat")
     assert "T_Seat" in session.studio.design.type_interactors and "T_Chair" not in session.studio.design.type_interactors
