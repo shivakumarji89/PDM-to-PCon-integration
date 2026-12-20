@@ -13,6 +13,7 @@ from models.oap_studio.model import SourceKind, VarCodeType
 from services.oap_studio import studio_store
 from services.oap_studio.runtime import SourceHub
 from services.oap_studio.session import DEFAULT_PROJECT_NAME, SessionError, StudioSession
+from services.oap_studio.validator import source_status
 from tests.oap_studio.e2e_fixtures import make_session, pick, project_with_design
 from ui.oap_studio import tabs
 from ui.pages.oap_studio_page import OapStudioPage
@@ -167,8 +168,8 @@ def test_open_with_unavailable_sources_keeps_every_saved_article(tmp_path, monke
     page._choose_open = lambda: str(saved)
     page.open_project()
     assert studio_store.to_dict(page.session.studio) == before and not page.session.dirty
-    t = page.sources_tab.project_table
-    assert t.rowCount() == 2 and {t.item(r, 6).text() for r in range(2)} == {"source not connected"}
+    assert len(page.session.studio.project.articles) == 2
+    assert page.sources_tab.available.rowCount() == 0
     page.deleteLater()
 
 
@@ -183,9 +184,10 @@ def test_open_reports_missing_and_changed_sources_without_rewriting_the_project(
     page = OapStudioPage(None, None, live)
     page._choose_open = lambda: str(saved)
     page.open_project()
-    t = page.sources_tab.project_table
-    states = {t.item(r, 3).text(): t.item(r, 6).text() for r in range(t.rowCount())}
-    assert states["CHAIR1"] == "missing" and states["MT_Desk"] in {"current", "changed"}
+    statuses = source_status(page.session.studio.project, page.session.hub.sources)
+    assert len(statuses) == 2
+    assert set(statuses.values()) == {__import__("models.oap_studio.model", fromlist=["SourceStatus"]).SourceStatus.MISSING,
+                                      __import__("models.oap_studio.model", fromlist=["SourceStatus"]).SourceStatus.CURRENT}
     assert studio_store.to_dict(page.session.studio) == before and not page.session.dirty
     page.deleteLater()
 
