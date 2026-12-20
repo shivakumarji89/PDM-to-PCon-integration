@@ -701,7 +701,7 @@ def test_reprovisioning_never_appends_standard_actions_to_customized_interactor(
 def test_validation_snapshot_fingerprint_changes_when_an_imported_image_changes(session, tmp_path):
     design = session.studio.design
     design.add_image_set("fingerprint", ImageSize("tile_small"))
-    write_png(tmp_path / "fingerprint.png", 48, 48)
+    write_png(tmp_path / "fingerprint.png", 50, 50)
     session.import_asset(("IMG_fingerprint", "", 1), str(tmp_path / "fingerprint.png"))
     session.validate()
     before = session._last_validation_fingerprint
