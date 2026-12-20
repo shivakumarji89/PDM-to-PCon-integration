@@ -139,74 +139,87 @@ def browse(page, kind, manufacturer, series):
     t = page.sources_tab
     t.kind.setCurrentIndex(t.kind.findData(kind))
     t._fill_filters()
-    t.manufacturer.setCurrentIndex(max(0, t.manufacturer.findData(manufacturer)))
+    if manufacturer:
+        index = t.manufacturer.findData(manufacturer)
+        if index >= 0:
+            t.manufacturer.setCurrentIndex(index)
     t._fill_series()
-    t.series.setCurrentIndex(max(0, t.series.findData(series)))
+    index = t.series.findData(series)
+    if index >= 0:
+        t.series.setCurrentIndex(index)
     t.list_articles()
+
+
+def include_articles(tab, identifiers):
+    for row in range(tab.available.rowCount()):
+        if tab.available.item(row, 1).text() in identifiers:
+            tab.available.item(row, 0).setCheckState(Qt.CheckState.Checked)
+    QApplication.processEvents()
 
 
 def test_browse_filter_and_add_mixed_sources(page, monkeypatch):
     new_project(page, monkeypatch)
-    t = page.sources_tab
+    tab = page.sources_tab
     browse(page, SourceKind.OCD, "MK", "DM")
-    assert t.available.rowCount() >= 4
-    t.search.setText("chair")
-    assert [t.available.item(r, 3).text() for r in range(t.available.rowCount())] == ["CHAIR1"]
-    select_rows(t.available, {"CHAIR1"})
-    t.add_button.click()
-    t.search.setText("")
+    assert tab.available.rowCount() >= 4
+    tab.search.setText("chair")
+    assert [tab.available.item(row, 1).text() for row in range(tab.available.rowCount())] == ["CHAIR1"]
+    include_articles(tab, {"CHAIR1"})
+    tab.search.setText("")
     browse(page, SourceKind.METATYPE, "", "layout")
-    select_rows(t.available, {"MT_Desk"})
-    t.add_button.click()
-    rows = [(t.project_table.item(r, 0).text(), t.project_table.item(r, 3).text()) for r in range(t.project_table.rowCount())]
-    assert sorted(rows) == [("Metatype", "MT_Desk"), ("OCD", "CHAIR1")]
+    include_articles(tab, {"MT_Desk"})
+    assert sorted(article.source_id for article in page.session.studio.project.articles.values()) == [
+        "CHAIR1", "MT_Desk"]
     assert page.session.studio.project.is_mixed
-    t.search.setText("")
-    assert "yes" in [t.available.item(r, 5).text() for r in range(t.available.rowCount())]   # marks articles in project
 
 
 def test_adding_nothing_or_twice_is_handled(page, monkeypatch):
     new_project(page, monkeypatch)
-    t = page.sources_tab
+    tab = page.sources_tab
     browse(page, SourceKind.OCD, "MK", "DM")
-    t.add_button.click()                                      # nothing selected -> message only
     assert not page.session.studio.project.articles
-    select_rows(t.available, {"CHAIR1"})
-    t.add_button.click()
-    select_rows(t.available, {"CHAIR1"})
-    t.add_button.click()
+    include_articles(tab, {"CHAIR1"})
+    include_articles(tab, {"CHAIR1"})
     assert len(page.session.studio.project.articles) == 1
-    assert "already in the project" in t.list_note.text()
+    # Unchecking an included article removes it from the project.
+    for row in range(tab.available.rowCount()):
+        if tab.available.item(row, 1).text() == "CHAIR1":
+            tab.available.item(row, 0).setCheckState(Qt.CheckState.Unchecked)
+    QApplication.processEvents()
+    assert not page.session.studio.project.articles
 
 
 def test_remove_articles_and_source_check(page, monkeypatch):
     new_project(page, monkeypatch)
-    t = page.sources_tab
+    tab = page.sources_tab
     browse(page, SourceKind.OCD, "MK", "DM")
-    select_rows(t.available, {"CHAIR1", "STOOL1"})
-    t.add_button.click()
-    t.check_sources()
-    assert {t.project_table.item(r, 6).text() for r in range(t.project_table.rowCount())} == {"current"}
-    select_rows(t.project_table, {"STOOL1"})
-    t.remove_selected()
-    assert [a.source_id for a in page.session.studio.project.articles.values()] == ["CHAIR1"]
+    include_articles(tab, {"CHAIR1", "STOOL1"})
+    tab.check_sources()
+    assert len(tab._status) == 2
+    assert {article.source_id for article in page.session.studio.project.articles.values()} == {"CHAIR1", "STOOL1"}
+    for row in range(tab.available.rowCount()):
+        if tab.available.item(row, 1).text() == "STOOL1":
+            tab.available.item(row, 0).setCheckState(Qt.CheckState.Unchecked)
+    QApplication.processEvents()
+    assert [article.source_id for article in page.session.studio.project.articles.values()] == ["CHAIR1"]
 
 
-def test_conflicting_identity_is_shown_in_the_article_list(page, monkeypatch):
+def test_conflicting_identity_is_reported_by_project_validation(page, monkeypatch):
     new_project(page, monkeypatch)
     from models.oap_studio.model import OcdKey
-    page.session.studio.project.add_article(OcdKey("MK", "DM", "CHAIR1"), "a")
-    page.session.studio.project.add_article(OcdKey("MK", "DM", "chair1"), "b")
-    page.sources_tab.refresh()
-    t = page.sources_tab.project_table
-    assert all("OAP-KEY-CASE" in t.item(r, 7).text() for r in range(t.rowCount()))
+    from services.oap_studio.validator import ProjectValidator
+    project = page.session.studio.project
+    project.add_article(OcdKey("MK", "DM", "CHAIR1"), "a")
+    project.add_article(OcdKey("MK", "DM", "chair1"), "b")
+    findings = ProjectValidator(project).validate().findings
+    assert any(f.code == "OAP-KEY-CASE" for f in findings)
 
 
 def test_connect_sources_reports_problems_without_crashing(page, monkeypatch):
     page.session.hub.clear()
     page.session.hub.config = None
     page.sources_tab.connect_sources()
-    assert "OCD:" in page.sources_tab.source_status.text()
+    assert not page.session.hub.sources
 
 
 def test_listing_without_connection_is_refused(page, monkeypatch):
