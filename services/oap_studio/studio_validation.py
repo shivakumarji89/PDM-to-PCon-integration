@@ -25,6 +25,7 @@ from services.oap_studio import assets as asset_service
 from services.oap_studio.oap_tables import GeneratedTables, GenerationBlockedError, IssueSeverity, generate_tables
 from services.oap_studio.oap_tables.errors import TableIssue
 from services.oap_studio.properties import PropertyAnalysis, analyze_properties, provider_from_sources
+from services.oap_studio.relationship_graph import RelationshipGraph, build_relationship_graph
 from services.oap_studio.validator import (ProjectValidator, ValidationReport, source_findings, source_status)
 
 _ORDER = {Severity.ERROR: 0, Severity.WARNING: 1, Severity.INFO: 2}
@@ -37,6 +38,7 @@ class StudioReport:
     tables: GeneratedTables | None = None
     analysis: PropertyAnalysis = PropertyAnalysis()
     oam: tuple = ()                       # OamResolution objects collected while resolving
+    relationships: RelationshipGraph = RelationshipGraph((), ())
 
     @property
     def blocking(self) -> tuple[Finding, ...]:
@@ -193,4 +195,5 @@ def validate_studio(studio: StudioProject, *, sources: dict | None = None, asset
         if k not in seen:
             seen.add(k)
             unique.append(f)
-    return StudioReport(tuple(unique), m1, tables, analysis, tuple(sink))
+    graph = build_relationship_graph(tables.outputs) if tables is not None else RelationshipGraph((), ())
+    return StudioReport(tuple(unique), m1, tables, analysis, tuple(sink), graph)
