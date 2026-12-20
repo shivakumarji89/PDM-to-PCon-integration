@@ -338,6 +338,7 @@ def edit_choice(design: OapDesign, choice_id: str, *, title: str, view_type: str
     choice.title = title
     choice.view_type = view_type
     choice.argument = argument
+    mark_customized(design, "actionchoice", choice_id)
 
 
 def edit_choice_item(design: OapDesign, choice_id: str, index: int, *, action: str, text: str,
@@ -356,6 +357,7 @@ def edit_choice_item(design: OapDesign, choice_id: str, index: int, *, action: s
         raise DesignError(f"image {image!r} is not defined")
     item = choice.items[index]
     item.action, item.text, item.image, item.condition = action, text, image, condition
+    mark_customized(design, "actionlist", choice.list_id)
 
 
 def move_choice_item(design: OapDesign, choice_id: str, index: int, delta: int) -> None:
@@ -366,6 +368,7 @@ def move_choice_item(design: OapDesign, choice_id: str, index: int, delta: int) 
         raise DesignError(f"choice item {index + 1} does not exist")
     target = max(0, min(len(choice.items) - 1, index + delta))
     choice.items.insert(target, choice.items.pop(index))
+    mark_customized(design, "actionlist", choice.list_id)
 
 
 def edit_method_call_object(design: OapDesign, object_id: str, action_id: str) -> None:
@@ -377,3 +380,4 @@ def edit_method_call_object(design: OapDesign, object_id: str, action_id: str) -
     if action is None or action.kind is not ActionKind.METHOD_CALL:
         raise DesignError(f"{action_id!r} is not a defined MethodCall action")
     design.objects[object_id] = replace(row, argument1=action_id)
+    mark_customized(design, "object", object_id)
