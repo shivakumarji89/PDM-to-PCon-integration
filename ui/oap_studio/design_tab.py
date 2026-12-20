@@ -536,6 +536,7 @@ class DesignTab(StudioTab):
             return
         v = ask("Assign to type", [Field("type", "Type", "combo", types[0], [(t, t) for t in types])], self)
         if v and guarded(self, lambda: self.design.assign_interactor(v["type"], ia)):
+            de.mark_customized(self.design, "type", v["type"])
             self._done()
 
     def unassign_from_type(self) -> None:
@@ -544,6 +545,7 @@ class DesignTab(StudioTab):
             show_error(self, "Select a type in the list.")
             return
         if guarded(self, lambda: de.unassign_interactor(self.design, tname, ia.id)):
+            de.mark_customized(self.design, "type", tname)
             self._done()
 
     def move_in_type(self, delta: int) -> None:
@@ -552,6 +554,7 @@ class DesignTab(StudioTab):
             show_error(self, "Select a type in the list.")
             return
         de.move_interactor(self.design, tname, ia.id, delta)
+        de.mark_customized(self.design, "type", tname)
         self._done()
 
     def _display_text(self, sd) -> str:
