@@ -65,14 +65,13 @@ _REFERENCE_FIELDS = (
     ("propeditclasses", "ID", "propedit2", ("ID",), "property-editor-classes"),
     ("createobj", "Parent", "object", ("ID",), "create-object-parent"),
     ("object", "Argument1", "action", ("Action",), "object-action"),
-    ("message", "Argument", "text", ("ID",), "message-text"),
-    ("extmedia", "ID", "image", ("ID",), "external-media-image"),
 )
 
 _ACTION_PARAMETER_TARGET = {
     "CreateObj": "createobj",
     "PropChange": "propchange",
-    "PropEdit": "propedit2",
+    "PropEdit2": "propedit2",
+    "ActionChoice": "actionchoice",
     "DimChange": "dimchange",
     "MethodCall": "methodcall",
     "Message": "message",
@@ -118,6 +117,13 @@ def build_relationship_graph(outputs) -> RelationshipGraph:
                 if target_table is None:
                     continue
                 target_fields = ("ID",)
+            if source_table == "message":
+                arg_type = values[_column_index("message", "ArgType")]
+                target_table = "text" if arg_type == "Text" else "action" if arg_type == "Method" else None
+                kind = "message-text" if arg_type == "Text" else "message-method"
+            if source_table == "object":
+                category = values[_column_index("object", "Category")]
+                target_table = "action" if category == "MethodCall" else None
             if target_table is None:
                 continue
             target = indexes.get(target_table, {}).get((value,))
