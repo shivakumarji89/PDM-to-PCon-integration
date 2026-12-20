@@ -187,9 +187,19 @@ class StudioSession:
                 type_suffix = art.source_id.rsplit("_", 1)[-1].strip()
                 if type_suffix:
                     type_name = f"OAP_{type_suffix}"
-                    if not any(item.name == type_name for item in studio.project.types):
+                    exact = next((item.name for item in studio.project.types
+                                  if item.name.casefold() == type_name.casefold()), None)
+                    suffix_matches = [item.name for item in studio.project.types
+                                      if item.name.rsplit("_", 1)[-1].casefold() == type_suffix.casefold()]
+                    if exact is not None:
+                        type_name = exact
+                    elif len(suffix_matches) == 1:
+                        # Reuse an existing user-named type when its final segment uniquely
+                        # matches the Metatype ID; do not create a duplicate OAP_<suffix>.
+                        type_name = suffix_matches[0]
+                    else:
                         studio.project.add_type(type_name)
-                        self._provision_type_design(studio, type_name)
+                    self._provision_type_design(studio, type_name)
                     studio.project.bind(type_name, art.uid, VarCodeType.NONE, "")
         if added:
             self._adopt_identifiers(studio.project, [studio.project.articles[u] for u in added])
