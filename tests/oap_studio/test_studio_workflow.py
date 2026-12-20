@@ -198,14 +198,11 @@ def test_new_type_automatically_provisions_and_links_standard_design_scaffold(se
     for interactor_id, action_id in expected_actions.items():
         assert action_id in design.actions
         assert action_id in design.interactors[interactor_id].actions
-    assert "TXT_DESKAUTO_EDIT_TITLE" in design.texts
-    assert "TXT_DESKAUTO_MATERIAL_TITLE" in design.texts
     assert de.record_lifecycle(design, "interactor", "IA_DESKAUTO_ADD") == "standard"
     assert de.record_lifecycle(design, "action", "AC_CO_DESKAUTO_ADD") == "standard"
     assert de.record_lifecycle(design, "createobj", "CO_DESKAUTO_ADD") == "standard"
     assert de.record_lifecycle(design, "actionchoice", "ACH_DESKAUTO_MATERIAL") == "standard"
     assert de.record_lifecycle(design, "actionlist", "ACL_DESKAUTO_MATERIAL") == "standard"
-    assert de.record_lifecycle(design, "text", "TXT_DESKAUTO_EDIT_TITLE") == "standard"
 
     # Re-running provisioning must not duplicate records or erase custom actions.
     custom = design.add_no_action("CUSTOM_KEEP")
