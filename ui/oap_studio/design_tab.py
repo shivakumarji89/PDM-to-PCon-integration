@@ -760,6 +760,7 @@ class DesignTab(StudioTab):
         self.choice_table = make_table(["Choice", "Title", "View"], page, stretch_col=1)
         self.choice_table.setObjectName("choiceTable")
         self.choice_table.itemSelectionChanged.connect(self._fill_choice_items)
+        self._set_context_menu(self.choice_table, [("Edit choice…", self.edit_choice)])
         ll.addWidget(self.choice_table, 1)
         ll.addWidget(make_button("New choice list…", page, "primary", "",
                                  lambda: self.new_standalone_action(ActionKind.ACTION_CHOICE), "choiceNew"))
@@ -769,7 +770,10 @@ class DesignTab(StudioTab):
         standard_layout(rl, "card")
         self.item_table = make_table(["#", "Action", "Text", "Image", "Condition"], page, stretch_col=1)
         self.item_table.setObjectName("choiceItems")
-        self._set_context_menu(self.item_table, [("Remove item", self.remove_choice_item)])
+        self._set_context_menu(self.item_table, [("Edit item…", self.edit_choice_item),
+                                                    ("Move item up", lambda: self.move_choice_item(-1)),
+                                                    ("Move item down", lambda: self.move_choice_item(1)),
+                                                    ("Remove item", self.remove_choice_item)])
         rl.addWidget(self.item_table, 1)
         row = ActionRow(right)
         row.addWidget(make_button("Add item…", page, "primary", "", self.add_choice_item, "choiceItemAdd"))
@@ -781,6 +785,49 @@ class DesignTab(StudioTab):
     def _current_choice(self):
         cid = selected_data(self.choice_table)
         return self.design.choices.get(cid) if (cid and self.session.is_open) else None
+
+    def edit_choice(self) -> None:
+        choice = self._current_choice()
+        if choice is None:
+            show_error(self, "Select a choice list.")
+            return
+        values = ask("Edit choice list", [
+            Field("title", "Title text ID", default=choice.title),
+            Field("view_type", "View type", "combo", choice.view_type,
+                  [("Automatic", ""), ("List", "List"), ("Tile", "Tile")]),
+            Field("argument", "Tile size (only for Tile)", "combo", choice.argument or "medium",
+                  [("small", "small"), ("medium", "medium"), ("large", "large")])], self)
+        if values is not None and guarded(self, lambda: de.edit_choice(
+                self.design, choice.id, title=values["title"].strip(),
+                view_type=values["view_type"], argument=values["argument"] if values["view_type"] == "Tile" else "")):
+            self._done()
+
+    def edit_choice_item(self) -> None:
+        choice, index = self._current_choice(), selected_row(self.item_table)
+        if choice is None or index < 0 or index >= len(choice.items):
+            show_error(self, "Select a choice item.")
+            return
+        item = choice.items[index]
+        actions = [(f"{a.id} [{a.kind.value}]", a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)]
+        texts = [("", "")] + [(tid, tid) for tid in sorted(self.design.texts)]
+        images = [("", "")] + [(iid, iid) for iid in sorted(self.design.images)]
+        values = ask("Edit choice item", [
+            Field("action", "Action", "combo", item.action, actions),
+            Field("text", "Text ID", "combo", item.text, texts),
+            Field("image", "Image set", "combo", item.image, images),
+            Field("condition", "Condition", default=item.condition)], self)
+        if values is not None and guarded(self, lambda: de.edit_choice_item(
+                self.design, choice.id, index, action=values["action"], text=values["text"],
+                image=values["image"], condition=values["condition"])):
+            self._done()
+
+    def move_choice_item(self, delta: int) -> None:
+        choice, index = self._current_choice(), selected_row(self.item_table)
+        if choice is None or index < 0:
+            show_error(self, "Select a choice item.")
+            return
+        if guarded(self, lambda: de.move_choice_item(self.design, choice.id, index, delta)):
+            self._done()
 
     def add_choice_item(self) -> None:
         choice = self._current_choice()
