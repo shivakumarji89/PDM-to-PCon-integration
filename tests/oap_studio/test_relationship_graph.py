@@ -92,3 +92,18 @@ def test_relationship_graph_splits_all_list_valued_reference_columns():
     assert first_action is not None
     assert {edge.target for edge in graph.outgoing(type_row)} == {first_interactor, second_interactor}
     assert len(graph.outgoing(first_action)) == 2
+
+
+def test_relationship_graph_links_property_editor_to_both_child_tables():
+    outputs = _tables(
+        propedit2=[("PE_DESK", "TXT_TITLE", "PE_PR_DESK", "PE_CL_DESK")],
+        propeditprops=[("PE_PR_DESK", "Width", "", "VisibleEditable")],
+        propeditclasses=[("PE_CL_DESK", "DESK", "", "Visible")],
+        text=[("TXT_TITLE", "", "Edit desk")],
+    )
+    graph = build_relationship_graph(outputs)
+    parent = graph.find("propedit2", ("PE_DESK",))
+    props = graph.find("propeditprops", ("PE_PR_DESK", "Width"))
+    classes = graph.find("propeditclasses", ("PE_CL_DESK", "DESK"))
+    assert parent is not None and props is not None and classes is not None
+    assert {edge.target for edge in graph.outgoing(parent)} == {props, classes}
