@@ -482,6 +482,7 @@ class DesignTab(StudioTab):
         v = ask("Interactor condition", [Field("condition", "Condition", default=ia.condition)], self)
         if v is not None:
             de.set_interactor_condition(ia, v["condition"])
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def set_position(self) -> None:
@@ -504,6 +505,7 @@ class DesignTab(StudioTab):
             else:
                 self.design.set_position(ia, v["x"], v["y"], v["z"])
         if guarded(self, go):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def set_3d(self) -> None:
@@ -516,6 +518,7 @@ class DesignTab(StudioTab):
                             Field("angle", "View angle", default="120", required=True)], self,
                 intro="Only directions pinned by reference data are offered; others are not invented.")
         if v and guarded(self, lambda: self.design.make_3d(ia.symbol_displays[0], v["direction"], v["angle"])):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def assign_to_type(self) -> None:
@@ -627,6 +630,7 @@ class DesignTab(StudioTab):
         if v is None:
             return
         action.condition = v["condition"]
+        de.mark_customized(self.design, "action", action.id)
         self._done()
 
     def edit_action_parameter(self) -> None:
@@ -955,6 +959,7 @@ class DesignTab(StudioTab):
             self.design.set_translation(tid, lang, value)
         else:
             self.design.texts[tid].pop(lang, None)
+        de.mark_customized(self.design, "text", tid)
         self.session.touch()
         self.changed.emit()
 
