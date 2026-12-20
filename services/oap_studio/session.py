@@ -11,7 +11,7 @@ from typing import Callable
 from models.oap_studio.model import (AliasEntry, ArticleUid, Finding, SourceKind, VarCodeType, key_fields,
                                      uid_for)
 from models.oap_studio.studio import StudioProject
-from models.oap_studio.design import SymbolSize, SymbolType
+from models.oap_studio.design import ImageSize, SymbolSize, SymbolType
 from services.oap_studio import design_actions
 from services.oap_studio.naming import normalize_suffix
 from services.oap_studio import assets as asset_service
@@ -249,6 +249,33 @@ class StudioSession:
                     )
                 if interactor.id not in assigned:
                     studio.design.assign_interactor(type_name, interactor)
+
+            # Provision the reusable standard action/design records now. They are
+            # intentionally not attached to interactors yet: the later Actions
+            # workflow will let the user bind source-specific properties/articles.
+            design = studio.design
+            add_name = f"{type_suffix}_ADD"
+            delete_name = f"{type_suffix}_DELETE"
+            edit_name = f"{type_suffix}_EDIT"
+            material_name = f"{type_suffix}_MATERIAL"
+
+            if not any(a.kind.value == "CreateObj" and a.id == f"AC_CO_{add_name}" for a in design.actions.values()):
+                design.add_create_obj(add_name, parent="parent", art_spec_mode="Self")
+            if f"AC_DL_{delete_name}" not in design.actions:
+                design.add_delete_obj(delete_name, ("self",))
+            if f"AC_PE_{edit_name}" not in design.actions:
+                design.add_prop_edit(edit_name, f"{type_suffix}_EDIT_TITLE")
+            if f"AC_choice_{material_name}" not in design.actions:
+                design.add_choice(material_name, f"{type_suffix}_MATERIAL_TITLE")
+
+            # Standard text and image-set resources are created as reusable
+            # placeholders. Their translations and image files are supplied in
+            # the dedicated content/assets workflows.
+            design.add_text(f"{type_suffix}_EDIT_TITLE")
+            design.add_text(f"{type_suffix}_MATERIAL_TITLE")
+            image_id = f"IMG_{material_name}"
+            if image_id not in design.images:
+                design.add_image_set(material_name, ImageSize("tile_medium"), studio.project.languages, (1, 2))
         except ValueError as exc:
             raise SessionError(str(exc)) from exc
         self.touch()
