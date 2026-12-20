@@ -201,6 +201,13 @@ def test_new_type_automatically_provisions_and_links_standard_design_scaffold(se
     assert "TXT_DESKAUTO_EDIT_TITLE" in design.texts
     assert "TXT_DESKAUTO_MATERIAL_TITLE" in design.texts
     assert "IMG_DESKAUTO_MATERIAL" in design.images
+    assert de.record_lifecycle(design, "interactor", "IA_DESKAUTO_ADD") == "standard"
+    assert de.record_lifecycle(design, "action", "AC_CO_DESKAUTO_ADD") == "standard"
+    assert de.record_lifecycle(design, "createobj", "CO_DESKAUTO_ADD") == "standard"
+    assert de.record_lifecycle(design, "actionchoice", "ACH_DESKAUTO_MATERIAL") == "standard"
+    assert de.record_lifecycle(design, "actionlist", "ACL_DESKAUTO_MATERIAL") == "standard"
+    assert de.record_lifecycle(design, "text", "TXT_DESKAUTO_EDIT_TITLE") == "standard"
+    assert de.record_lifecycle(design, "image", "IMG_DESKAUTO_MATERIAL") == "standard"
 
     # Re-running provisioning must not duplicate records or erase custom actions.
     custom = design.add_no_action("CUSTOM_KEEP")
@@ -679,3 +686,17 @@ def test_source_record_inventory_projects_live_records_and_relationships():
     # Inventory is a projection only: asking for it cannot mutate the export model.
     from services.oap_studio.oap_tables import generate_tables
     assert generate_tables(project, design).files == generate_tables(studio.project, studio.design).files
+
+
+def test_reprovisioning_never_appends_standard_actions_to_customized_interactor(session):
+    session.add_type("OAP_DeskCustom")
+    design = session.studio.design
+    interactor = design.interactors["IA_DESKCUSTOM_ADD"]
+    standard_action = "AC_CO_DESKCUSTOM_ADD"
+    interactor.actions.remove(standard_action)
+    de.mark_customized(design, "interactor", interactor.id)
+
+    session._provision_type_design(session.studio, "OAP_DeskCustom")
+
+    assert standard_action not in interactor.actions
+    assert de.record_lifecycle(design, "interactor", interactor.id) == "customized"
