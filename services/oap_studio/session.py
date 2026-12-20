@@ -286,7 +286,7 @@ class StudioSession:
         design.add_text(f"{type_suffix}_MATERIAL_TITLE")
         if f"IMG_{type_suffix}_MATERIAL" not in design.images:
             design.add_image_set(f"{type_suffix}_MATERIAL", ImageSize("tile_medium"),
-                                 studio.project.languages, (1, 2))
+                                 studio.project.languages.languages, (1, 2))
 
         action_ids = (("ADD", add_action_id), ("DELETE", delete_action_id),
                       ("EDIT", edit_action_id), ("MATERIAL", material_action_id))
