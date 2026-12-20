@@ -20,7 +20,7 @@ class RowRef:
     key: tuple[str, ...]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, order=True)
 class Relationship:
     source: RowRef
     target: RowRef
