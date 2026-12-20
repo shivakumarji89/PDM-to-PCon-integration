@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import hashlib
+from copy import deepcopy
 from typing import Callable
 
 from models.oap_studio.model import (AliasEntry, ArticleUid, Finding, SourceKind, VarCodeType, key_fields,
@@ -255,10 +256,12 @@ class StudioSession:
         name = name.strip()
         if not name:
             raise SessionError("A type needs a name.")
+        project_before, design_before = deepcopy(studio.project), deepcopy(studio.design)
         try:
             studio.project.add_type(name)
             self._provision_type_design(studio, name)
         except ValueError as exc:
+            studio.project, studio.design = project_before, design_before
             raise SessionError(str(exc)) from exc
         self.touch()
 
