@@ -90,10 +90,6 @@ def reference_map(design: OapDesign) -> dict[str, set[str]]:
         add(pe.title, pe.id)
     for m in design.messages.values():
         add(m.argument, m.id)
-    for method_call in design.methodcalls.values():
-        # MethodCall arguments may include references to nested MethodCall actions;
-        # keep the exact expression as an incoming source relation for inspection.
-        add(method_call.arguments, method_call.id)
     for o in design.objects.values():
         add(o.argument1, o.id)
     for co in design.createobjs.values():
