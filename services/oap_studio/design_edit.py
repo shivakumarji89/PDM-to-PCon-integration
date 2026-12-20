@@ -229,12 +229,22 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
             row, type=v["type"], media=v["media"], language=v["language"])
     elif action.kind is ActionKind.DIM_CHANGE:
         row = design.dimchanges[action.parameter]
-        if not row.entries:
-            raise DesignError(f"dimension change {row.id} has no entries")
-        first = row.entries[0]
-        row.entries[0] = replace(first, dimension=v["dimension"], property=v["property"],
-                                 multiplier=str(v["multiplier"]), precision=str(v["precision"]),
-                                 condition=v["entry_condition"])
+        if "entries" in v:
+            entries = v["entries"]
+            if not entries:
+                raise DesignError("A dimension change needs at least one entry.")
+            row.entries = [
+                replace(old, **entry) if isinstance(entry, dict) and i < len(row.entries)
+                else (DimChangeEntry(**entry) if isinstance(entry, dict) else entry)
+                for i, (old, entry) in enumerate(zip(row.entries, entries))
+            ] + [DimChangeEntry(**entry) for entry in entries[len(row.entries):] if isinstance(entry, dict)]
+        else:
+            if not row.entries:
+                raise DesignError(f"dimension change {row.id} has no entries")
+            first = row.entries[0]
+            row.entries[0] = replace(first, dimension=v["dimension"], property=v["property"],
+                                     multiplier=str(v["multiplier"]), precision=str(v["precision"]),
+                                     condition=v["entry_condition"])
     elif action.kind is ActionKind.MESSAGE:
         row = design.messages[action.parameter]
         argument = v["argument"]
