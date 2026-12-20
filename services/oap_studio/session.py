@@ -11,6 +11,9 @@ from typing import Callable
 from models.oap_studio.model import (AliasEntry, ArticleUid, Finding, SourceKind, VarCodeType, key_fields,
                                      uid_for)
 from models.oap_studio.studio import StudioProject
+from models.oap_studio.design import SymbolSize, SymbolType
+from services.oap_studio import design_actions
+from services.oap_studio.naming import normalize_suffix
 from services.oap_studio import assets as asset_service
 from services.oap_studio import design_edit, studio_store
 from services.oap_studio.generation import GenerationReport, generate_package
@@ -225,6 +228,27 @@ class StudioSession:
             raise SessionError("A type needs a name.")
         try:
             studio.project.add_type(name)
+            # A new OAP type receives its standard interactors automatically.
+            # The type prefix is not part of the interactor suffix (IA_DESK_ADD).
+            type_name = studio.project.types[-1].name
+            type_suffix = type_name[4:] if type_name.upper().startswith("OAP_") else type_name
+            type_suffix = normalize_suffix(type_suffix).upper()
+            standard = (
+                ("ADD", SymbolType.ADD, SymbolSize.LARGE),
+                ("DELETE", SymbolType.DELETE, SymbolSize.SMALL),
+                ("EDIT", SymbolType.EDIT, SymbolSize.SMALL),
+                ("MATERIAL", SymbolType.MATERIAL, SymbolSize.MEDIUM),
+            )
+            assigned = studio.design.type_interactors.setdefault(type_name, [])
+            for suffix, symbol, size in standard:
+                interactor_name = normalize_suffix(f"{type_suffix}_{suffix}", "IA_")
+                interactor = studio.design.interactors.get("IA_" + interactor_name)
+                if interactor is None:
+                    interactor = design_actions.build_interactor(
+                        studio.design, interactor_name, symbol.value, size.value
+                    )
+                if interactor.id not in assigned:
+                    studio.design.assign_interactor(type_name, interactor)
         except ValueError as exc:
             raise SessionError(str(exc)) from exc
         self.touch()
