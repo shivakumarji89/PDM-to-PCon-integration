@@ -282,14 +282,14 @@ class StudioSession:
         # Provision standardized action records once, then link each to its matching interactor.
         add_action_id = f"AC_CO_{type_suffix}_ADD"
         delete_action_id = f"AC_DL_{type_suffix}_DELETE"
-        edit_action_id = f"AC_PE_{type_suffix}_EDIT"
+        edit_action_id = f"AC_NA_{type_suffix}_EDIT"
         material_action_id = f"AC_choice_{type_suffix}_MATERIAL"
         if add_action_id not in design.actions:
             design.add_create_obj(f"{type_suffix}_ADD", parent="parent", art_spec_mode="Self")
         if delete_action_id not in design.actions:
             design.add_delete_obj(f"{type_suffix}_DELETE", ("self",))
         if edit_action_id not in design.actions:
-            design.add_prop_edit(f"{type_suffix}_EDIT", f"{type_suffix}_EDIT_TITLE")
+            design.add_no_action(f"{type_suffix}_EDIT")
         if material_action_id not in design.actions:
             design.add_choice(f"{type_suffix}_MATERIAL", f"{type_suffix}_MATERIAL_TITLE")
         design.add_text(f"{type_suffix}_EDIT_TITLE")
@@ -297,7 +297,7 @@ class StudioSession:
         action_ids = (("ADD", add_action_id), ("DELETE", delete_action_id),
                       ("EDIT", edit_action_id), ("MATERIAL", material_action_id))
         parameter_tables = {
-            "CreateObj": "createobj", "PropEdit2": "propedit2", "ActionChoice": "actionchoice",
+            "CreateObj": "createobj", "ActionChoice": "actionchoice",
         }
         for suffix, action_id in action_ids:
             action = design.actions[action_id]
