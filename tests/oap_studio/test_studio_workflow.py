@@ -696,3 +696,16 @@ def test_reprovisioning_never_appends_standard_actions_to_customized_interactor(
 
     assert standard_action not in interactor.actions
     assert de.record_lifecycle(design, "interactor", interactor.id) == "customized"
+
+
+def test_validation_snapshot_fingerprint_changes_when_an_imported_image_changes(session, tmp_path):
+    design = session.studio.design
+    design.add_image_set("fingerprint", ImageSize("tile_small"))
+    write_png(tmp_path / "fingerprint.png", 48, 48)
+    session.import_asset(("IMG_fingerprint", "", 1), str(tmp_path / "fingerprint.png"))
+    session.validate()
+    before = session._last_validation_fingerprint
+    entry = session.studio.assets[("IMG_fingerprint", "", 1)]
+    asset_path = session.assets_dir / entry.path
+    write_png(asset_path, 48, 48, color_type=6)
+    assert session._validation_fingerprint(session.studio) != before
