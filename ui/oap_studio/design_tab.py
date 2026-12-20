@@ -192,8 +192,31 @@ class DesignTab(StudioTab):
             page, stretch_col=4)
         self.source_record_table.setObjectName("oapSourceRecordInventory")
         self.source_record_table.cellDoubleClicked.connect(self._open_source_record)
+        self._set_context_menu(self.source_record_table, [("Set record lifecycle…", self.set_record_lifecycle)])
         layout.addWidget(self.source_record_table, 1)
         self.sections.addWidget(page)
+
+    def set_record_lifecycle(self) -> None:
+        row = selected_row(self.source_record_table)
+        if row < 0:
+            show_error(self, "Select a source record.")
+            return
+        table_item = self.source_record_table.item(row, 0)
+        id_item = self.source_record_table.item(row, 1)
+        if table_item is None or id_item is None:
+            return
+        table, record_id = table_item.text(), id_item.text()
+        from services.oap_studio.design_edit import record_lifecycle, set_record_lifecycle
+        current = record_lifecycle(self.design, table, record_id)
+        choices = [("Standard (reusable default)", "standard"),
+                   ("Project-specific", "project-specific"),
+                   ("Customized (protect from standard refresh)", "customized")]
+        values = ask("Record lifecycle", [
+            Field("lifecycle", "Classification", "combo", current, choices)], self,
+            intro="Customized records are user-owned and must not be overwritten by future standard-record refreshes.")
+        if values is not None and guarded(self, lambda: set_record_lifecycle(
+                self.design, table, record_id, values["lifecycle"])):
+            self._done()
 
     def _open_source_record(self, row: int, column: int) -> None:
         """Open the existing editor for a selected source record; never create a shadow copy."""
