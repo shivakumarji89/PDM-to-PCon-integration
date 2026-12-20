@@ -782,3 +782,17 @@ def test_design_source_record_inventory_tracks_live_model_relationships(page, mo
     assert any(row[0] == "type" and row[1] == "T_Chair" for row in rows)
     assert any(row[0] == "interactor" and row[3] == "T_Chair, T_Desk" for row in rows)
     assert any(row[0] == "action" and "[interactor]" in row[4] for row in rows)
+
+
+def test_source_record_inventory_opens_existing_editor_on_double_click(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    tab = page.design_tab
+    tab._fill_source_records()
+    row = next(i for i in range(tab.source_record_table.rowCount())
+               if tab.source_record_table.item(i, 0).text() == "interactor"
+               and tab.source_record_table.item(i, 1).text() == "IA_Nothing")
+    tab._open_source_record(row, 1)
+    assert tab.sections.currentIndex() == tab.section_names.index("Interactors")
+    assert tab.ia_table.currentRow() >= 0
+    selected = tab.ia_table.item(tab.ia_table.currentRow(), 0)
+    assert selected.data(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.ItemDataRole.UserRole) == "IA_Nothing"
