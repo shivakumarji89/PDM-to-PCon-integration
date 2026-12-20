@@ -266,8 +266,20 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
         title = v["title"]
         if title and title not in design.texts:
             raise DesignError(f"text {title!r} is not defined")
-        props = [PropEditProp(name, condition, state) for name, condition, state in v["props"]]
-        classes = [PropEditClass(name, condition, state) for name, condition, state in v["classes"]]
+        # The compact editor may submit only names. Preserve existing per-row conditions and
+        # state restrictions for matching names; new names receive the model defaults.
+        old_props = {item.property: item for item in row.props}
+        old_classes = {item.prop_class: item for item in row.classes}
+        props = [
+            PropEditProp(name, condition, state) if condition or state != "None"
+            else old_props.get(name, PropEditProp(name))
+            for name, condition, state in v["props"]
+        ]
+        classes = [
+            PropEditClass(name, condition, state) if condition or state != "None"
+            else old_classes.get(name, PropEditClass(name))
+            for name, condition, state in v["classes"]
+        ]
         if not props and not classes:
             raise DesignError("A property editor needs at least one property or property class.")
         row.title, row.props, row.classes = title, props, classes
