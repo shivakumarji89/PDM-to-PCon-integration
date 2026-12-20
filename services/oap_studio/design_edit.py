@@ -74,15 +74,26 @@ def reference_map(design: OapDesign) -> dict[str, set[str]]:
         for o in a.objects:
             add(o, a.id)
     for c in design.choices.values():
+        # The choice header owns its generated ActionList row even when the list is
+        # empty. Keeping this edge in the canonical inventory makes the ListID
+        # relationship visible and prevents child records from appearing orphaned.
+        add(c.list_id, c.id)
         add(c.title, c.id)
         for item in c.items:
             add(item.action, c.id)
             add(item.text, c.id)
             add(item.image, c.id)
     for pe in design.propedits.values():
+        # PropEdit2 points to two separately serialized child tables.
+        add(pe.props_id, pe.id)
+        add(pe.classes_id, pe.id)
         add(pe.title, pe.id)
     for m in design.messages.values():
         add(m.argument, m.id)
+    for method_call in design.methodcalls.values():
+        # MethodCall arguments may include references to nested MethodCall actions;
+        # keep the exact expression as an incoming source relation for inspection.
+        add(method_call.arguments, method_call.id)
     for o in design.objects.values():
         add(o.argument1, o.id)
     for co in design.createobjs.values():
