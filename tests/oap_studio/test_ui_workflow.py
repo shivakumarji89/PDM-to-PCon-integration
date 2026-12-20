@@ -245,7 +245,7 @@ def test_type_lifecycle_and_assignments(page, monkeypatch):
     script(monkeypatch, {"name": "T_One"}, {"name": "T_Two"})
     t.new_type()
     t.new_type()
-    assert [x.name for x in page.session.studio.project.types] == ["T_One", "T_Two"]
+    assert [x.name for x in page.session.studio.project.types] == ["OAP_Desk", "T_One", "T_Two"]
     script(monkeypatch, {"name": "T_Uno"})
     t._select("T_One")
     t.rename_type()
@@ -349,7 +349,7 @@ def test_interactor_with_action_assignment_and_order(page, monkeypatch):
     t = page.design_tab
     script(monkeypatch, {"name": "Edit", "symbol": "Edit", "size": "small", "action": "", "condition": ""})
     t.new_interactor()
-    select_first(t.ia_table)
+    select_id(t.ia_table, "IA_Edit")
     script(monkeypatch, {"name": "SetBlue", "property": "Material", "value": "W", "object": "self", "condition": ""})
     t.new_action_for_interactor(__import__("models.oap_studio.design", fromlist=["ActionKind"]).ActionKind.PROP_CHANGE)
     assert t.ia_actions.item(0, 0).text() == "AC_PC_SetBlue"
@@ -357,7 +357,7 @@ def test_interactor_with_action_assignment_and_order(page, monkeypatch):
     t.assign_to_type()
     script(monkeypatch, {"name": "Second", "symbol": "Add", "size": "large", "action": "AC_PC_SetBlue", "condition": ""})
     t.new_interactor()
-    t.ia_table.selectRow(1)
+    select_id(t.ia_table, "IA_Second")
     script(monkeypatch, {"type": "T_Chair"})
     t.assign_to_type()
     assert page.session.studio.design.type_interactors["T_Chair"] == ["IA_Edit", "IA_Second"]
@@ -373,7 +373,7 @@ def test_interactor_condition_position_and_3d(page, monkeypatch):
     t = page.design_tab
     script(monkeypatch, {"name": "I", "symbol": "Edit", "size": "small", "action": "", "condition": ""})
     t.new_interactor()
-    select_first(t.ia_table)
+    select_id(t.ia_table, "IA_I")
     script(monkeypatch, {"condition": "GWidth > 100"})
     t.set_ia_condition()
     script(monkeypatch, {"mode": "Tripel", "x": "0.1", "y": "1", "z": "2", "expr": ""})
@@ -424,11 +424,12 @@ def test_cancelled_and_invalid_action_dialogs_change_nothing(page, monkeypatch):
     from models.oap_studio.design import ActionKind
     seed_types(page, monkeypatch)
     t = page.design_tab
+    actions_before = set(page.session.studio.design.actions)
     script(monkeypatch, None)
     t.new_standalone_action(ActionKind.NO_ACTION)
     script(monkeypatch, {"name": "bad name", "condition": ""})          # illegal character -> message, nothing created
     t.new_standalone_action(ActionKind.NO_ACTION)
-    assert not page.session.studio.design.actions
+    assert set(page.session.studio.design.actions) == actions_before
 
 
 def test_delete_action_is_guarded_by_references(page, monkeypatch):
@@ -440,12 +441,12 @@ def test_delete_action_is_guarded_by_references(page, monkeypatch):
     select_first(t.ia_table)
     script(monkeypatch, {"name": "N", "condition": ""})
     t.new_action_for_interactor(ActionKind.NO_ACTION)
-    t.action_table.selectRow(0)
+    select_id(t.action_table, "AC_NA_N")
     t.delete_action()                                                    # used by IA_I -> refused
     assert "AC_NA_N" in page.session.studio.design.actions
     select_first(t.ia_actions)
     t.remove_interactor_action()
-    t.action_table.selectRow(0)
+    select_id(t.action_table, "AC_NA_N")
     t.delete_action()
     assert "AC_NA_N" not in page.session.studio.design.actions
 
@@ -456,7 +457,7 @@ def test_action_condition_edit(page, monkeypatch):
     t = page.design_tab
     script(monkeypatch, {"name": "N", "condition": ""})
     t.new_standalone_action(ActionKind.NO_ACTION)
-    t.action_table.selectRow(0)
+    select_id(t.action_table, "AC_NA_N")
     script(monkeypatch, {"condition": "GColor == 'Red'"})
     t.set_action_condition()
     assert page.session.studio.design.actions["AC_NA_N"].condition == "GColor == 'Red'"
@@ -468,7 +469,7 @@ def test_choice_list_items(page, monkeypatch):
     t = page.design_tab
     script(monkeypatch, {"name": "Pick", "title": "Pick_one", "view_type": "", "condition": ""})
     t.new_standalone_action(ActionKind.ACTION_CHOICE)
-    t.choice_table.selectRow(0)
+    select_id(t.choice_table, "ACH_Pick")
     script(monkeypatch, {"action": "", "name": "OptA", "text": "Option_A", "image": "", "condition": ""})
     t.add_choice_item()
     script(monkeypatch, {"action": "", "name": "", "text": "", "image": "", "condition": ""})
