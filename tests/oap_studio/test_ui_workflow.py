@@ -613,11 +613,11 @@ def test_live_design_table_uses_validated_output_and_resolves_type_interactors(p
 
     # Select a type row and verify the interactor IDs resolve to actual generated rows.
     for row in range(t.live_table.rowCount()):
-        if t.live_table.item(row, 0).text() == "T_Chair":
+        if t.live_table.item(row, 0).text() == "OAP_T_Chair":
             t.live_table.selectRow(row)
             break
     else:
-        pytest.fail("T_Chair is missing from generated oap_type.csv")
+        pytest.fail("OAP_T_Chair is missing from generated oap_type.csv")
     t._show_live_row_details()
     relationship_column = 2
     resolved = [t.live_row_details.item(i, relationship_column).text()
