@@ -78,7 +78,7 @@ def test_action_one_row_per_action_with_expected_columns(t):
     assert rows["AC_DC_Resize"][3:] == ("DC_Resize", "")
     assert rows["AC_MSG_Note"][3:] == ("MSG_Note", "")
     assert rows["AC_DL_Remove"][2:] == ("DeleteObj", "", "OB_self")
-    assert rows["AC_SEL_GoParent"][2:] == ("SelectObj", "", "OB_parent")
+    assert rows["AC_SO_GoParent"][2:] == ("SelectObj", "", "OB_parent")
     assert rows["AC_call_Grp_getWidth"][2:] == ("MethodCall", "MC_Grp_getWidth", "OB_self")
 
 
