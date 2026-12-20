@@ -641,16 +641,33 @@ class DesignTab(StudioTab):
                 Field("language", "Language", default=row.language)], self)
         elif action.kind is ActionKind.DIM_CHANGE:
             row = d.dimchanges[action.parameter]
-            entry = row.entries[0] if row.entries else None
-            if entry is None:
+            if not row.entries:
                 show_error(self, "This dimension-change record has no entries.")
                 return
-            values = ask("Edit dimension change", [
-                Field("dimension", "Dimension", "combo", entry.dimension, [(x, x) for x in ("X", "Y", "Z")]),
-                Field("property", "Property", default=entry.property, required=True),
-                Field("multiplier", "Multiplier", default=entry.multiplier, required=True),
-                Field("precision", "Precision", default=entry.precision, required=True),
-                Field("entry_condition", "Entry condition", default=entry.condition)], self)
+            values = ask("Edit dimension change entries", [
+                Field("entries", "One entry per line: Dimension | Property | Multiplier | Precision | Condition | Separate | Third dimension",
+                      "multiline", "\n".join(" | ".join((e.dimension, e.property, e.multiplier, e.precision,
+                                                              e.condition, e.separate, e.third_dim))
+                                                  for e in row.entries))], self,
+                intro="All existing entries are shown. Edit, add or remove lines; keep the seven columns in order.")
+            if values is not None:
+                parsed = []
+                for line_no, line in enumerate(values["entries"].splitlines(), 1):
+                    if not line.strip():
+                        continue
+                    parts = [part.strip() for part in line.split("|")]
+                    if len(parts) != 7:
+                        show_error(self, f"Dimension entry line {line_no} must contain exactly seven | separated fields.")
+                        return
+                    if parts[0] not in ("X", "Y", "Z") or not parts[1] or not parts[2] or not parts[3]:
+                        show_error(self, f"Dimension entry line {line_no} has an invalid dimension or missing required value.")
+                        return
+                    parsed.append(dict(zip(("dimension", "property", "multiplier", "precision", "condition",
+                                            "separate", "third_dim"), parts)))
+                if not parsed:
+                    show_error(self, "A dimension change needs at least one entry.")
+                    return
+                values = {"entries": parsed}
         elif action.kind is ActionKind.MESSAGE:
             row = d.messages[action.parameter]
             values = ask("Edit message", [
@@ -669,13 +686,33 @@ class DesignTab(StudioTab):
             row = d.propedits[action.parameter]
             values = ask("Edit property editor", [
                 Field("title", "Title text ID", default=row.title),
-                Field("props", "Properties (one per line)", "multiline",
-                      "\n".join(p.property for p in row.props)),
-                Field("classes", "Property classes (one per line)", "multiline",
-                      "\n".join(item.prop_class for item in row.classes))], self)
+                Field("props", "Properties: name | condition | state restriction (one per line)", "multiline",
+                      "\n".join(" | ".join((item.property, item.condition, item.state_restr)) for item in row.props)),
+                Field("classes", "Property classes: name | condition | state restriction (one per line)", "multiline",
+                      "\n".join(" | ".join((item.prop_class, item.condition, item.state_restr))
+                                  for item in row.classes))], self,
+                intro="Use state restriction None, Visible or VisibleEditable. Existing conditions and restrictions are retained unless edited.")
             if values is not None:
-                values["props"] = [(line.strip(), "", "None") for line in values["props"].splitlines() if line.strip()]
-                values["classes"] = [(line.strip(), "", "None") for line in values["classes"].splitlines() if line.strip()]
+                def parse_editor_rows(raw, label):
+                    parsed = []
+                    for line_no, line in enumerate(raw.splitlines(), 1):
+                        if not line.strip():
+                            continue
+                        parts = [part.strip() for part in line.split("|", 2)]
+                        if len(parts) > 3 or not parts[0]:
+                            raise DesignError(f"{label} line {line_no} must be name | condition | state restriction.")
+                        parts += [""] * (3 - len(parts))
+                        state = parts[2] or "None"
+                        if state not in ("None", "Visible", "VisibleEditable"):
+                            raise DesignError(f"{label} line {line_no} has unsupported state restriction {state!r}.")
+                        parsed.append((parts[0], parts[1], state))
+                    return parsed
+                try:
+                    values["props"] = parse_editor_rows(values["props"], "Property")
+                    values["classes"] = parse_editor_rows(values["classes"], "Property class")
+                except DesignError as exc:
+                    show_error(self, str(exc))
+                    return
         else:
             show_error(self, f"Editing parameters for {action.kind.value} is not supported yet.")
             return
