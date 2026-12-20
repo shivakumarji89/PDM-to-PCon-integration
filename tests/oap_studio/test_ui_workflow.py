@@ -765,3 +765,20 @@ def test_no_button_is_disconnected(page):
             orphans.append(("page", b.text()))
     assert not orphans, orphans
     assert page.tabs.count() == 6
+
+
+def test_design_source_record_inventory_tracks_live_model_relationships(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    tab = page.design_tab
+    index = tab.section_names.index("Source record inventory")
+    tab.select_subsection(index)
+    tab._fill_source_records()
+
+    rows = [
+        tuple(tab.source_record_table.item(row, col).text()
+              for col in range(tab.source_record_table.columnCount()))
+        for row in range(tab.source_record_table.rowCount())
+    ]
+    assert any(row[0] == "type" and row[1] == "T_Chair" for row in rows)
+    assert any(row[0] == "interactor" and row[3] == "T_Chair, T_Desk" for row in rows)
+    assert any(row[0] == "action" and "[interactor]" in row[4] for row in rows)
