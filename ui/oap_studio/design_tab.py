@@ -566,7 +566,8 @@ class DesignTab(StudioTab):
                                        stretch_col=5)
         self.action_table.setObjectName("actionTable")
         layout.addWidget(self.action_table, 1)
-        self._set_context_menu(self.action_table, [("Set condition…", self.set_action_condition), ("Delete action", self.delete_action)])
+        self._set_context_menu(self.action_table, [("Edit condition…", self.edit_action_condition),
+                                                    ("Delete action", self.delete_action)])
         row = ActionRow(page)
         self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
         menu = QMenu(self.new_action_button)
