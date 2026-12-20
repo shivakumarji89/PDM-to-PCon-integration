@@ -33,7 +33,8 @@ class DesignTab(StudioTab):
         # matching Product Studio. This page contains only the editor stack.
         self.sections = QStackedWidget(self)
         self.sections.setObjectName("designSections")
-        self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects", "Live OAP tables")
+        self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects",
+                              "Live OAP tables", "Source record inventory")
         root.addWidget(self.sections, 1)
         self._build_interactors()
         self._build_actions()
@@ -42,6 +43,7 @@ class DesignTab(StudioTab):
         self._build_images()
         self._build_objects()
         self._build_live_tables()
+        self._build_source_records()
 
     def select_subsection(self, index: int) -> None:
         """Select the editor requested by the shared workflow sidebar."""
@@ -173,6 +175,36 @@ class DesignTab(StudioTab):
         split.setStretchFactor(1, 1)
         layout.addWidget(split, 1)
         self.sections.addWidget(page)
+
+    def _build_source_records(self) -> None:
+        """Show canonical source records and their live incoming relationships."""
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        standard_layout(layout, "section")
+        layout.addWidget(QLabel(
+            "Read-only inventory of records feeding the native OAP CSV tables. "
+            "Edit records in their existing Design editors; this view reflects those same models.",
+            page))
+        self.source_record_table = make_table(
+            ["CSV table", "Record ID", "Record kind", "Owned by type", "Referenced by"],
+            page, stretch_col=4)
+        self.source_record_table.setObjectName("oapSourceRecordInventory")
+        layout.addWidget(self.source_record_table, 1)
+        self.sections.addWidget(page)
+
+    def _fill_source_records(self) -> None:
+        if not self.session.is_open:
+            fill_table(self.source_record_table, [])
+            return
+        from services.oap_studio.record_inventory import source_record_inventory
+        records = source_record_inventory(self.session.studio)
+        rows = [
+            (record.table, record.record_id, record.category,
+             ", ".join(record.owners),
+             "; ".join(f"{ref.source_id} [{ref.relation}]" for ref in record.references))
+            for record in records
+        ]
+        fill_table(self.source_record_table, rows, [record.record_id for record in records])
 
     def _fill_live_table(self) -> None:
         if not self.session.is_open:
@@ -755,6 +787,7 @@ class DesignTab(StudioTab):
         self._fill_images()
         self._fill_objects()
         self._fill_live_table()
+        self._fill_source_records()
 
     def navigate(self, where) -> bool:
         pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table), "text": (3, self.text_table),
