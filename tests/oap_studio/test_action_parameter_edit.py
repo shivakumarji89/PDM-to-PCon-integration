@@ -92,3 +92,39 @@ def test_edit_dimension_change_can_replace_all_entries():
     assert entries[0].condition == "Width > 0"
     assert entries[1].dimension == "Z"
     assert entries[1].property == "Height"
+
+
+def test_edit_choice_and_item_preserves_choice_identity_and_updates_references():
+    from services.oap_studio.design_edit import edit_choice, edit_choice_item, move_choice_item
+
+    design = OapDesign()
+    first = design.add_no_action("first")
+    second = design.add_no_action("second")
+    image = design.add_image_set("desk", __import__("models.oap_studio.design", fromlist=["ImageSize"]).ImageSize("small"))
+    choice = design.add_choice("finish", "Finish")
+    design.add_choice_item(choice, first, "OptionOne")
+    design.add_choice_item(choice, second, "OptionTwo")
+    original_id, list_id = choice.id, choice.list_id
+
+    edit_choice(design, choice.id, title=choice.title, view_type="Tile", argument="medium")
+    edit_choice_item(design, choice.id, 0, action=second.id, text="TXT_OptionTwo",
+                     image=image, condition="IsAvailable")
+    move_choice_item(design, choice.id, 0, 1)
+
+    assert choice.id == original_id and choice.list_id == list_id
+    assert choice.view_type == "Tile" and choice.argument == "medium"
+    assert choice.items[1].action == second.id
+    assert choice.items[1].text == "TXT_OptionTwo"
+    assert choice.items[1].image == image
+    assert choice.items[1].condition == "IsAvailable"
+
+
+def test_edit_choice_rejects_invalid_tile_argument_without_mutation():
+    from services.oap_studio.design_edit import edit_choice
+
+    design = OapDesign()
+    choice = design.add_choice("finish", "Finish")
+    with pytest.raises(DesignError, match="Tile view requires"):
+        edit_choice(design, choice.id, title=choice.title, view_type="Tile", argument="extra-large")
+    assert choice.view_type == ""
+    assert choice.argument == ""
