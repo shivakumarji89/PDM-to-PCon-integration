@@ -93,6 +93,8 @@ def _guard(design: OapDesign, element_id: str, ignore: set[str] = frozenset()) -
 def _release(design: OapDesign, table: str, oap_id: str) -> None:
     if table:
         design.ids.release(table, oap_id)
+    lifecycle_table = {"propedit": "propedit2"}.get(table, table)
+    design.record_lifecycle.pop(lifecycle_key(lifecycle_table, oap_id), None)
 
 
 def remove_numtripel(design: OapDesign, nid: str) -> None:
