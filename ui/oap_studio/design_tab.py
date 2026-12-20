@@ -351,11 +351,11 @@ class DesignTab(StudioTab):
                         resolved.append(
                             f"→ {SCHEMAS[edge.target.table].filename} · row {edge.target.row + 1} "
                             f"· {edge.target.key[0]} ({edge.kind})")
-                for edge in incoming:
-                    if edge.field == column.name:
+                if index == 0:
+                    for edge in incoming:
                         resolved.append(
                             f"← {SCHEMAS[edge.source.table].filename} · row {edge.source.row + 1} "
-                            f"· {edge.source.key[0]} ({edge.kind})")
+                            f"· {edge.source.key[0]} via {edge.field} ({edge.kind})")
             self.live_row_details.setItem(index, 0, QTableWidgetItem(column.name))
             self.live_row_details.setItem(index, 1, QTableWidgetItem(value))
             self.live_row_details.setItem(index, 2, QTableWidgetItem("; ".join(resolved)))
