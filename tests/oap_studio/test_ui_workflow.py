@@ -811,3 +811,19 @@ def test_source_inventory_parameter_record_opens_owning_action_editor(page, monk
     selected = tab.action_table.item(tab.action_table.currentRow(), 0)
     assert selected.data(Qt.ItemDataRole.UserRole) == action.id
 
+def test_live_oap_row_opens_its_canonical_source_editor(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    tab = page.design_tab
+    tab._fill_source_records()
+    action = next(a for a in page.session.studio.design.actions.values()
+                  if a.kind.value == "CreateObj")
+    tab.live_table_selector.setCurrentIndex(tab.live_table_selector.findData("createobj"))
+    generated_row = next(
+        row for row in range(tab.live_table.rowCount())
+        if tab.live_table.item(row, 0).text() == action.parameter
+    )
+    tab._open_live_row_source(generated_row, 0)
+    assert tab.sections.currentIndex() == tab.section_names.index("Actions")
+    selected = tab.action_table.item(tab.action_table.currentRow(), 0)
+    assert selected.data(Qt.ItemDataRole.UserRole) == action.id
+
