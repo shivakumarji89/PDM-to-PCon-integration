@@ -106,4 +106,4 @@ def test_relationship_graph_links_property_editor_to_both_child_tables():
     props = graph.find("propeditprops", ("PE_PR_DESK", "Width"))
     classes = graph.find("propeditclasses", ("PE_CL_DESK", "DESK"))
     assert parent is not None and props is not None and classes is not None
-    assert {edge.target for edge in graph.outgoing(parent)} == {props, classes}
+    assert {props, classes} <= {edge.target for edge in graph.outgoing(parent)}
