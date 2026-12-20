@@ -107,3 +107,29 @@ def test_relationship_graph_links_property_editor_to_both_child_tables():
     classes = graph.find("propeditclasses", ("PE_CL_DESK", "DESK"))
     assert parent is not None and props is not None and classes is not None
     assert {props, classes} <= {edge.target for edge in graph.outgoing(parent)}
+
+
+def test_relationship_graph_links_symbol_offsets_and_create_object_position_objects():
+    outputs = _tables(
+        symboldisplay=[("IA_ONE", "", "Tripel", "NT_OFFSET", "NT_DIRECTION", "", "NT_ORIENTATION")],
+        interactor=[("IA_ONE", "", "", "AC_ONE", "Add", "Small")],
+        numtripel=[
+            ("NT_OFFSET", "0", "0", "0"),
+            ("NT_DIRECTION", "0", "0", "1"),
+            ("NT_ORIENTATION", "1", "0", "0"),
+        ],
+        createobj=[("CO_ONE", "OB_parent", "Explicit", "::m::s", "A1", "", "DataDefined",
+                    "OB_self", "ApRight", "")],
+        object=[("OB_parent", "ParentArticle", "", "", ""), ("OB_self", "Self", "", "", "")],
+    )
+    graph = build_relationship_graph(outputs)
+    symbol = graph.find("symboldisplay", ("IA_ONE", "", "Tripel", "NT_OFFSET"))
+    create = graph.find("createobj", ("CO_ONE",))
+    offset = graph.find("numtripel", ("NT_OFFSET",))
+    direction = graph.find("numtripel", ("NT_DIRECTION",))
+    orientation = graph.find("numtripel", ("NT_ORIENTATION",))
+    self_object = graph.find("object", ("OB_self",))
+    parent_object = graph.find("object", ("OB_parent",))
+    assert symbol and create and offset and direction and orientation and self_object and parent_object
+    assert {edge.target for edge in graph.outgoing(symbol)} >= {offset, direction, orientation}
+    assert {edge.target for edge in graph.outgoing(create)} >= {parent_object, self_object}
