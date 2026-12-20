@@ -55,7 +55,7 @@ class SourcesTab(StudioTab):
         filters.add_control(self.load_button)
         filters.add_search(self.search)
         bl.addWidget(filters)
-        self.available = make_table(["", "Article Identifier", "In project", "Covers"],
+        self.available = make_table(["In project", "Article Identifier", "Covers"],
                                     self, single=False, stretch_col=1)
         self.available.setToolTip("OCD: identifier = article number. Metatype: identifier = go_articles.id "
                                   "(one Metatype can cover several article numbers).")
@@ -64,6 +64,8 @@ class SourcesTab(StudioTab):
         # One table handles browsing and project selection.
         self.available.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.available.customContextMenuRequested.connect(self._available_context_menu)
+        self.available.itemChanged.connect(self._project_membership_changed)
+        self._updating_membership = False
         root.addWidget(browse, 1)
 
         self.repository.currentIndexChanged.connect(self._fill_filters)
@@ -216,17 +218,21 @@ class SourcesTab(StudioTab):
                 continue
             k = sa.key
             rows.append(("", ident,
-                         "✓" if any(key_fields(k) == key_fields(x) and k.kind is x.kind
-                                    for x in in_project) else "—",
                          ", ".join(sorted(sa.covered_article_nrs)[:4]) + (" …" if len(sa.covered_article_nrs) > 4 else "")))
             data.append(sa)
-        fill_table(self.available, rows, data)
-        for row, article in enumerate(data):
-            checkbox = QTableWidgetItem()
-            checkbox.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
-            checkbox.setCheckState(Qt.CheckState.Unchecked)
-            checkbox.setData(Qt.ItemDataRole.UserRole, article)
-            self.available.setItem(row, 0, checkbox)
+        self._updating_membership = True
+        try:
+            fill_table(self.available, rows, data)
+            for row, article in enumerate(data):
+                checkbox = QTableWidgetItem()
+                checkbox.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+                included = any(key_fields(article.key) == key_fields(key) and article.key.kind is key.kind
+                               for key in in_project)
+                checkbox.setCheckState(Qt.CheckState.Checked if included else Qt.CheckState.Unchecked)
+                checkbox.setData(Qt.ItemDataRole.UserRole, article)
+                self.available.setItem(row, 0, checkbox)
+        finally:
+            self._updating_membership = False
 
     def _checked_available_articles(self) -> list:
         return [self.available.item(row, 0).data(Qt.ItemDataRole.UserRole)
@@ -237,48 +243,46 @@ class SourcesTab(StudioTab):
     def _available_context_menu(self, position) -> None:
         item = self.available.itemAt(position)
         menu = QMenu(self.available)
-        add_action = menu.addAction("Add checked articles to project")
-        remove_action = menu.addAction("Remove checked articles from project")
         check_action = menu.addAction("Check project articles against sources")
         links_action = menu.addAction("View relationships for this article")
         links_action.setEnabled(item is not None)
         chosen = menu.exec(self.available.viewport().mapToGlobal(position))
-        if chosen is add_action:
-            self.add_selected()
-        elif chosen is remove_action:
-            self.remove_selected()
-        elif chosen is check_action:
+        if chosen is check_action:
             self.check_sources()
         elif chosen is links_action and item is not None:
             self._show_relationships(item.row())
 
-    def add_selected(self) -> None:
+    def _project_membership_changed(self, item) -> None:
+        if self._updating_membership or item is None or item.column() != 0:
+            return
+        article = item.data(Qt.ItemDataRole.UserRole)
+        if article is None:
+            return
         if not self.session.is_open:
+            self._restore_membership_checkbox(item, False)
             show_error(self, "Create or open a project first.")
             return
-        picked = self._checked_available_articles()
-        if not picked:
-            show_error(self, "Check one or more articles in Available Articles.")
-            return
-        self.run_background("Reading article properties…", lambda progress: self.session.resolve_full(picked),
-                            self._resolved)
+        if item.checkState() == Qt.CheckState.Checked:
+            self.run_background("Reading article properties…",
+                                lambda progress: self.session.resolve_full([article]),
+                                self._resolved)
+        else:
+            project_by_key = {a.key: a.uid for a in self.session.studio.project.articles.values()}
+            uid = project_by_key.get(article.key)
+            if uid is not None and not guarded(self, lambda: self.session.remove_article(uid)):
+                self._restore_membership_checkbox(item, True)
+            self.changed.emit()
 
-    def remove_selected(self) -> None:
-        if not self.session.is_open:
-            return
-        checked = self._checked_available_articles()
-        project_by_key = {article.key: article.uid for article in self.session.studio.project.articles.values()}
-        uids = [project_by_key[article.key] for article in checked if article.key in project_by_key]
-        if not uids:
-            show_error(self, "Check one or more articles that are already in the project.")
-            return
-        for uid in uids:
-            if not guarded(self, lambda value=uid: self.session.remove_article(value)):
-                return
-        self.changed.emit()
+    def _restore_membership_checkbox(self, item, checked: bool) -> None:
+        self._updating_membership = True
+        try:
+            item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        finally:
+            self._updating_membership = False
 
     def _resolved(self, full) -> None:
         added, skipped = self.session.add_articles(full, resolved=True)
+        self._apply_filter()
         self.changed.emit()
 
     def check_after_open(self) -> None:
