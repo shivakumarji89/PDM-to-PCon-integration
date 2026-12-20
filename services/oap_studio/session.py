@@ -292,6 +292,13 @@ class StudioSession:
             design.add_no_action(f"{type_suffix}_EDIT")
         if material_action_id not in design.actions:
             design.add_choice(f"{type_suffix}_MATERIAL")
+        material_choice = design.choices[design.actions[material_action_id].parameter]
+        placeholder_action_id = f"AC_NA_{type_suffix}_MATERIAL_PLACEHOLDER"
+        if not material_choice.items:
+            if placeholder_action_id not in design.actions:
+                design.add_no_action(f"{type_suffix}_MATERIAL_PLACEHOLDER")
+            design.add_choice_item(material_choice, placeholder_action_id)
+            design_edit.mark_standard(design, "action", placeholder_action_id)
         action_ids = (("ADD", add_action_id), ("DELETE", delete_action_id),
                       ("EDIT", edit_action_id), ("MATERIAL", material_action_id))
         parameter_tables = {
@@ -303,6 +310,10 @@ class StudioSession:
             parameter_table = parameter_tables.get(action.kind.value)
             if parameter_table and action.parameter:
                 design_edit.mark_standard(design, parameter_table, action.parameter)
+            if action.kind.value == "ActionChoice":
+                choice = design.choices[action.parameter]
+                if choice.items:
+                    design_edit.mark_standard(design, "actionlist", choice.list_id)
 
             interactor = interactors[suffix]
             # A customized interactor or action is user-owned. Never silently append
