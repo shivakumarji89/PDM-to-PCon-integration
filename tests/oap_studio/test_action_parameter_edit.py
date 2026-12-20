@@ -233,3 +233,16 @@ def test_edit_action_objects_refuses_action_kinds_without_object_targets():
     action = design.add_no_action("nothing")
     with pytest.raises(DesignError, match="does not support"):
         edit_action_objects(design, action.id, ["self"])
+
+
+def test_failed_parameter_edit_does_not_change_record_lifecycle():
+    from services.oap_studio.design_edit import record_lifecycle, set_record_lifecycle
+
+    design = OapDesign()
+    action = design.add_message_action("notice", design.add_message("notice", "Text", design.add_text("hello")))
+    set_record_lifecycle(design, "action", action.id, "standard")
+    set_record_lifecycle(design, "message", action.parameter, "standard")
+    with pytest.raises(DesignError, match="not defined"):
+        edit_action_parameter(design, action.id, {"arg_type": "Text", "argument": "TXT_missing"})
+    assert record_lifecycle(design, "action", action.id) == "standard"
+    assert record_lifecycle(design, "message", action.parameter) == "standard"
