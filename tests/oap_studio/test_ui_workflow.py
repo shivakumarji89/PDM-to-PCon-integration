@@ -234,11 +234,9 @@ def seed_articles(page, monkeypatch):
     new_project(page, monkeypatch)
     t = page.sources_tab
     browse(page, SourceKind.OCD, "MK", "DM")
-    select_rows(t.available, {"CHAIR1", "STOOL1"})
-    t.add_button.click()
+    include_articles(t, {"CHAIR1", "STOOL1"})
     browse(page, SourceKind.METATYPE, "", "layout")
-    select_rows(t.available, {"MT_Desk"})
-    t.add_button.click()
+    include_articles(t, {"MT_Desk"})
 
 
 def test_type_lifecycle_and_assignments(page, monkeypatch):
