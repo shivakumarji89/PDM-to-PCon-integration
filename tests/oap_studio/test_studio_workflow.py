@@ -192,7 +192,7 @@ def test_new_type_automatically_provisions_and_links_standard_design_scaffold(se
     expected_actions = {
         "IA_DESKAUTO_ADD": "AC_CO_DESKAUTO_ADD",
         "IA_DESKAUTO_DELETE": "AC_DL_DESKAUTO_DELETE",
-        "IA_DESKAUTO_EDIT": "AC_PE_DESKAUTO_EDIT",
+        "IA_DESKAUTO_EDIT": "AC_NA_DESKAUTO_EDIT",
         "IA_DESKAUTO_MATERIAL": "AC_choice_DESKAUTO_MATERIAL",
     }
     for interactor_id, action_id in expected_actions.items():
