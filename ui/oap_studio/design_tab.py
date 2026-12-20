@@ -573,7 +573,8 @@ class DesignTab(StudioTab):
                                        stretch_col=5)
         self.action_table.setObjectName("actionTable")
         layout.addWidget(self.action_table, 1)
-        self._set_context_menu(self.action_table, [("Edit condition…", self.edit_action_condition),
+        self._set_context_menu(self.action_table, [("Edit parameter…", self.edit_action_parameter),
+                                                    ("Edit condition…", self.edit_action_condition),
                                                     ("Delete action", self.delete_action)])
         row = ActionRow(page)
         self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
@@ -604,6 +605,82 @@ class DesignTab(StudioTab):
             return
         action.condition = v["condition"]
         self._done()
+
+    def edit_action_parameter(self) -> None:
+        aid = selected_data(self.action_table)
+        action = self.design.actions.get(aid) if aid else None
+        if action is None:
+            show_error(self, "Select an action.")
+            return
+        d = self.design
+        if not action.parameter:
+            show_error(self, f"{action.id} has no parameter record to edit.")
+            return
+        values = None
+        if action.kind is ActionKind.PROP_CHANGE:
+            row = d.propchanges[action.parameter]
+            values = ask("Edit property change", [
+                Field("property", "Property", default=row.property, required=True),
+                Field("value", "Value", default=row.value, required=True)], self)
+        elif action.kind is ActionKind.CREATE_OBJ:
+            row = d.createobjs[action.parameter]
+            values = ask("Edit create object", [
+                Field("parent", "Parent object", "combo", row.parent[3:], da.object_options(d)),
+                Field("art_spec_mode", "Article specification", "combo", row.art_spec_mode,
+                      [("Explicit", "Explicit"), ("Self", "Self")]),
+                Field("package", "Package", default=row.package), Field("article", "Article", default=row.article),
+                Field("var_code", "Variant code", default=row.var_code),
+                Field("arg1", "Position argument 1", default=row.arg1),
+                Field("arg2", "Position argument 2", default=row.arg2),
+                Field("arg3", "Position argument 3", default=row.arg3)], self)
+        elif action.kind is ActionKind.SHOW_MEDIA:
+            row = d.extmedia[action.parameter]
+            values = ask("Edit media", [
+                Field("type", "Media type", "combo", row.type, [("YouTube", "YouTube"), ("PIM", "PIM")]),
+                Field("media", "Media ID / URL", default=row.media, required=True),
+                Field("language", "Language", default=row.language)], self)
+        elif action.kind is ActionKind.DIM_CHANGE:
+            row = d.dimchanges[action.parameter]
+            entry = row.entries[0] if row.entries else None
+            if entry is None:
+                show_error(self, "This dimension-change record has no entries.")
+                return
+            values = ask("Edit dimension change", [
+                Field("dimension", "Dimension", "combo", entry.dimension, [(x, x) for x in ("X", "Y", "Z")]),
+                Field("property", "Property", default=entry.property, required=True),
+                Field("multiplier", "Multiplier", default=entry.multiplier, required=True),
+                Field("precision", "Precision", default=entry.precision, required=True),
+                Field("entry_condition", "Entry condition", default=entry.condition)], self)
+        elif action.kind is ActionKind.MESSAGE:
+            row = d.messages[action.parameter]
+            values = ask("Edit message", [
+                Field("argument", "Text ID" if row.arg_type == "Text" else "Method-call action ID",
+                      default=row.argument, required=True)], self)
+        elif action.kind is ActionKind.METHOD_CALL:
+            row = d.methodcalls[action.parameter]
+            values = ask("Edit method call", [
+                Field("call_type", "Call type", "combo", row.call_type,
+                      [("Instance", "Instance"), ("Class", "Class")]),
+                Field("context", "OFML class", default=row.context, required=True),
+                Field("method", "Method", default=row.method, required=True),
+                Field("arguments", "Arguments (comma separated)", default=row.arguments),
+                Field("basename", "Group name", default=row.basename)], self)
+        elif action.kind is ActionKind.PROP_EDIT:
+            row = d.propedits[action.parameter]
+            values = ask("Edit property editor", [
+                Field("title", "Title text ID", default=row.title),
+                Field("props", "Properties (one per line)", "multiline",
+                      "\\n".join(p.property for p in row.props)),
+                Field("classes", "Property classes (one per line)", "multiline",
+                      "\\n".join(item.prop_class for item in row.classes))], self)
+            if values is not None:
+                values["props"] = [(line.strip(), "", "None") for line in values["props"].splitlines() if line.strip()]
+                values["classes"] = [(line.strip(), "", "None") for line in values["classes"].splitlines() if line.strip()]
+        else:
+            show_error(self, f"Editing parameters for {action.kind.value} is not supported yet.")
+            return
+        if values is not None and guarded(self, lambda: de.edit_action_parameter(d, aid, values)):
+            self._done()
 
     def delete_action(self) -> None:
         aid = selected_data(self.action_table)
