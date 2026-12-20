@@ -118,7 +118,9 @@ def project_with_design(session: StudioSession, tmp_path: Path, *, with_types=Tr
         from models.oap_studio.model import SourceKind
         for uid in added:
             art = s.studio.project.articles[uid]
-            s.assign("T_Chair" if art.source is SourceKind.OCD else "T_Desk", uid)
+            if art.source is SourceKind.OCD:
+                s.assign("T_Chair", uid)
+            # Metatype articles are already bound to their inferred/reused OAP type by add_articles().
         d = s.studio.design
         from models.oap_studio.design import SymbolSize, SymbolType
         ia = d.add_interactor("Nothing", SymbolType.MATERIAL, SymbolSize.SMALL, [d.add_no_action("DoNothing")])
