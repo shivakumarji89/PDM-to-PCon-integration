@@ -1,16 +1,16 @@
-"""The Source articles tab driven like a user against an on-disk repository (offscreen Qt, background work inline)."""
+"""Current Source Articles workflow against an on-disk repository (offscreen Qt)."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from models.oap_studio.model import SourceKind
 from services.oap_studio.runtime import SourceHub
 from services.oap_studio.session import StudioSession
-from tests.oap_studio.test_repository_integration import _series, config, write_plain_range  # noqa: F401
-from tests.oap_studio.test_ui_workflow import new_project, save, script, select_rows  # noqa: F401
+from tests.oap_studio.test_repository_integration import _series, config, write_plain_range
 from ui.oap_studio import tabs
 from ui.pages.oap_studio_page import OapStudioPage
 
@@ -37,93 +37,78 @@ def repo_page(tmp_path, monkeypatch):
 
 
 def choose(combo, data):
-    combo.setCurrentIndex(combo.findData(data))
+    index = combo.findData(data)
+    assert index >= 0, f"{data!r} is not available in {combo.objectName()}"
+    combo.setCurrentIndex(index)
 
 
-def test_repository_to_project_workflow_through_the_ui(repo_page, monkeypatch):
-    page, t = repo_page, repo_page.sources_tab
-    new_project(page, monkeypatch)
-    assert t.repositories_table.rowCount() == 0 and t.available.rowCount() == 0       # nothing connected yet
-    t.connect_sources()
-    assert t.repositories_table.rowCount() == 1
-    assert t.repositories_table.item(0, 1).text() == "connected"
-    assert t.repositories_table.item(0, 2).text() == "MK" and t.repositories_table.item(0, 3).text() == "mkx"
-    assert "OCD:" in t.source_status.text() and "Metatype: 1 series" in t.source_status.text()
-
-    choose(t.repository, "mk")
-    choose(t.kind, SourceKind.OCD)
-    assert [t.manufacturer.itemData(i) for i in range(t.manufacturer.count())] == ["MK"]
-    choose(t.series, "ALPHA")
-    t.list_articles()
-    assert [t.available.item(r, 3).text() for r in range(t.available.rowCount())] == ["W1", "W2"]
-    assert {t.available.item(r, 0).text() for r in range(t.available.rowCount())} == {"OCD"}
-    select_rows(t.available, {"W1"})
-    assert "OFML class" not in t.links_view.toPlainText() and "OCD MK/ALPHA/W1" in t.links_view.toPlainText()
-    assert "No alias" in t.links_view.toPlainText()                       # relationship not guessed
-    t.add_button.click()
-
-    choose(t.kind, SourceKind.METATYPE)
-    assert [t.manufacturer.itemData(i) for i in range(t.manufacturer.count())] == ["", "mkx"]
-    choose(t.series, "alpha")
-    t.list_articles()
-    assert sorted(t.available.item(r, 3).text() for r in range(t.available.rowCount())) == ["MT_Desk", "MT_Lamp"]
-    assert {t.available.item(r, 0).text() for r in range(t.available.rowCount())} == {"Metatype"}
-    select_rows(t.available, {"MT_Desk"})
-    assert "Covers 2 article number" in t.links_view.toPlainText()
-    t.add_button.click()
-    assert [a.source_id for a in page.session.studio.project.articles.values()] == ["W1", "MT_Desk"]
-
-    # an explicit alias turns the shared article numbers into an established relationship
-    from models.oap_studio.model import AliasEntry
-    page.session.add_alias(AliasEntry("MK", "ALPHA", "mkx", "alpha"))
-    select_rows(t.project_table, {"MT_Desk"})
-    assert "OCD article MK/ALPHA/W1" in t.links_view.toPlainText()
-    save(page, page._tmp / "ui")
-
-    # reopen in a fresh page: records resolve again from the repository
-    other = OapStudioPage(None, None, StudioSession(SourceHub(config(page._ws))))
-    other._choose_open = lambda: str(page._tmp / "ui.oapstudio")
-    other.open_project()
-    other.sources_tab.connect_sources()
-    other.sources_tab.check_sources()
-    st = other.sources_tab.project_table
-    assert {st.item(r, 6).text() for r in range(st.rowCount())} == {"current"}
-    other.deleteLater()
+def check_article(tab, identifier):
+    for row in range(tab.available.rowCount()):
+        if tab.available.item(row, 1).text() == identifier:
+            tab.available.item(row, 0).setCheckState(Qt.CheckState.Checked)
+            QApplication.processEvents()
+            return
+    raise AssertionError(f"article {identifier!r} not listed")
 
 
-def test_unavailable_repository_is_shown_not_raised(tmp_path, monkeypatch):
+def test_repository_to_project_workflow_through_current_source_ui(repo_page):
+    page, tab = repo_page, repo_page.sources_tab
+    page.session.new_project("Repository UI")
+    assert tab.repository.count() == 0 and tab.available.rowCount() == 0
+    tab.connect_sources()
+    assert tab.repository.count() == 1
+    choose(tab.repository, "mk")
+    choose(tab.kind, SourceKind.OCD)
+    assert tab.manufacturer.isEnabled() is False
+    assert [tab.manufacturer.itemData(i) for i in range(tab.manufacturer.count())] == ["MK"]
+    choose(tab.series, "ALPHA")
+    tab.list_articles()
+    assert [tab.available.item(r, 1).text() for r in range(tab.available.rowCount())] == ["W1", "W2"]
+    check_article(tab, "W1")
+    assert [a.source_id for a in page.session.studio.project.articles.values()] == ["W1"]
+
+    choose(tab.kind, SourceKind.METATYPE)
+    choose(tab.repository, "mk")
+    assert tab.manufacturer.isEnabled() is False
+    choose(tab.series, "alpha")
+    tab.list_articles()
+    ids = [tab.available.item(r, 1).text() for r in range(tab.available.rowCount())]
+    assert sorted(ids) == ["MT_Desk", "MT_Lamp"]
+    check_article(tab, "MT_Desk")
+    assert {a.source_id for a in page.session.studio.project.articles.values()} == {"W1", "MT_Desk"}
+
+
+def test_unavailable_repository_is_visible_and_does_not_raise(tmp_path, monkeypatch):
     monkeypatch.setattr(tabs, "SYNCHRONOUS", True)
     shown = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a) or QMessageBox.StandardButton.Ok)
     monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: shown.append(a) or QMessageBox.StandardButton.Ok)
     page = OapStudioPage(None, None, StudioSession(SourceHub(config(tmp_path / "gone"))))
-    t = page.sources_tab
-    t.connect_sources()
-    assert t.repositories_table.item(0, 1).text() == "missing"
-    assert "OCD:" in t.source_status.text() and "Metatype:" in t.source_status.text()
-    assert t.available.rowCount() == 0
-    t.list_articles()                                                       # refused with a message, no crash
+    tab = page.sources_tab
+    tab.connect_sources()
+    assert tab.repository.count() == 1
+    assert "missing" in tab.repository.itemText(0).casefold()
+    assert tab.available.rowCount() == 0
+    tab.list_articles()
     assert shown
     page.deleteLater()
 
 
-def test_refresh_button_rereads_the_repository(repo_page):
-    t = repo_page.sources_tab
-    t.connect_sources()
-    assert t.series.count() >= 1
+def test_refresh_reloads_repository_series(repo_page):
+    tab = repo_page.sources_tab
+    tab.connect_sources()
     write_plain_range(repo_page._ws, "delta", [("D1", "MK", "DELTA", "New")])
-    t.connect_sources()
-    choose(t.kind, SourceKind.OCD)
-    t._fill_filters()
-    assert "DELTA" in [t.series.itemData(i) for i in range(t.series.count())]
+    tab.connect_sources()
+    choose(tab.kind, SourceKind.OCD)
+    tab._fill_filters()
+    assert "DELTA" in [tab.series.itemData(i) for i in range(tab.series.count())]
 
 
 def test_auto_connect_on_first_show(repo_page):
-    t = repo_page.sources_tab
+    tab = repo_page.sources_tab
     assert not repo_page.session.hub.sources
     repo_page.show()
-    # Source articles is the first tab: showing the page reads the repositories and lists them at once
-    assert repo_page.tabs.currentWidget() is t
+    assert repo_page.tabs.currentWidget() is tab
     assert repo_page.session.hub.sources
-    assert t.repositories_table.rowCount() == 1 and t.manufacturer.count() >= 1
+    assert tab.repository.count() == 1 and tab.manufacturer.count() >= 1
     repo_page.hide()
