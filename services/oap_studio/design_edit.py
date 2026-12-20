@@ -285,3 +285,50 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
         row.title, row.props, row.classes = title, props, classes
     else:
         raise DesignError(f"{action.kind.value} parameters are not editable through this editor yet")
+
+
+
+def edit_choice(design: OapDesign, choice_id: str, *, title: str, view_type: str, argument: str) -> None:
+    """Edit an ActionChoice header while preserving its ID, action, and action-list items."""
+    choice = design.choices.get(choice_id)
+    if choice is None:
+        raise DesignError(f"choice {choice_id!r} is not defined")
+    if view_type not in ("", "List", "Tile"):
+        raise DesignError(f"unsupported choice view type {view_type!r}")
+    if view_type == "Tile" and argument not in ("small", "medium", "large"):
+        raise DesignError("Tile view requires a small, medium or large argument.")
+    if view_type != "Tile" and argument:
+        raise DesignError("Only Tile view accepts a size argument.")
+    if title and title not in design.texts:
+        raise DesignError(f"text {title!r} is not defined")
+    choice.title = title
+    choice.view_type = view_type
+    choice.argument = argument
+
+
+def edit_choice_item(design: OapDesign, choice_id: str, index: int, *, action: str, text: str,
+                     image: str, condition: str) -> None:
+    """Edit one ActionList row without changing its owning choice or row position."""
+    choice = design.choices.get(choice_id)
+    if choice is None:
+        raise DesignError(f"choice {choice_id!r} is not defined")
+    if index < 0 or index >= len(choice.items):
+        raise DesignError(f"choice item {index + 1} does not exist")
+    if action not in design.actions:
+        raise DesignError(f"action {action!r} is not defined")
+    if text and text not in design.texts:
+        raise DesignError(f"text {text!r} is not defined")
+    if image and image not in design.images:
+        raise DesignError(f"image {image!r} is not defined")
+    item = choice.items[index]
+    item.action, item.text, item.image, item.condition = action, text, image, condition
+
+
+def move_choice_item(design: OapDesign, choice_id: str, index: int, delta: int) -> None:
+    choice = design.choices.get(choice_id)
+    if choice is None:
+        raise DesignError(f"choice {choice_id!r} is not defined")
+    if index < 0 or index >= len(choice.items):
+        raise DesignError(f"choice item {index + 1} does not exist")
+    target = max(0, min(len(choice.items) - 1, index + delta))
+    choice.items.insert(target, choice.items.pop(index))
