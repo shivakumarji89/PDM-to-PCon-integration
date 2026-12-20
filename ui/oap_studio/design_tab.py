@@ -168,8 +168,14 @@ class DesignTab(StudioTab):
             created = 0
             existing = 0
             assigned = self.design.type_interactors.setdefault(type_name, [])
+            # OAP_ identifies the project type, not the interactor name.
+            # Interactor IDs use the type's actual suffix: IA_DESK_ADD, not IA_OAP_Desk_Add.
+            type_suffix = type_name.strip()
+            if type_suffix.upper().startswith("OAP_"):
+                type_suffix = type_suffix[4:]
+            type_suffix = type_suffix.upper()
             for suffix, symbol, size in standard:
-                interactor_name = normalize_suffix(f"{type_name}_{suffix}", "IA_")
+                interactor_name = normalize_suffix(f"{type_suffix}_{suffix.upper()}", "IA_")
                 iid = "IA_" + interactor_name
                 ia = self.design.interactors.get(iid)
                 if ia is None:
