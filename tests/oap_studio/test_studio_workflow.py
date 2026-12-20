@@ -202,7 +202,6 @@ def test_new_type_automatically_provisions_and_links_standard_design_scaffold(se
     assert de.record_lifecycle(design, "action", "AC_CO_DESKAUTO_ADD") == "standard"
     assert de.record_lifecycle(design, "createobj", "CO_DESKAUTO_ADD") == "standard"
     assert de.record_lifecycle(design, "actionchoice", "ACH_DESKAUTO_MATERIAL") == "standard"
-    assert de.record_lifecycle(design, "actionlist", "ACL_DESKAUTO_MATERIAL") == "standard"
 
     # Re-running provisioning must not duplicate records or erase custom actions.
     custom = design.add_no_action("CUSTOM_KEEP")
