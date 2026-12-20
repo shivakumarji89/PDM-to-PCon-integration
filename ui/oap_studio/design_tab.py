@@ -701,9 +701,14 @@ class DesignTab(StudioTab):
                 values = {"entries": parsed}
         elif action.kind is ActionKind.MESSAGE:
             row = d.messages[action.parameter]
+            method_actions = [(a.id, a.id) for a in sorted(d.actions.values(), key=lambda a: a.id)
+                              if a.kind is ActionKind.METHOD_CALL]
+            text_ids = [(tid, tid) for tid in sorted(d.texts)]
             values = ask("Edit message", [
-                Field("argument", "Text ID" if row.arg_type == "Text" else "Method-call action ID",
-                      default=row.argument, required=True)], self)
+                Field("arg_type", "Message source", "combo", row.arg_type,
+                      [("Fixed text", "Text"), ("Method call", "Method")]),
+                Field("argument", "Current text / method action ID", default=row.argument, required=True)], self,
+                intro="Select Text and enter an existing TXT_ ID, or select Method and enter an existing MethodCall action ID.")
         elif action.kind is ActionKind.METHOD_CALL:
             row = d.methodcalls[action.parameter]
             values = ask("Edit method call", [
