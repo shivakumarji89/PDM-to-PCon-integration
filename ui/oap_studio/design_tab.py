@@ -1021,7 +1021,8 @@ class DesignTab(StudioTab):
                                  "objects are created here from a method call.", page))
         self.object_table = make_table(["Object", "Category", "Argument"], page, stretch_col=2)
         self.object_table.setObjectName("objectTable")
-        self._set_context_menu(self.object_table, [("Delete object", self.delete_object)])
+        self._set_context_menu(self.object_table, [("Edit object…", self.edit_object),
+                                                    ("Delete object", self.delete_object)])
         layout.addWidget(self.object_table, 1)
         row = ActionRow(page)
         row.addWidget(make_button("New method-call object…", page, "primary", "", self.new_object, "objectNew"))
@@ -1042,6 +1043,22 @@ class DesignTab(StudioTab):
             action = da.build_action(self.design, ActionKind.METHOD_CALL, v)
             self.design.add_method_call_object(normalize_suffix(v["name"], "OB_"), MethodCallRef(action.id, action.parameter))
         if guarded(self, go):
+            self._done()
+
+    def edit_object(self) -> None:
+        oid = selected_data(self.object_table)
+        obj = self.design.objects.get(oid) if oid else None
+        if obj is None:
+            show_error(self, "Select a method-call object; built-in objects cannot be edited.")
+            return
+        actions = [(f"{a.id} [{a.parameter}]", a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)
+                   if a.kind is ActionKind.METHOD_CALL]
+        if not actions:
+            show_error(self, "Create a MethodCall action first.")
+            return
+        values = ask("Edit method-call object", [
+            Field("action", "MethodCall action", "combo", obj.argument1, actions)], self)
+        if values is not None and guarded(self, lambda: de.edit_method_call_object(self.design, oid, values["action"])):
             self._done()
 
     def delete_object(self) -> None:
