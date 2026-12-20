@@ -739,3 +739,28 @@ def test_reprovisioning_preserves_customized_empty_material_choice(session):
     assert choice.items == []
     assert de.record_lifecycle(design, "actionchoice", choice.id) == "customized"
     assert de.record_lifecycle(design, "actionlist", choice.list_id) == "customized"
+
+
+def test_service_level_edits_mark_records_customized_without_the_ui(session):
+    session.add_type("OAP_Svc")
+    d = session.studio.design
+    ia = d.interactors["IA_SVC_ADD"]
+    action_id = ia.actions[0]
+    de.set_action_condition(d, action_id, "x = 1")
+    assert de.record_lifecycle(d, "action", action_id) == "customized"
+    de.set_interactor_condition(ia, "y = 1", d)
+    de.remove_action_from_interactor(d.interactors["IA_SVC_DELETE"], d.interactors["IA_SVC_DELETE"].actions[0], d)
+    assert de.record_lifecycle(d, "interactor", "IA_SVC_ADD") == "customized"
+    assert de.record_lifecycle(d, "interactor", "IA_SVC_DELETE") == "customized"
+    de.move_interactor(d, "OAP_Svc", "IA_SVC_ADD", 1)
+    assert de.record_lifecycle(d, "type", "OAP_Svc") == "customized"
+    with pytest.raises(de.DesignError):
+        de.set_action_condition(d, "AC_missing", "z")
+
+
+def test_cached_validation_is_not_reused_after_the_source_state_changes(session):
+    report = session.validate()
+    assert session.last_validation is report
+    before = session._validation_fingerprint(session.studio)
+    session.hub.ocd = type(session.hub.ocd).__new__(type(session.hub.ocd))     # a different loaded source object
+    assert session._validation_fingerprint(session.studio) != before

@@ -95,3 +95,44 @@ def source_record_inventory(studio: StudioProject) -> tuple[SourceRecord, ...]:
     for record_id in sorted(design.images):
         add("image", record_id, "Image set")
     return tuple(records)
+
+
+@dataclass(frozen=True)
+class RowTrace:
+    """Lifecycle classification and source origin of one generated CSV row."""
+    lifecycle: str
+    origin: str
+
+
+def trace_generated_row(studio: StudioProject, table: str, columns: tuple[str, ...], values: tuple[str, ...]) -> RowTrace:
+    """Classify a generated row and trace it back to the source article(s) or design owner.
+
+    Pure projection of the authoritative StudioProject; composite keys (article/metatype to type) are matched on
+    manufacturer + series + identifier, never on the identifier alone.
+    """
+    row = dict(zip(columns, values))
+    record_id = values[0] if values else ""
+    lifecycle = record_lifecycle(studio.design, table, record_id)
+
+    def describe(article) -> str:
+        return f"{article.source.value.upper()} article {article.manufacturer}/{article.series}/{article.source_id}"
+
+    if table in ("article2type", "metatype2type"):
+        mfr_col, series_col, id_col = (("ManufacturerID", "SeriesID", "ArticleID") if table == "article2type"
+                                       else ("Manufacturer", "Series", "MetatypeID"))
+        wanted = (row.get(mfr_col, ""), row.get(series_col, ""), row.get(id_col, ""))
+        for article in studio.project.articles.values():
+            if (article.manufacturer, article.series, article.source_id) == wanted:
+                return RowTrace("project-specific", f"{describe(article)} bound to {row.get('TypeID', '')}")
+        return RowTrace("project-specific", "No matching source article in the project")
+    if table == "type":
+        oap_type = next((t for t in studio.project.types if t.name == record_id), None)
+        if oap_type is not None:
+            names = [describe(studio.project.articles[b.article]) for b in oap_type.bindings
+                     if b.article in studio.project.articles]
+            return RowTrace(lifecycle, "; ".join(names) if names else "OAP type without source articles")
+    if table == "interactor":
+        owners = sorted(t for t, ids in studio.design.type_interactors.items() if record_id in ids)
+        if owners:
+            return RowTrace(lifecycle, "Design record assigned to type " + ", ".join(owners))
+    return RowTrace(lifecycle, "Design record of the OAP project")
