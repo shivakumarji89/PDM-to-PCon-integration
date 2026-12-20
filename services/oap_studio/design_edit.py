@@ -283,15 +283,18 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
                                      condition=v["entry_condition"])
     elif action.kind is ActionKind.MESSAGE:
         row = design.messages[action.parameter]
+        arg_type = v.get("arg_type", row.arg_type)
         argument = v["argument"]
-        if row.arg_type == "Text" and argument not in design.texts:
+        if arg_type not in ("Text", "Method"):
+            raise DesignError(f"unsupported message argument type {arg_type!r}")
+        if arg_type == "Text" and argument not in design.texts:
             raise DesignError(f"text {argument!r} is not defined")
-        if row.arg_type == "Method" and not any(
+        if arg_type == "Method" and not any(
             candidate.kind is ActionKind.METHOD_CALL and candidate.id == argument
             for candidate in design.actions.values()
         ):
             raise DesignError(f"method-call action {argument!r} is not defined")
-        design.messages[action.parameter] = replace(row, argument=argument)
+        design.messages[action.parameter] = replace(row, arg_type=arg_type, argument=argument)
     elif action.kind is ActionKind.METHOD_CALL:
         row = design.methodcalls[action.parameter]
         design.methodcalls[action.parameter] = replace(
