@@ -201,12 +201,37 @@ class DesignTab(StudioTab):
             return
         table = table_item.text()
         record_id = item.text()
+        # Parameter-table rows are not action IDs. Resolve them through the canonical
+        # model relationship first, then navigate to the owning action editor. This keeps
+        # the inventory read-only and ensures edits happen to the one source record.
+        if table == "actionlist":
+            choice = next((c for c in self.design.choices.values() if c.list_id == record_id), None)
+            if choice and self.navigate((f"choice:{choice.id}",)):
+                return
+        parameter_tables = {
+            "methodcall", "propchange", "propedit2", "createobj", "dimchange",
+            "message", "extmedia",
+        }
+        if table in parameter_tables:
+            action = next((a for a in self.design.actions.values() if a.parameter == record_id), None)
+            if action and self.navigate((f"action:{action.id}",)):
+                return
+        if table in {"propeditprops", "propeditclasses"}:
+            propedit = next((p for p in self.design.propedits.values()
+                             if record_id in {p.props_id, p.classes_id}), None)
+            if propedit:
+                action = next((a for a in self.design.actions.values() if a.parameter == propedit.id), None)
+                if action and self.navigate((f"action:{action.id}",)):
+                    return
+        if table == "numtripel":
+            interactor = next((ia for ia in self.design.interactors.values()
+                               if any(sd.offset == record_id or sd.direction == record_id or
+                                      sd.orientation_x == record_id for sd in ia.symbol_displays)), None)
+            if interactor and self.navigate((f"interactor:{interactor.id}",)):
+                return
         routes = {
             "interactor": "interactor", "action": "action", "actionchoice": "choice",
             "object": "object", "text": "text", "image": "image",
-            "methodcall": "action", "propchange": "action", "propedit2": "action",
-            "createobj": "action", "dimchange": "action", "message": "action",
-            "extmedia": "action", "numtripel": "interactor",
         }
         kind = routes.get(table)
         if kind and self.navigate((f"{kind}:{record_id}",)):
