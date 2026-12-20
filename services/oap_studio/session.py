@@ -185,6 +185,7 @@ class StudioSession:
                     type_name = f"OAP_{type_suffix}"
                     if not any(item.name == type_name for item in studio.project.types):
                         studio.project.add_type(type_name)
+                        self._provision_type_design(studio, type_name)
                     studio.project.bind(type_name, art.uid, VarCodeType.NONE, "")
         if added:
             self._adopt_identifiers(studio.project, [studio.project.articles[u] for u in added])
@@ -228,57 +229,49 @@ class StudioSession:
             raise SessionError("A type needs a name.")
         try:
             studio.project.add_type(name)
-            # A new OAP type receives its standard interactors automatically.
-            # The type prefix is not part of the interactor suffix (IA_DESK_ADD).
-            type_name = studio.project.types[-1].name
-            type_suffix = type_name[4:] if type_name.upper().startswith("OAP_") else type_name
-            type_suffix = normalize_suffix(type_suffix).upper()
-            standard = (
-                ("ADD", SymbolType.ADD, SymbolSize.LARGE),
-                ("DELETE", SymbolType.DELETE, SymbolSize.SMALL),
-                ("EDIT", SymbolType.EDIT, SymbolSize.SMALL),
-                ("MATERIAL", SymbolType.MATERIAL, SymbolSize.MEDIUM),
-            )
-            assigned = studio.design.type_interactors.setdefault(type_name, [])
-            for suffix, symbol, size in standard:
-                interactor_name = normalize_suffix(f"{type_suffix}_{suffix}", "IA_")
-                interactor = studio.design.interactors.get("IA_" + interactor_name)
-                if interactor is None:
-                    interactor = design_actions.build_interactor(
-                        studio.design, interactor_name, symbol.value, size.value
-                    )
-                if interactor.id not in assigned:
-                    studio.design.assign_interactor(type_name, interactor)
-
-            # Provision the reusable standard action/design records now. They are
-            # intentionally not attached to interactors yet: the later Actions
-            # workflow will let the user bind source-specific properties/articles.
-            design = studio.design
-            add_name = f"{type_suffix}_ADD"
-            delete_name = f"{type_suffix}_DELETE"
-            edit_name = f"{type_suffix}_EDIT"
-            material_name = f"{type_suffix}_MATERIAL"
-
-            if not any(a.kind.value == "CreateObj" and a.id == f"AC_CO_{add_name}" for a in design.actions.values()):
-                design.add_create_obj(add_name, parent="parent", art_spec_mode="Self")
-            if f"AC_DL_{delete_name}" not in design.actions:
-                design.add_delete_obj(delete_name, ("self",))
-            if f"AC_PE_{edit_name}" not in design.actions:
-                design.add_prop_edit(edit_name, f"{type_suffix}_EDIT_TITLE")
-            if f"AC_choice_{material_name}" not in design.actions:
-                design.add_choice(material_name, f"{type_suffix}_MATERIAL_TITLE")
-
-            # Standard text and image-set resources are created as reusable
-            # placeholders. Their translations and image files are supplied in
-            # the dedicated content/assets workflows.
-            design.add_text(f"{type_suffix}_EDIT_TITLE")
-            design.add_text(f"{type_suffix}_MATERIAL_TITLE")
-            image_id = f"IMG_{material_name}"
-            if image_id not in design.images:
-                design.add_image_set(material_name, ImageSize("tile_medium"), studio.project.languages, (1, 2))
+            self._provision_type_design(studio, type_name)
         except ValueError as exc:
             raise SessionError(str(exc)) from exc
         self.touch()
+
+    def _provision_type_design(self, studio: StudioProject, type_name: str) -> None:
+        """Create the reusable standard design scaffold for a type, without wiring actions yet."""
+        type_suffix = type_name[4:] if type_name.upper().startswith("OAP_") else type_name
+        type_suffix = normalize_suffix(type_suffix).upper()
+        standard = (
+            ("ADD", SymbolType.ADD, SymbolSize.LARGE),
+            ("DELETE", SymbolType.DELETE, SymbolSize.SMALL),
+            ("EDIT", SymbolType.EDIT, SymbolSize.SMALL),
+            ("MATERIAL", SymbolType.MATERIAL, SymbolSize.MEDIUM),
+        )
+        design = studio.design
+        assigned = design.type_interactors.setdefault(type_name, [])
+        for suffix, symbol, size in standard:
+            name = normalize_suffix(f"{type_suffix}_{suffix}", "IA_")
+            interactor = design.interactors.get("IA_" + name)
+            if interactor is None:
+                interactor = design_actions.build_interactor(design, name, symbol.value, size.value)
+            if interactor.id not in assigned:
+                design.assign_interactor(type_name, interactor)
+
+        # These are reusable, intentionally unlinked scaffolds. Later workflows
+        # will bind actual articles, properties, translations and image assets.
+        add_name = f"{type_suffix}_ADD"
+        delete_name = f"{type_suffix}_DELETE"
+        edit_name = f"{type_suffix}_EDIT"
+        material_name = f"{type_suffix}_MATERIAL"
+        if f"AC_CO_{add_name}" not in design.actions:
+            design.add_create_obj(add_name, parent="parent", art_spec_mode="Self")
+        if f"AC_DL_{delete_name}" not in design.actions:
+            design.add_delete_obj(delete_name, ("self",))
+        if f"AC_PE_{edit_name}" not in design.actions:
+            design.add_prop_edit(edit_name, f"{type_suffix}_EDIT_TITLE")
+        if f"AC_choice_{material_name}" not in design.actions:
+            design.add_choice(material_name, f"{type_suffix}_MATERIAL_TITLE")
+        design.add_text(f"{type_suffix}_EDIT_TITLE")
+        design.add_text(f"{type_suffix}_MATERIAL_TITLE")
+        if f"IMG_{material_name}" not in design.images:
+            design.add_image_set(material_name, ImageSize("tile_medium"), studio.project.languages, (1, 2))
 
     def rename_type(self, old: str, new: str) -> None:
         studio = self._need()
