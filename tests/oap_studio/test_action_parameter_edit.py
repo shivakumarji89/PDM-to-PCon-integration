@@ -181,3 +181,15 @@ def test_record_lifecycle_rejects_unknown_values():
     design = OapDesign()
     with pytest.raises(DesignError, match="record lifecycle"):
         set_record_lifecycle(design, "action", "AC_test", "protected")
+
+
+def test_deleting_parameter_record_cleans_its_lifecycle_metadata():
+    from services.oap_studio.design_edit import record_lifecycle, set_record_lifecycle, remove_action
+
+    design = OapDesign()
+    action = design.add_prop_change("width", "Width", "1200")
+    set_record_lifecycle(design, "action", action.id, "standard")
+    set_record_lifecycle(design, "propchange", action.parameter, "standard")
+    remove_action(design, action.id)
+    assert record_lifecycle(design, "action", action.id) == "project-specific"
+    assert record_lifecycle(design, "propchange", action.parameter) == "project-specific"
