@@ -79,7 +79,7 @@ def select_rows(table, texts, column=3):
 
 def test_design_exposes_live_native_oap_tables(page):
     design = page.design_tab
-    assert design.sections.count() == 7
+    assert design.sections.count() == 8
     assert design.live_table_selector.count() == 22
     assert design.live_table.objectName() == "liveOapTable"
     assert design.live_row_details.objectName() == "liveOapRowDetails"
@@ -826,4 +826,36 @@ def test_live_oap_row_opens_its_canonical_source_editor(page, monkeypatch, tmp_p
     assert tab.sections.currentIndex() == tab.section_names.index("Actions")
     selected = tab.action_table.item(tab.action_table.currentRow(), 0)
     assert selected.data(Qt.ItemDataRole.UserRole) == action.id
+
+def test_existing_interactor_can_be_edited_without_changing_its_identity(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    tab = page.design_tab
+    tab._fill_interactors()
+    row = next(i for i in range(tab.ia_table.rowCount())
+               if tab.ia_table.item(i, 0).data(Qt.ItemDataRole.UserRole) == "IA_Nothing")
+    tab.ia_table.selectRow(row)
+    ia = tab.current_interactor()
+    old_id = ia.id
+    script(monkeypatch, {"symbol": "Attention", "size": "large", "condition": "true"})
+    tab.edit_interactor()
+    assert ia.id == old_id
+    assert ia.symbol_type.value == "Attention"
+    assert ia.symbol_size.value == "large"
+    assert ia.condition == "true"
+    assert page.session.dirty
+
+
+def test_existing_action_condition_can_be_edited_and_invalidates_preview(page, monkeypatch, tmp_path):
+    complete_project(page, monkeypatch, tmp_path)
+    tab = page.design_tab
+    action = next(iter(page.session.studio.design.actions.values()))
+    tab._fill_actions()
+    row = next(i for i in range(tab.action_table.rowCount())
+               if tab.action_table.item(i, 0).data(Qt.ItemDataRole.UserRole) == action.id)
+    tab.action_table.selectRow(row)
+    script(monkeypatch, {"condition": "true"})
+    tab.edit_action_condition()
+    assert action.condition == "true"
+    assert page.session.dirty
+    assert page.session.last_validation is None
 
