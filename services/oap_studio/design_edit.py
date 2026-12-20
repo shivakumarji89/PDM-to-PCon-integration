@@ -3,7 +3,9 @@ guarded removal, re-ordering and in-place changes. Every removal refuses (``Desi
 still points at the element, so a design never gets dangling references through the editor."""
 from __future__ import annotations
 
-from models.oap_studio.design import (Action, ActionKind, DesignError, Interactor, OapDesign, SymbolDisplay)
+from dataclasses import replace
+
+from models.oap_studio.design import (Action, ActionKind, DesignError, Interactor, OapDesign, SymbolDisplay,\n                                      PropEditProp, PropEditClass, DimChangeEntry)
 
 #: action kind -> (registry name, allocator table) of its parameter row
 _PARAM = {
@@ -196,3 +198,67 @@ def unused_elements(design: OapDesign) -> dict[str, list[str]]:
         "images": sorted(i for i in design.images if i not in refs),
         "numtripels": sorted(n for n in design.numtripels if n not in refs),
     }
+
+
+
+def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
+    """Update an existing action's parameter record without changing its identity or references.
+
+    The action and parameter IDs are immutable here. Only fields owned by the selected
+    parameter record are changed; the native table engine remains responsible for serialization.
+    """
+    action = design.actions.get(aid)
+    if action is None:
+        raise DesignError(f"action {aid!r} is not defined")
+    if not action.parameter:
+        raise DesignError(f"{aid} has no editable parameter record")
+    v = dict(values)
+    if action.kind is ActionKind.PROP_CHANGE:
+        row = design.propchanges[action.parameter]
+        design.propchanges[action.parameter] = replace(row, property=v["property"], value=v["value"])
+    elif action.kind is ActionKind.CREATE_OBJ:
+        row = design.createobjs[action.parameter]
+        parent = design.object_id(v["parent"])
+        design.createobjs[action.parameter] = replace(
+            row, parent=parent, art_spec_mode=v["art_spec_mode"], package=v["package"],
+            article=v["article"], var_code=v["var_code"], arg1=v["arg1"], arg2=v["arg2"], arg3=v["arg3"])
+    elif action.kind is ActionKind.SHOW_MEDIA:
+        row = design.extmedia[action.parameter]
+        design.extmedia[action.parameter] = replace(
+            row, type=v["type"], media=v["media"], language=v["language"])
+    elif action.kind is ActionKind.DIM_CHANGE:
+        row = design.dimchanges[action.parameter]
+        if not row.entries:
+            raise DesignError(f"dimension change {row.id} has no entries")
+        first = row.entries[0]
+        row.entries[0] = replace(first, dimension=v["dimension"], property=v["property"],
+                                 multiplier=str(v["multiplier"]), precision=str(v["precision"]),
+                                 condition=v["entry_condition"])
+    elif action.kind is ActionKind.MESSAGE:
+        row = design.messages[action.parameter]
+        argument = v["argument"]
+        if row.arg_type == "Text" and argument not in design.texts:
+            raise DesignError(f"text {argument!r} is not defined")
+        if row.arg_type == "Method" and not any(
+            candidate.kind is ActionKind.METHOD_CALL and candidate.id == argument
+            for candidate in design.actions.values()
+        ):
+            raise DesignError(f"method-call action {argument!r} is not defined")
+        design.messages[action.parameter] = replace(row, argument=argument)
+    elif action.kind is ActionKind.METHOD_CALL:
+        row = design.methodcalls[action.parameter]
+        design.methodcalls[action.parameter] = replace(
+            row, call_type=v["call_type"], context=v["context"], method=v["method"],
+            arguments=v["arguments"], basename=v["basename"])
+    elif action.kind is ActionKind.PROP_EDIT:
+        row = design.propedits[action.parameter]
+        title = v["title"]
+        if title and title not in design.texts:
+            raise DesignError(f"text {title!r} is not defined")
+        props = [PropEditProp(name, condition, state) for name, condition, state in v["props"]]
+        classes = [PropEditClass(name, condition, state) for name, condition, state in v["classes"]]
+        if not props and not classes:
+            raise DesignError("A property editor needs at least one property or property class.")
+        row.title, row.props, row.classes = title, props, classes
+    else:
+        raise DesignError(f"{action.kind.value} parameters are not editable through this editor yet")
