@@ -16,7 +16,7 @@ from services.oap_studio import design_actions
 from services.oap_studio.naming import normalize_suffix
 from services.oap_studio import assets as asset_service
 from services.oap_studio import design_edit, studio_store
-from services.oap_studio.generation import GenerationReport, generate_package
+from services.oap_studio.generation import GenerationReport, generate_package, input_fingerprint
 from services.oap_studio.runtime import SourceHub
 from services.oap_studio.sources import SourceArticle
 from services.oap_studio.studio_validation import StudioReport, validate_studio
@@ -37,6 +37,7 @@ class StudioSession:
         self.path: Path | None = None
         self.dirty = False
         self.last_validation: StudioReport | None = None
+        self._last_validation_fingerprint = ""
         self.last_generation: GenerationReport | None = None
 
     # -- helpers ---------------------------------------------------------------------------------
@@ -53,6 +54,7 @@ class StudioSession:
         """Mark the project changed; previous validation results no longer describe it."""
         self.dirty = True
         self.last_validation = None
+        self._last_validation_fingerprint = ""
 
     @property
     def assets_dir(self) -> Path | None:
@@ -394,15 +396,19 @@ class StudioSession:
 
     # -- validation and generation -----------------------------------------------------------------
     def validate(self, progress: Callable[[str], None] | None = None) -> StudioReport:
-        self.last_validation = validate_studio(self._need(), sources=self.hub.sources, assets_dir=self.assets_dir,
+        studio = self._need()
+        self.last_validation = validate_studio(studio, sources=self.hub.sources, assets_dir=self.assets_dir,
                                                progress=progress)
+        self._last_validation_fingerprint = input_fingerprint(studio)
         return self.last_validation
 
     def generate(self, overwrite: bool = False, progress: Callable[[int, int, str], None] | None = None) -> GenerationReport:
         studio = self._need()
+        current_fingerprint = input_fingerprint(studio)
+        cached_report = self.last_validation if self._last_validation_fingerprint == current_fingerprint else None
         self.last_generation = generate_package(studio, sources=self.hub.sources, assets_dir=self.assets_dir,
                                                 overwrite=overwrite, progress=progress,
-                                                validation_report=self.last_validation)
+                                                validation_report=cached_report)
         if self.last_generation.success:
             self.dirty = self.dirty                         # generation does not change the project
         return self.last_generation
