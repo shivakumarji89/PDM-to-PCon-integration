@@ -124,6 +124,12 @@ def build_relationship_graph(outputs) -> RelationshipGraph:
                 if target_table is None:
                     continue
                 target_fields = ("ID",)
+            if source_table == "symboldisplay" and field == "Offset":
+                if values[_column_index("symboldisplay", "OffsetType")] != "Tripel":
+                    target_table = None
+            if source_table == "createobj" and field == "PosRotArg1":
+                if values[_column_index("createobj", "PosRotMode")] != "DataDefined":
+                    target_table = None
             if source_table == "message":
                 arg_type = values[_column_index("message", "ArgType")]
                 target_table = "text" if arg_type == "Text" else "action" if arg_type == "Method" else None
