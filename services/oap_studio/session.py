@@ -263,6 +263,7 @@ class StudioSession:
                 interactor = design_actions.build_interactor(design, name, symbol.value, size.value)
             if interactor.id not in assigned:
                 design.assign_interactor(type_name, interactor)
+            design_edit.mark_standard(design, "interactor", interactor.id)
             interactors[suffix] = interactor
 
         # Provision standardized action records once, then link each to its matching interactor.
@@ -284,11 +285,36 @@ class StudioSession:
             design.add_image_set(f"{type_suffix}_MATERIAL", ImageSize("tile_medium"),
                                  studio.project.languages, (1, 2))
 
-        for suffix, action_id in (("ADD", add_action_id), ("DELETE", delete_action_id),
-                                  ("EDIT", edit_action_id), ("MATERIAL", material_action_id)):
+        action_ids = (("ADD", add_action_id), ("DELETE", delete_action_id),
+                      ("EDIT", edit_action_id), ("MATERIAL", material_action_id))
+        parameter_tables = {
+            "CreateObj": "createobj", "PropEdit2": "propedit2", "ActionChoice": "actionchoice",
+        }
+        for suffix, action_id in action_ids:
+            action = design.actions[action_id]
+            design_edit.mark_standard(design, "action", action_id)
+            parameter_table = parameter_tables.get(action.kind.value)
+            if parameter_table and action.parameter:
+                design_edit.mark_standard(design, parameter_table, action.parameter)
+            if action.kind.value == "ActionChoice":
+                choice = design.choices[action.parameter]
+                design_edit.mark_standard(design, "actionlist", choice.list_id)
+
             interactor = interactors[suffix]
+            # A customized interactor or action is user-owned. Never silently append
+            # standard actions to it during a later type-provisioning pass.
+            if design_edit.is_customized(design, "interactor", interactor.id):
+                continue
+            if design_edit.is_customized(design, "action", action_id):
+                continue
             if action_id not in interactor.actions:
                 interactor.actions.append(action_id)
+
+        for text_id in (f"TXT_{type_suffix}_EDIT_TITLE", f"TXT_{type_suffix}_MATERIAL_TITLE"):
+            design_edit.mark_standard(design, "text", text_id)
+        image_id = f"IMG_{type_suffix}_MATERIAL"
+        if image_id in design.images:
+            design_edit.mark_standard(design, "image", image_id)
     def rename_type(self, old: str, new: str) -> None:
         studio = self._need()
         new = new.strip()
