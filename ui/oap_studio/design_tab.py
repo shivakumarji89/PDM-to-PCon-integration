@@ -235,8 +235,8 @@ class DesignTab(StudioTab):
             resolved = []
             # Only resolve values that can represent OAP references; exact ID matching avoids guessing.
             if value and column.name.casefold() in {
-                "interactors", "actions", "parameter", "objects", "parent", "title",
-                "listid", "textid", "imageid", "argument", "article",
+                "interactors", "interactor", "actions", "action", "parameter", "objects", "parent", "title",
+                "listid", "typeid", "textid", "imageid", "argument", "article", "properties", "classes",
             }:
                 for token in (part.strip() for part in value.split(",")):
                     for target_stem, target_row in self._live_id_index.get(token, []):
