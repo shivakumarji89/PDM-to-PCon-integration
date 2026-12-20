@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from models.oap_studio.studio import StudioProject
-from services.oap_studio.design_edit import reference_map
+from services.oap_studio.design_edit import record_lifecycle, reference_map
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,8 @@ def source_record_inventory(studio: StudioProject) -> tuple[SourceRecord, ...]:
             RecordReference(reference, reference_kind(reference))
             for reference in sorted(incoming.get(record_id, ()))
         )
-        records.append(SourceRecord(table, record_id, category, tuple(sorted(set(owners))), refs))
+        lifecycle = record_lifecycle(design, table, record_id)
+        records.append(SourceRecord(table, record_id, f"{category} · {lifecycle}", tuple(sorted(set(owners))), refs))
 
     for oap_type in sorted(studio.project.types, key=lambda item: item.name):
         add("type", oap_type.name, f"OAP type · {len(oap_type.bindings)} article binding(s)")
