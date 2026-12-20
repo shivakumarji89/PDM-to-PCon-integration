@@ -87,6 +87,8 @@ def reference_map(design: OapDesign) -> dict[str, set[str]]:
         add(o.argument1, o.id)
     for co in design.createobjs.values():
         add(co.parent, co.id)
+        if co.pos_rot_mode == "DataDefined":
+            add(co.arg1, co.id)
     return refs
 
 
