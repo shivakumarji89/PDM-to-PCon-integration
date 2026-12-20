@@ -791,6 +791,7 @@ class DesignTab(StudioTab):
         v = ask("Action condition", [Field("condition", "Condition", default=self.design.actions[aid].condition)], self)
         if v is not None:
             de.set_action_condition(self.design, aid, v["condition"])
+            de.mark_customized(self.design, "action", aid)
             self._done()
 
     def _fill_actions(self) -> None:
