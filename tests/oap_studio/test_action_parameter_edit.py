@@ -257,3 +257,15 @@ def test_type_lifecycle_metadata_follows_rename_and_is_removed_on_delete():
     assert record_lifecycle(design, "type", "OAP_TABLE") == "standard"
     remove_type_references(design, "OAP_TABLE")
     assert record_lifecycle(design, "type", "OAP_TABLE") == "project-specific"
+
+
+def test_create_object_position_reference_prevents_object_deletion():
+    from services.oap_studio.design_edit import remove_object
+
+    design = OapDesign()
+    action = design.add_create_obj("create", parent="parent", art_spec_mode="Explicit",
+                                   package="::m::s", article="A1", pos_rot_mode="DataDefined",
+                                   arg1="self")
+    with pytest.raises(DesignError, match="still used by"):
+        remove_object(design, "OB_self")
+    assert action.id in design.actions
