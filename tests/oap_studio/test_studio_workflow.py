@@ -684,6 +684,15 @@ def test_source_record_inventory_projects_live_records_and_relationships():
     action_refs = [ref for record in by_table["action"] for ref in record.references]
     assert any(ref.relation == "interactor" for ref in action_refs)
 
+    # Generated child-table rows must expose their owning parent records too.
+    action_lists = [ref for record in by_table["actionlist"] for ref in record.references]
+    assert any(ref.relation.startswith("ACH_") for ref in action_lists)
+    property_rows = by_table.get("propeditprops", []) + by_table.get("propeditclasses", [])
+    if property_rows:
+        assert all(record.references for record in property_rows)
+        assert all(any(ref.relation.startswith("PE_") for ref in record.references)
+                   for record in property_rows)
+
     # Inventory is a projection only: asking for it cannot mutate the export model.
     from services.oap_studio.oap_tables import generate_tables
     assert generate_tables(project, design).files == generate_tables(studio.project, studio.design).files
