@@ -11,7 +11,7 @@ from typing import Callable
 from models.oap_studio.model import (AliasEntry, ArticleUid, Finding, SourceKind, VarCodeType, key_fields,
                                      uid_for)
 from models.oap_studio.studio import StudioProject
-from models.oap_studio.design import ImageSize, SymbolSize, SymbolType
+from models.oap_studio.design import SymbolSize, SymbolType
 from services.oap_studio import design_actions
 from services.oap_studio.naming import normalize_suffix
 from services.oap_studio import assets as asset_service
