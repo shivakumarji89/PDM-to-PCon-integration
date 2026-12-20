@@ -332,3 +332,14 @@ def move_choice_item(design: OapDesign, choice_id: str, index: int, delta: int) 
         raise DesignError(f"choice item {index + 1} does not exist")
     target = max(0, min(len(choice.items) - 1, index + delta))
     choice.items.insert(target, choice.items.pop(index))
+
+
+def edit_method_call_object(design: OapDesign, object_id: str, action_id: str) -> None:
+    """Change the method-call action behind an object without changing the object's identity."""
+    row = design.objects.get(object_id)
+    if row is None:
+        raise DesignError(f"object {object_id!r} is not defined")
+    action = design.actions.get(action_id)
+    if action is None or action.kind is not ActionKind.METHOD_CALL:
+        raise DesignError(f"{action_id!r} is not a defined MethodCall action")
+    design.objects[object_id] = replace(row, argument1=action_id)
