@@ -650,3 +650,32 @@ def test_input_fingerprint_changes_with_the_design_not_with_the_destination(sess
     assert generation.input_fingerprint(session.studio) == a
     session.studio.design.add_text("new")
     assert generation.input_fingerprint(session.studio) != a
+
+
+def test_source_record_inventory_projects_live_records_and_relationships():
+    from services.oap_studio.record_inventory import source_record_inventory
+
+    project, design = kitchen_sink()
+    studio = StudioProject(project, design)
+    records = source_record_inventory(studio)
+    by_table = {}
+    for record in records:
+        by_table.setdefault(record.table, []).append(record)
+
+    assert by_table["type"]
+    assert by_table["interactor"]
+    assert by_table["action"]
+    assert by_table["actionchoice"]
+    assert by_table["actionlist"]
+    assert by_table["object"]
+    assert by_table["text"]
+
+    # Interactor ownership and action assignment are derived from the same live registries.
+    owned = [record for record in by_table["interactor"] if record.owners]
+    assert owned
+    action_refs = [ref for record in by_table["action"] for ref in record.references]
+    assert any(ref.relation == "interactor" for ref in action_refs)
+
+    # Inventory is a projection only: asking for it cannot mutate the export model.
+    from services.oap_studio.oap_tables import generate_tables
+    assert generate_tables(project, design).files == generate_tables(studio.project, studio.design).files
