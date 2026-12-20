@@ -161,6 +161,7 @@ class DesignTab(StudioTab):
         self.live_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.live_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.live_table.itemSelectionChanged.connect(self._show_live_row_details)
+        self.live_table.cellDoubleClicked.connect(self._open_live_row_source)
         split.addWidget(self.live_table)
         details = QGroupBox("Selected row — values and references", page)
         details_layout = QVBoxLayout(details)
@@ -299,6 +300,30 @@ class DesignTab(StudioTab):
             f"{schema.filename}: {len(output.rows)} generated row(s). "
             f"{len(generated.issues)} table issue(s). Data is from the full validated native engine run.")
         self.live_row_details.setRowCount(0)
+
+    def _open_live_row_source(self, row: int, column: int) -> None:
+        """Open the canonical editor for a generated row when its source record is editable."""
+        stem = self.live_table_selector.currentData()
+        if not stem or row < 0 or row >= self.live_table.rowCount():
+            return
+        key_item = self.live_table.item(row, 0)
+        if key_item is None or not key_item.text():
+            self.live_table_status.setText(
+                "This generated row has no direct source-record key; edit its owning project or design record.")
+            return
+        record_id = key_item.text()
+        # Find the matching source inventory row by both table and ID. Some generated
+        # tables (for example ActionList) have a separate key that maps to an owner.
+        for inventory_row in range(self.source_record_table.rowCount()):
+            table_item = self.source_record_table.item(inventory_row, 0)
+            id_item = self.source_record_table.item(inventory_row, 1)
+            if (table_item is not None and id_item is not None and
+                    table_item.text() == stem and id_item.text() == record_id):
+                self._open_source_record(inventory_row, 1)
+                return
+        self.live_table_status.setText(
+            f"{record_id} in {SCHEMAS[stem].filename} is generated from project/source data "
+            "and has no direct Design editor in this workspace.")
 
     def _show_live_row_details(self) -> None:
         row = self.live_table.currentRow()
