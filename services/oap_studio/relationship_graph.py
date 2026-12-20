@@ -55,6 +55,9 @@ _REFERENCE_FIELDS = (
     ("metatype2type", "TypeID", "type", ("TypeID",), "metatype-type"),
     ("interactor", "Actions", "action", ("Action",), "interactor-action"),
     ("symboldisplay", "Interactor", "interactor", ("Interactor",), "symbol-display-owner"),
+    ("symboldisplay", "Offset", "numtripel", ("ID",), "symbol-offset"),
+    ("symboldisplay", "Direction", "numtripel", ("ID",), "symbol-direction"),
+    ("symboldisplay", "OrientationX", "numtripel", ("ID",), "symbol-orientation"),
     ("action", "Parameter", None, (), "action-parameter"),
     ("action", "Objects", "object", ("ID",), "action-object"),
     ("actionlist", "Actions", "action", ("Action",), "choice-action"),
@@ -66,6 +69,7 @@ _REFERENCE_FIELDS = (
     ("propedit2", "Properties", "propeditprops", ("ID",), "property-editor-properties"),
     ("propedit2", "Classes", "propeditclasses", ("ID",), "property-editor-classes"),
     ("createobj", "Parent", "object", ("ID",), "create-object-parent"),
+    ("createobj", "PosRotArg1", "object", ("ID",), "create-object-position-reference"),
     ("object", "Argument1", "action", ("Action",), "object-action"),
     ("message", "Argument", "text", ("ID",), "message-text"),
 )
