@@ -53,7 +53,7 @@ _REGISTRIES: dict[str, type] = {
     "messages": d.Message, "extmedia": d.ExtMedia, "objects": d.ObjectDef, "choices": d.Choice,
     "images": d.ImageSet,
 }
-_PLAIN = ("texts", "type_interactors", "language_modes", "extra_languages")
+_PLAIN = ("texts", "type_interactors", "language_modes", "extra_languages", "record_lifecycle")
 
 
 def design_to_dict(design: OapDesign) -> dict:
@@ -78,6 +78,11 @@ def design_from_dict(data: dict) -> OapDesign:
         design.type_interactors = {k: list(v) for k, v in data.get("type_interactors", {}).items()}
         design.language_modes = dict(data.get("language_modes", {}))
         design.extra_languages = list(data.get("extra_languages", []))
+        design.record_lifecycle = dict(data.get("record_lifecycle", {}))
+        invalid_lifecycle = {key: value for key, value in design.record_lifecycle.items()
+                             if value not in {"standard", "project-specific", "customized"}}
+        if invalid_lifecycle:
+            raise DesignFormatError(f"invalid record lifecycle values: {invalid_lifecycle}")
         design.existing_text_rows = [_load(d.TextRow, r) for r in data.get("existing_text_rows", [])]
     except DesignFormatError:
         raise
