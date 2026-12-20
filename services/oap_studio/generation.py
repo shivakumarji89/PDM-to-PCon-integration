@@ -139,7 +139,8 @@ def generate_package(studio: StudioProject, *, sources: dict | None = None, asse
     target = package_target(studio)
     step(0, "Validating project")
     # Reuse the exact validated table snapshot when the session supplies its still-current report.
-    # Callers without a cached report retain the safe full-validation behavior.\n    vr = validation_report or validate_studio(studio, sources=sources, assets_dir=assets_dir)
+    # Callers without a cached report retain the safe full-validation behavior.
+    vr = validation_report or validate_studio(studio, sources=sources, assets_dir=assets_dir)
     if not vr.can_generate:
         n = len(vr.blocking)
         return _fail("validation", f"Generation blocked by {n} validation error(s); nothing was written.", vr,
