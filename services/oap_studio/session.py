@@ -235,7 +235,11 @@ class StudioSession:
         self.touch()
 
     def _provision_type_design(self, studio: StudioProject, type_name: str) -> None:
-        """Create the reusable standard design scaffold for a type, without wiring actions yet."""
+        """Idempotently provision and link the standard type interaction scaffold.
+
+        Existing records are reused; custom interactor actions are preserved. The provisioner only
+        appends its own standard action when it is not already assigned.
+        """
         type_suffix = type_name[4:] if type_name.upper().startswith("OAP_") else type_name
         type_suffix = normalize_suffix(type_suffix).upper()
         standard = (
@@ -246,33 +250,41 @@ class StudioSession:
         )
         design = studio.design
         assigned = design.type_interactors.setdefault(type_name, [])
+        interactors = {}
         for suffix, symbol, size in standard:
             name = normalize_suffix(f"{type_suffix}_{suffix}", "IA_")
-            interactor = design.interactors.get("IA_" + name)
+            iid = "IA_" + name
+            interactor = design.interactors.get(iid)
             if interactor is None:
                 interactor = design_actions.build_interactor(design, name, symbol.value, size.value)
             if interactor.id not in assigned:
                 design.assign_interactor(type_name, interactor)
+            interactors[suffix] = interactor
 
-        # These are reusable, intentionally unlinked scaffolds. Later workflows
-        # will bind actual articles, properties, translations and image assets.
-        add_name = f"{type_suffix}_ADD"
-        delete_name = f"{type_suffix}_DELETE"
-        edit_name = f"{type_suffix}_EDIT"
-        material_name = f"{type_suffix}_MATERIAL"
-        if f"AC_CO_{add_name}" not in design.actions:
-            design.add_create_obj(add_name, parent="parent", art_spec_mode="Self")
-        if f"AC_DL_{delete_name}" not in design.actions:
-            design.add_delete_obj(delete_name, ("self",))
-        if f"AC_PE_{edit_name}" not in design.actions:
-            design.add_prop_edit(edit_name, f"{type_suffix}_EDIT_TITLE")
-        if f"AC_choice_{material_name}" not in design.actions:
-            design.add_choice(material_name, f"{type_suffix}_MATERIAL_TITLE")
+        # Provision standardized action records once, then link each to its matching interactor.
+        add_action_id = f"AC_CO_{type_suffix}_ADD"
+        delete_action_id = f"AC_DL_{type_suffix}_DELETE"
+        edit_action_id = f"AC_PE_{type_suffix}_EDIT"
+        material_action_id = f"AC_choice_{type_suffix}_MATERIAL"
+        if add_action_id not in design.actions:
+            design.add_create_obj(f"{type_suffix}_ADD", parent="parent", art_spec_mode="Self")
+        if delete_action_id not in design.actions:
+            design.add_delete_obj(f"{type_suffix}_DELETE", ("self",))
+        if edit_action_id not in design.actions:
+            design.add_prop_edit(f"{type_suffix}_EDIT", f"{type_suffix}_EDIT_TITLE")
+        if material_action_id not in design.actions:
+            design.add_choice(f"{type_suffix}_MATERIAL", f"{type_suffix}_MATERIAL_TITLE")
         design.add_text(f"{type_suffix}_EDIT_TITLE")
         design.add_text(f"{type_suffix}_MATERIAL_TITLE")
-        if f"IMG_{material_name}" not in design.images:
-            design.add_image_set(material_name, ImageSize("tile_medium"), studio.project.languages, (1, 2))
+        if f"IMG_{type_suffix}_MATERIAL" not in design.images:
+            design.add_image_set(f"{type_suffix}_MATERIAL", ImageSize("tile_medium"),
+                                 studio.project.languages, (1, 2))
 
+        for suffix, action_id in (("ADD", add_action_id), ("DELETE", delete_action_id),
+                                  ("EDIT", edit_action_id), ("MATERIAL", material_action_id)):
+            interactor = interactors[suffix]
+            if action_id not in interactor.actions:
+                interactor.actions.append(action_id)
     def rename_type(self, old: str, new: str) -> None:
         studio = self._need()
         new = new.strip()
