@@ -604,6 +604,7 @@ class DesignTab(StudioTab):
         self.action_table.setObjectName("actionTable")
         layout.addWidget(self.action_table, 1)
         self._set_context_menu(self.action_table, [("Edit parameter…", self.edit_action_parameter),
+                                                    ("Edit target objects…", self.edit_action_objects),
                                                     ("Edit condition…", self.edit_action_condition),
                                                     ("Delete action", self.delete_action)])
         row = ActionRow(page)
@@ -619,6 +620,25 @@ class DesignTab(StudioTab):
 
     def new_standalone_action(self, kind: ActionKind) -> None:
         if self._need_project() and self._create_action(kind) is not None:
+            self._done()
+
+    def edit_action_objects(self) -> None:
+        aid = selected_data(self.action_table)
+        action = self.design.actions.get(aid) if aid else None
+        if action is None:
+            show_error(self, "Select an action.")
+            return
+        if action.kind in {ActionKind.ACTION_CHOICE, ActionKind.CREATE_OBJ, ActionKind.DIM_CHANGE,
+                           ActionKind.MESSAGE, ActionKind.SHOW_MEDIA, ActionKind.NO_ACTION}:
+            show_error(self, f"{action.kind.value} does not support object targets.")
+            return
+        values = ask("Edit action target objects", [
+            Field("objects", "Object IDs (one per line)", "multiline", "\\n".join(action.objects))], self,
+            intro="Use existing object IDs such as OB_self, OB_parent, OB_top or a defined OB_ method-call object.")
+        if values is None:
+            return
+        objects = [line.strip() for line in values["objects"].splitlines() if line.strip()]
+        if guarded(self, lambda: de.edit_action_objects(self.design, aid, objects)):
             self._done()
 
     def edit_action_condition(self) -> None:
