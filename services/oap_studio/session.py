@@ -229,7 +229,7 @@ class StudioSession:
             raise SessionError("A type needs a name.")
         try:
             studio.project.add_type(name)
-            self._provision_type_design(studio, type_name)
+            self._provision_type_design(studio, name)
         except ValueError as exc:
             raise SessionError(str(exc)) from exc
         self.touch()
