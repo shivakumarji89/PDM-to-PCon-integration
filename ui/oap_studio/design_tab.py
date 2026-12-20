@@ -93,7 +93,8 @@ class DesignTab(StudioTab):
         self.ia_table = make_table(["Interactor", "Symbol", "Size", "Condition", "Types"], page, stretch_col=3)
         self.ia_table.setObjectName("interactorTable")
         self.ia_table.itemSelectionChanged.connect(self._fill_ia_detail)
-        self._set_context_menu(self.ia_table, [("Delete interactor", self.delete_interactor)])
+        self._set_context_menu(self.ia_table, [("Edit interactor…", self.edit_interactor),
+                                                  ("Delete interactor", self.delete_interactor)])
         ll.addWidget(self.ia_table, 1)
         row = ActionRow(left)
         row.addWidget(make_button("New interactor…", page, "primary", "", self.new_interactor, "iaNew"))
@@ -370,6 +371,29 @@ class DesignTab(StudioTab):
                                                            v["condition"], [v["action"]] if v["action"] else [])):
             self._done()
 
+    def edit_interactor(self) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            show_error(self, "Select an interactor.")
+            return
+        v = ask("Edit interactor", [
+            Field("symbol", "Symbol", "combo", ia.symbol_type.value,
+                  [(s.value, s.value) for s in SymbolType]),
+            Field("size", "Size", "combo", ia.symbol_size.value,
+                  [(s.value, s.value) for s in SymbolSize]),
+            Field("condition", "Condition", default=ia.condition),
+        ], self)
+        if v is None:
+            return
+        if guarded(self, lambda: self._apply_interactor_edit(ia, v)):
+            self._done()
+
+    @staticmethod
+    def _apply_interactor_edit(ia, values) -> None:
+        ia.symbol_type = SymbolType(values["symbol"])
+        ia.symbol_size = SymbolSize(values["size"])
+        ia.condition = values["condition"]
+
     def delete_interactor(self) -> None:
         ia = self.current_interactor()
         if ia is None:
@@ -557,6 +581,21 @@ class DesignTab(StudioTab):
     def new_standalone_action(self, kind: ActionKind) -> None:
         if self._need_project() and self._create_action(kind) is not None:
             self._done()
+
+    def edit_action_condition(self) -> None:
+        aid = selected_data(self.action_table)
+        action = self.design.actions.get(aid) if aid else None
+        if action is None:
+            show_error(self, "Select an action.")
+            return
+        v = ask("Edit action condition", [
+            Field("condition", "Condition", default=action.condition,
+                  help="OFML expression; leave empty to run unconditionally.")
+        ], self)
+        if v is None:
+            return
+        action.condition = v["condition"]
+        self._done()
 
     def delete_action(self) -> None:
         aid = selected_data(self.action_table)
