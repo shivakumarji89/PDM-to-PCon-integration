@@ -320,14 +320,24 @@ def test_ownership_conflict_resolution_and_alias_controls(page, monkeypatch):
 # ========================================================================================= design
 def seed_types(page, monkeypatch):
     seed_articles(page, monkeypatch)
-    script(monkeypatch, {"name": "T_Chair"}, {"name": "T_Desk"})
+    # The Metatype article has already provisioned OAP_Desk; rename that inferred type
+    # instead of creating a duplicate type with the same suffix.
+    script(monkeypatch, {"name": "T_Chair"})
     page.types_tab.new_type()
-    page.types_tab.new_type()
+    page.session.rename_type("OAP_Desk", "T_Desk")
     p = page.session.studio.project
     by_id = {a.source_id: a.uid for a in p.articles.values()}
     page.session.assign("T_Chair", by_id["CHAIR1"])
-    page.session.assign("T_Desk", by_id["MT_Desk"])
     page.refresh_all()
+
+
+def select_id(table, identifier):
+    for row in range(table.rowCount()):
+        item = table.item(row, 0)
+        if item is not None and item.text() == identifier:
+            table.selectRow(row)
+            return
+    raise AssertionError(f"{identifier!r} not found in {table.objectName()}")
 
 
 def select_first(table):
