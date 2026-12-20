@@ -16,8 +16,10 @@ class SubNavigationGroup(QWidget):
     """
 
     selected = Signal(int)
+    #: (parent index, nested index) - a nested list shown beneath one button while that button is checked
+    nested_selected = Signal(int, int)
 
-    def __init__(self, sections, parent: QWidget | None = None) -> None:
+    def __init__(self, sections, parent: QWidget | None = None, nested=None, indent: int = 56) -> None:
         super().__init__(parent)
         self.setObjectName("workflowSubNav")
         self.sections = tuple(sections)
@@ -25,7 +27,8 @@ class SubNavigationGroup(QWidget):
         self._group.setExclusive(True)
         self.buttons: list[QPushButton] = []
         col = QVBoxLayout(self)
-        col.setContentsMargins(56, 0, 8, theme.SPACE_2)
+        col.setContentsMargins(indent, 0, 8, theme.SPACE_2 if nested is None else 0)
+        self.nested_groups: dict[int, SubNavigationGroup] = {}
         col.setSpacing(2)
         for index, name in enumerate(self.sections):
             button = QPushButton(name, self)
@@ -46,6 +49,13 @@ class SubNavigationGroup(QWidget):
             self._group.addButton(button, index)
             col.addWidget(button)
             self.buttons.append(button)
+            if nested and index in nested:
+                inner = SubNavigationGroup(nested[index], self, indent=16)
+                inner.setObjectName("workflowSubNavNested")
+                inner.selected.connect(lambda idx, i=index: self.nested_selected.emit(i, idx))
+                inner.hide()
+                col.addWidget(inner)
+                self.nested_groups[index] = inner
         self.select(0)
 
     @property
@@ -56,5 +66,19 @@ class SubNavigationGroup(QWidget):
         if not 0 <= index < len(self.buttons):
             return
         self.buttons[index].setChecked(True)
+        self._sync_nested()
         if notify:
             self.selected.emit(index)
+
+    def set_active(self, active: bool) -> None:
+        """Show or clear the checked state (a group of an inactive stage must not claim an active child)."""
+        if not active:
+            self._group.setExclusive(False)
+            for button in self.buttons:
+                button.setChecked(False)
+            self._group.setExclusive(True)
+        self._sync_nested()
+
+    def _sync_nested(self) -> None:
+        for index, inner in self.nested_groups.items():
+            inner.setVisible(self.buttons[index].isChecked())

@@ -10,7 +10,8 @@ from ui.components.filter_bar import FilterBar
 from ui.components.workflow_layout import WorkflowHeader
 from ui.components.workflow_sections import WorkflowSection
 from ui.components.workflow_shell import WorkflowSidebar
-from ui.oap_studio.sections import OAP_SECTION_KEYS, OAP_SECTIONS
+from ui.oap_studio.sections import (OAP_SECTION_KEYS, OAP_SECTIONS, OAP_STAGE_CHILDREN, OAP_STAGE_KEYS, OAP_STAGES,
+                                    stage_of)
 from ui.pages.oap_studio_page import OapStudioPage
 from ui.pages.product_page import ProductPage
 
@@ -53,7 +54,7 @@ def test_oap_and_product_use_the_same_shell_components(window):
     assert type(page.header) is WorkflowHeader                      # the shared header class, no OAP subclass
     assert type(window._product_page.header) is WorkflowHeader
     assert len(window.findChildren(WorkflowSidebar)) == 1           # one sidebar serves both modules
-    assert window._sidebar.nav.rows().keys() == set(OAP_SECTION_KEYS)
+    assert window._sidebar.nav.rows().keys() == set(OAP_STAGE_KEYS)       # exactly three top-level stages
     assert len(window.findChildren(WorkflowHeader)) == len(
         {id(h) for h in window.findChildren(WorkflowHeader)})       # no OAP-private header duplicate
     assert [h for h in page.findChildren(WorkflowHeader)] == [page.header]
@@ -67,7 +68,7 @@ def test_sidebar_header_tips_and_footer_follow_the_selected_section(window):
         assert page.header.title_label.text() == section.title
         assert page.header.description_label.text() == section.heading
         assert window._sidebar.tips.text_label.text() == section.tip
-        assert window._sidebar.nav.rows()[section.step].state == "current"
+        assert window._sidebar.nav.rows()[stage_of(section.step)].state == "current"
         assert window._nav_footer.back_button.isEnabled() == (index > 0)
         assert window._nav_footer.continue_button.isEnabled() == (index < len(OAP_SECTIONS) - 1)
 
@@ -84,7 +85,7 @@ def test_footer_steps_through_sections_and_modules_leaves(window):
 
 def test_programmatic_tab_change_keeps_sidebar_in_sync(window):
     window._oap_studio_page.tabs.setCurrentIndex(3)
-    assert window._sidebar.nav.rows()["assets"].state == "current"
+    assert window._sidebar.nav.rows()["stage_design"].state == "current"
     assert window._oap_studio_page.header.title_label.text() == "Assets"
 
 
@@ -92,7 +93,7 @@ def test_switching_modules_back_and_forth_keeps_one_shell(window):
     page = window._oap_studio_page
     window._on_module_selected(WorkbenchModule.PRODUCT_STUDIO)
     assert window._stack.currentWidget() is not page
-    assert len(window._sidebar.nav.rows()) != len(OAP_SECTIONS) or "sources" not in window._sidebar.nav.rows()
+    assert "stage_source" not in window._sidebar.nav.rows()
     window._on_module_selected(WorkbenchModule.OAP_STUDIO)
     assert window._oap_studio_page is page and window._stack.currentWidget() is page
 
@@ -143,16 +144,79 @@ def test_design_subworkflow_uses_shared_left_sidebar(window):
     design = window._oap_studio_page.design_tab
     assert isinstance(design.sections, QStackedWidget)
     assert not hasattr(design, "section_nav")
-    subnav = window._sidebar.nav.subnav("design")
-    assert subnav is not None
-    assert [button.text() for button in subnav.buttons] == [
-        "Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects"
-    ]
+    group = window._sidebar.nav.subnav("stage_design")
+    inner = group.nested_groups[0]                                   # nested under the "Design" child
+    assert [b.text() for b in inner.buttons] == list(design.section_names)
     window._on_oap_sidebar_selected("design")
-    assert subnav.isVisible()
+    assert inner.isVisible()
     assert design.sections.currentIndex() == 0
-    subnav.buttons[3].click()
-    assert design.sections.currentIndex() == 3
-    assert subnav.selected_index == 3
+    inner.buttons[3].click()
+    assert design.sections.currentIndex() == 3 and inner.selected_index == 3
+    inner.buttons[6].click()                                          # Live OAP tables are reachable from the sidebar
+    assert design.sections.currentIndex() == 6
     design.sections.setCurrentIndex(5)
-    assert subnav.selected_index == 5
+    assert inner.selected_index == 5
+
+
+def test_three_stages_with_the_six_screens_as_children(window):
+    nav = window._sidebar.nav
+    assert [s.title for s in OAP_STAGES] == ["Source", "Design", "Validation and Generation"]
+    assert list(nav.rows()) == list(OAP_STAGE_KEYS)
+    titles = {s.step: s.title for s in OAP_SECTIONS}
+    assert [[b.text() for b in nav.subnav(stage).buttons] for stage in OAP_STAGE_KEYS] == [
+        ["Source articles", "Types"], ["Design", "Assets"], ["Validation", "Generation"]]
+    assert sum(len(c) for c in OAP_STAGE_CHILDREN.values()) == len(OAP_SECTION_KEYS) == 6
+    page = window._oap_studio_page
+    for stage, children in OAP_STAGE_CHILDREN.items():            # every child opens its existing screen
+        for index, key in enumerate(children):
+            nav.subnav(stage).buttons[index].click()
+            assert page.tabs.currentIndex() == OAP_SECTION_KEYS.index(key)
+            assert page.header.title_label.text() == titles[key]
+            assert nav.rows()[stage].state == "current"
+            assert nav.subnav(stage).selected_index == index
+            for other in OAP_STAGE_KEYS:                          # only the active stage claims an active child
+                if other != stage:
+                    assert nav.rows()[other].state != "current" and nav.subnav(other).selected_index == -1
+
+
+def test_stage_click_expands_collapses_and_keeps_the_project(window):
+    nav, page, session = window._sidebar.nav, window._oap_studio_page, window._oap_studio_page.session
+    studio = session.studio
+    window._on_oap_sidebar_selected("design")                    # remembered child of the Design stage
+    window._on_oap_sidebar_selected("types")
+    assert nav.subnav("stage_source").isVisible() and not nav.subnav("stage_design").isVisible()
+    nav.rows()["stage_source"]._activate()                       # click the active stage: collapse
+    assert not nav.subnav("stage_source").isVisible()
+    assert page.tabs.currentIndex() == OAP_SECTION_KEYS.index("types")      # screen unchanged
+    nav.rows()["stage_source"]._activate()
+    assert nav.subnav("stage_source").isVisible()
+    nav.rows()["stage_design"]._activate()                       # another stage: expands and opens its child
+    assert nav.subnav("stage_design").isVisible() and page.tabs.currentIndex() == OAP_SECTION_KEYS.index("design")
+    window._on_oap_sidebar_selected("assets")
+    nav.rows()["stage_validate"]._activate()
+    nav.rows()["stage_design"]._activate()                       # back: remembered child (Assets)
+    assert page.tabs.currentIndex() == OAP_SECTION_KEYS.index("assets")
+    assert page.session is session and session.studio is studio  # no new session or project
+
+
+def test_footer_steps_cross_stage_boundaries(window):
+    window._on_oap_sidebar_selected("types")
+    window._nav_footer.continue_button.click()
+    assert window._oap_studio_page.tabs.currentIndex() == OAP_SECTION_KEYS.index("design")
+    assert window._sidebar.nav.rows()["stage_design"].state == "current"
+    window._nav_footer.back_button.click()
+    assert window._sidebar.nav.rows()["stage_source"].state == "current"
+
+
+def test_reopened_project_keeps_three_stage_navigation(window, tmp_path):
+    page = window._oap_studio_page
+    page.session.save_as(tmp_path / "nav")
+    page.session.add_type("T_Nav")
+    page.session.save()
+    window._on_oap_sidebar_selected("validation")
+    page.session.open(page.session.path)
+    page.refresh_all()
+    window._on_oap_sidebar_selected("generation")
+    assert window._sidebar.nav.rows()["stage_validate"].state == "current"
+    assert window._sidebar.nav.subnav("stage_validate").selected_index == 1
+    assert [t.name for t in page.session.studio.project.types] == ["T_Nav"]

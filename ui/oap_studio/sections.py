@@ -30,3 +30,39 @@ OAP_SECTIONS: tuple[WorkflowSection, ...] = (
         "Generate the OAP 1.6 package after validation and inspect the generated output."),
 )
 OAP_SECTION_KEYS: tuple[str, ...] = tuple(s.step for s in OAP_SECTIONS)
+
+
+#: The three approved workflow stages shown in the sidebar; each lists the existing screens (``OAP_SECTIONS``
+#: keys) that are its child destinations. The screens themselves are unchanged.
+OAP_STAGES: tuple[WorkflowSection, ...] = (
+    WorkflowSection(
+        "stage_source", "Source", "Source articles and OAP types.",
+        "Select the source articles and define the OAP types.",
+        "Select the source articles, then check the OAP types mapped to them."),
+    WorkflowSection(
+        "stage_design", "Design", "Design records and assets.",
+        "Configure the OAP design and its assets.",
+        "Inspect and refine the OAP design, then prepare its assets."),
+    WorkflowSection(
+        "stage_validate", "Validation and Generation", "Validate and generate the package.",
+        "Validate the design and generate the OAP 1.6 package.",
+        "Resolve validation errors, then generate the package."),
+)
+OAP_STAGE_CHILDREN: dict[str, tuple[str, ...]] = {
+    "stage_source": ("sources", "types"),
+    "stage_design": ("design", "assets"),
+    "stage_validate": ("validation", "generation"),
+}
+OAP_STAGE_KEYS: tuple[str, ...] = tuple(s.step for s in OAP_STAGES)
+#: Design editors that live under the Design screen (names match ``DesignTab.section_names``).
+OAP_DESIGN_SECTIONS: tuple[str, ...] = (
+    "Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects",
+    "Live OAP tables", "Source record inventory")
+
+
+def stage_of(section: str) -> str:
+    return next(stage for stage, children in OAP_STAGE_CHILDREN.items() if section in children)
+
+
+def child_index(section: str) -> int:
+    return OAP_STAGE_CHILDREN[stage_of(section)].index(section)

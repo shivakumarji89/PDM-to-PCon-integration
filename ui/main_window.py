@@ -65,7 +65,8 @@ from ui.pages.metatype_repository_page import MetatypeRepositoryPage
 from ui.pages.metatype_creation_page import MetatypeCreationPage
 from ui.pages.module_home_page import ModuleHomePage
 from ui.pages.module_placeholder_page import ModulePlaceholderPage
-from ui.oap_studio.sections import OAP_SECTION_KEYS, OAP_SECTIONS
+from ui.oap_studio.sections import (OAP_DESIGN_SECTIONS, OAP_SECTION_KEYS, OAP_SECTIONS, OAP_STAGE_CHILDREN,
+                                    OAP_STAGES, child_index, stage_of)
 from ui.pages.oap_studio_page import OapStudioPage
 from core.file_operations import FileCommandController, ModuleFileOperations
 from ui.dialogs.unsaved_changes_dialog import ask_unsaved_changes
@@ -639,19 +640,25 @@ class MainWindow(QMainWindow):
         self._sidebar.set_static_module(
             module_title(module),
             next((item.description for item in MODULE_ITEMS if item.module == module), ""),
-            OAP_SECTIONS,
-            current_section,
+            OAP_STAGES,
+            stage_of(current_section),
         )
+        # Three stages; the six existing screens are their child destinations. The Design child also carries the
+        # Design editors as a nested list.
+        titles = {s.step: s.title for s in OAP_SECTIONS}
+        for stage, children in OAP_STAGE_CHILDREN.items():
+            nested = {children.index("design"): OAP_DESIGN_SECTIONS} if "design" in children else None
+            self._sidebar.set_static_subsections(
+                stage, tuple(titles[c] for c in children), nested=nested, collapsible=True)
+        self._select_oap_navigation(current_section)
         self._set_oap_sidebar_tip(current_section)
-        design_subnav = self._sidebar.set_static_subsections(
-            "design", ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects")
-        )
-        design_subnav.selected.connect(self._on_oap_design_subsection)
         if not getattr(self, "_oap_sidebar_connected", False):
-            self._sidebar.step_selected.connect(self._on_oap_sidebar_selected)
+            self._sidebar.step_selected.connect(self._on_oap_stage_clicked)
+            self._sidebar.subsection_selected.connect(self._on_oap_child_selected)
+            self._sidebar.nested_subsection_selected.connect(self._on_oap_design_nested)
             self._oap_studio_page.tabs.currentChanged.connect(self._on_oap_tab_changed)
             self._oap_studio_page.design_tab.sections.currentChanged.connect(
-                lambda index: self._sidebar.nav.set_subsection("design", index)
+                lambda index: self._sync_oap_design_nested(index)
             )
             self._oap_sidebar_connected = True
 
@@ -669,18 +676,50 @@ class MainWindow(QMainWindow):
         self._stack.setCurrentWidget(self._oap_studio_page)
         self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
 
+    def _select_oap_navigation(self, section: str) -> None:
+        """Highlight the stage and the child screen of ``section`` (the page and project are not touched)."""
+        stage = stage_of(section)
+        self._sidebar.set_static_selection(stage)
+        self._sidebar.nav.set_subsection(stage, child_index(section))
+        if section == "design" and self._oap_studio_page is not None:
+            self._sync_oap_design_nested(self._oap_studio_page.design_tab.sections.currentIndex())
+
+    def _sync_oap_design_nested(self, index: int) -> None:
+        group = self._sidebar.nav.subnav("stage_design")
+        inner = group.nested_groups.get(0) if group is not None else None
+        if inner is not None:
+            inner.select(index)
+
     def _on_oap_sidebar_selected(self, section: str) -> None:
-        """Route shared sidebar selection to the existing OAP content stack."""
+        """Open one of the six existing screens and move the three-stage navigation to it."""
         if self._oap_studio_page is None:
             return
         self._oap_studio_page.select_section(section)
-        self._sidebar.set_static_selection(section)
+        self._select_oap_navigation(section)
         self._set_oap_sidebar_tip(section)
         self._update_oap_nav(section)
 
-    def _on_oap_design_subsection(self, index: int) -> None:
-        """Open a Design editor from the nested shared sidebar navigation."""
+    def _current_oap_section(self) -> str:
+        return OAP_SECTION_KEYS[self._oap_studio_page.tabs.currentIndex()]
+
+    def _on_oap_stage_clicked(self, stage: str) -> None:
+        """A stage row expands/collapses its children; opening a different stage shows its remembered child."""
+        if self._oap_studio_page is None:
+            return
+        expanded = self._sidebar.nav.toggle_expanded(stage)
+        if expanded and stage != stage_of(self._current_oap_section()):
+            children = OAP_STAGE_CHILDREN[stage]
+            remembered = self._sidebar.nav._selected.get(stage, 0)
+            self._on_oap_sidebar_selected(children[min(remembered, len(children) - 1)])
+
+    def _on_oap_child_selected(self, stage: str, index: int) -> None:
+        if stage in OAP_STAGE_CHILDREN and self._oap_studio_page is not None:
+            self._on_oap_sidebar_selected(OAP_STAGE_CHILDREN[stage][index])
+
+    def _on_oap_design_nested(self, stage: str, parent: int, index: int) -> None:
+        """Open a Design editor from the nested list under the Design child."""
         if self._oap_studio_page is not None:
+            self._on_oap_sidebar_selected("design")
             self._oap_studio_page.design_tab.select_subsection(index)
 
     def _set_oap_sidebar_tip(self, section: str) -> None:
@@ -692,15 +731,11 @@ class MainWindow(QMainWindow):
         """Keep shared navigation in sync with programmatic OAP section changes."""
         keys = OAP_SECTION_KEYS
         if 0 <= index < len(keys) and self._active_module == WorkbenchModule.OAP_STUDIO:
-            self._sidebar.set_static_selection(keys[index])
+            self._select_oap_navigation(keys[index])
             self._set_oap_sidebar_tip(keys[index])
             self._update_oap_nav(keys[index])
             if self._oap_studio_page is not None:
                 self._oap_studio_page.select_section(keys[index])
-                if keys[index] == "design":
-                    self._sidebar.nav.set_subsection(
-                        "design", self._oap_studio_page.design_tab.sections.currentIndex()
-                    )
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
