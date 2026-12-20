@@ -416,6 +416,7 @@ class DesignTab(StudioTab):
         if v is None:
             return
         if guarded(self, lambda: self._apply_interactor_edit(ia, v)):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     @staticmethod
@@ -439,6 +440,7 @@ class DesignTab(StudioTab):
             return
         action = self._create_action(kind)
         if action is not None and guarded(self, lambda: de.add_action_to_interactor(self.design, ia, action)):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
         elif action is not None:
             self._done()
@@ -464,6 +466,7 @@ class DesignTab(StudioTab):
             return
         v = ask("Existing action", [Field("action", "Action", "combo", opts[0][1], opts)], self)
         if v and guarded(self, lambda: de.add_action_to_interactor(self.design, ia, v["action"])):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def remove_interactor_action(self) -> None:
@@ -472,6 +475,7 @@ class DesignTab(StudioTab):
             show_error(self, "Select an action of the interactor.")
             return
         if guarded(self, lambda: de.remove_action_from_interactor(ia, aid)):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def set_ia_condition(self) -> None:
