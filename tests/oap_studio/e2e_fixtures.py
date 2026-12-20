@@ -110,11 +110,12 @@ def project_with_design(session: StudioSession, tmp_path: Path, *, with_types=Tr
     s.new_project("Demo Project", "mk", "demo", ("en", "de"))
     s.save_as(tmp_path / "demo")
     ocd, mt = s.hub.ocd, s.hub.metatype
+    if with_types:
+        s.add_type("T_Chair")
+        s.add_type("T_Desk")
     added, _ = s.add_articles([pick(ocd, "MK", "DM", "CHAIR1"), pick(mt, "hmx", "layout", "MT_Desk")])
     if with_types:
         from models.oap_studio.model import SourceKind
-        s.add_type("T_Chair")
-        s.add_type("T_Desk")
         for uid in added:
             art = s.studio.project.articles[uid]
             s.assign("T_Chair" if art.source is SourceKind.OCD else "T_Desk", uid)
