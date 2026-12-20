@@ -908,6 +908,7 @@ class DesignTab(StudioTab):
                     raise DesignError("Choose an action or enter a name for a new no-action.")
                 aid = d.add_no_action(normalize_suffix(v["name"], "AC_NA_")).id
             d.add_choice_item(choice, aid, v["text"] or None, v["image"], v["condition"])
+            de.mark_customized(d, "actionlist", choice.list_id)
         if guarded(self, go):
             self._done()
 
