@@ -291,9 +291,7 @@ class StudioSession:
         if edit_action_id not in design.actions:
             design.add_no_action(f"{type_suffix}_EDIT")
         if material_action_id not in design.actions:
-            design.add_choice(f"{type_suffix}_MATERIAL", f"{type_suffix}_MATERIAL_TITLE")
-        design.add_text(f"{type_suffix}_EDIT_TITLE")
-        design.add_text(f"{type_suffix}_MATERIAL_TITLE")
+            design.add_choice(f"{type_suffix}_MATERIAL")
         action_ids = (("ADD", add_action_id), ("DELETE", delete_action_id),
                       ("EDIT", edit_action_id), ("MATERIAL", material_action_id))
         parameter_tables = {
@@ -319,8 +317,6 @@ class StudioSession:
             if action_id not in interactor.actions:
                 interactor.actions.append(action_id)
 
-        for text_id in (f"TXT_{type_suffix}_EDIT_TITLE", f"TXT_{type_suffix}_MATERIAL_TITLE"):
-            design_edit.mark_standard(design, "text", text_id)
     def rename_type(self, old: str, new: str) -> None:
         studio = self._need()
         new = new.strip()
