@@ -41,6 +41,16 @@ def mark_customized(design: OapDesign, table: str, record_id: str) -> None:
     set_record_lifecycle(design, table, record_id, "customized")
 
 
+def mark_standard(design: OapDesign, table: str, record_id: str) -> None:
+    """Provisioner labels a record standard only when the user has not customized it."""
+    if record_lifecycle(design, table, record_id) != "customized":
+        set_record_lifecycle(design, table, record_id, "standard")
+
+
+def is_customized(design: OapDesign, table: str, record_id: str) -> bool:
+    return record_lifecycle(design, table, record_id) == "customized"
+
+
 def reference_map(design: OapDesign) -> dict[str, set[str]]:
     """``element id -> {ids/places that refer to it}``."""
     refs: dict[str, set[str]] = {}
