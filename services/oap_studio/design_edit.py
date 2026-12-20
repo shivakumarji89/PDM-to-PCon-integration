@@ -17,6 +17,30 @@ _PARAM = {
 }
 
 
+LIFECYCLE_VALUES = frozenset({"standard", "project-specific", "customized"})
+
+
+def lifecycle_key(table: str, record_id: str) -> str:
+    return f"{table}:{record_id}"
+
+
+def record_lifecycle(design: OapDesign, table: str, record_id: str) -> str:
+    return design.record_lifecycle.get(lifecycle_key(table, record_id), "project-specific")
+
+
+def set_record_lifecycle(design: OapDesign, table: str, record_id: str, lifecycle: str) -> None:
+    if lifecycle not in LIFECYCLE_VALUES:
+        raise DesignError(f"record lifecycle must be one of {', '.join(sorted(LIFECYCLE_VALUES))}")
+    if not table or not record_id:
+        raise DesignError("A table and record ID are required.")
+    design.record_lifecycle[lifecycle_key(table, record_id)] = lifecycle
+
+
+def mark_customized(design: OapDesign, table: str, record_id: str) -> None:
+    """User edits take ownership of a record so later standard refreshes cannot overwrite it."""
+    set_record_lifecycle(design, table, record_id, "customized")
+
+
 def reference_map(design: OapDesign) -> dict[str, set[str]]:
     """``element id -> {ids/places that refer to it}``."""
     refs: dict[str, set[str]] = {}
