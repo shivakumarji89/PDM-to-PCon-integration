@@ -839,6 +839,8 @@ def test_source_inventory_parameter_record_opens_owning_action_editor(page, monk
 def test_live_oap_row_opens_its_canonical_source_editor(page, monkeypatch, tmp_path):
     complete_project(page, monkeypatch, tmp_path)
     tab = page.design_tab
+    page.session.validate()
+    tab._fill_live_table()
     tab._fill_source_records()
     action = next(a for a in page.session.studio.design.actions.values()
                   if a.kind.value == "CreateObj")
