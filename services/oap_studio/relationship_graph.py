@@ -126,15 +126,25 @@ def build_relationship_graph(outputs) -> RelationshipGraph:
                 target_table = "action" if category == "MethodCall" else None
             if target_table is None:
                 continue
-            target = indexes.get(target_table, {}).get((value,))
+            target_index = indexes.get(target_table, {})
+            target = target_index.get((value,))
             if target is not None:
                 edges.append(Relationship(source, target, field, kind))
+            elif target_index:
+                # Some OAP references address a parent ID whose target table has
+                # a compound key (for example ActionList ID + Position). Link
+                # every row sharing that parent ID rather than dropping the edge.
+                matches = [ref for key, ref in target_index.items() if key and key[0] == value]
+                if matches:
+                    edges.extend(Relationship(source, ref, field, kind) for ref in matches)
             # List-valued columns are semicolon/comma separated in native CSV rows.
-            elif field in {"Actions"}:
+            if field == "Actions":
                 for token in (part.strip() for part in value.replace(";", ",").split(",")):
-                    target = indexes.get(target_table, {}).get((token,))
+                    target = target_index.get((token,))
                     if target is not None:
-                        edges.append(Relationship(source, target, field, kind))
+                        edge = Relationship(source, target, field, kind)
+                        if edge not in edges:
+                            edges.append(edge)
 
     # Preserve deterministic order for stable UI rendering and tests.
     return RelationshipGraph(tuple(row_refs), tuple(sorted(set(edges))))
