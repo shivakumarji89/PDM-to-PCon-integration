@@ -184,8 +184,18 @@ class StudioSession:
         return out
 
     def add_articles(self, found: list[SourceArticle], resolved: bool = False) -> tuple[list[ArticleUid], list[str]]:
-        """Add source articles; the stored fingerprint is the full one (identity + label + properties)."""
+        """Atomically add source articles and any derived Metatype type scaffolds."""
         studio = self._need()
+        project_before, design_before = deepcopy(studio.project), deepcopy(studio.design)
+        try:
+            return self._add_articles_to_studio(studio, found, resolved)
+        except Exception:
+            studio.project, studio.design = project_before, design_before
+            raise
+
+    def _add_articles_to_studio(self, studio: StudioProject, found: list[SourceArticle],
+                                resolved: bool) -> tuple[list[ArticleUid], list[str]]:
+        """Internal mutation path; the public wrapper restores both aggregates on failure."""
         added, skipped = [], []
         for use in (found if resolved else self.resolve_full(found)):
             if uid_for(use.key) in studio.project.articles:
