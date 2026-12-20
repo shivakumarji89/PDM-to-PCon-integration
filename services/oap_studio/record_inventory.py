@@ -41,9 +41,18 @@ def source_record_inventory(studio: StudioProject) -> tuple[SourceRecord, ...]:
 
     records: list[SourceRecord] = []
 
+    def reference_kind(reference: str) -> str:
+        if ":" in reference:
+            return reference.partition(":")[0]
+        for prefix, kind in (("IA_", "interactor"), ("AC_", "action"), ("ACH_", "choice"),
+                             ("OB_", "object"), ("TXT_", "text"), ("IMG_", "image")):
+            if reference.startswith(prefix):
+                return kind
+        return "record"
+
     def add(table: str, record_id: str, category: str, owners=()) -> None:
         refs = tuple(
-            RecordReference(reference, reference.partition(":")[0])
+            RecordReference(reference, reference_kind(reference))
             for reference in sorted(incoming.get(record_id, ()))
         )
         records.append(SourceRecord(table, record_id, category, tuple(sorted(set(owners))), refs))
