@@ -189,8 +189,32 @@ class DesignTab(StudioTab):
             ["CSV table", "Record ID", "Record kind", "Owned by type", "Referenced by"],
             page, stretch_col=4)
         self.source_record_table.setObjectName("oapSourceRecordInventory")
+        self.source_record_table.cellDoubleClicked.connect(self._open_source_record)
         layout.addWidget(self.source_record_table, 1)
         self.sections.addWidget(page)
+
+    def _open_source_record(self, row: int, column: int) -> None:
+        """Open the existing editor for a selected source record; never create a shadow copy."""
+        item = self.source_record_table.item(row, 1)
+        table_item = self.source_record_table.item(row, 0)
+        if item is None or table_item is None:
+            return
+        table = table_item.text()
+        record_id = item.text()
+        routes = {
+            "interactor": "interactor", "action": "action", "actionchoice": "choice",
+            "object": "object", "text": "text", "image": "image",
+            "methodcall": "action", "propchange": "action", "propedit2": "action",
+            "createobj": "action", "dimchange": "action", "message": "action",
+            "extmedia": "action", "numtripel": "interactor",
+        }
+        kind = routes.get(table)
+        if kind and self.navigate((f"{kind}:{record_id}",)):
+            return
+        self.live_table_status.setText(
+            f"{record_id} belongs to {table}; inspect its generated row in Live OAP tables. "
+            "This record does not have a dedicated editor yet.")
+        self.sections.setCurrentIndex(self.section_names.index("Live OAP tables"))
 
     def _fill_source_records(self) -> None:
         if not self.session.is_open:
@@ -790,8 +814,9 @@ class DesignTab(StudioTab):
         self._fill_source_records()
 
     def navigate(self, where) -> bool:
-        pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table), "text": (3, self.text_table),
-                 "image": (4, self.image_table)}
+        pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table),
+                 "choice": (2, self.choice_table), "text": (3, self.text_table),
+                 "image": (4, self.image_table), "object": (5, self.object_table)}
         for w in where:
             kind, _, ident = w.partition(":")
             if kind in pages and ident:
