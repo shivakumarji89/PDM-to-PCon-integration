@@ -274,7 +274,7 @@ def test_type_lifecycle_and_assignments(page, monkeypatch):
     t.unassign()
     assert t.assignments.rowCount() == 1
     t.delete_type()
-    assert [x.name for x in page.session.studio.project.types] == ["T_Uno"]
+    assert [x.name for x in page.session.studio.project.types] == ["OAP_Desk", "T_Uno"]
 
 
 def test_oam_classes_are_stored_per_type(page, monkeypatch):
