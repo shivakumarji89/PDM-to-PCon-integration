@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QStackedWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, MethodCallRef, SymbolSize,
                                       SymbolType)
 from services.oap_studio import design_actions as da
 from services.oap_studio import design_edit as de
 from services.oap_studio.naming import normalize_suffix, suggest_suffix
+from services.oap_studio.oap_tables.schema import SCHEMAS, TABLE_ORDER
+from services.oap_studio.validator import ProjectValidator
+from services.oap_studio.oap_tables import generate_tables
 from ui.components.action_row import ActionRow
 from ui.components.workflow_styles import standard_layout
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
@@ -30,7 +33,7 @@ class DesignTab(StudioTab):
         # matching Product Studio. This page contains only the editor stack.
         self.sections = QStackedWidget(self)
         self.sections.setObjectName("designSections")
-        self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects")
+        self.section_names = ("Interactors", "Actions", "Choice lists", "Texts", "Image sets", "Objects", "Live OAP tables")
         root.addWidget(self.sections, 1)
         self._build_interactors()
         self._build_actions()
@@ -38,6 +41,7 @@ class DesignTab(StudioTab):
         self._build_texts()
         self._build_images()
         self._build_objects()
+        self._build_live_tables()
 
     def select_subsection(self, index: int) -> None:
         """Select the editor requested by the shared workflow sidebar."""
@@ -133,6 +137,87 @@ class DesignTab(StudioTab):
         split.setStretchFactor(1, 2)
         self.sections.addWidget(page)
 
+    def _build_live_tables(self) -> None:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        standard_layout(layout, "section")
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Generated OAP table", page))
+        self.live_table_selector = QComboBox(page)
+        self.live_table_selector.setObjectName("liveOapTableSelector")
+        for stem in TABLE_ORDER:
+            self.live_table_selector.addItem(SCHEMAS[stem].filename, stem)
+        self.live_table_selector.currentIndexChanged.connect(self._fill_live_table)
+        top.addWidget(self.live_table_selector, 1)
+        layout.addLayout(top)
+        self.live_table_status = QLabel("Select a table to inspect generated rows.", page)
+        self.live_table_status.setWordWrap(True)
+        layout.addWidget(self.live_table_status)
+        split = QSplitter(Qt.Orientation.Vertical, page)
+        self.live_table = QTableWidget(page)
+        self.live_table.setObjectName("liveOapTable")
+        self.live_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.live_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.live_table.itemSelectionChanged.connect(self._show_live_row_details)
+        split.addWidget(self.live_table)
+        details = QGroupBox("Selected row — values and references", page)
+        details_layout = QVBoxLayout(details)
+        self.live_row_details = QTableWidget(details)
+        self.live_row_details.setObjectName("liveOapRowDetails")
+        self.live_row_details.setColumnCount(2)
+        self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value"])
+        self.live_row_details.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        details_layout.addWidget(self.live_row_details)
+        split.addWidget(details)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 1)
+        layout.addWidget(split, 1)
+        self.sections.addWidget(page)
+
+    def _fill_live_table(self) -> None:
+        if not self.session.is_open:
+            self.live_table.setRowCount(0)
+            self.live_table_status.setText("Create or open a project to preview OAP tables.")
+            return
+        stem = self.live_table_selector.currentData()
+        if not stem:
+            return
+        report = ProjectValidator(self.session.studio.project).validate()
+        if not report.can_generate:
+            self.live_table.setRowCount(0)
+            self.live_row_details.setRowCount(0)
+            self.live_table_status.setText("Table preview is unavailable until project-level blocking issues are resolved. Review Validation.")
+            return
+        try:
+            generated = generate_tables(self.session.studio.project, self.design, report=report, strict=False)
+        except Exception as exc:
+            self.live_table.setRowCount(0)
+            self.live_table_status.setText(f"Table preview failed: {exc}")
+            return
+        output = generated.outputs[stem]
+        schema = SCHEMAS[stem]
+        self.live_table.clear()
+        self.live_table.setColumnCount(len(schema.columns))
+        self.live_table.setHorizontalHeaderLabels([column.name for column in schema.columns])
+        self.live_table.setRowCount(len(output.rows))
+        for row_index, values in enumerate(output.rows):
+            for column_index, value in enumerate(values):
+                self.live_table.setItem(row_index, column_index, QTableWidgetItem(str(value)))
+        self.live_table.resizeColumnsToContents()
+        self.live_table_status.setText(f"{schema.filename}: {len(output.rows)} generated row(s). Preview and export use the same native CSV engine.")
+        self.live_row_details.setRowCount(0)
+
+    def _show_live_row_details(self) -> None:
+        row = self.live_table.currentRow()
+        if row < 0:
+            self.live_row_details.setRowCount(0)
+            return
+        schema = SCHEMAS[self.live_table_selector.currentData()]
+        self.live_row_details.setRowCount(len(schema.columns))
+        for index, column in enumerate(schema.columns):
+            value = self.live_table.item(row, index)
+            self.live_row_details.setItem(index, 0, QTableWidgetItem(column.name))
+            self.live_row_details.setItem(index, 1, QTableWidgetItem(value.text() if value else ""))
     def current_interactor(self):
         iid = selected_data(self.ia_table)
         return self.design.interactors.get(iid) if (iid and self.session.is_open) else None
@@ -640,6 +725,7 @@ class DesignTab(StudioTab):
         self._fill_texts()
         self._fill_images()
         self._fill_objects()
+        self._fill_live_table()
 
     def navigate(self, where) -> bool:
         pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table), "text": (3, self.text_table),
