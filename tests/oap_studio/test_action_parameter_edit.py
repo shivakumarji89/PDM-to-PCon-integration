@@ -209,3 +209,27 @@ def test_edit_message_can_switch_between_text_and_method_call_safely():
     edit_action_parameter(design, action.id, {"arg_type": "Text", "argument": text_id})
     assert design.messages[message_id].arg_type == "Text"
     assert design.messages[message_id].argument == text_id
+
+
+def test_edit_action_objects_validates_targets_and_marks_action_customized():
+    from services.oap_studio.design_edit import edit_action_objects, record_lifecycle, set_record_lifecycle
+
+    design = OapDesign()
+    action = design.add_select_obj("select", "self")
+    set_record_lifecycle(design, "action", action.id, "standard")
+    edit_action_objects(design, action.id, ["parent", "top"])
+    assert action.objects == ("OB_parent", "OB_top")
+    assert record_lifecycle(design, "action", action.id) == "customized"
+
+    with pytest.raises(DesignError, match="not defined"):
+        edit_action_objects(design, action.id, ["missing"])
+    assert action.objects == ("OB_parent", "OB_top")
+
+
+def test_edit_action_objects_refuses_action_kinds_without_object_targets():
+    from services.oap_studio.design_edit import edit_action_objects
+
+    design = OapDesign()
+    action = design.add_no_action("nothing")
+    with pytest.raises(DesignError, match="does not support"):
+        edit_action_objects(design, action.id, ["self"])
