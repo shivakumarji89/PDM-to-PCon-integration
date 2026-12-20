@@ -246,10 +246,6 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
         ActionKind.DIM_CHANGE: "dimchange", ActionKind.MESSAGE: "message",
         ActionKind.ACTION_CHOICE: "actionchoice", ActionKind.METHOD_CALL: "methodcall",
     }
-    mark_customized(design, "action", aid)
-    parameter_table = parameter_tables.get(action.kind)
-    if parameter_table:
-        mark_customized(design, parameter_table, action.parameter)
     if action.kind is ActionKind.PROP_CHANGE:
         row = design.propchanges[action.parameter]
         design.propchanges[action.parameter] = replace(row, property=v["property"], value=v["value"])
@@ -324,7 +320,10 @@ def edit_action_parameter(design: OapDesign, aid: str, values: dict) -> None:
         row.title, row.props, row.classes = title, props, classes
     else:
         raise DesignError(f"{action.kind.value} parameters are not editable through this editor yet")
-
+    mark_customized(design, "action", aid)
+    parameter_table = parameter_tables.get(action.kind)
+    if parameter_table:
+        mark_customized(design, parameter_table, action.parameter)
 
 
 def edit_choice(design: OapDesign, choice_id: str, *, title: str, view_type: str, argument: str) -> None:
