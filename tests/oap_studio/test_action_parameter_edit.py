@@ -193,3 +193,19 @@ def test_deleting_parameter_record_cleans_its_lifecycle_metadata():
     remove_action(design, action.id)
     assert record_lifecycle(design, "action", action.id) == "project-specific"
     assert record_lifecycle(design, "propchange", action.parameter) == "project-specific"
+
+
+def test_edit_message_can_switch_between_text_and_method_call_safely():
+    design = OapDesign()
+    text_id = design.add_text("message", {"en": "Hello"})
+    message_id = design.add_message("notice", "Text", text_id)
+    action = design.add_message_action("notice", message_id)
+    method = design.method_call("::hmx::Desk", "notify", basename="Desk")
+
+    edit_action_parameter(design, action.id, {"arg_type": "Method", "argument": method.action_id})
+    assert design.messages[message_id].arg_type == "Method"
+    assert design.messages[message_id].argument == method.action_id
+
+    edit_action_parameter(design, action.id, {"arg_type": "Text", "argument": text_id})
+    assert design.messages[message_id].arg_type == "Text"
+    assert design.messages[message_id].argument == text_id
