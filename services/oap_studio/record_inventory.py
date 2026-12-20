@@ -67,7 +67,8 @@ def source_record_inventory(studio: StudioProject) -> tuple[SourceRecord, ...]:
     for record_id in sorted(design.choices):
         add("actionchoice", record_id, "Choice")
         choice = design.choices[record_id]
-        add("actionlist", choice.list_id, "Choice action list")
+        if choice.items:
+            add("actionlist", choice.list_id, "Choice action list")
     for record_id in sorted(design.numtripels):
         add("numtripel", record_id, "Number triple")
     for record_id in sorted(design.propchanges):
