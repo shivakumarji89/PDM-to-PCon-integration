@@ -709,3 +709,19 @@ def test_validation_snapshot_fingerprint_changes_when_an_imported_image_changes(
     asset_path = session.assets_dir / entry.path
     write_png(asset_path, 48, 48, color_type=6)
     assert session._validation_fingerprint(session.studio) != before
+
+
+def test_reprovisioning_preserves_customized_empty_material_choice(session):
+    session.add_type("OAP_DeskCustom")
+    design = session.studio.design
+    action = design.actions["AC_choice_DESKCUSTOM_MATERIAL"]
+    choice = design.choices[action.parameter]
+    de.remove_choice_item(design, choice.id, 0)
+    de.mark_customized(design, "actionchoice", choice.id)
+    de.mark_customized(design, "actionlist", choice.list_id)
+
+    session._provision_type_design(session.studio, "OAP_DeskCustom")
+
+    assert choice.items == []
+    assert de.record_lifecycle(design, "actionchoice", choice.id) == "customized"
+    assert de.record_lifecycle(design, "actionlist", choice.list_id) == "customized"
