@@ -64,3 +64,31 @@ def test_relationship_graph_keeps_unresolved_free_form_values_unlinked():
     interactor = graph.find("interactor", ("IA_UNKNOWN",))
     assert interactor is not None
     assert graph.outgoing(interactor) == ()
+
+
+def test_relationship_graph_splits_all_list_valued_reference_columns():
+    outputs = _tables(
+        type=[("OAP_DESK", "", "", "", "", "IA_ONE,IA_TWO")],
+        interactor=[
+            ("IA_ONE", "", "", "AC_ONE", "Add", "Small"),
+            ("IA_TWO", "", "", "AC_TWO", "Add", "Small"),
+        ],
+        action=[
+            ("AC_ONE", "", "SelectObj", "", "OB_self,OB_parent"),
+            ("AC_TWO", "", "SelectObj", "", "OB_top"),
+        ],
+        object=[
+            ("OB_self", "Self", "", "", ""),
+            ("OB_parent", "ParentArticle", "", "", ""),
+            ("OB_top", "TopArticle", "", "", ""),
+        ],
+    )
+    graph = build_relationship_graph(outputs)
+    type_row = graph.find("type", ("OAP_DESK",))
+    first_interactor = graph.find("interactor", ("IA_ONE",))
+    second_interactor = graph.find("interactor", ("IA_TWO",))
+    first_action = graph.find("action", ("AC_ONE",))
+    assert type_row is not None and first_interactor is not None and second_interactor is not None
+    assert first_action is not None
+    assert {edge.target for edge in graph.outgoing(type_row)} == {first_interactor, second_interactor}
+    assert len(graph.outgoing(first_action)) == 2
