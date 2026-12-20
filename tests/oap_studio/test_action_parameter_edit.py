@@ -152,3 +152,32 @@ def test_edit_method_call_object_rejects_non_method_action_without_mutation():
     with pytest.raises(DesignError, match="not a defined MethodCall"):
         edit_method_call_object(design, object_id, ordinary.id)
     assert design.objects[object_id].argument1 == method.action_id
+
+
+def test_record_lifecycle_persists_and_manual_edit_marks_record_customized(tmp_path):
+    from services.oap_studio.design_edit import record_lifecycle, set_record_lifecycle
+    from services.oap_studio import studio_store
+
+    studio = studio_store.new_project("Lifecycle")
+    action = studio.design.add_prop_change("width", "Width", "1200")
+    set_record_lifecycle(studio.design, "action", action.id, "standard")
+    set_record_lifecycle(studio.design, "propchange", action.parameter, "standard")
+    assert record_lifecycle(studio.design, "action", action.id) == "standard"
+
+    edit_action_parameter(studio.design, action.id, {"property": "Width", "value": "1400"})
+    assert record_lifecycle(studio.design, "action", action.id) == "customized"
+    assert record_lifecycle(studio.design, "propchange", action.parameter) == "customized"
+
+    path = tmp_path / "lifecycle.oapstudio"
+    studio_store.save(studio, path)
+    reopened = studio_store.load(path)
+    assert record_lifecycle(reopened.design, "action", action.id) == "customized"
+    assert record_lifecycle(reopened.design, "propchange", action.parameter) == "customized"
+
+
+def test_record_lifecycle_rejects_unknown_values():
+    from services.oap_studio.design_edit import set_record_lifecycle
+
+    design = OapDesign()
+    with pytest.raises(DesignError, match="record lifecycle"):
+        set_record_lifecycle(design, "action", "AC_test", "protected")
