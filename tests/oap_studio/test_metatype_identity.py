@@ -73,3 +73,13 @@ def test_two_metatype_articles_get_two_rows(tmp_path):
         s.assign("T_A", uid)
     from services.oap_studio.oap_tables import engine  # noqa: F401  (engine import proves no UI dependency)
     assert {s.studio.project.articles[u].source_id for u in added} == {"MT_Desk", "MT_Panel"}
+
+
+def test_metatype_article_reuses_one_existing_type_with_matching_suffix(tmp_path):
+    s = make_session(tmp_path, ocd=False, metatype=True)
+    s.new_project("Existing type")
+    s.add_type("T_Desk")
+    added, _ = s.add_articles([pick(s.hub.metatype, "hmx", "layout", "MT_Desk")])
+    assert [item.name for item in s.studio.project.types] == ["T_Desk"]
+    assert [binding.article for binding in s.studio.project.types[0].bindings] == added
+    assert "IA_DESK_ADD" in s.studio.design.interactors
