@@ -12,6 +12,7 @@ from services.oap_studio import design_edit as de
 from services.oap_studio.naming import normalize_suffix, suggest_suffix
 from services.oap_studio.oap_tables.schema import SCHEMAS, TABLE_ORDER
 from services.oap_studio.validator import ProjectValidator
+from services.oap_studio.studio_validation import validate_studio
 from services.oap_studio.oap_tables import generate_tables
 from ui.components.action_row import ActionRow
 from ui.components.workflow_styles import standard_layout
@@ -293,9 +294,26 @@ class DesignTab(StudioTab):
         if not stem:
             return
         try:
-            # Use the complete Studio validation result, which builds tables with the same connected
-            # source adapters and OAM resolver as Validation and Generation.
-            report = self.session.last_validation or self.session.validate()
+            # A preview must not mark the project as formally validated. Reuse the
+            # session's report only when Validation has actually been run; otherwise
+            # build a private preview snapshot from the same validator and adapters.
+            report = self.session.last_validation
+            if report is None:
+                source_key = (id(self.session.hub.snapshot),
+                              tuple(sorted((kind.value, id(source))
+                                           for kind, source in self.session.hub.sources.items())))
+                preview_key = (self.session._validation_fingerprint(self.session.studio), source_key)
+                if self._preview_report is None or self._preview_key != preview_key:
+                    self._preview_report = validate_studio(
+                        self.session.studio, sources=self.session.hub.sources, assets_dir=self.session.assets_dir)
+                    self._preview_key = preview_key
+                report = self._preview_report
+            else:
+                self._preview_report = report
+                self._preview_key = (self.session._validation_fingerprint(self.session.studio),
+                                     (id(self.session.hub.snapshot),
+                                      tuple(sorted((kind.value, id(source))
+                                                   for kind, source in self.session.hub.sources.items()))))
             generated = report.tables
             if generated is None:
                 self.live_table.setRowCount(0)
