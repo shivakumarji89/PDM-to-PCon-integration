@@ -6,6 +6,7 @@ results. It never opens a PDM connection and never writes to a source.
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 from typing import Callable
 
 from models.oap_studio.model import (AliasEntry, ArticleUid, Finding, SourceKind, VarCodeType, key_fields,
@@ -55,6 +56,18 @@ class StudioSession:
         self.dirty = True
         self.last_validation = None
         self._last_validation_fingerprint = ""
+
+    def _validation_fingerprint(self, studio: StudioProject) -> str:
+        """Fingerprint project data plus actual image bytes, not only their saved registry hashes."""
+        digest = hashlib.sha256(input_fingerprint(studio).encode("utf-8"))
+        for key, entry in sorted(studio.assets.items()):
+            digest.update(repr(key).encode("utf-8"))
+            try:
+                path = asset_service.asset_path(entry, self.assets_dir)
+                digest.update(path.read_bytes())
+            except (OSError, asset_service.AssetError):
+                digest.update(b"<missing-or-unreadable>")
+        return digest.hexdigest()
 
     @property
     def assets_dir(self) -> Path | None:
@@ -435,12 +448,12 @@ class StudioSession:
         studio = self._need()
         self.last_validation = validate_studio(studio, sources=self.hub.sources, assets_dir=self.assets_dir,
                                                progress=progress)
-        self._last_validation_fingerprint = input_fingerprint(studio)
+        self._last_validation_fingerprint = self._validation_fingerprint(studio)
         return self.last_validation
 
     def generate(self, overwrite: bool = False, progress: Callable[[int, int, str], None] | None = None) -> GenerationReport:
         studio = self._need()
-        current_fingerprint = input_fingerprint(studio)
+        current_fingerprint = self._validation_fingerprint(studio)
         cached_report = self.last_validation if self._last_validation_fingerprint == current_fingerprint else None
         self.last_generation = generate_package(studio, sources=self.hub.sources, assets_dir=self.assets_dir,
                                                 overwrite=overwrite, progress=progress,
