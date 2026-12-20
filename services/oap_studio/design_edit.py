@@ -188,6 +188,7 @@ def unassign_interactor(design: OapDesign, type_name: str, iid: str) -> None:
     ids.remove(iid)
     if not ids:
         design.type_interactors.pop(type_name, None)
+    mark_customized(design, "type", type_name)
 
 
 def move_interactor(design: OapDesign, type_name: str, iid: str, delta: int) -> None:
@@ -195,6 +196,7 @@ def move_interactor(design: OapDesign, type_name: str, iid: str, delta: int) -> 
     i = ids.index(iid)
     j = max(0, min(len(ids) - 1, i + delta))
     ids.insert(j, ids.pop(i))
+    mark_customized(design, "type", type_name)
 
 
 def add_action_to_interactor(design: OapDesign, ia: Interactor, action: Action | str) -> None:
@@ -204,12 +206,15 @@ def add_action_to_interactor(design: OapDesign, ia: Interactor, action: Action |
     if aid in ia.actions:
         raise DesignError(f"{aid} is already an action of {ia.id}")
     ia.actions.append(aid)
+    mark_customized(design, "interactor", ia.id)
 
 
-def remove_action_from_interactor(ia: Interactor, aid: str) -> None:
+def remove_action_from_interactor(ia: Interactor, aid: str, design: OapDesign | None = None) -> None:
     if aid not in ia.actions:
         raise DesignError(f"{aid} is not an action of {ia.id}")
     ia.actions.remove(aid)
+    if design is not None:
+        mark_customized(design, "interactor", ia.id)
 
 
 def remove_choice_item(design: OapDesign, choice_id: str, index: int) -> None:
@@ -219,12 +224,18 @@ def remove_choice_item(design: OapDesign, choice_id: str, index: int) -> None:
         design.record_lifecycle.pop(lifecycle_key("actionlist", choice.list_id), None)
 
 
-def set_interactor_condition(ia: Interactor, condition: str) -> None:
+def set_interactor_condition(ia: Interactor, condition: str, design: OapDesign | None = None) -> None:
     ia.condition = condition
+    if design is not None:
+        mark_customized(design, "interactor", ia.id)
 
 
 def set_action_condition(design: OapDesign, aid: str, condition: str) -> None:
-    design.actions[aid].condition = condition
+    action = design.actions.get(aid)
+    if action is None:
+        raise DesignError(f"action {aid!r} is not defined")
+    action.condition = condition
+    mark_customized(design, "action", aid)
 
 
 def remove_type_references(design: OapDesign, type_name: str) -> None:

@@ -175,6 +175,7 @@ class DesignTab(StudioTab):
         self.live_row_details.setColumnCount(3)
         self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value", "Resolved relationship"])
         self.live_row_details.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.live_row_details.cellDoubleClicked.connect(self._open_live_relationship)
         details_layout.addWidget(self.live_row_details)
         split.addWidget(details)
         split.setStretchFactor(0, 3)
@@ -380,7 +381,8 @@ class DesignTab(StudioTab):
         schema = SCHEMAS[stem]
         self.live_row_details.setColumnCount(3)
         self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value", "Resolved relationship"])
-        self.live_row_details.setRowCount(len(schema.columns))
+        self.live_row_details.setRowCount(len(schema.columns) + 2)
+        self._live_detail_targets = {}
         graph = getattr(self, "_live_relationships", None)
         row_ref = next((ref for ref in graph.rows if ref.table == stem and ref.row == row), None) if graph else None
         outgoing = graph.outgoing(row_ref) if graph and row_ref else ()
@@ -392,18 +394,45 @@ class DesignTab(StudioTab):
             if row_ref:
                 for edge in outgoing:
                     if edge.field == column.name:
+                        self._live_detail_targets.setdefault(index, []).append(edge.target)
                         resolved.append(
                             f"→ {SCHEMAS[edge.target.table].filename} · row {edge.target.row + 1} "
                             f"· {edge.target.key[0]} ({edge.kind})")
                 if index == 0:
                     for edge in incoming:
+                        self._live_detail_targets.setdefault(index, []).append(edge.source)
                         resolved.append(
                             f"← {SCHEMAS[edge.source.table].filename} · row {edge.source.row + 1} "
                             f"· {edge.source.key[0]} via {edge.field} ({edge.kind})")
             self.live_row_details.setItem(index, 0, QTableWidgetItem(column.name))
             self.live_row_details.setItem(index, 1, QTableWidgetItem(value))
             self.live_row_details.setItem(index, 2, QTableWidgetItem("; ".join(resolved)))
+        from services.oap_studio.record_inventory import trace_generated_row
+        trace = trace_generated_row(self.session.studio, stem, tuple(c.name for c in schema.columns),
+                                    tuple(self.live_table.item(row, i).text() if self.live_table.item(row, i) else ""
+                                          for i in range(len(schema.columns))))
+        base = len(schema.columns)
+        self.live_row_details.setItem(base, 0, QTableWidgetItem("Record lifecycle"))
+        self.live_row_details.setItem(base, 1, QTableWidgetItem(trace.lifecycle))
+        self.live_row_details.setItem(base + 1, 0, QTableWidgetItem("Source trace"))
+        self.live_row_details.setItem(base + 1, 1, QTableWidgetItem(trace.origin))
+        self.live_row_details.setItem(base, 2, QTableWidgetItem(""))
+        self.live_row_details.setItem(base + 1, 2, QTableWidgetItem(""))
         self.live_row_details.resizeColumnsToContents()
+
+    def _open_live_relationship(self, row: int, column: int) -> None:
+        """Jump to the related generated row (outgoing reference, or first incoming referrer on the key field)."""
+        targets = getattr(self, "_live_detail_targets", {}).get(row)
+        if column != 2 or not targets:
+            return
+        target = targets[0]
+        index = self.live_table_selector.findData(target.table)
+        if index < 0:
+            return
+        self.live_table_selector.setCurrentIndex(index)         # refills from the same validated snapshot
+        if 0 <= target.row < self.live_table.rowCount():
+            self.live_table.selectRow(target.row)
+            self.live_table.scrollToItem(self.live_table.item(target.row, 0))
 
     def current_interactor(self):
         iid = selected_data(self.ia_table)
@@ -495,7 +524,7 @@ class DesignTab(StudioTab):
         if ia is None or not aid:
             show_error(self, "Select an action of the interactor.")
             return
-        if guarded(self, lambda: de.remove_action_from_interactor(ia, aid)):
+        if guarded(self, lambda: de.remove_action_from_interactor(ia, aid, self.design)):
             de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
@@ -506,7 +535,7 @@ class DesignTab(StudioTab):
             return
         v = ask("Interactor condition", [Field("condition", "Condition", default=ia.condition)], self)
         if v is not None:
-            de.set_interactor_condition(ia, v["condition"])
+            de.set_interactor_condition(ia, v["condition"], self.design)
             de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 

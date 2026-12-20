@@ -61,6 +61,9 @@ class StudioSession:
     def _validation_fingerprint(self, studio: StudioProject) -> str:
         """Fingerprint project data plus actual image bytes, not only their saved registry hashes."""
         digest = hashlib.sha256(input_fingerprint(studio).encode("utf-8"))
+        # The loaded source state also decides the tables; a re-listed/replaced source must not reuse a stale report.
+        digest.update(repr((id(self.hub.snapshot),
+                            tuple(sorted((kind.value, id(src)) for kind, src in self.hub.sources.items())))).encode("utf-8"))
         for key, entry in sorted(studio.assets.items()):
             digest.update(repr(key).encode("utf-8"))
             try:
