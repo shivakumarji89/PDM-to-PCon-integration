@@ -670,9 +670,9 @@ class DesignTab(StudioTab):
             values = ask("Edit property editor", [
                 Field("title", "Title text ID", default=row.title),
                 Field("props", "Properties (one per line)", "multiline",
-                      "\\n".join(p.property for p in row.props)),
+                      "\n".join(p.property for p in row.props)),
                 Field("classes", "Property classes (one per line)", "multiline",
-                      "\\n".join(item.prop_class for item in row.classes))], self)
+                      "\n".join(item.prop_class for item in row.classes))], self)
             if values is not None:
                 values["props"] = [(line.strip(), "", "None") for line in values["props"].splitlines() if line.strip()]
                 values["classes"] = [(line.strip(), "", "None") for line in values["classes"].splitlines() if line.strip()]
