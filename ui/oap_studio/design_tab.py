@@ -282,6 +282,7 @@ class DesignTab(StudioTab):
             self.live_table_status.setText(f"Table preview failed: {exc}")
             return
         self._live_generated = generated
+        self._live_relationships = report.relationships
         self._live_id_index = {}
         for target_stem, target_output in generated.outputs.items():
             for target_row, target_values in enumerate(target_output.rows):
@@ -336,24 +337,30 @@ class DesignTab(StudioTab):
         self.live_row_details.setColumnCount(3)
         self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value", "Resolved relationship"])
         self.live_row_details.setRowCount(len(schema.columns))
+        graph = getattr(self, "_live_relationships", None)
+        row_ref = next((ref for ref in graph.rows if ref.table == stem and ref.row == row), None) if graph else None
+        outgoing = graph.outgoing(row_ref) if graph and row_ref else ()
+        incoming = graph.incoming(row_ref) if graph and row_ref else ()
         for index, column in enumerate(schema.columns):
             value_item = self.live_table.item(row, index)
             value = value_item.text() if value_item else ""
             resolved = []
-            # Only resolve values that can represent OAP references; exact ID matching avoids guessing.
-            if value and column.name.casefold() in {
-                "interactors", "interactor", "actions", "action", "parameter", "objects", "parent", "title",
-                "listid", "typeid", "textid", "imageid", "argument", "article", "properties", "classes",
-            }:
-                for token in (part.strip() for part in value.split(",")):
-                    for target_stem, target_row in self._live_id_index.get(token, []):
-                        target_schema = SCHEMAS[target_stem]
-                        target_id = self._live_generated.outputs[target_stem].rows[target_row][0]
-                        resolved.append(f"{target_schema.filename} · row {target_row + 1} · {target_id}")
+            if row_ref:
+                for edge in outgoing:
+                    if edge.field == column.name:
+                        resolved.append(
+                            f"→ {SCHEMAS[edge.target.table].filename} · row {edge.target.row + 1} "
+                            f"· {edge.target.key[0]} ({edge.kind})")
+                for edge in incoming:
+                    if edge.field == column.name:
+                        resolved.append(
+                            f"← {SCHEMAS[edge.source.table].filename} · row {edge.source.row + 1} "
+                            f"· {edge.source.key[0]} ({edge.kind})")
             self.live_row_details.setItem(index, 0, QTableWidgetItem(column.name))
             self.live_row_details.setItem(index, 1, QTableWidgetItem(value))
             self.live_row_details.setItem(index, 2, QTableWidgetItem("; ".join(resolved)))
         self.live_row_details.resizeColumnsToContents()
+
     def current_interactor(self):
         iid = selected_data(self.ia_table)
         return self.design.interactors.get(iid) if (iid and self.session.is_open) else None
