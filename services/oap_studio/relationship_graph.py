@@ -51,6 +51,7 @@ class RelationshipGraph:
 # Only references whose meaning is defined by the OAP schema/design model are listed.
 _REFERENCE_FIELDS = (
     ("article2type", "TypeID", "type", ("TypeID",), "article-type"),
+    ("type", "Interactors", "interactor", ("Interactor",), "type-interactor"),
     ("metatype2type", "TypeID", "type", ("TypeID",), "metatype-type"),
     ("interactor", "Actions", "action", ("Action",), "interactor-action"),
     ("symboldisplay", "Interactor", "interactor", ("Interactor",), "symbol-display-owner"),
@@ -62,10 +63,11 @@ _REFERENCE_FIELDS = (
     ("actionchoice", "Title", "text", ("ID",), "choice-title"),
     ("actionchoice", "ListID", "actionlist", ("ID",), "choice-list"),
     ("propedit2", "Title", "text", ("ID",), "property-editor-title"),
-    ("propedit2", "Properties", "propeditprops", ("ID",), "property-editor-properties"),
-    ("propedit2", "Classes", "propeditclasses", ("ID",), "property-editor-classes"),
+    ("propeditprops", "ID", "propedit2", ("ID",), "property-editor-properties"),
+    ("propeditclasses", "ID", "propedit2", ("ID",), "property-editor-classes"),
     ("createobj", "Parent", "object", ("ID",), "create-object-parent"),
     ("object", "Argument1", "action", ("Action",), "object-action"),
+    ("message", "Argument", "text", ("ID",), "message-text"),
 )
 
 _ACTION_PARAMETER_TARGET = {
