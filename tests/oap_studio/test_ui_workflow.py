@@ -77,6 +77,13 @@ def select_rows(table, texts, column=3):
             sm.select(table.model().index(r, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
 
 
+def test_design_exposes_live_native_oap_tables(page):
+    design = page.design_tab
+    assert design.sections.count() == 7
+    assert design.live_table_selector.count() == 22
+    assert design.live_table.objectName() == "liveOapTable"
+    assert design.live_row_details.objectName() == "liveOapRowDetails"
+    assert design.live_table_selector.itemText(0) == "oap_action.csv"
 # ========================================================================================= project
 def test_page_starts_with_an_empty_working_project_on_source_articles(page):
     assert page.header.status_pill is not None
