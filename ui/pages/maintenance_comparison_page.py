@@ -90,17 +90,19 @@ class MaintenanceComparisonPage(BasePage):
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._table.setSortingEnabled(True)
         style_table(self._table)
+        # Summary-only view: prevent the unused detail table header floating at (0, 0).
+        self._table.hide()
         self._table_card = DataCard(
             "Price line comparison",
             "Choose MDB baseline price lists and compare them with the latest Workbench computation.",
             parent=self,
         )
+        self._table_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         table_content = QWidget(self)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(8)
-        table_content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        table_content.setMaximumHeight(220)
+        table_content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         table_toolbar = QHBoxLayout()
         table_toolbar.addWidget(QLabel("MDB baseline:", table_content))
         self._price_list_button = SplitDropdownButton(
