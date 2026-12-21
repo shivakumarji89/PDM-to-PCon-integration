@@ -188,6 +188,7 @@ class MaintenanceParityService:
                     != _norm(selected_list.label or selected_list.id)
                     or _norm(resolved.currency) != _norm(selected_list.currency)
                     or _norm(resolved.date_from) != _norm(selected_list.date_from)
+                    or _norm(resolved.date_to) != _norm(selected_list.date_to)
                 ):
                     continue
                 key = (
