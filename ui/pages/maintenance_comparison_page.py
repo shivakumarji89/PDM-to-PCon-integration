@@ -231,15 +231,16 @@ class MaintenanceComparisonPage(BasePage):
             status: sum(1 for row in rows if row["status"] == status)
             for status in ("New", "Missing in PDM", "Changed", "Unchanged", "Duplicate")
         }
+        net_new = counts["New"] - counts["Missing in PDM"]
         self._status.setText(
             f"{len(rows):,} price lines · {counts['New']:,} new · "
-            f"{counts['Missing in PDM']:,} missing · {counts['Changed']:,} changed · "
-            f"{counts['Unchanged']:,} unchanged"
+            f"{counts['Missing in PDM']:,} missing · net {net_new:+,} · "
+            f"{counts['Changed']:,} changed · {counts['Unchanged']:,} unchanged"
             + (f" · {counts['Duplicate']:,} duplicate identities" if counts["Duplicate"] else "")
         )
         self._table_card.set_subtitle(
-            f"{len(rows):,} matched price-line identities · "
-            f"{counts['New']:,} new PDM lines"
+            f"{len(rows):,} price-line identities · {counts['New']:,} new PDM lines · "
+            f"net change {net_new:+,}"
         )
         self._sync_presentation()
         self.auto_fit_tables()
