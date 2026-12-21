@@ -4,9 +4,14 @@ on:
   push:
     branches:
       - main
+      - feature/raw-option-value-inventory
   pull_request:
     branches:
       - main
+
+concurrency:
+  group: python-tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:

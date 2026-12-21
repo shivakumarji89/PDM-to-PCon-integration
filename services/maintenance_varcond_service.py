@@ -318,16 +318,10 @@ class MaintenanceVarCondService(BaseService):
                 continue
             names.append(name)
             entries.append((int(option_id), name))
-        for token in (substitutions or "").split(","):
-            if not token or "=" not in token:
-                continue
-            old, new = token.split("=", 1)
-            if old == "":
-                continue
-            entries = [
-                (oid, name.replace(old, new) if old in name else name)
-                for oid, name in entries
-            ]
+        entries = [
+            (oid, VarCondService._apply_substitutions(name, substitutions))
+            for oid, name in entries
+        ]
         return entries
 
     @classmethod

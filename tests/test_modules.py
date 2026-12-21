@@ -8,6 +8,7 @@ def test_top_level_modules_are_defined_in_order():
         WorkbenchModule.QA_VALIDATION,
         WorkbenchModule.METATYPE,
         WorkbenchModule.OAP,
+        WorkbenchModule.OAP_STUDIO,
         WorkbenchModule.BULK_UPDATE,
     ]
 

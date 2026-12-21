@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,9 @@ class MDBBatchResult:
 
     ok: bool
     results: list[MDBOpResult] = field(default_factory=list)
+    #: Bridge-side stage timing (parse/open/ops/commit ms, keyed vs SQL statement counts) plus
+    #: ``process_ms``, the wall time of the whole PowerShell child. Empty for old bridges/failures.
+    timing: dict[str, Any] = field(default_factory=dict)
 
     def first_error(self) -> str | None:
         for r in self.results:
@@ -189,6 +193,7 @@ class MDBService(BaseService):
         try:
             in_path.write_text(json.dumps(payload), encoding="utf-8")
 
+            started = time.perf_counter()
             try:
                 proc = subprocess.run(
                     [
@@ -229,7 +234,9 @@ class MDBService(BaseService):
                 )
                 for item in (data.get("results") or [])
             ]
-            return MDBBatchResult(ok=bool(data.get("ok")), results=results)
+            timing = dict(data.get("timing") or {})
+            timing["process_ms"] = int((time.perf_counter() - started) * 1000)
+            return MDBBatchResult(ok=bool(data.get("ok")), results=results, timing=timing)
         finally:
             # Best-effort cleanup. Windows may briefly retain ADODB/PowerShell
             # handles to out.json; failure to delete the temp file must not

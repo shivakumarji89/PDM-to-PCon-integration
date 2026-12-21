@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import json
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from dataclasses import asdict
 
 from threading import Event
@@ -15,7 +19,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QInputDialog, QProgressBar,
-    QHeaderView, QStyledItemDelegate, QTableView,
+    QHeaderView, QStyledItemDelegate, QTableView, QListWidget, QListWidgetItem,
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
@@ -25,6 +29,11 @@ from data_centre.domains.text_master import (
     TextCategory, TextMasterService, TextMasterStatus,
 )
 from data_centre.storage.database import DataCentreDatabase
+from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
+from data_centre.domains.raw_inventory.difference_detection import TextDifferenceDetector
+from data_centre.domains.standardisation import StandardisationRepository
+from data_centre.domains.pdm_reference import PdmReferenceRepository, PdmReferenceExtractionService
+from data_centre.domains.standardisation.mdb_export import MappedTerminologyMdbExportService
 from ui import theme
 from ui.components.metric import MetricTile
 from ui.widgets.data_table import standardize_table
@@ -157,6 +166,7 @@ class _SeriesScanWorker(QRunnable):
             from data_centre.domains.text_master.ocd_classification import OcdClassificationRepository
             from data_centre.domains.text_master import TextMasterScanService
             from data_centre.storage.database import DataCentreDatabase
+            from data_centre.domains.raw_inventory import RawOptionValueInventoryRepository
 
             database = DataCentreDatabase()
             overrides = OcdClassificationRepository(database).list_overrides()
@@ -174,6 +184,22 @@ class _SeriesScanWorker(QRunnable):
                     type(loaded)(loaded.records, loaded.issues, True, loaded.series_count), None
                 )
                 return
+            raw_repository = RawOptionValueInventoryRepository(database)
+            raw_counts = raw_repository.upsert_many(loaded.raw_records)
+            classifications_complete = (
+                loaded.classification_data_complete
+                and all(item.category != "Unclassified" for item in loaded.classifications)
+            )
+            if classifications_complete:
+                seen_by_series = {}
+                for record in loaded.raw_records:
+                    seen_by_series.setdefault(record.series_id, set()).add(record.source_key)
+                raw_counts["removed"] = 0
+                for group in self.groups:
+                    raw_counts["removed"] += raw_repository.mark_scope_absent(
+                        "OCD", group.series_id, seen_by_series.get(group.series_id, set())
+                    )
+            raw_counts["removal_check_skipped"] = not classifications_complete
             self.signals.progress.emit(
                 "Comparing OCD text records against Text Master", len(self.groups), len(self.groups)
             )
@@ -197,7 +223,7 @@ class _SeriesScanWorker(QRunnable):
                 auto_mapped_count = 0
                 auto_mapping_warning = str(error)
             self.signals.finished.emit(
-                loaded, (result, auto_mapped_count, auto_mapping_warning)
+                loaded, (result, auto_mapped_count, auto_mapping_warning, raw_counts)
             )
         except Exception as error:
             self.signals.failed.emit(str(error))
@@ -457,7 +483,7 @@ class MultiSeriesScanDialog(QDialog):
             self.status.setText("No English property text records were found in the selected OCD series; no refresh run was created.")
             return
 
-        scan_result, auto_mapped_count, auto_mapping_warning = scan_result
+        scan_result, auto_mapped_count, auto_mapping_warning, raw_counts = scan_result
         if auto_mapping_warning:
             QMessageBox.warning(
                 self, "Exact Match Linking",
@@ -475,7 +501,10 @@ class MultiSeriesScanDialog(QDialog):
         QMessageBox.information(
             self, "OCD Multi-Series Text Master Scan",
             f"Series loaded: {loaded.series_count:,}\n"
-            f"Text records scanned: {scan_result.scanned_count:,}\n"
+            f"Raw option-value occurrences saved: {raw_counts.get('total_processed', 0):,}\n"
+            f"  New: {raw_counts.get('inserted', 0):,} | Updated: {raw_counts.get('updated', 0):,} | Marked inactive: {raw_counts.get('removed', 0):,}\n"
+            + ("Raw removal check skipped because classification data is incomplete or unclassified classes remain.\n" if raw_counts.get("removal_check_skipped") else "")
+            + f"Text records scanned: {scan_result.scanned_count:,}\n"
             f"Staged for review: {scan_result.staged_count:,}\n"
             f"New source records: {scan_result.new_source_count:,}\n"
             f"Changed source records: {scan_result.changed_source_count:,}\n"
@@ -1031,6 +1060,70 @@ class OcdClassReviewDialog(QDialog):
             event.ignore()
 
 
+
+class _PdmReferenceSignals(QObject):
+    catalog_loaded = Signal(object)
+    progress = Signal(str, int, int)
+    finished = Signal(object)
+    failed = Signal(str)
+
+
+class _PdmCatalogWorker(QRunnable):
+    def __init__(self, config, signals, force_refresh=False):
+        super().__init__()
+        self.config, self.signals, self.force_refresh = config, signals, force_refresh
+
+    def run(self):
+        try:
+            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            loader = PdmSeriesTextSourceLoader(self.config)
+            self.signals.catalog_loaded.emit((loader.list_series(force_refresh=self.force_refresh), loader))
+        except Exception as error:
+            self.signals.failed.emit(str(error))
+
+
+class _PdmExtractWorker(QRunnable):
+    def __init__(self, database_path, config, groups, signals):
+        super().__init__()
+        self.database_path, self.config, self.groups, self.signals = database_path, config, list(groups), signals
+
+    def run(self):
+        try:
+            from data_centre.storage.database import DataCentreDatabase
+            from data_centre.domains.text_master.pdm_series_loader import PdmSeriesTextSourceLoader
+            database = DataCentreDatabase(self.database_path)
+            service = PdmReferenceExtractionService(database, PdmSeriesTextSourceLoader(self.config))
+            result = service.extract(self.groups, progress=lambda name, current, total: self.signals.progress.emit(name, current, total))
+            self.signals.finished.emit(result)
+        except Exception as error:
+            self.signals.failed.emit(str(error))
+
+
+class _PdmSeriesSelectDialog(QDialog):
+    def __init__(self, groups, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Select PDM Series")
+        self.resize(620, 520)
+        layout = QVBoxLayout(self)
+        note = QLabel("Select one or more PDM ProductRanges. Extraction uses an isolated PDM context and does not replace the active Workbench Snapshot.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.list = QListWidget(self)
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        for group in groups:
+            item = QListWidgetItem(f"{group.series_name}  [{group.series_id}]  ·  {len(group.products)} products")
+            item.setData(Qt.ItemDataRole.UserRole, group)
+            self.list.addItem(item)
+        layout.addWidget(self.list, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def selected_groups(self):
+        return [item.data(Qt.ItemDataRole.UserRole) for item in self.list.selectedItems()]
+
+
 class DataCentreWindow(QDialog):
     """Project-independent Data Centre dashboard and Text Master administration."""
     def __init__(self, parent=None, context=None):
@@ -1039,6 +1132,7 @@ class DataCentreWindow(QDialog):
         self._staging_page = 0
         self._staging_page_size = 500
         self._staging_run_id = None
+        self._pdm_groups = []
         self.setWindowTitle("MK Data Centre")
         self.setMinimumSize(960, 640)
         self.resize(1160, 760)
@@ -1069,6 +1163,13 @@ class DataCentreWindow(QDialog):
         self.tabs = QTabWidget(self)
         self.tabs.addTab(self._overview_tab(), "Overview")
         self.tabs.addTab(self._master_tab(), "Text Master")
+        self.tabs.addTab(self._raw_inventory_tab(), "Raw Option & Value")
+        self.tabs.addTab(self._global_review_tab(), "Global Review")
+        self.tabs.addTab(self._inventory_analysis_tab(), "Inventory Analysis")
+        self.tabs.addTab(self._standardisation_tab(), "Standardisation")
+        self.tabs.addTab(self._pdm_reference_tab(), "PDM Reference")
+        self.tabs.addTab(self._source_mapping_tab(), "Source Mapping")
+        self.tabs.addTab(self._mdb_export_tab(), "MDB Export / Update")
         self.tabs.addTab(self._scan_tab(), "Refresh Centre")
         self.tabs.addTab(self._audit_tab(), "Audit History")
         root.addWidget(self.tabs, 1)
@@ -1162,6 +1263,1593 @@ class DataCentreWindow(QDialog):
         layout.addLayout(buttons)
         self._update_actions()
         return page
+
+    def _raw_inventory_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+
+        self.raw_inventory_summary = QLabel("Loading raw inventory statistics...")
+        self.raw_inventory_summary.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(self.raw_inventory_summary)
+
+        filters = QHBoxLayout()
+        self.raw_search = QLineEdit()
+        self.raw_search.setPlaceholderText("Search property, option, value or article...")
+        self.raw_search.returnPressed.connect(self.refresh_raw_inventory)
+        self.raw_manufacturer_filter = QLineEdit()
+        self.raw_manufacturer_filter.setPlaceholderText("Manufacturer (exact)")
+        self.raw_program_filter = QLineEdit()
+        self.raw_program_filter.setPlaceholderText("Program (exact)")
+        self.raw_series_filter = QLineEdit()
+        self.raw_series_filter.setPlaceholderText("Series ID (exact)")
+        self.raw_active_filter = QComboBox()
+        self.raw_active_filter.addItem("Active records", True)
+        self.raw_active_filter.addItem("All records", False)
+        self.raw_active_filter.currentIndexChanged.connect(self.refresh_raw_inventory)
+        search_button = QPushButton("Apply Filters")
+        search_button.clicked.connect(self.refresh_raw_inventory)
+        for widget in (
+            self.raw_search, self.raw_manufacturer_filter, self.raw_program_filter,
+            self.raw_series_filter, self.raw_active_filter, search_button,
+        ):
+            filters.addWidget(widget, 1)
+        layout.addLayout(filters)
+
+        self.raw_inventory_table = QTableWidget(0, 16)
+        self.raw_inventory_table.setHorizontalHeaderLabels([
+            "Manufacturer", "Program", "Series", "Series ID", "Article",
+            "Property Class ID", "Property ID", "Property Text ID", "Property Name",
+            "Option ID", "Option Text ID", "Option Name", "Option Value ID",
+            "Value Text ID", "Option Value", "Status",
+        ])
+        self.raw_inventory_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.raw_inventory_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.raw_inventory_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.raw_inventory_table.setWordWrap(False)
+        self.raw_inventory_table.verticalHeader().setVisible(False)
+        standardize_table(self.raw_inventory_table, settings_key="data_centre_raw_option_value_inventory")
+        header = self.raw_inventory_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setMinimumSectionSize(90)
+        self.raw_inventory_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        default_widths = [115, 125, 125, 175, 100, 135, 130, 145, 165, 115, 140, 155, 145, 145, 170, 90]
+        for column, width in enumerate(default_widths):
+            self.raw_inventory_table.setColumnWidth(column, width)
+        layout.addWidget(self.raw_inventory_table, 1)
+
+        export_row = QHBoxLayout()
+        export_row.addStretch(1)
+        self.raw_export_button = QPushButton("Export Filtered Inventory to Excel")
+        self.raw_export_button.clicked.connect(self.export_raw_inventory)
+        export_row.addWidget(self.raw_export_button)
+        layout.addLayout(export_row)
+
+        paging = QHBoxLayout()
+        self.raw_previous_button = QPushButton("Previous 500")
+        self.raw_previous_button.clicked.connect(self._previous_raw_inventory_page)
+        self.raw_page_label = QLabel("No records")
+        self.raw_next_button = QPushButton("Next 500")
+        self.raw_next_button.clicked.connect(self._next_raw_inventory_page)
+        paging.addWidget(self.raw_previous_button)
+        paging.addWidget(self.raw_page_label, 1)
+        paging.addWidget(self.raw_next_button)
+        layout.addLayout(paging)
+        self._raw_inventory_page = 0
+        self._raw_inventory_page_size = 500
+        return page
+
+    def _previous_raw_inventory_page(self):
+        if self._raw_inventory_page > 0:
+            self._raw_inventory_page -= 1
+            self.refresh_raw_inventory()
+
+    def _next_raw_inventory_page(self):
+        self._raw_inventory_page += 1
+        self.refresh_raw_inventory()
+
+    def refresh_raw_inventory(self, *_):
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        stats = repository.statistics()
+        self.raw_inventory_summary.setText(
+            f"Total occurrences: {stats['total']:,}   |   Active: {stats['active']:,}   |   "
+            f"Inactive: {stats['inactive']:,}   |   Series: {stats['series']:,}"
+        )
+        offset = self._raw_inventory_page * self._raw_inventory_page_size
+        result = repository.list_page(
+            limit=self._raw_inventory_page_size,
+            offset=offset,
+            search=self.raw_search.text().strip(),
+            manufacturer=self.raw_manufacturer_filter.text().strip(),
+            program=self.raw_program_filter.text().strip(),
+            series_id=self.raw_series_filter.text().strip(),
+            active_only=bool(self.raw_active_filter.currentData()),
+        )
+        total = result["total"]
+        if total and offset >= total:
+            self._raw_inventory_page = max(0, (total - 1) // self._raw_inventory_page_size)
+            offset = self._raw_inventory_page * self._raw_inventory_page_size
+            result = repository.list_page(
+                limit=self._raw_inventory_page_size,
+                offset=offset,
+                search=self.raw_search.text().strip(),
+                manufacturer=self.raw_manufacturer_filter.text().strip(),
+                program=self.raw_program_filter.text().strip(),
+                series_id=self.raw_series_filter.text().strip(),
+                active_only=bool(self.raw_active_filter.currentData()),
+            )
+            total = result["total"]
+        self.raw_inventory_table.setSortingEnabled(False)
+        self.raw_inventory_table.setRowCount(0)
+        columns = (
+            "manufacturer", "program", "series_name", "series_id", "article_nr",
+            "property_class_id", "property_id", "property_text_id", "property_name",
+            "option_id", "option_text_id", "option_name", "option_value_id",
+            "option_value_text_id", "option_value", "is_active",
+        )
+        for record in result["rows"]:
+            row = self.raw_inventory_table.rowCount()
+            self.raw_inventory_table.insertRow(row)
+            for column, key in enumerate(columns):
+                item = QTableWidgetItem(str(record.get(key) or ""))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, record["source_key"])
+                display = ("Active" if record.get(key) else "Inactive") if key == "is_active" else str(record.get(key) or "")
+                item.setText(display)
+                item.setToolTip(
+                    f"{display}\nSource: {record.get('source_path', '')}\nSource key: {record.get('source_key', '')}"
+                    if column in (0, 3, 14, 15) else display
+                )
+                self.raw_inventory_table.setItem(row, column, item)
+        self.raw_inventory_table.setSortingEnabled(True)
+        start = offset + 1 if total else 0
+        end = min(offset + len(result["rows"]), total)
+        self.raw_page_label.setText(
+            f"Showing {start:,}–{end:,} of {total:,} occurrences"
+        )
+        self.raw_previous_button.setEnabled(self._raw_inventory_page > 0)
+        self.raw_next_button.setEnabled(end < total)
+
+    def export_raw_inventory(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Raw Option & Value Inventory",
+            "raw_option_value_inventory.xlsx", "Excel Workbook (*.xlsx)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        filters = {
+            "search": self.raw_search.text().strip(),
+            "manufacturer": self.raw_manufacturer_filter.text().strip(),
+            "program": self.raw_program_filter.text().strip(),
+            "series_id": self.raw_series_filter.text().strip(),
+            "active_only": bool(self.raw_active_filter.currentData()),
+        }
+        try:
+            first = repository.list_page(limit=2000, offset=0, **filters)
+            total = first["total"]
+            records = list(first["rows"])
+            offset = len(records)
+            while offset < total:
+                page = repository.list_page(limit=2000, offset=offset, **filters)
+                if not page["rows"]:
+                    break
+                records.extend(page["rows"])
+                offset += len(page["rows"])
+
+            headers = [
+                "Source Key", "Source System", "Manufacturer", "Program", "Series",
+                "Series ID", "Article", "Property Class ID", "Property ID",
+                "Property Text ID", "Property Name", "Option ID", "Option Text ID",
+                "Option Name", "Option Value ID", "Option Value Text ID",
+                "Option Value", "Source Path", "First Seen (UTC)", "Last Seen (UTC)", "Status",
+            ]
+            keys = [
+                "source_key", "source_system", "manufacturer", "program", "series_name",
+                "series_id", "article_nr", "property_class_id", "property_id",
+                "property_text_id", "property_name", "option_id", "option_text_id",
+                "option_name", "option_value_id", "option_value_text_id",
+                "option_value", "source_path", "first_seen_at", "last_seen_at", "is_active",
+            ]
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Raw Option Value"
+            sheet.append(headers)
+            for record in records:
+                values = [
+                    ("Active" if record.get(key) else "Inactive")
+                    if key == "is_active" else record.get(key, "")
+                    for key in keys
+                ]
+                sheet.append(values)
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="24415F")
+            sheet.freeze_panes = "A2"
+            sheet.auto_filter.ref = sheet.dimensions
+            for column, header_text in enumerate(headers, start=1):
+                sample = [len(str(sheet.cell(row=row, column=column).value or ""))
+                          for row in range(1, min(sheet.max_row, 100) + 1)]
+                width = min(42, max(12, len(header_text) + 2, max(sample, default=0) + 2))
+                sheet.column_dimensions[get_column_letter(column)].width = width
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Raw Inventory Export", f"Could not export inventory.\n\n{error}")
+            return
+        QMessageBox.information(
+            self, "Raw Inventory Export",
+            f"Exported {len(records):,} occurrence(s) to:\n{path}",
+        )
+
+    def _global_review_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel(
+            "Explore exact text groups across the raw inventory. Counts are analytical only; "
+            "all original source occurrences and relationships remain unchanged."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(note)
+
+        filters = QHBoxLayout()
+        self.review_category = QComboBox()
+        self.review_category.addItem("Property Name", "property_name")
+        self.review_category.addItem("Option Name", "option_name")
+        self.review_category.addItem("Option Value", "option_value")
+        self.review_search = QLineEdit()
+        self.review_search.setPlaceholderText("Search exact text groups...")
+        self.review_search.returnPressed.connect(self.refresh_global_review)
+        self.review_active = QComboBox()
+        self.review_active.addItem("Active occurrences", True)
+        self.review_active.addItem("All occurrences", False)
+        apply_button = QPushButton("Apply")
+        apply_button.clicked.connect(self.refresh_global_review)
+        self.review_coverage_button = QPushButton("Series Coverage & Variants")
+        self.review_coverage_button.clicked.connect(self.show_selected_group_analysis)
+        self.review_category.currentIndexChanged.connect(self.refresh_global_review)
+        self.review_active.currentIndexChanged.connect(self.refresh_global_review)
+        for widget in (self.review_category, self.review_search, self.review_active, apply_button, self.review_coverage_button):
+            filters.addWidget(widget, 1)
+        layout.addLayout(filters)
+
+        self.review_summary = QLabel("No grouped text loaded.")
+        self.review_summary.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(self.review_summary)
+
+        group_label = QLabel("Global Text Groups")
+        group_label.setFont(theme.font("section_header"))
+        layout.addWidget(group_label)
+        self.review_groups = QTableWidget(0, 5)
+        self.review_groups.setHorizontalHeaderLabels([
+            "Raw Text", "Occurrences", "Series", "Articles", "Property Relationships",
+        ])
+        self.review_groups.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.review_groups.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.review_groups.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.review_groups.verticalHeader().setVisible(False)
+        standardize_table(self.review_groups, settings_key="data_centre_global_review_groups")
+        self.review_groups.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.review_groups.setColumnWidth(0, 320)
+        self.review_groups.itemSelectionChanged.connect(self.refresh_review_occurrences)
+        layout.addWidget(self.review_groups, 2)
+
+        group_paging = QHBoxLayout()
+        self.review_group_previous = QPushButton("Previous 500 Groups")
+        self.review_group_previous.clicked.connect(self._previous_review_group_page)
+        self.review_group_page_label = QLabel("No groups")
+        self.review_group_next = QPushButton("Next 500 Groups")
+        self.review_group_next.clicked.connect(self._next_review_group_page)
+        group_paging.addWidget(self.review_group_previous)
+        group_paging.addWidget(self.review_group_page_label, 1)
+        group_paging.addWidget(self.review_group_next)
+        layout.addLayout(group_paging)
+        bulk_row = QHBoxLayout()
+        bulk_row.addWidget(QLabel('Use Ctrl/Shift to select multiple text groups.'), 1)
+        self.review_export_selected = QPushButton('Export Selected Groups for Review')
+        self.review_export_selected.clicked.connect(self.export_selected_review_groups)
+        bulk_row.addWidget(self.review_export_selected)
+        layout.addLayout(bulk_row)
+
+        occurrence_label = QLabel("Source Occurrences for Selected Text")
+        occurrence_label.setFont(theme.font("section_header"))
+        layout.addWidget(occurrence_label)
+        self.review_occurrences = QTableWidget(0, 8)
+        self.review_occurrences.setHorizontalHeaderLabels([
+            "Manufacturer", "Program", "Series", "Article", "Property Class",
+            "Property ID", "Option ID", "Option Value",
+        ])
+        self.review_occurrences.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.review_occurrences.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.review_occurrences.verticalHeader().setVisible(False)
+        standardize_table(self.review_occurrences, settings_key="data_centre_global_review_occurrences")
+        self.review_occurrences.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        layout.addWidget(self.review_occurrences, 2)
+
+        occurrence_paging = QHBoxLayout()
+        self.review_occurrence_previous = QPushButton("Previous 500 Occurrences")
+        self.review_occurrence_previous.clicked.connect(self._previous_review_occurrence_page)
+        self.review_occurrence_page_label = QLabel("Select a text group to inspect its source rows")
+        self.review_occurrence_next = QPushButton("Next 500 Occurrences")
+        self.review_occurrence_next.clicked.connect(self._next_review_occurrence_page)
+        occurrence_paging.addWidget(self.review_occurrence_previous)
+        occurrence_paging.addWidget(self.review_occurrence_page_label, 1)
+        occurrence_paging.addWidget(self.review_occurrence_next)
+        layout.addLayout(occurrence_paging)
+
+        self._review_group_page = 0
+        self._review_occurrence_page = 0
+        self._review_selected_text = None
+        self._review_page_size = 500
+        return page
+
+    def _previous_review_group_page(self):
+        if self._review_group_page > 0:
+            self._review_group_page -= 1
+            self.refresh_global_review()
+
+    def _next_review_group_page(self):
+        self._review_group_page += 1
+        self.refresh_global_review()
+
+    def _previous_review_occurrence_page(self):
+        if self._review_occurrence_page > 0:
+            self._review_occurrence_page -= 1
+            self.refresh_review_occurrences()
+
+    def _next_review_occurrence_page(self):
+        self._review_occurrence_page += 1
+        self.refresh_review_occurrences()
+
+    def refresh_global_review(self, *_):
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        category = self.review_category.currentData()
+        active_only = bool(self.review_active.currentData())
+        offset = self._review_group_page * self._review_page_size
+        result = repository.list_grouped_text(
+            category=category, search=self.review_search.text().strip(),
+            limit=self._review_page_size, offset=offset, active_only=active_only,
+        )
+        total = result["total"]
+        if total and offset >= total:
+            self._review_group_page = max(0, (total - 1) // self._review_page_size)
+            offset = self._review_group_page * self._review_page_size
+            result = repository.list_grouped_text(
+                category=category, search=self.review_search.text().strip(),
+                limit=self._review_page_size, offset=offset, active_only=active_only,
+            )
+            total = result["total"]
+        self.review_groups.setSortingEnabled(False)
+        self.review_groups.setRowCount(0)
+        for record in result["rows"]:
+            row = self.review_groups.rowCount()
+            self.review_groups.insertRow(row)
+            values = [
+                record["text_value"], record["occurrence_count"], record["series_count"],
+                record["article_count"], record["property_count"],
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, record["text_value"])
+                self.review_groups.setItem(row, column, item)
+        self.review_groups.setSortingEnabled(True)
+        start = offset + 1 if total else 0
+        end = min(offset + len(result["rows"]), total)
+        self.review_group_page_label.setText(f"Showing {start:,}–{end:,} of {total:,} text groups")
+        self.review_group_previous.setEnabled(self._review_group_page > 0)
+        self.review_group_next.setEnabled(end < total)
+        self.review_summary.setText(
+            f"{total:,} distinct text groups in this view · Grouped by exact source text · "
+            f"{'Active only' if active_only else 'Including inactive'}"
+        )
+        if self._review_selected_text:
+            self.review_groups.clearSelection()
+            for row in range(self.review_groups.rowCount()):
+                item = self.review_groups.item(row, 0)
+                if item and item.data(Qt.ItemDataRole.UserRole) == self._review_selected_text:
+                    self.review_groups.selectRow(row)
+                    return
+        if self.review_groups.rowCount():
+            self.review_groups.selectRow(0)
+        else:
+            self._review_selected_text = None
+            self.refresh_review_occurrences()
+
+    def export_selected_review_groups(self):
+        selected_rows = self.review_groups.selectionModel().selectedRows()
+        if not selected_rows:
+            QMessageBox.information(self, 'Global Review', 'Select one or more text groups first.')
+            return
+        path, _ = QFileDialog.getSaveFileName(self, 'Export Selected Groups', 'standardisation_review_candidates.xlsx', 'Excel Workbook (*.xlsx)')
+        if not path:
+            return
+        if not path.lower().endswith('.xlsx'):
+            path += '.xlsx'
+        category = self.review_category.currentData()
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = 'Review Candidates'
+        sheet.append(['Category', 'Original Text', 'Occurrences', 'Series', 'Articles', 'Property Relationships'])
+        try:
+            for selected in selected_rows:
+                item = self.review_groups.item(selected.row(), 0)
+                text_value = item.data(Qt.ItemDataRole.UserRole) if item else ''
+                if not text_value:
+                    continue
+                stats = repository.get_text_group_statistics(
+                    category=category, text_value=text_value,
+                    active_only=bool(self.review_active.currentData()),
+                )
+                if stats:
+                    sheet.append([category, text_value, stats['occurrence_count'], stats['series_count'], stats['article_count'], stats['property_count']])
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color='FFFFFF')
+                cell.fill = PatternFill('solid', fgColor='24415F')
+            sheet.freeze_panes = 'A2'
+            sheet.auto_filter.ref = sheet.dimensions
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, 'Review Candidate Export', str(error))
+            return
+        QMessageBox.information(self, 'Review Candidate Export', 'Exported ' + str(sheet.max_row - 1) + ' selected group(s). No source records were changed.')
+
+    def show_selected_group_analysis(self):
+        selected = self.review_groups.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Global Review", "Select a text group first.")
+            return
+        item = self.review_groups.item(selected[0].row(), 0)
+        text_value = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not text_value:
+            return
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        category = self.review_category.currentData()
+        active_only = bool(self.review_active.currentData())
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Coverage and Variants - " + text_value)
+        dialog.resize(900, 560)
+        layout = QVBoxLayout(dialog)
+        tabs = QTabWidget()
+        coverage_page = QWidget()
+        coverage_layout = QVBoxLayout(coverage_page)
+        coverage = repository.list_text_coverage(category=category, text_value=text_value, active_only=active_only)
+        coverage_table = QTableWidget(0, 6)
+        coverage_table.setHorizontalHeaderLabels(["Manufacturer", "Program", "Series", "Series ID", "Occurrences", "Articles"])
+        coverage_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        for record in coverage:
+            row = coverage_table.rowCount()
+            coverage_table.insertRow(row)
+            for column, key in enumerate(("manufacturer", "program", "series_name", "series_id", "occurrence_count", "article_count")):
+                coverage_table.setItem(row, column, QTableWidgetItem(str(record.get(key) or "")))
+        coverage_layout.addWidget(coverage_table)
+        tabs.addTab(coverage_page, "Series Coverage")
+        variants_page = QWidget()
+        variants_layout = QVBoxLayout(variants_page)
+        variants_table = QTableWidget(0, 3)
+        variants_table.setHorizontalHeaderLabels(["Exact Source Text", "Occurrences", "Series"])
+        variants_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        variant_groups = repository.list_text_variants(category=category, search=text_value, limit=500, offset=0, active_only=active_only)
+        normalized = text_value.strip().casefold()
+        for group in variant_groups["rows"]:
+            if group["normalized_text"] != normalized:
+                continue
+            for variant in group["variants"]:
+                row = variants_table.rowCount()
+                variants_table.insertRow(row)
+                for column, key in enumerate(("text_value", "occurrence_count", "series_count")):
+                    variants_table.setItem(row, column, QTableWidgetItem(str(variant[key])))
+        variants_layout.addWidget(variants_table)
+        tabs.addTab(variants_page, "Case / Spacing Variants")
+        layout.addWidget(tabs)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
+
+    def refresh_review_occurrences(self):
+        rows = self.review_groups.selectionModel().selectedRows()
+        if rows:
+            item = self.review_groups.item(rows[0].row(), 0)
+            selected_text = item.data(Qt.ItemDataRole.UserRole) if item else None
+        else:
+            selected_text = None
+        if selected_text != self._review_selected_text:
+            self._review_selected_text = selected_text
+            self._review_occurrence_page = 0
+        if not selected_text:
+            self.review_occurrences.setRowCount(0)
+            self.review_occurrence_page_label.setText("Select a text group to inspect its source rows")
+            self.review_occurrence_previous.setEnabled(False)
+            self.review_occurrence_next.setEnabled(False)
+            return
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        active_only = bool(self.review_active.currentData())
+        result = repository.list_text_occurrences(
+            category=self.review_category.currentData(), text_value=selected_text,
+            limit=self._review_page_size,
+            offset=self._review_occurrence_page * self._review_page_size,
+            active_only=active_only,
+        )
+        total = result["total"]
+        if total and self._review_occurrence_page * self._review_page_size >= total:
+            self._review_occurrence_page = max(0, (total - 1) // self._review_page_size)
+            result = repository.list_text_occurrences(
+                category=self.review_category.currentData(), text_value=selected_text,
+                limit=self._review_page_size,
+                offset=self._review_occurrence_page * self._review_page_size,
+                active_only=active_only,
+            )
+        self.review_occurrences.setSortingEnabled(False)
+        self.review_occurrences.setRowCount(0)
+        for record in result["rows"]:
+            row = self.review_occurrences.rowCount()
+            self.review_occurrences.insertRow(row)
+            values = [
+                record["manufacturer"], record["program"], record["series_name"],
+                record["article_nr"], record["property_class_id"], record["property_id"],
+                record["option_id"], record["option_value"],
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value or ""))
+                item.setToolTip(
+                    f"{value or ''}\nProperty: {record['property_name']} ({record['property_text_id']})"
+                    f"\nOption: {record['option_name']} ({record['option_text_id']})"
+                    f"\nValue ID: {record['option_value_id']} · Text ID: {record['option_value_text_id']}"
+                    f"\nSource: {record['source_path']}\nSource key: {record['source_key']}"
+                )
+                self.review_occurrences.setItem(row, column, item)
+        self.review_occurrences.setSortingEnabled(True)
+        start = self._review_occurrence_page * self._review_page_size + 1
+        end = min(self._review_occurrence_page * self._review_page_size + len(result["rows"]), total)
+        self.review_occurrence_page_label.setText(
+            f"{selected_text} · Showing {start:,}–{end:,} of {total:,} occurrences"
+        )
+        self.review_occurrence_previous.setEnabled(self._review_occurrence_page > 0)
+        self.review_occurrence_next.setEnabled(end < total)
+
+    def _inventory_analysis_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel('Read-only analysis of collected raw occurrences. Candidate groups are not duplicates by definition and are never merged or modified here.')
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.analysis_overview_label = QLabel('Loading inventory analysis...')
+        self.analysis_overview_label.setWordWrap(True)
+        layout.addWidget(self.analysis_overview_label)
+        filters = QHBoxLayout()
+        self.analysis_category = QComboBox()
+        self.analysis_category.addItem('Option Value','option_value')
+        self.analysis_category.addItem('Property Name','property_name')
+        self.analysis_category.addItem('Option Name','option_name')
+        self.analysis_pattern = QComboBox()
+        self.analysis_pattern.addItem('Exact repeated text','exact_duplicates')
+        self.analysis_pattern.addItem('Case / spacing variants','case_spacing_variants')
+        self.analysis_pattern.addItem('Text used in multiple relationships','multi_relationship')
+        self.analysis_pattern.addItem('Potential text differences','text_differences')
+        self.analysis_search = QLineEdit()
+        self.analysis_search.setPlaceholderText('Filter candidate text...')
+        self.analysis_search.returnPressed.connect(self.refresh_inventory_analysis)
+        self.analysis_active = QComboBox()
+        self.analysis_active.addItem('Active occurrences',True)
+        self.analysis_active.addItem('All occurrences',False)
+        apply = QPushButton('Analyse')
+        apply.clicked.connect(self.refresh_inventory_analysis)
+        self.analysis_category.currentIndexChanged.connect(self.refresh_inventory_analysis)
+        self.analysis_pattern.currentIndexChanged.connect(self.refresh_inventory_analysis)
+        self.analysis_active.currentIndexChanged.connect(self.refresh_inventory_analysis)
+        for widget in (self.analysis_category,self.analysis_pattern,self.analysis_search,self.analysis_active,apply): filters.addWidget(widget,1)
+        layout.addLayout(filters)
+        self.analysis_table = QTableWidget(0,6)
+        self.analysis_table.setHorizontalHeaderLabels(['Candidate Text','Occurrences','Series','Articles','Variants / Relationships','Review Note'])
+        self.analysis_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.analysis_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.analysis_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.analysis_table.verticalHeader().setVisible(False)
+        standardize_table(self.analysis_table,settings_key='data_centre_inventory_analysis')
+        self.analysis_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.analysis_table.setColumnWidth(0,300)
+        self.analysis_table.itemSelectionChanged.connect(self.show_inventory_analysis_detail)
+        layout.addWidget(self.analysis_table,1)
+        self.analysis_detail = QLabel('Select a candidate group to inspect its variants or relationship count.')
+        self.analysis_detail.setWordWrap(True)
+        layout.addWidget(self.analysis_detail)
+        paging = QHBoxLayout()
+        self.analysis_previous = QPushButton('Previous 500')
+        self.analysis_previous.clicked.connect(self._previous_analysis_page)
+        self.analysis_page_label = QLabel('No candidates')
+        self.analysis_next = QPushButton('Next 500')
+        self.analysis_next.clicked.connect(self._next_analysis_page)
+        paging.addWidget(self.analysis_previous); paging.addWidget(self.analysis_page_label,1); paging.addWidget(self.analysis_next)
+        self.analysis_export_button = QPushButton('Export Analysis Results to Excel')
+        self.analysis_export_button.clicked.connect(self.export_inventory_analysis)
+        paging.addWidget(self.analysis_export_button)
+        layout.addLayout(paging)
+        self._analysis_page = 0
+        self._analysis_page_size = 500
+        self._analysis_rows = []
+        return page
+
+    def _previous_analysis_page(self):
+        if self._analysis_page > 0:
+            self._analysis_page -= 1
+            self.refresh_inventory_analysis()
+
+    def _next_analysis_page(self):
+        self._analysis_page += 1
+        self.refresh_inventory_analysis()
+
+    def refresh_inventory_analysis(self, *_):
+        repository = RawOptionValueInventoryRepository(self.service.database)
+        active_only = bool(self.analysis_active.currentData())
+        overview = repository.analysis_overview(active_only=active_only)
+        self.analysis_overview_label.setText(
+            f"Occurrences: {overview['occurrences']:,} | Series: {overview['series_count']:,} | "
+            f"Exact repeated text groups: {overview['exact_duplicate_text_groups']:,} | "
+            f"Case/spacing candidate groups: {overview['case_spacing_variant_groups']:,} | "
+            f"Multi-relationship text groups: {overview['multi_relationship_text_groups']:,}\n"
+            f"Blank property names: {overview['blank_property_names']:,} | "
+            f"Blank option names: {overview['blank_option_names']:,} | "
+            f"Blank option values: {overview['blank_option_values']:,} | "
+            f"Missing property IDs: {overview['missing_property_ids']:,} | "
+            f"Missing option IDs: {overview['missing_option_ids']:,}"
+        )
+        pattern = self.analysis_pattern.currentData()
+        category = self.analysis_category.currentData()
+        search = self.analysis_search.text().strip()
+        offset = self._analysis_page * self._analysis_page_size
+
+        if pattern == 'text_differences':
+            self.analysis_table.setHorizontalHeaderLabels([
+                'Source Text A', 'Source Text B', 'Similarity',
+                'A Occurrences', 'B Occurrences', 'Difference Type',
+            ])
+            self.analysis_table.setSortingEnabled(False)
+            self.analysis_table.setRowCount(0)
+            self._analysis_rows = []
+            if not search:
+                self.analysis_detail.setText(
+                    'Enter a search term (for example, zircon) to compare distinct source labels. '
+                    'This limits comparison to related text and avoids an unbounded all-pairs scan.'
+                )
+                self.analysis_page_label.setText('Search required')
+                self.analysis_previous.setEnabled(False)
+                self.analysis_next.setEnabled(False)
+                return
+            try:
+                source_rows = repository.list_text_comparison_candidates(
+                    category=category, search=search, active_only=active_only, limit=3000
+                )
+                counts = {row['text_value']: row['occurrence_count'] for row in source_rows}
+                detected = TextDifferenceDetector().compare(
+                    counts.keys(), occurrence_counts=counts
+                )
+            except Exception as error:
+                self.analysis_detail.setText(f'Difference analysis could not run: {error}')
+                self.analysis_page_label.setText('Analysis failed')
+                return
+            pairs = detected['candidate_pairs']
+            self._analysis_rows = pairs
+            for record in pairs:
+                row = self.analysis_table.rowCount()
+                self.analysis_table.insertRow(row)
+                reason = ', '.join(record['reasons'])
+                values = [
+                    record['left_text'], record['right_text'],
+                    f"{record['similarity']:.1%}",
+                    f"{record['left_occurrences']:,}",
+                    f"{record['right_occurrences']:,}",
+                    f"{record['confidence'].title()} · {reason}",
+                ]
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(str(value))
+                    if column == 0:
+                        item.setData(Qt.ItemDataRole.UserRole, row)
+                        item.setData(Qt.ItemDataRole.UserRole + 1, record)
+                    self.analysis_table.setItem(row, column, item)
+            self.analysis_table.setSortingEnabled(True)
+            self.analysis_page_label.setText(
+                f"Showing {len(pairs):,} candidate pairs from {detected['distinct_text_count']:,} "
+                f"distinct matching texts"
+                + (" · source label limit reached (3,000)" if len(source_rows) >= 3000 else "")
+                + (" · detector candidate limit reached; some pairs may be omitted" if detected['truncated_candidate_search'] else "")
+            )
+            self.analysis_previous.setEnabled(False)
+            self.analysis_next.setEnabled(False)
+            if pairs:
+                self.analysis_table.selectRow(0)
+            else:
+                self.analysis_detail.setText(
+                    f"No likely text differences found among {len(source_rows):,} distinct labels "
+                    f"containing '{search}'. Try a broader search or a different category."
+                )
+            return
+
+        self.analysis_table.setHorizontalHeaderLabels([
+            'Candidate Text', 'Occurrences', 'Series', 'Articles',
+            'Variants / Relationships', 'Review Note',
+        ])
+        result = repository.list_analysis_groups(
+            pattern=pattern, category=category, search=search,
+            limit=self._analysis_page_size, offset=offset, active_only=active_only
+        )
+        total = result['total']
+        if total and offset >= total:
+            self._analysis_page = max(0, (total - 1) // self._analysis_page_size)
+            offset = self._analysis_page * self._analysis_page_size
+            result = repository.list_analysis_groups(
+                pattern=pattern, category=category, search=search,
+                limit=self._analysis_page_size, offset=offset, active_only=active_only
+            )
+        self._analysis_rows = result['rows']
+        self.analysis_table.setSortingEnabled(False)
+        self.analysis_table.setRowCount(0)
+        for record in self._analysis_rows:
+            row = self.analysis_table.rowCount()
+            self.analysis_table.insertRow(row)
+            extra = record.get('variant_count', record.get('relationship_count', '—'))
+            values = [
+                record['text_value'], record['occurrence_count'],
+                record['series_count'], record['article_count'], extra,
+                'Review context before treating as an error',
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, record['group_key'])
+                    item.setData(Qt.ItemDataRole.UserRole + 1, record)
+                self.analysis_table.setItem(row, column, item)
+        self.analysis_table.setSortingEnabled(True)
+        start = offset + 1 if total else 0
+        end = min(offset + len(self._analysis_rows), total)
+        self.analysis_page_label.setText(
+            f'Showing {start:,}–{end:,} of {total:,} candidate groups'
+        )
+        self.analysis_previous.setEnabled(self._analysis_page > 0)
+        self.analysis_next.setEnabled(end < total)
+        if self._analysis_rows:
+            self.analysis_table.selectRow(0)
+        else:
+            self.analysis_detail.setText('No candidate groups found for the selected filters.')
+
+    def export_inventory_analysis(self):
+        if not self._analysis_rows:
+            QMessageBox.information(self, "Inventory Analysis", "There are no analysis results to export.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Inventory Analysis", "inventory_analysis_candidates.xlsx",
+            "Excel Workbook (*.xlsx)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        pattern = self.analysis_pattern.currentData()
+        category = self.analysis_category.currentData()
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Difference Candidates" if pattern == "text_differences" else "Analysis Results"
+        if pattern == "text_differences":
+            headers = [
+                "Category", "Source Text A", "Source Text B", "Similarity",
+                "Confidence", "Character Similarity", "Token Similarity", "Difference Reasons",
+                "A Occurrences", "B Occurrences", "A Series", "A Articles",
+                "A Property Relationships", "A Sample Source References",
+                "B Series", "B Articles", "B Property Relationships",
+                "B Sample Source References", "Review Required",
+            ]
+            sheet.append(headers)
+            repository = RawOptionValueInventoryRepository(self.service.database)
+            active_only = bool(self.analysis_active.currentData())
+            for record in self._analysis_rows:
+                left = repository.get_text_comparison_context(
+                    category=category, text_value=record["left_text"], active_only=active_only, limit=12
+                )
+                right = repository.get_text_comparison_context(
+                    category=category, text_value=record["right_text"], active_only=active_only, limit=12
+                )
+                def refs(context):
+                    return " | ".join(
+                        f"{row.get('manufacturer','')}/{row.get('program','')}/"
+                        f"{row.get('series_name','')}/{row.get('article_nr','')}/"
+                        f"{row.get('property_id','')}/{row.get('option_id','')}"
+                        for row in context.get("rows", [])
+                    )
+                ls, rs = left.get("summary", {}), right.get("summary", {})
+                sheet.append([
+                    category, record["left_text"], record["right_text"], record["similarity"],
+                    record["confidence"], record["character_similarity"], record["token_similarity"],
+                    ", ".join(record["reasons"]), record["left_occurrences"], record["right_occurrences"],
+                    ls.get("series_count", 0), ls.get("article_count", 0), ls.get("property_count", 0), refs(left),
+                    rs.get("series_count", 0), rs.get("article_count", 0), rs.get("property_count", 0), refs(right),
+                    "Yes",
+                ])
+        else:
+            sheet.append(["Category", "Text", "Occurrences", "Series", "Articles", "Variant / Relationship Count"])
+            for record in self._analysis_rows:
+                sheet.append([
+                    category, record.get("text_value", ""),
+                    record.get("occurrence_count", 0), record.get("series_count", 0),
+                    record.get("article_count", 0),
+                    record.get("variant_count", record.get("relationship_count", "")),
+                ])
+        for cell in sheet[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="24415F")
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        for column, header in enumerate(sheet[1], start=1):
+            sheet.column_dimensions[get_column_letter(column)].width = min(48, max(14, len(str(header.value)) + 2))
+        try:
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Inventory Analysis", f"Could not export analysis results.\n\n{error}")
+            return
+        QMessageBox.information(
+            self, "Inventory Analysis",
+            f"Exported {sheet.max_row - 1:,} analysis row(s) to:\n{path}",
+        )
+
+    def show_inventory_analysis_detail(self):
+        selected = self.analysis_table.selectionModel().selectedRows()
+        if not selected:
+            return
+        selected_item = self.analysis_table.item(selected[0].row(), 0)
+        record = selected_item.data(Qt.ItemDataRole.UserRole + 1) if selected_item else None
+        if not record:
+            return
+        pattern = self.analysis_pattern.currentData()
+        if pattern == 'text_differences':
+            changes = '; '.join(
+                f"{item['operation']}: {item['left']!r} → {item['right']!r}"
+                for item in record.get('changes', [])
+            ) or 'No character-level change after normalisation.'
+            repository = RawOptionValueInventoryRepository(self.service.database)
+            active_only = bool(self.analysis_active.currentData())
+            category = self.analysis_category.currentData()
+            left_context = repository.get_text_comparison_context(
+                category=category, text_value=record['left_text'], active_only=active_only, limit=12
+            )
+            right_context = repository.get_text_comparison_context(
+                category=category, text_value=record['right_text'], active_only=active_only, limit=12
+            )
+            def context_text(label, context):
+                summary = context.get('summary', {})
+                samples = context.get('rows', [])
+                refs = '; '.join(
+                    f"{row.get('manufacturer','')} / {row.get('program','')} / "
+                    f"{row.get('series_name','')} / {row.get('article_nr','')} / "
+                    f"{row.get('property_id','')} / {row.get('option_id','')}"
+                    for row in samples[:8]
+                ) or 'No source samples'
+                return (
+                    f"{label} context: {summary.get('occurrence_count',0):,} occurrences, "
+                    f"{summary.get('series_count',0):,} series, "
+                    f"{summary.get('article_count',0):,} articles, "
+                    f"{summary.get('property_count',0):,} properties, "
+                    f"{summary.get('option_count',0):,} options.\n"
+                    f"Sample source references: {refs}"
+                )
+            detail = (
+                f"Possible text variation · Similarity {record['similarity']:.1%} · "
+                f"Reason: {', '.join(record['reasons'])}.\n"
+                f"A: {record['left_text']!r} ({record['left_occurrences']:,} occurrences)\n"
+                f"B: {record['right_text']!r} ({record['right_occurrences']:,} occurrences)\n"
+                f"Character differences: {changes}.\n"
+                f"{context_text('A', left_context)}\n{context_text('B', right_context)}\n"
+                "Candidate only: review source context before deciding whether these labels mean the same thing."
+            )
+        elif pattern == 'case_spacing_variants':
+            detail = 'Exact source variants: ' + ' | '.join(
+                f"{item['source_text']!r} ({item['occurrences']:,})"
+                for item in record.get('variants', [])
+            )
+        elif pattern == 'multi_relationship':
+            detail = (
+                f"This exact text appears across {record.get('relationship_count', 0):,} "
+                "distinct property/option ID relationships. This is a review signal, not proof of an error."
+            )
+        else:
+            detail = (
+                f"This exact text occurs {record['occurrence_count']:,} times. "
+                "Repetition is expected in product data and is not itself a standardisation error."
+            )
+        self.analysis_detail.setText(detail)
+
+    def _standardisation_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        note = QLabel(
+            "Prepare and review IP Saral's internal terminology standards. "
+            "This workspace does not connect standards to raw source records; source mapping is reserved for a later phase."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.MUTED};")
+        layout.addWidget(note)
+
+        self.standardisation_summary = QLabel()
+        layout.addWidget(self.standardisation_summary)
+
+        filters = QHBoxLayout()
+        self.standard_category_filter = QComboBox()
+        self.standard_category_filter.addItem("All Categories", "")
+        for label, key in [
+            ("Property Name", "property_name"),
+            ("Option Name", "option_name"),
+            ("Option Value", "option_value"),
+        ]:
+            self.standard_category_filter.addItem(label, key)
+        self.standard_status_filter = QComboBox()
+        self.standard_status_filter.addItem("All Statuses", "")
+        for status in ("draft", "approved", "archived"):
+            self.standard_status_filter.addItem(status.title(), status)
+        self.standard_search = QLineEdit()
+        self.standard_search.setPlaceholderText("Search internal standards...")
+        apply = QPushButton("Apply")
+        apply.clicked.connect(self.refresh_standardisation)
+        self.standard_category_filter.currentIndexChanged.connect(self.refresh_standardisation)
+        self.standard_status_filter.currentIndexChanged.connect(self.refresh_standardisation)
+        self.standard_search.returnPressed.connect(self.refresh_standardisation)
+        for widget in (self.standard_category_filter, self.standard_status_filter, self.standard_search, apply):
+            filters.addWidget(widget, 1)
+        layout.addLayout(filters)
+
+        self.standard_master_table = QTableWidget(0, 7)
+        self.standard_master_table.setHorizontalHeaderLabels([
+            "Category", "Standard Text", "Status", "Revision", "Notes", "Updated By", "Standard ID"
+        ])
+        self.standard_master_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.standard_master_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.standard_master_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.standard_master_table.verticalHeader().setVisible(False)
+        standardize_table(self.standard_master_table, settings_key="data_centre_standardisation_master")
+        self.standard_master_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        layout.addWidget(self.standard_master_table, 1)
+
+        actions = QHBoxLayout()
+        create = QPushButton("Create Draft")
+        edit = QPushButton("Edit Selected Draft")
+        approve = QPushButton("Approve Selected")
+        archive = QPushButton("Archive Selected")
+        history = QPushButton("View History")
+        export = QPushButton("Export Standards")
+        import_button = QPushButton("Import Drafts")
+        create.clicked.connect(self.create_standard_draft)
+        edit.clicked.connect(self.edit_selected_standard)
+        approve.clicked.connect(self.approve_selected_standard)
+        archive.clicked.connect(self.archive_selected_standard)
+        history.clicked.connect(self.show_selected_standard_history)
+        export.clicked.connect(self.export_standardisation_excel)
+        import_button.clicked.connect(self.import_standardisation_excel)
+        for button in (create, edit, approve, archive, history, export, import_button):
+            actions.addWidget(button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        return page
+
+
+    def _pdm_reference_tab(self):
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("PDM Repository Reference Extraction")
+        title.setFont(theme.font("section_title"))
+        layout.addWidget(title)
+        note = QLabel("PDM terminology is stored as a separate reference layer. It never overwrites Raw Inventory or Internal Standards. A selected batch is committed only when every selected series loads successfully.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        actions = QHBoxLayout()
+        self.pdm_load_catalog_button = QPushButton("Load / Refresh PDM Series")
+        self.pdm_extract_button = QPushButton("Extract Selected Series")
+        self.pdm_extract_button.setEnabled(False)
+        self.pdm_load_catalog_button.clicked.connect(self.load_pdm_catalog)
+        self.pdm_extract_button.clicked.connect(self.extract_pdm_series)
+        actions.addWidget(self.pdm_load_catalog_button)
+        actions.addWidget(self.pdm_extract_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        self.pdm_catalog_label = QLabel("PDM series catalogue has not been loaded.")
+        layout.addWidget(self.pdm_catalog_label)
+        filters = QHBoxLayout()
+        self.pdm_category_filter = QComboBox(self)
+        self.pdm_category_filter.addItem("All categories", "")
+        for key, label in (("property_name", "Property Name"), ("option_name", "Option Name"), ("option_value", "Option Value")):
+            self.pdm_category_filter.addItem(label, key)
+        self.pdm_search = QLineEdit(self)
+        self.pdm_search.setPlaceholderText("Filter PDM reference text")
+        filters.addWidget(self.pdm_category_filter)
+        filters.addWidget(self.pdm_search, 1)
+        layout.addLayout(filters)
+        self.pdm_reference_table = QTableWidget(0, 9, self)
+        self.pdm_reference_table.setHorizontalHeaderLabels(["Category", "PDM Text", "Manufacturer", "Program", "Series", "Article", "Source Entity", "Internal Standard", "Comparison"])
+        self.pdm_reference_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.pdm_reference_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        standardize_table(self.pdm_reference_table, settings_key="data_centre_pdm_reference")
+        layout.addWidget(self.pdm_reference_table, 1)
+        self.pdm_reference_summary = QLabel("")
+        layout.addWidget(self.pdm_reference_summary)
+        self.pdm_category_filter.currentIndexChanged.connect(self.refresh_pdm_reference)
+        self.pdm_search.returnPressed.connect(self.refresh_pdm_reference)
+        return page
+
+    def _source_mapping_tab(self):
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("Raw Source Occurrence Mapping")
+        title.setFont(theme.font("section_title"))
+        layout.addWidget(title)
+        note = QLabel("Map selected original OCD occurrences to an approved internal standard. Raw records are never changed. Conflicting mappings are rejected atomically and every map/unmap action is retained in history.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        filters = QHBoxLayout()
+        self.mapping_category = QComboBox(self)
+        for key, label in (("option_value", "Option Value"), ("option_name", "Option Name"), ("property_name", "Property Name")):
+            self.mapping_category.addItem(label, key)
+        self.mapping_search = QLineEdit(self)
+        self.mapping_search.setPlaceholderText("Search raw text / article")
+        self.mapping_search_button = QPushButton("Search")
+        self.mapping_search_button.clicked.connect(self.refresh_source_mappings)
+        filters.addWidget(self.mapping_category)
+        filters.addWidget(self.mapping_search, 1)
+        filters.addWidget(self.mapping_search_button)
+        layout.addLayout(filters)
+        self.mapping_table = QTableWidget(0, 9, self)
+        self.mapping_table.setHorizontalHeaderLabels(["Select", "Source Text", "Series", "Article", "Property", "Option", "Source Key", "Mapped Standard", "Status"])
+        self.mapping_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.mapping_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        standardize_table(self.mapping_table, settings_key="data_centre_source_mapping")
+        layout.addWidget(self.mapping_table, 1)
+        controls = QHBoxLayout()
+        self.mapping_standard = QComboBox(self)
+        self.mapping_apply_button = QPushButton("Map Selected to Approved Standard")
+        self.mapping_unmap_button = QPushButton("Unmap Selected")
+        self.mapping_history_button = QPushButton("View Mapping History")
+        self.mapping_apply_button.clicked.connect(self.map_selected_raw_occurrences)
+        self.mapping_unmap_button.clicked.connect(self.unmap_selected_raw_occurrences)
+        self.mapping_history_button.clicked.connect(self.view_selected_mapping_history)
+        controls.addWidget(self.mapping_standard, 1)
+        controls.addWidget(self.mapping_apply_button)
+        controls.addWidget(self.mapping_unmap_button)
+        controls.addWidget(self.mapping_history_button)
+        layout.addLayout(controls)
+        self.mapping_summary = QLabel("")
+        layout.addWidget(self.mapping_summary)
+        self.mapping_category.currentIndexChanged.connect(self.refresh_source_mappings)
+        return page
+
+    def load_pdm_catalog(self):
+        if self.context is None:
+            QMessageBox.information(self, "PDM Reference", "Open MK Data Centre from the Workbench Tools menu so the configured PDM connection can be used.")
+            return
+        self.pdm_load_catalog_button.setEnabled(False)
+        signals = _PdmReferenceSignals()
+        signals.catalog_loaded.connect(self._pdm_catalog_ready)
+        signals.failed.connect(self._pdm_failed)
+        self._pdm_catalog_signals = signals
+        QThreadPool.globalInstance().start(_PdmCatalogWorker(self.context.config, signals, force_refresh=True))
+
+    def _pdm_catalog_ready(self, payload):
+        self._pdm_groups, _loader = payload
+        self.pdm_load_catalog_button.setEnabled(True)
+        self.pdm_extract_button.setEnabled(bool(self._pdm_groups))
+        self.pdm_catalog_label.setText(f"{len(self._pdm_groups):,} PDM series loaded. Select series to extract.")
+
+    def extract_pdm_series(self):
+        if not self._pdm_groups or self.context is None:
+            return
+        dialog = _PdmSeriesSelectDialog(self._pdm_groups, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        groups = dialog.selected_groups()
+        if not groups:
+            QMessageBox.information(self, "PDM Reference", "Select at least one PDM series.")
+            return
+        self.pdm_extract_button.setEnabled(False)
+        signals = _PdmReferenceSignals()
+        signals.finished.connect(self._pdm_extract_finished)
+        signals.failed.connect(self._pdm_failed)
+        self._pdm_extract_signals = signals
+        QThreadPool.globalInstance().start(_PdmExtractWorker(self.service.database.path, self.context.config, groups, signals))
+
+    def _pdm_extract_finished(self, result):
+        self.pdm_extract_button.setEnabled(bool(self._pdm_groups))
+        if result.get("status") == "completed":
+            QMessageBox.information(self, "PDM Reference", f"Extraction completed.\nSeries: {result.get('series_count', 0)}\nInserted: {result.get('inserted', 0)}\nUpdated: {result.get('updated', 0)}\nInactive reconciliation: deferred because stable PDM scope identity is not available.")
+        else:
+            details = "\n".join(getattr(issue, "message", str(issue)) for issue in result.get("issues", []))
+            QMessageBox.warning(self, "PDM Reference", result.get("message", result.get("status", "Extraction failed")) + ("\n\n" + details if details else ""))
+        self.refresh_pdm_reference()
+
+    def _pdm_failed(self, message):
+        self.pdm_load_catalog_button.setEnabled(True)
+        self.pdm_extract_button.setEnabled(bool(self._pdm_groups))
+        QMessageBox.critical(self, "PDM Reference", message)
+
+    def refresh_pdm_reference(self, *_):
+        if not hasattr(self, "pdm_reference_table"):
+            return
+        result = PdmReferenceRepository(self.service.database).compare_to_internal_standards(
+            category=self.pdm_category_filter.currentData() or "",
+            search=self.pdm_search.text().strip(), limit=1000,
+        )
+        table = self.pdm_reference_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        for record in result["rows"]:
+            row = table.rowCount()
+            table.insertRow(row)
+            values = [record["category"], record["source_text"], record["manufacturer"], record["program"], record["series_name"], record["article_nr"], f'{record["source_entity_type"]} / {record["source_entity_id"]} / {record["source_field"]}', record.get("standard_text") or "", record["comparison_status"]]
+            for col, value in enumerate(values):
+                table.setItem(row, col, QTableWidgetItem(str(value or "")))
+        table.setSortingEnabled(True)
+        self.pdm_reference_summary.setText(f"Showing {len(result['rows']):,} of {result['total']:,} PDM reference observations compared with Internal Standards (first 1,000).")
+
+    def refresh_source_mappings(self, *_):
+        if not hasattr(self, "mapping_table"):
+            return
+        category = self.mapping_category.currentData()
+        standards = StandardisationRepository(self.service.database)
+        result = standards.list_source_candidates(
+            category=category, search=self.mapping_search.text().strip(), limit=1000,
+        )
+        approved = standards.list_master(category=category, status="approved", limit=2000)
+        self.mapping_standard.clear()
+        for standard in approved["rows"]:
+            self.mapping_standard.addItem(standard["standard_text"], standard["standard_id"])
+        table = self.mapping_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        column = {"property_name": "property_name", "option_name": "option_name", "option_value": "option_value"}[category]
+        for record in result["rows"]:
+            row = table.rowCount()
+            table.insertRow(row)
+            mapped = record if record.get("standard_id") else None
+            values = ["", record["source_text"], record["series_name"], record["article_nr"], record["property_name"], record["option_name"], record["source_key"], mapped["standard_text"] if mapped else "", "Mapped" if mapped else "Unmapped"]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(str(value or ""))
+                if col == 0:
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                if col == 6:
+                    item.setData(Qt.ItemDataRole.UserRole, record["source_key"])
+                table.setItem(row, col, item)
+        table.setSortingEnabled(True)
+        self.mapping_summary.setText(f"Showing {len(result['rows']):,} of {result['total']:,} active raw occurrences. Approved standards: {len(approved['rows']):,}.")
+        self.mapping_apply_button.setEnabled(bool(approved["rows"]))
+
+    def _selected_mapping_keys(self):
+        keys = []
+        for row in range(self.mapping_table.rowCount()):
+            item = self.mapping_table.item(row, 0)
+            if item is not None and item.checkState() == Qt.CheckState.Checked:
+                key_item = self.mapping_table.item(row, 6)
+                if key_item:
+                    keys.append(key_item.data(Qt.ItemDataRole.UserRole))
+        return keys
+
+    def view_selected_mapping_history(self):
+        keys = self._selected_mapping_keys()
+        if not keys:
+            QMessageBox.information(self, "Mapping History", "Select one or more source occurrences.")
+            return
+        repo = StandardisationRepository(self.service.database)
+        events = []
+        for key in keys[:50]:
+            for event in repo.mapping_history(source_key=key, category=self.mapping_category.currentData(), limit=100):
+                events.append((key, event))
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Source Mapping History")
+        dialog.resize(900, 520)
+        layout = QVBoxLayout(dialog)
+        table = QTableWidget(0, 7, dialog)
+        table.setHorizontalHeaderLabels(["Source Key", "Action", "Previous Standard", "New Standard", "Actor", "Date", "Event ID"])
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        standardize_table(table, settings_key="data_centre_mapping_history")
+        for key, event in events:
+            row = table.rowCount()
+            table.insertRow(row)
+            values = [key, event["action"], event.get("before_standard_id") or "", event.get("after_standard_id") or "", event["actor"], event["created_at"], event["mapping_event_id"]]
+            for col, value in enumerate(values):
+                table.setItem(row, col, QTableWidgetItem(str(value)))
+        layout.addWidget(table, 1)
+        close = QPushButton("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
+
+    def map_selected_raw_occurrences(self):
+        keys = self._selected_mapping_keys()
+        standard_id = self.mapping_standard.currentData()
+        if not keys or not standard_id:
+            QMessageBox.information(self, "Source Mapping", "Select source occurrences and an approved standard.")
+            return
+        if QMessageBox.question(self, "Confirm Source Mapping", f"Map {len(keys):,} selected raw occurrence(s) to the selected approved standard?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = StandardisationRepository(self.service.database).map_source_keys(
+                category=self.mapping_category.currentData(), source_keys=keys,
+                standard_id=standard_id, mapped_by="Workbench User",
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Source Mapping", str(error))
+            return
+        self.refresh_source_mappings()
+        QMessageBox.information(self, "Source Mapping", f"Mapped: {result['mapped']:,}\nAlready mapped to this standard: {result['already_mapped_to_this_standard']:,}")
+
+    def unmap_selected_raw_occurrences(self):
+        keys = self._selected_mapping_keys()
+        if not keys:
+            QMessageBox.information(self, "Source Mapping", "Select mapped source occurrences to unmap.")
+            return
+        if QMessageBox.question(self, "Confirm Unmapping", f"Remove current mappings for {len(keys):,} selected occurrence(s)? History will be retained.") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = StandardisationRepository(self.service.database).unmap_source_keys(category=self.mapping_category.currentData(), source_keys=keys, unmapped_by="Workbench User")
+        except Exception as error:
+            QMessageBox.warning(self, "Source Mapping", str(error))
+            return
+        self.refresh_source_mappings()
+        QMessageBox.information(self, "Source Mapping", f"Unmapped: {result['unmapped']:,}")
+
+
+    def _mdb_export_tab(self):
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("Controlled MDB Terminology Update")
+        title.setFont(theme.font("section_title"))
+        layout.addWidget(title)
+        note = QLabel("Only explicitly mapped occurrences are considered. The export updates the English text field in tCOMd_Text, preserves other languages and relationships, creates a timestamped file backup, uses one MDB transaction, and verifies every changed text ID by read-back. Review the preview before applying.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        path_row = QHBoxLayout()
+        self.mdb_export_path = QLineEdit(self)
+        self.mdb_export_path.setPlaceholderText("Select target OCD .mdb file")
+        browse = QPushButton("Browse")
+        browse.clicked.connect(self.browse_mdb_export_target)
+        path_row.addWidget(self.mdb_export_path, 1)
+        path_row.addWidget(browse)
+        layout.addLayout(path_row)
+        options = QHBoxLayout()
+        self.mdb_export_category = QComboBox(self)
+        self.mdb_export_category.addItem("All mapped categories", "")
+        for key, label in (("property_name", "Property Name"), ("option_name", "Option Name"), ("option_value", "Option Value")):
+            self.mdb_export_category.addItem(label, key)
+        self.mdb_preview_button = QPushButton("Build Preview")
+        self.mdb_apply_button = QPushButton("Apply MDB Update")
+        self.mdb_apply_button.setEnabled(False)
+        self.mdb_preview_button.clicked.connect(self.preview_mdb_update)
+        self.mdb_apply_button.clicked.connect(self.apply_mdb_update)
+        options.addWidget(self.mdb_export_category)
+        options.addWidget(self.mdb_preview_button)
+        options.addWidget(self.mdb_apply_button)
+        options.addStretch(1)
+        layout.addLayout(options)
+        self.mdb_export_summary = QLabel("No preview has been built.")
+        self.mdb_export_summary.setWordWrap(True)
+        layout.addWidget(self.mdb_export_summary)
+        self.mdb_export_table = QTableWidget(0, 3, self)
+        self.mdb_export_table.setHorizontalHeaderLabels(["OCD Text ID", "Current English", "Approved Standard Text"])
+        self.mdb_export_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        standardize_table(self.mdb_export_table, settings_key="data_centre_mdb_export_preview")
+        layout.addWidget(self.mdb_export_table, 1)
+        self._mdb_export_preview = None
+        return page
+
+    def browse_mdb_export_target(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select OCD MDB", "", "Access Database (*.mdb)")
+        if path:
+            self.mdb_export_path.setText(path)
+            self._mdb_export_preview = None
+            self.mdb_apply_button.setEnabled(False)
+
+    def preview_mdb_update(self):
+        path = self.mdb_export_path.text().strip()
+        if not path:
+            QMessageBox.information(self, "MDB Export", "Select an OCD MDB file first.")
+            return
+        try:
+            from services.mdb_service import MDBService
+            exporter = MappedTerminologyMdbExportService(
+                StandardisationRepository(self.service.database), MDBService()
+            )
+            preview = exporter.build_preview(path, category=self.mdb_export_category.currentData() or "")
+        except Exception as error:
+            QMessageBox.critical(self, "MDB Export Preview", str(error))
+            self._mdb_export_preview = None
+            self.mdb_apply_button.setEnabled(False)
+            return
+        self._mdb_export_preview = preview
+        self.mdb_export_table.setRowCount(0)
+        for item in preview["preview_rows"]:
+            row = self.mdb_export_table.rowCount()
+            self.mdb_export_table.insertRow(row)
+            values = [item["text_id"], item["current_text"], item["target_text"]]
+            for col, value in enumerate(values):
+                self.mdb_export_table.setItem(row, col, QTableWidgetItem(str(value or "")))
+        absent = len(preview["target_text_ids_not_found"])
+        self.mdb_export_summary.setText(
+            f"Mapped occurrences: {preview['mapped_occurrences']:,} | Unique text IDs: {preview['unique_text_ids']:,} | "
+            f"Updates required: {preview['updates']:,} | Already current: {preview['unchanged']:,} | "
+            f"Missing source text IDs: {preview['missing_source_text_ids']:,} | Target IDs not found: {absent:,}. "
+            f"Target English column: {preview['english_column']}. Preview displays up to 500 rows."
+        )
+        self.mdb_apply_button.setEnabled(bool(preview["can_apply"]))
+        if preview["blocking_issues"]:
+            self.mdb_export_summary.setText(self.mdb_export_summary.text() + "\nBLOCKED: " + " ".join(preview["blocking_issues"]))
+
+    def apply_mdb_update(self):
+        preview = self._mdb_export_preview
+        if not preview:
+            return
+        answer = QMessageBox.warning(
+            self, "Confirm MDB Update",
+            f"Update {preview['updates']:,} English text record(s) in the selected MDB?\n\n"
+            "A timestamped backup will be created first. The update is transactional and will be read-back verified. "
+            "Other languages and source relationships will not be changed.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            from services.mdb_service import MDBService
+            exporter = MappedTerminologyMdbExportService(
+                StandardisationRepository(self.service.database), MDBService()
+            )
+            result = exporter.apply(preview, confirm=True)
+        except Exception as error:
+            QMessageBox.critical(self, "MDB Update", str(error))
+            return
+        self._mdb_export_preview = None
+        self.mdb_apply_button.setEnabled(False)
+        QMessageBox.information(
+            self, "MDB Update",
+            f"Updated: {result['updated']:,}\nRead-back verified: {result['verified']}\nBackup: {result['backup_path'] or 'Not required'}",
+        )
+
+    def refresh_standardisation(self, *_):
+        repo = StandardisationRepository(self.service.database)
+        stats = repo.statistics()
+        self.standardisation_summary.setText(
+            f"Draft: {stats['draft']}  |  Approved: {stats['approved']}  |  Archived: {stats['archived']}"
+        )
+        result = repo.list_master(
+            category=self.standard_category_filter.currentData() or "",
+            status=self.standard_status_filter.currentData() or "",
+            search=self.standard_search.text().strip(), limit=1000,
+        )
+        self.standard_master_table.setSortingEnabled(False)
+        self.standard_master_table.setRowCount(0)
+        for record in result["rows"]:
+            row = self.standard_master_table.rowCount()
+            self.standard_master_table.insertRow(row)
+            values = [
+                record["category"], record["standard_text"], record["status"],
+                str(record.get("revision", 1)), record["notes"], record.get("updated_by", ""),
+                record["standard_id"],
+            ]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(str(value or ""))
+                if col == 6:
+                    item.setData(Qt.ItemDataRole.UserRole, record["standard_id"])
+                self.standard_master_table.setItem(row, col, item)
+        self.standard_master_table.setSortingEnabled(True)
+
+    def _selected_standard(self):
+        selected = self.standard_master_table.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Internal Standards", "Select a standard first.")
+            return None
+        item = self.standard_master_table.item(selected[0].row(), 6)
+        standard_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not standard_id:
+            return None
+        return StandardisationRepository(self.service.database).get(str(standard_id))
+
+    def create_standard_draft(self):
+        category, ok = QInputDialog.getItem(
+            self, "Create Internal Standard", "Category:",
+            ["Property Name", "Option Name", "Option Value"], 0, False,
+        )
+        if not ok:
+            return
+        category_key = {
+            "Property Name": "property_name",
+            "Option Name": "option_name",
+            "Option Value": "option_value",
+        }[category]
+        text, ok = QInputDialog.getText(self, "Create Internal Standard", "Standard text:")
+        if not ok or not text.strip():
+            return
+        notes, ok = QInputDialog.getMultiLineText(
+            self, "Standard Notes", "Definition, usage guidance or review notes:"
+        )
+        if not ok:
+            return
+        try:
+            StandardisationRepository(self.service.database).create_draft(
+                category=category_key, standard_text=text, notes=notes
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+
+    def edit_selected_standard(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        if record["status"] != "draft":
+            QMessageBox.information(self, "Internal Standards", "Only Draft standards can be edited.")
+            return
+        text, ok = QInputDialog.getText(
+            self, "Edit Draft Standard", "Standard text:", text=record["standard_text"]
+        )
+        if not ok or not text.strip():
+            return
+        notes, ok = QInputDialog.getMultiLineText(
+            self, "Edit Standard Notes", "Notes:", record["notes"]
+        )
+        if not ok:
+            return
+        try:
+            StandardisationRepository(self.service.database).update_draft(
+                record["standard_id"], standard_text=text, notes=notes,
+                expected_revision=record["revision"],
+            )
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+
+    def approve_selected_standard(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        if record["status"] != "draft":
+            QMessageBox.information(self, "Internal Standards", "Only Draft standards can be approved.")
+            return
+        answer = QMessageBox.question(
+            self, "Approve Internal Standard",
+            f"Approve '{record['standard_text']}'? This records an internal terminology decision. "
+            "It does not map or modify raw source records.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            StandardisationRepository(self.service.database).approve(record["standard_id"])
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+
+    def archive_selected_standard(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        if record["status"] == "archived":
+            QMessageBox.information(self, "Internal Standards", "This standard is already archived.")
+            return
+        answer = QMessageBox.question(
+            self, "Archive Internal Standard",
+            f"Archive '{record['standard_text']}'? The record and its history will be retained.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            StandardisationRepository(self.service.database).archive(record["standard_id"])
+        except Exception as error:
+            QMessageBox.warning(self, "Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+
+    def show_selected_standard_history(self):
+        record = self._selected_standard()
+        if not record:
+            return
+        events = StandardisationRepository(self.service.database).history(record["standard_id"])
+        if not events:
+            QMessageBox.information(self, "Standard History", "No history is available.")
+            return
+        lines = []
+        for event in events:
+            before = json.loads(event["before_json"]) if event["before_json"] else None
+            after = json.loads(event["after_json"]) if event["after_json"] else None
+            lines.append(
+                f"{event['created_at']}  |  {event['action']}  |  {event['actor']}\n"
+                f"Before: {json.dumps(before, ensure_ascii=False) if before else '(new record)'}\n"
+                f"After: {json.dumps(after, ensure_ascii=False) if after else '(none)'}"
+            )
+        QMessageBox.information(
+            self, "Standard History", "\n\n".join(lines[:20])
+        )
+
+    def import_standardisation_excel(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Internal Standards", "", "Excel Workbook (*.xlsx)"
+        )
+        if not path:
+            return
+        try:
+            workbook = load_workbook(path, read_only=True, data_only=True)
+            sheet = workbook["Internal Standards"] if "Internal Standards" in workbook.sheetnames else workbook.active
+            headers = {
+                str(cell.value or "").strip().casefold(): index
+                for index, cell in enumerate(next(sheet.iter_rows(min_row=1, max_row=1)), start=0)
+            }
+            if "category" not in headers or "standard text" not in headers:
+                raise ValueError("Workbook must contain Category and Standard Text columns.")
+            rows = []
+            for values in sheet.iter_rows(min_row=2, values_only=True):
+                if not values or not any(value not in (None, "") for value in values):
+                    continue
+                rows.append({
+                    "category": values[headers["category"]] if headers["category"] < len(values) else "",
+                    "standard_text": values[headers["standard text"]] if headers["standard text"] < len(values) else "",
+                    "notes": values[headers["notes"]] if "notes" in headers and headers["notes"] < len(values) else "",
+                })
+            workbook.close()
+            if not rows:
+                QMessageBox.information(self, "Import Internal Standards", "No standard rows were found.")
+                return
+            answer = QMessageBox.question(
+                self, "Import Draft Standards",
+                f"Import {len(rows)} new standard(s) as Drafts? Existing standards will not be updated. "
+                "Workbook status and IDs are ignored. No source mappings will be created.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            backup = self.service.database.create_backup("before_standard_import")
+            result = StandardisationRepository(self.service.database).import_drafts(rows)
+        except Exception as error:
+            QMessageBox.warning(self, "Import Internal Standards", str(error))
+            return
+        self.refresh_standardisation()
+        QMessageBox.information(
+            self, "Import Internal Standards",
+            f"Created {result['created']} Draft standard(s).\nBackup: {backup}",
+        )
+
+    def export_standardisation_excel(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Internal Standards", "internal_standards.xlsx", "Excel Workbook (*.xlsx)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        try:
+            records = StandardisationRepository(self.service.database).list_master(limit=2000)["rows"]
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Internal Standards"
+            sheet.append(["Standard ID", "Category", "Standard Text", "Status", "Notes",
+                          "Revision", "Created At", "Updated At", "Created By", "Updated By"])
+            for record in records:
+                sheet.append([record.get(key, "") for key in (
+                    "standard_id", "category", "standard_text", "status", "notes",
+                    "revision", "created_at", "updated_at", "created_by", "updated_by"
+                )])
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="24415F")
+            sheet.freeze_panes = "A2"
+            sheet.auto_filter.ref = sheet.dimensions
+            for column, header in enumerate(sheet[1], start=1):
+                sheet.column_dimensions[get_column_letter(column)].width = min(
+                    48, max(14, len(str(header.value)) + 2)
+                )
+            workbook.save(path)
+        except Exception as error:
+            QMessageBox.critical(self, "Internal Standards", f"Export failed.\n\n{error}")
+            return
+        QMessageBox.information(self, "Internal Standards", f"Exported {len(records)} standards to:\n{path}")
 
     def _scan_tab(self):
         page = QWidget()
@@ -1273,6 +2961,12 @@ class DataCentreWindow(QDialog):
         try:
             self.refresh_overview()
             self.refresh_entries()
+            self.refresh_raw_inventory()
+            self.refresh_global_review()
+            self.refresh_inventory_analysis()
+            self.refresh_standardisation()
+            self.refresh_pdm_reference()
+            self.refresh_source_mappings()
             self.refresh_scan_runs()
             self.refresh_audit()
         except Exception as error:

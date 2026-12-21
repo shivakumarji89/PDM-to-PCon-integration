@@ -11,13 +11,13 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QSettings
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QSettings, QObject, QRunnable, QThreadPool
 from PySide6.QtGui import (
     QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
     QRadialGradient, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
+    QAbstractButton, QFileDialog, QHBoxLayout, QLabel, QPushButton, QMenu, QSizePolicy,
     QVBoxLayout, QWidget,
 )
 
@@ -33,12 +33,55 @@ _INK = "#1B2433"
 _MUTED = "#5E6B7D"
 _FONT_FAMILY = "Segoe UI"
 
+
+class _RepositoryScanSignals(QObject):
+    finished = Signal(int, object)
+
+
+class _RepositoryStatusWorker(QRunnable):
+    """Perform filesystem validation and Metatype discovery away from the GUI thread."""
+
+    def __init__(self, generation: int, workspaces: dict, metatype_roots: dict) -> None:
+        super().__init__()
+        self.generation = generation
+        self.workspaces = dict(workspaces)
+        self.metatype_roots = dict(metatype_roots)
+        self.signals = _RepositoryScanSignals()
+
+    def run(self) -> None:
+        from core.repository_workspace import check_location
+        from models.metatype_scan import ScanStatus
+        from services.metatype.repository_scanner import MetatypeRepositoryScanner
+
+        scanner = MetatypeRepositoryScanner()
+        results = {}
+        for label in ("HM", "Knoll"):
+            try:
+                status = check_location(self.workspaces.get(label, ""))
+                detail = ""
+                if status.connected:
+                    root = self.metatype_roots.get(label, "")
+                    try:
+                        result = scanner.scan(root) if root else None
+                        if result is not None and result.status is not ScanStatus.FAILED:
+                            detail = f"({result.summary.built}/{result.summary.series_count})"
+                        else:
+                            detail = "(—/—)"
+                    except Exception as exc:
+                        detail = "(—/—)"
+                        results[label] = (True, status.path, status.detail, detail, str(exc))
+                        continue
+                results[label] = (status.connected, status.path, status.detail, detail, "")
+            except Exception as exc:
+                results[label] = (False, self.workspaces.get(label, ""), str(exc), "(—/—)", str(exc))
+        self.signals.finished.emit(self.generation, results)
+
 # Numbering and clockwise placement follow the approved five-module sequence.
 _PRIMARY_MODULES = (
     (WorkbenchModule.MAINTENANCE, "01", "database", _RED, "Product Development &\nConfiguration"),
     (WorkbenchModule.METATYPE, "02", "layers", _GREEN, "Series, Articles and\nMeta Properties"),
     (WorkbenchModule.QA_VALIDATION, "03", "check", _RED, "OBX Validation\nData Quality Checks"),
-    (WorkbenchModule.OAP, "04", "nodes", _GREEN, "Options, Conditions\nand Parametric Approach"),
+    (WorkbenchModule.OAP_STUDIO, "04", "nodes", _GREEN, "Generate OAP from OCD\nand Metatype Articles"),
     (WorkbenchModule.BULK_UPDATE, "05", "cube", _RED, "Mass Updates and\nData Operations"),
 )
 
@@ -48,7 +91,7 @@ _TILE_RECTS = {
     WorkbenchModule.MAINTENANCE: (217, 494, 298, 186),
     WorkbenchModule.METATYPE: (217, 183, 301, 220),
     WorkbenchModule.QA_VALIDATION: (626, 100, 285, 196),
-    WorkbenchModule.OAP: (1019, 183, 301, 220),
+    WorkbenchModule.OAP_STUDIO: (1019, 183, 301, 220),
     WorkbenchModule.BULK_UPDATE: (1019, 457, 301, 223),
 }
 _RING_CENTER = (768.0, 470.0)
@@ -510,6 +553,10 @@ class ModuleHomePage(QWidget):
             parent, context = context, None
         super().__init__(parent)
         self._context = context
+        self._repository_scan_generation = 0
+        self._repository_scan_key = None
+        self._repository_scan_completed_key = None
+        self._repository_scan_workers = {}
         self.setObjectName("moduleHomePage")
 
         root = QVBoxLayout(self)
@@ -566,30 +613,18 @@ class ModuleHomePage(QWidget):
         # --- status strip ---------------------------------------------------
         strip = _StatusStrip()
 
-        # Active Repository is the parent concept; HM and Knoll are the two
-        # independent manufacturer workspaces nested beneath it.
-        self._repository_status = _StatusItem(
-            "folder", "Repository location", "Not linked", icon_size=22, font_size=11, show_value=True
+        # Repository uses the same large icon / status / two-line typography
+        # as PDM Database, MDB Snapshot and the other shared status items.
+        self._active_repository_group = _StatusItem(
+            "folder", "Repository", "Not checked", icon_size=34, font_size=12,
         )
-        self._repository_status.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._repository_status.clicked.connect(lambda _label: self._choose_workspace_location())
-        self._repository_status.setToolTip("Click to link or change the workspace folder.")
-        self._hm_repository_status = _CompactRepositoryStatus("HM")
-        self._knoll_repository_status = _CompactRepositoryStatus("Knoll")
-        self._hm_repository_status.clicked.connect(self._choose_manufacturer_repository)
-        self._knoll_repository_status.clicked.connect(self._choose_manufacturer_repository)
-        self._active_repository_group = QWidget()
-        repository_group_layout = QVBoxLayout(self._active_repository_group)
-        repository_group_layout.setContentsMargins(0, 0, 0, 0)
-        repository_group_layout.setSpacing(3)
-        repository_group_layout.addWidget(self._repository_status)
-        manufacturer_row = QHBoxLayout()
-        manufacturer_row.setContentsMargins(42, 0, 0, 0)
-        manufacturer_row.setSpacing(16)
-        manufacturer_row.addWidget(self._hm_repository_status)
-        manufacturer_row.addWidget(self._knoll_repository_status)
-        manufacturer_row.addStretch(1)
-        repository_group_layout.addLayout(manufacturer_row)
+        # The HM / Knoll summary remains compact, but clicking it exposes the
+        # per-manufacturer folder overrides that were available in the earlier dashboard.
+        self._active_repository_group.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._active_repository_group.setToolTip(
+            "HM and Knoll repository status. Click to set a separate repository folder."
+        )
+        self._active_repository_group.clicked.connect(self._show_repository_path_menu)
 
         self._pdm_status = _StatusItem("database", "PDM Database", "Not checked")
         self._pdm_controls = QWidget()
@@ -697,6 +732,19 @@ class ModuleHomePage(QWidget):
         workspace.open_repository()
         self.refresh_status()
 
+    def _show_repository_path_menu(self, _label: str = "") -> None:
+        """Offer separate HM and Knoll repository folder overrides from the dashboard status card."""
+        menu = QMenu(self)
+        hm_action = menu.addAction("Set HM repository folder…")
+        knoll_action = menu.addAction("Set Knoll repository folder…")
+        chosen = menu.exec(self._active_repository_group.mapToGlobal(
+            self._active_repository_group.rect().center()
+        ))
+        if chosen is hm_action:
+            self._choose_manufacturer_repository("HM")
+        elif chosen is knoll_action:
+            self._choose_manufacturer_repository("Knoll")
+
     def _choose_manufacturer_repository(self, manufacturer: str) -> None:
         """Choose and persist a manufacturer repository override; defaults remain unchanged until chosen."""
         config = getattr(self._context, "config", None)
@@ -712,24 +760,73 @@ class ModuleHomePage(QWidget):
         self.refresh_status()
 
     def _refresh_manufacturer_repository_status(self, config) -> None:
-        """HM and Knoll are each checked on their own configured workspace; neither result affects the other."""
-        from core.repository_workspace import check_location
-
-        items = {"HM": self._hm_repository_status, "Knoll": self._knoll_repository_status}
+        """Start a silent, deduplicated background scan for the configured HM and Knoll roots."""
         settings = QSettings()
         for key, attr in (("HM", "hm_repository_workspace"), ("Knoll", "knoll_repository_workspace")):
             custom = settings.value(f"manufacturer_repository/{key}", "", type=str)
             if custom:
                 setattr(config, attr, custom)
-        workspaces = getattr(config, "manufacturer_workspaces", {}) or {}
-        for label, item in items.items():
-            status = check_location(workspaces.get(label, ""))
-            if status.connected:
-                item.set_value("Connected", "Connected")
-                item.setToolTip(status.path)
+
+        workspaces = dict(getattr(config, "manufacturer_workspaces", {}) or {})
+        metatype_roots = {
+            "HM": getattr(config, "metatype_repository_root", ""),
+            "Knoll": getattr(config, "knoll_repository_workspace", ""),
+        }
+        scan_key = (
+            tuple((label, str(workspaces.get(label, "")), str(metatype_roots.get(label, "")))
+                  for label in ("HM", "Knoll")),
+        )
+        if scan_key == self._repository_scan_completed_key:
+            return
+        if scan_key == self._repository_scan_key:
+            return
+
+        self._repository_scan_generation += 1
+        generation = self._repository_scan_generation
+        self._repository_scan_key = scan_key
+        self._active_repository_group.set_value("Checking", "HM · Knoll checking…")
+        self._active_repository_group.setToolTip("Checking configured HM and Knoll repositories in the background.")
+
+        worker = _RepositoryStatusWorker(generation, workspaces, metatype_roots)
+        worker.signals.finished.connect(self._on_manufacturer_repository_scan_finished)
+        self._repository_scan_workers[generation] = worker
+        QThreadPool.globalInstance().start(worker)
+
+    def _on_manufacturer_repository_scan_finished(self, generation: int, results: dict) -> None:
+        """Apply only the latest scan; results from paths superseded by a refresh are ignored."""
+        self._repository_scan_workers.pop(generation, None)
+        if generation != self._repository_scan_generation:
+            return
+
+        details = []
+        tooltips = []
+        all_connected = True
+        for label in ("HM", "Knoll"):
+            connected, path, reason, count_detail, scan_error = results.get(
+                label, (False, "", "Scan did not return a result.", "(—/—)", "")
+            )
+            if connected:
+                details.append(f"{label} {count_detail}")
+                tooltips.append(f"{label}: {path}\\nMetatypes built / total series: {count_detail}")
+                if scan_error:
+                    tooltips.append(f"{label} scan unavailable: {scan_error}")
             else:
-                item.set_value("Not connected", f"Not connected - {status.detail}")
-                item.setToolTip(status.detail)
+                all_connected = False
+                details.append(f"{label} unavailable")
+                tooltips.append(f"{label}: {reason or path or 'Repository unavailable'}")
+        state = "Connected" if all_connected else "Not connected"
+        self._active_repository_group.set_value(state, " · ".join(details))
+        self._active_repository_group.setToolTip("\\n".join(tooltips))
+        self._repository_scan_key = None
+        self._repository_scan_completed_key = (
+            tuple((label, str(path), str(root))
+                  for label, path, root in (
+                      ("HM", getattr(self._context.config, "manufacturer_workspaces", {}).get("HM", ""),
+                       getattr(self._context.config, "metatype_repository_root", "")),
+                      ("Knoll", getattr(self._context.config, "manufacturer_workspaces", {}).get("Knoll", ""),
+                       getattr(self._context.config, "knoll_repository_workspace", "")),
+                  )),
+        )
 
     def _refresh_repository_status(self, config, context) -> None:
         """Connected only for locations that can be listed on this computer; otherwise say why not."""
@@ -777,7 +874,6 @@ class ModuleHomePage(QWidget):
             else:
                 self._pdm_status.set_value("Not verified", f"{label} · Not verified")
                 self._pdm_status.setToolTip(f"{preset} · connection not yet verified")
-            self._refresh_repository_status(config, context)
             self._refresh_manufacturer_repository_status(config)
         imported = getattr(context, "mdb_import_snapshot", None)
         self._mdb_status.set_value(

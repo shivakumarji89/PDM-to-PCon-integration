@@ -131,10 +131,16 @@ class WorkflowHeader(QWidget):
         outer.addLayout(text, 1)
 
         self.status_pill = StatusPill("", "neutral", self)
-        outer.addWidget(self.status_pill, 0, Qt.AlignmentFlag.AlignTop)
+        outer.addWidget(self.status_pill, 0, Qt.AlignmentFlag.AlignVCenter)
         self._actions = QHBoxLayout()
         self._actions.setSpacing(theme.SPACE_2)
         outer.addLayout(self._actions)
+
+    def set_heading(self, title: str, description: str = "") -> None:
+        """Update the shared workflow heading when the active sidebar section changes."""
+        self.title_label.setText(title)
+        self.description_label.setText(description)
+        self.description_label.setVisible(bool(description))
 
     def set_status(self, text: str, tone: str = "neutral") -> None:
         self.status_pill.set_status(text, tone)

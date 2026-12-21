@@ -65,22 +65,40 @@ class FlowLayout(QLayout):
     def _do_layout(self, rect: QRect, test_only: bool) -> int:
         m: QMargins = self.contentsMargins()
         area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        x, y, line_h = area.x(), area.y(), 0
+        # Pass 1: break the visible items into rows.
+        rows: list[list[QLayoutItem]] = [[]]
+        x = area.x()
         for item in self._items:
             if item.widget() is not None and item.widget().isHidden():
                 continue
-            hint = item.sizeHint()
-            next_x = x + hint.width()
-            if next_x > area.right() + 1 and line_h > 0:
+            width = item.sizeHint().width()
+            if rows[-1] and x + width > area.right() + 1:
+                rows.append([])
                 x = area.x()
-                y += line_h + self._spacing
-                next_x = x + hint.width()
-                line_h = 0
-            if not test_only:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x = next_x + self._spacing
-            line_h = max(line_h, hint.height())
-        return y + line_h - rect.y() + m.bottom()
+            rows[-1].append(item)
+            x += width + self._spacing
+        # Pass 2: place each row; an item whose widget has the ``flowFill`` property takes the
+        # width left over in its row (e.g. a search field beside content-sized selectors).
+        y = area.y()
+        for row in rows:
+            if not row:
+                continue
+            line_h = max(item.sizeHint().height() for item in row)
+            used = sum(item.sizeHint().width() for item in row) + self._spacing * (len(row) - 1)
+            spare = max(0, area.width() - used)
+            x = area.x()
+            for item in row:
+                hint = item.sizeHint()
+                width = hint.width()
+                widget = item.widget()
+                if spare and widget is not None and widget.property("flowFill"):
+                    width += spare
+                    spare = 0
+                if not test_only:
+                    item.setGeometry(QRect(QPoint(x, y), QSize(width, hint.height())))
+                x += width + self._spacing
+            y += line_h + self._spacing
+        return y - self._spacing - rect.y() + m.bottom() if rows[0] else m.top() + m.bottom()
 
 
 class FlowFrame(QFrame):

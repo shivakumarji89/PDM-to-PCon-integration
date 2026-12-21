@@ -14,10 +14,11 @@ from PySide6.QtCore import QDate, QSettings, Qt, QTimer, QSortFilterProxyModel
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QDateEdit,
+
     QDialog,
     QFileDialog,
     QGroupBox,
+    QInputDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -35,9 +36,11 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
 from ui.components.dropdown import DropdownButton
+from ui.dialogs.basket_processing_dialog import BasketProcessingDialog
 from ui.dialogs.basket_validation_dialog import BasketValidationDialog
 from services.ocd_engine.catalogue import (
     CatalogueScan,
@@ -130,6 +133,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._run: ReportedTask | None = None
         self._exported_obx_paths: list[Path] = []
         self._basket_validation_dialog = None
+        self._basket_processing_dialog = None
 
         self._build_content()
         self._fill_workspaces()
@@ -232,6 +236,11 @@ class PconArticleObxGeneratorPage(BasePage):
         self._basket_validation_button.setToolTip(
             "Validate through pCon.basket CE: OBX import, article update, migration handling, OBX export and validation.")
         row.addWidget(self._basket_validation_button)
+        self._basket_processing_button = self._button("Basket Processing", self._on_basket_processing)
+        self._basket_processing_button.setToolTip(
+            "Process a large OBX through pCon.basket CE in batches (Workers 1/2) with a recovery worker (Worker 3), "
+            "checkpoints and a final UpToDate validation. Unfinished jobs can be resumed.")
+        row.addWidget(self._basket_processing_button)
         layout.addLayout(row)
 
         self._catalogue_status = QLabel("", self)
@@ -388,6 +397,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._diagnostics_button.setEnabled(idle and usable and self._outcome is not None and selected_skus)
         dialog = self._basket_validation_dialog
         self._basket_validation_button.setEnabled(idle and not (dialog is not None and dialog.isVisible()))
+        processing_dialog = self._basket_processing_dialog
+        self._basket_processing_button.setEnabled(idle and not (processing_dialog is not None and processing_dialog.isVisible()))
 
     def _basket_validation_files(self) -> list[Path]:
         """OBX files exported in this session that still exist; otherwise the user picks them."""
@@ -411,6 +422,26 @@ class PconArticleObxGeneratorPage(BasePage):
         dialog = BasketValidationDialog(files, parent=self)
         self._basket_validation_dialog = dialog
         dialog.finished.connect(lambda _=0: self._on_basket_validation_closed(dialog))
+        self._update_controls()
+        dialog.open()
+
+    def _on_basket_processing(self) -> None:
+        """Basket Processing: behaviour lives in ``services.basket_validation.processing``; the dialog runs it in a QThread."""
+        if self._run is not None and self._run.active:
+            return
+        files = self._basket_validation_files()
+        source = None
+        if len(files) == 1:
+            source = files[0]
+        elif files:
+            names = [str(f) for f in files]
+            choice, ok = QInputDialog.getItem(self, "Basket Processing", "Source OBX (one file per job):", names, 0, False)
+            if not ok:
+                return
+            source = Path(choice)
+        dialog = BasketProcessingDialog(source, parent=self)      # no source: the dialog can still resume an unfinished job
+        self._basket_processing_dialog = dialog
+        dialog.finished.connect(lambda _=0: self._update_controls())
         self._update_controls()
         dialog.open()
 

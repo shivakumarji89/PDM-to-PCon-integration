@@ -193,22 +193,31 @@ def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
     assert [r.name for r in page._all_relations] == ["PA_IMPORTED", "B_IMPORTED"]
 
 
-def test_mdb_pricing_cannot_compute_or_edit(monkeypatch):
+def test_mdb_pricing_computes_from_imported_mdb_without_pdm_snapshot(monkeypatch):
     ctx = _context()
+    # Deliberately remove the PDM snapshot: MDB pricing must remain self-contained.
+    ctx.register_pdm_snapshot(None)
     page = _page(PricingPage, ctx)
     _select(page, "mdb")
-    calls = []
-    monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
+    captured = {}
+    from services.pricing_service import PricingService
+    from ui.pages import pricing_page as pricing_page_module
+
+    monkeypatch.setattr(PricingService, "target_currencies", lambda *a, **k: ["GBP"])
+    monkeypatch.setattr(
+        pricing_page_module._PricingRun, "start",
+        lambda run, task: captured.update(run=run, task=task),
+    )
     before = copy.deepcopy(ctx.mdb_import_snapshot)
-    assert not page._compute_btn.isEnabled()
-    # Price-list selection lives in the Pricing export workflow (0b48c7e), which is
-    # never available for the read-only imported MDB view.
-    assert not hasattr(page, "_pricelists_btn") and not hasattr(page, "_on_manage_price_lists")
-    page._restore_export_buttons()
     page._on_compute()
-    page._on_pricing_finished(type("R", (), {"records": []})())
-    assert calls == [] and ctx.mdb_import_snapshot == before
-    assert len(page._records) == 1
+
+    assert "task" in captured
+    assert page._pricing_compute_snapshot is not ctx.mdb_import_snapshot
+    assert [a.code for a in page._pricing_compute_snapshot.articles] == [
+        a.code for a in ctx.mdb_import_snapshot.articles
+    ]
+    assert ctx.mdb_import_snapshot == before
+    assert len(page._records) == 0  # streamed worker has not run in this UI test
 
 
 def test_mdb_pricing_relation_never_generates(monkeypatch):
@@ -262,4 +271,65 @@ def test_mdb_articles_does_not_reduce(monkeypatch):
     _select(page, "mdb")
     page._on_apply_base_length()
     assert calls == []
-    assert not page._apply_len_btn.isEnabled()
+    assert not page._base_len_spin.isEnabled()
+
+
+def _capture_compute(monkeypatch, page):
+    from services.pricing_service import PricingService
+    from ui.pages import pricing_page as pricing_page_module
+    from PySide6.QtWidgets import QMessageBox
+
+    captured, dialogs = {}, []
+    monkeypatch.setattr(PricingService, "target_currencies", lambda *a, **k: ["GBP"])
+    monkeypatch.setattr(
+        pricing_page_module._PricingRun, "start",
+        lambda run, task: captured.update(task=task),
+    )
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: dialogs.append(a[2]))
+    return captured, dialogs
+
+
+def test_mdb_only_workspace_computes_from_default_pdm_tab(monkeypatch):
+    """Regression: MDB loaded, no PDM product, PDM tab selected -> no 'Load a product first'."""
+    ctx = ApplicationContext()
+    ctx.register_mdb_import_snapshot(_snapshot("MDB"))
+    assert ctx.pdm_snapshot is None
+    page = _page(PricingPage, ctx)
+    assert page.current_source() == "pdm" and page._context.active_snapshot is None
+    captured, dialogs = _capture_compute(monkeypatch, page)
+    before = copy.deepcopy(ctx.mdb_import_snapshot)
+    page._on_compute()
+    assert dialogs == []
+    assert "task" in captured
+    assert page.is_mdb_view()
+    assert [a.code for a in page._pricing_compute_snapshot.articles] == ["ABC123"]
+    assert ctx.mdb_import_snapshot == before
+
+
+def test_compute_without_product_or_mdb_keeps_validation_message(monkeypatch):
+    ctx = ApplicationContext()
+    page = _page(PricingPage, ctx)
+    captured, dialogs = _capture_compute(monkeypatch, page)
+    page._on_compute()
+    assert captured == {} and len(dialogs) == 1 and "Load a product first" in dialogs[0]
+
+
+def test_compute_with_empty_mdb_inventory_is_rejected(monkeypatch):
+    ctx = ApplicationContext()
+    empty = _snapshot("MDB")
+    empty.articles = []
+    ctx.register_mdb_import_snapshot(empty)
+    page = _page(PricingPage, ctx)
+    _select(page, "mdb")
+    captured, dialogs = _capture_compute(monkeypatch, page)
+    page._on_compute()
+    assert captured == {} and "no article inventory" in dialogs[0]
+
+
+def test_pdm_workflow_still_computes_from_pdm_snapshot(monkeypatch):
+    ctx = _context(with_mdb=False)
+    page = _page(PricingPage, ctx)
+    captured, dialogs = _capture_compute(monkeypatch, page)
+    page._on_compute()
+    assert dialogs == [] and "task" in captured and not page.is_mdb_view()
+    assert page._pricing_snapshot is ctx.pdm_snapshot

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
     QDialogButtonBox,
-    QDateEdit,
+
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QPushButton,
 )
+
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 
 from services.price_list_service import PriceListProposal
 

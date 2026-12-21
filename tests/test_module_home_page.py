@@ -15,7 +15,7 @@ PRIMARY = (
     WorkbenchModule.MAINTENANCE,
     WorkbenchModule.METATYPE,
     WorkbenchModule.QA_VALIDATION,
-    WorkbenchModule.OAP,
+    WorkbenchModule.OAP_STUDIO,
     WorkbenchModule.BULK_UPDATE,
 )
 
@@ -265,3 +265,41 @@ def test_relation_export_action_is_restored_if_detached_from_shared_header(app):
         assert button.text() == "Export MDB"
     finally:
         _dispose_window(window)
+
+def test_manufacturer_repository_status_shows_built_metatype_progress(page, monkeypatch):
+    from types import SimpleNamespace
+
+    from core import repository_workspace
+    from services.metatype.repository_scanner import MetatypeRepositoryScanner
+
+    monkeypatch.setattr(
+        repository_workspace,
+        "check_location",
+        lambda path: SimpleNamespace(connected=True, path=path, detail=""),
+    )
+
+    built_by_root = {
+        "hmx-root": (12, 52),
+        "knoll-root": (8, 35),
+    }
+
+    def fake_scan(self, root):
+        built, total = built_by_root[root]
+        return SimpleNamespace(
+            status=SimpleNamespace(value="ok"),
+            summary=SimpleNamespace(built=built, series_count=total),
+        )
+
+    monkeypatch.setattr(MetatypeRepositoryScanner, "scan", fake_scan)
+    config = SimpleNamespace(
+        manufacturer_workspaces={"HM": "hm-workspace", "Knoll": "knoll-workspace"},
+        metatype_repository_root="hmx-root",
+        knoll_repository_workspace="knoll-root",
+    )
+
+    page._refresh_manufacturer_repository_status(config)
+
+    assert page._hm_repository_status._text.text() == "HM  (12/52)"
+    assert page._knoll_repository_status._text.text() == "Knoll  (8/35)"
+    assert "Metatypes built / total series" in page._hm_repository_status.toolTip()
+

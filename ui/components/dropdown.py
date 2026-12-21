@@ -94,3 +94,7 @@ class DropdownSelector(QComboBox):
         self.setFixedHeight(DROPDOWN_HEIGHT)
         self.setProperty("sharedDropdown", True)
         self.setFont(theme.font("normal"))
+        # All application selectors size themselves to their displayed choices.
+        # Centralising this here keeps filter bars and other forms consistent.
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)

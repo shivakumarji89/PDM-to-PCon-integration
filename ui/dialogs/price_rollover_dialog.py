@@ -14,7 +14,7 @@ from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDateEdit,
+
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from ui.components import DialogTemplate
 from ui.workers.background_task import ReportedTask
 

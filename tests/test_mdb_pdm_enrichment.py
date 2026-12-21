@@ -1,0 +1,442 @@
+"""MDB load -> automatic PDM retrieval -> the normal PDM snapshot (no bespoke snapshot)."""
+from __future__ import annotations
+
+import os
+from types import SimpleNamespace
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+
+from core.application_context import ApplicationContext
+from models.article import Article
+from models.mdb_pdm_reconciliation import (
+    BASE_LENGTH_MISMATCH, FETCH_FAILED, IDENTITY_UNRESOLVED, MATCHED, MISSING_IN_PDM,
+    STATE_COMPLETE, STATE_EMPTY, STATE_FAILED, STATE_PARTIAL,
+)
+from models.price_record import PriceRecord
+from models.product import Product
+from models.snapshot import Snapshot
+from services.mdb_pdm_enrichment_service import MdbPdmEnrichmentService
+from services.pricing_service import PriceParams, PricingService
+
+# base article -> list of (full item, Notes, product id)
+PDM_ITEMS = {
+    "VALID1": [("VALID1AF", "5,x,6", 10), ("VALID1AW", "6", 10)],      # valid Notes, several items
+    "MISSN1": [("MISSN1AF", None, 10)],                                # missing Notes -> master (6)
+    "INVAL1": [("INVAL1AF", "abc,def", 10)],                           # invalid Notes -> master (6)
+    "ZERO01": [("ZERO01AF", "0", 10)],                                 # zero Notes -> master (6)
+    "NOFALL": [("NOFALL1AF", "xx", 20)],                               # both unavailable (cat 2: none)
+    "CONFL1": [("CONFL1AF", "6", 10)],                                 # Notes 6 vs master 6 (agree)
+    "LEN7XX": [("LEN7XXAF", "7", 10)],                                 # PDM length 7 vs MDB 6
+}
+CATEGORY = {10: 1, 20: 2}                                              # product id -> category
+MASTER = {1: "6,x"}                                                    # category 2 has no master
+
+
+class FakeConn:
+    def close(self):
+        pass
+
+
+class FakeRepo:
+    def __init__(self, fail_query=False, fail_snapshot=False):
+        self.fail_query, self.fail_snapshot = fail_query, fail_snapshot
+        self.calls: list[str] = []
+
+    def _rows(self):
+        n = 0
+        for base, items in PDM_ITEMS.items():
+            for item, notes, pid in items:
+                n += 1
+                yield SimpleNamespace(
+                    ProductId=pid, ProductCode=f"P{pid}", ItemId=n, Item=item, Status=1,
+                    Notes=notes, ProductCategoryId=CATEGORY[pid], IsSuperItem=False,
+                    WeightKilos=None, VolumeLitres=None, Height=None, Width=None, Depth=None,
+                    Description="")
+
+    def get_connection(self):
+        if self.fail_query:
+            raise RuntimeError("PDM unreachable")
+        return FakeConn()
+
+    def fetch_items_by_code_prefixes(self, prefixes, connection=None):
+        self.calls.append("prefixes")
+        return [r for r in self._rows() if any(r.Item.startswith(p) for p in prefixes)]
+
+    def fetch_category_master_notes(self, ids, connection=None):
+        return [SimpleNamespace(ProductCategoryId=i, Notes=MASTER[int(i)])
+                for i in ids if int(i) in MASTER]
+
+    def fetch_products_items(self, pids, connection=None):
+        if self.fail_snapshot:
+            raise RuntimeError("connection dropped")
+        return [r for r in self._rows() if r.ProductId in {int(p) for p in pids}]
+
+    def fetch_products_article_prefix_lengths(self, pids, connection=None):
+        return [SimpleNamespace(ItemId=r.ItemId, Item=r.Item, Notes=r.Notes,
+                                ProductCategoryId=r.ProductCategoryId)
+                for r in self.fetch_products_items(pids)]
+
+    def fetch_products_info(self, pids, connection=None):
+        return [SimpleNamespace(ProductId=int(p), RangeName="R", Status=1, IsSuperProduct=False,
+                                NewProduct=False, ProductName=f"Product {p}") for p in pids]
+
+    def __getattr__(self, name):          # every other PDM read returns no rows
+        if name.startswith("fetch_"):
+            return lambda *a, **k: []
+        raise AttributeError(name)
+
+
+def _mdb(codes) -> Snapshot:
+    snap = Snapshot()
+    snap.metadata.source = "MDB"
+    snap.articles = [Article(id=str(i), code=c, name=f"short {c}") for i, c in enumerate(codes)]
+    snap.price_records = [
+        PriceRecord(article_code=c, variant_condition="AF", level="B", value=1.0, currency="EUR")
+        for c in codes]
+    return snap
+
+
+def _ctx(monkeypatch, repo=None) -> ApplicationContext:
+    ctx = ApplicationContext()
+    pdm = ctx.pdm_service
+    pdm._repository = repo or FakeRepo()
+    monkeypatch.setattr(pdm, "save_family_snapshot", lambda *a, **k: None)
+    monkeypatch.setattr(pdm, "get_cached_products", lambda *a, **k: [
+        Product(id="10", code="P10", name="Ten", catalogue_id="1"),
+        Product(id="20", code="P20", name="Twenty", catalogue_id="1")])
+    return ctx
+
+
+CODES = ["VALID1", "MISSN1", "INVAL1", "ZERO01", "NOFALL", "CONFL1", "LEN7XX", "ABSENT"]
+
+
+def _build(ctx, mdb, **kw):
+    return ctx.mdb_pdm_enrichment_service.build(mdb, family_name="Series", **kw)
+
+
+def test_article_statuses_and_counts(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    mdb = _mdb(CODES)
+    out = _build(ctx, mdb)
+    arts = out.reconciliation.articles
+    assert arts["VALID1"].status == MATCHED and arts["VALID1"].via_notes == 2
+    assert len(arts["VALID1"].items) == 2                      # multiple full items, one base
+    for code in ("MISSN1", "INVAL1", "ZERO01"):               # missing / invalid / zero Notes
+        assert arts[code].status == MATCHED, (code, arts[code].reason)
+        assert arts[code].via_master_fallback == 1 and arts[code].via_notes == 0
+    assert arts["CONFL1"].status == MATCHED
+    assert arts["NOFALL"].status == IDENTITY_UNRESOLVED        # neither Notes nor master usable
+    assert "no valid category master-item fallback" in arts["NOFALL"].reason
+    assert arts["LEN7XX"].status == BASE_LENGTH_MISMATCH       # PDM 7 vs MDB 6, not overwritten
+    assert arts["LEN7XX"].pdm_base_lengths == [7] and arts["LEN7XX"].mdb_base_length == 6
+    assert arts["ABSENT"].status == MISSING_IN_PDM
+    s = out.reconciliation.summary
+    assert s["mdb_base_articles"] == 8 and s["pdm_articles_found"] == 7
+    assert s["pdm_articles_missing"] == 1 and s["full_pdm_items"] == 8
+    assert s["items_via_pdm_notes"] == 4                       # VALID1 x2, CONFL1, LEN7XX
+    assert s["items_via_master_fallback"] == 3
+    assert s["items_unresolved"] == 1 and s["base_length_mismatches"] == 1
+    assert out.reconciliation.state == STATE_COMPLETE
+    assert {a.status for a in arts.values()} <= {
+        MATCHED, BASE_LENGTH_MISMATCH, MISSING_IN_PDM, IDENTITY_UNRESOLVED}
+    assert all(a.reason for a in arts.values())                # every article is explained
+
+
+def test_mdb_snapshot_is_never_modified(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    mdb = _mdb(CODES)
+    before = [(a.id, a.code, a.name) for a in mdb.articles]
+    n_prices = len(mdb.price_records)
+    out = _build(ctx, mdb)
+    assert [(a.id, a.code, a.name) for a in mdb.articles] == before
+    assert len(mdb.price_records) == n_prices and mdb.metadata.source == "MDB"
+    assert out.snapshot is not mdb
+    inv = out.reconciliation.inventory["VALID1"]
+    assert inv.base_length == 6 and inv.short_text == "short VALID1" and inv.b_conditions == ["AF"]
+
+
+def test_snapshot_is_the_normal_pdm_snapshot_and_is_published(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    mdb = _mdb(CODES)
+    ctx.register_mdb_import_snapshot(mdb)
+    ctx.activate_snapshot_source("mdb_import")
+    out = _build(ctx, mdb)
+    snap = out.snapshot
+    assert out.publishable and isinstance(snap, Snapshot)
+    assert snap.metadata.source == "PDM"                       # same metadata as a normal load
+    codes = {a.code for a in snap.articles}
+    assert {"VALID1AF", "VALID1AW", "NOFALL1AF"} <= codes
+    assert all(a.source == "PDM" and a.id for a in snap.articles)
+    assert snap.engineering is not None and snap.article_prefix_length   # builder + engineering init ran
+    assert ctx.pdm_snapshot is None                            # building registers nothing
+    assert ctx.snapshot_source == "mdb_import"                 # headless build restored the source
+
+    assert ctx.mdb_pdm_enrichment_service.publish(out) is True
+    assert ctx.pdm_snapshot is snap and ctx.mdb_pdm_snapshot is snap
+    assert ctx.mdb_import_snapshot is mdb                      # MDB tab data preserved
+    assert ctx.active_snapshot is mdb                          # selected source unchanged
+    ctx.activate_snapshot_source("pdm")
+    assert ctx.active_snapshot is snap                         # PDM tab shows it
+    ctx.activate_snapshot_source("mdb_import")
+    assert ctx.active_snapshot is mdb                          # switch back and forth
+    assert ctx.mdb_pdm_reconciliation is out.reconciliation
+
+
+def test_partial_retrieval_is_not_published_as_a_pdm_snapshot(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    monkeypatch.setattr(ctx.pdm_service, "get_cached_products", lambda *a, **k: [
+        Product(id="10", code="P10", name="Ten", catalogue_id="1")])
+    monkeypatch.setattr(ctx.pdm_service, "search_products_by_code", lambda *a, **k: [])
+    out = _build(ctx, _mdb(CODES))
+    rec = out.reconciliation
+    assert rec.state == STATE_PARTIAL and rec.summary["failed_or_incomplete"] == 1
+    assert rec.articles["NOFALL"].status == FETCH_FAILED       # its product (20) was unavailable
+    assert out.snapshot is None and not out.publishable
+    assert ctx.mdb_pdm_enrichment_service.publish(out) is False
+    assert ctx.pdm_snapshot is None and ctx.mdb_pdm_snapshot is None
+    assert ctx.mdb_pdm_reconciliation is rec and "INCOMPLETE" in rec.status_line()
+
+
+def test_failed_pdm_connection_leaves_mdb_usable(monkeypatch):
+    ctx = _ctx(monkeypatch, FakeRepo(fail_query=True))
+    mdb = _mdb(CODES)
+    ctx.register_mdb_import_snapshot(mdb)
+    out = _build(ctx, mdb)
+    assert out.reconciliation.state == STATE_FAILED and out.snapshot is None
+    assert {a.status for a in out.reconciliation.articles.values()} == {"Not checked"}
+    ctx.mdb_pdm_enrichment_service.publish(out)
+    assert ctx.mdb_import_snapshot is mdb and len(mdb.articles) == len(CODES)
+    assert ctx.pdm_snapshot is None
+
+
+def test_snapshot_build_failure_is_reported_not_raised(monkeypatch):
+    ctx = _ctx(monkeypatch, FakeRepo(fail_snapshot=True))
+    out = _build(ctx, _mdb(["VALID1"]))
+    assert out.reconciliation.state in (STATE_FAILED, STATE_PARTIAL) and out.snapshot is None
+
+
+def test_no_pdm_match_builds_no_snapshot(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    out = _build(ctx, _mdb(["NOTHERE1", "NOTHERE2"]))
+    assert out.reconciliation.state == STATE_EMPTY and out.snapshot is None
+    assert out.reconciliation.summary["pdm_articles_missing"] == 2
+
+
+def test_longest_mdb_base_wins_for_overlapping_codes(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    out = _build(ctx, _mdb(["VALID1", "VALID1A"]))              # VALID1AF belongs to VALID1A
+    arts = out.reconciliation.articles
+    assert arts["VALID1A"].items == ["VALID1AF", "VALID1AW"] and arts["VALID1"].items == []
+    assert arts["VALID1"].status == MISSING_IN_PDM
+    assert arts["VALID1A"].status == BASE_LENGTH_MISMATCH       # PDM says 5/6, MDB says 7
+
+
+def test_auto_populate_never_replaces_a_user_loaded_pdm_snapshot(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    manual = Snapshot()
+    ctx.register_pdm_snapshot(manual)
+    ok, why = ctx.mdb_pdm_enrichment_service.can_auto_populate()
+    assert not ok and "already loaded" in why and ctx.pdm_snapshot is manual
+    out = _build(ctx, _mdb(CODES))
+    ctx.mdb_pdm_enrichment_service.publish(out)                 # explicit refresh replaces it
+    assert ctx.pdm_snapshot is out.snapshot
+    assert ctx.mdb_pdm_enrichment_service.can_auto_populate()[0]    # and may refresh again
+
+
+def test_new_mdb_discards_the_previous_reconciliation(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    mdb = _mdb(CODES)
+    ctx.register_mdb_import_snapshot(mdb)
+    ctx.mdb_pdm_enrichment_service.publish(_build(ctx, mdb))
+    assert ctx.mdb_pdm_reconciliation is not None
+    ctx.register_mdb_import_snapshot(_mdb(["X"]))
+    assert ctx.mdb_pdm_reconciliation is None
+
+
+# -- repository query ---------------------------------------------------------------
+def test_prefix_pattern_escapes_like_wildcards():
+    from repositories.pdm_repository import PDMRepository
+    assert PDMRepository._prefix_pattern("AB_C%[1") == "AB[_]C[%][[]1%"
+
+
+def test_prefix_query_is_read_only_and_chunked(monkeypatch):
+    from repositories.pdm_repository import PDMRepository
+    sent = []
+    repo = PDMRepository(ApplicationContext())
+    monkeypatch.setattr(repo, "_execute", lambda q, p, connection=None: sent.append((q, p)) or [])
+    repo.fetch_items_by_code_prefixes([f"A{i}" for i in range(60)])
+    assert len(sent) == 3 and all(q.lstrip().upper().startswith("SELECT") for q, _ in sent)
+    assert all("Status < 2" in q for q, _ in sent) and sum(len(p) for _, p in sent) == 60
+
+
+# -- pricing --------------------------------------------------------------------------
+def _install_prices(monkeypatch, lookups, notes_calls):
+    from repositories.pdm_repository import PDMRepository
+    monkeypatch.setattr(PDMRepository, "get_connection", lambda self: FakeConn())
+
+    def notes(self, codes, connection=None):
+        notes_calls.append(list(codes))
+        return [SimpleNamespace(Item=i, Notes=n) for b in PDM_ITEMS.values() for i, n, _ in b if i in codes]
+
+    monkeypatch.setattr(PDMRepository, "fetch_item_notes", notes)
+    monkeypatch.setattr(PDMRepository, "fetch_item_categories", lambda self, codes, connection=None: [
+        SimpleNamespace(Item=i, ProductCategoryId=CATEGORY[p])
+        for b in PDM_ITEMS.values() for i, _, p in b if i in codes])
+    monkeypatch.setattr(PDMRepository, "fetch_category_master_notes", lambda self, ids, connection=None: [
+        SimpleNamespace(ProductCategoryId=int(i), Notes=MASTER[int(i)]) for i in ids if int(i) in MASTER])
+
+    def base(self, items, currency, mydate, connection=None, site_id=1):
+        lookups.append(list(items))
+        return [SimpleNamespace(Item=i, price=10.0) for i in items]
+
+    monkeypatch.setattr(PDMRepository, "fetch_item_base_prices", base)
+    monkeypatch.setattr(PDMRepository, "fetch_article_option_increment_prices", lambda self, items, *a, **k: [])
+    monkeypatch.setattr(PricingService, "_attach_product_codes", lambda *a: None)
+    monkeypatch.setattr(PricingService, "target_currencies", lambda s, sn, p: ["EUR"])
+
+
+def _sig(r):
+    return (sorted((x.article_code, x.variant_condition, x.level, x.value, x.currency) for x in r.records),
+            sorted(r.unresolved), r.summary, r.article_status)
+
+
+def test_pricing_uses_full_pdm_items_from_the_populated_snapshot(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    out = _build(ctx, _mdb(["VALID1", "MISSN1"]))
+    lookups, notes_calls = [], []
+    _install_prices(monkeypatch, lookups, notes_calls)
+    params = PriceParams(mydate="16-Oct-2026", site_id=1)
+    res = PricingService(ctx).compute(params, out.snapshot)
+    sent = set(lookups[0])
+    assert {"VALID1AF", "VALID1AW", "MISSN1AF"} <= sent        # FULL items reach the existing lookup
+    assert "VALID1" not in sent
+    bases = {(r.article_code, r.variant_condition) for r in res.records if r.level == "B"}
+    assert ("VALID1", "AF") in bases and ("VALID1", "AW") in bases and ("MISSN1", "AF") in bases
+    # Notes the snapshot already carries are not fetched again; Notes it lacks still are.
+    fetched = {c for call in notes_calls for c in call}
+    assert "VALID1AF" not in fetched and "VALID1AW" not in fetched and "MISSN1AF" in fetched
+    # Normal and streaming computation agree on the same snapshot.
+    streamed = PricingService(ctx).compute_streaming(params, out.snapshot, batch_size=2)
+    assert _sig(res) == _sig(streamed)
+
+
+def test_mdb_fallback_pricing_still_works_without_pdm_enrichment(monkeypatch):
+    ctx = _ctx(monkeypatch, FakeRepo(fail_query=True))
+    mdb = _mdb(["VALID1", "MISSN1"])
+    out = _build(ctx, mdb)
+    assert out.snapshot is None                                # enrichment unavailable
+    lookups, notes_calls = [], []
+    _install_prices(monkeypatch, lookups, notes_calls)
+    res = PricingService(ctx).compute(PriceParams(mydate="16-Oct-2026", site_id=1), mdb)
+    assert {"VALID1AF", "MISSN1AF"} <= set(lookups[0])         # MDB B rows still rebuild full items
+    assert "VALID1AF" in {i for call in notes_calls for i in call}   # MDB notes are not PDM's: looked up
+    assert res.summary["price_records"] > 0
+
+
+# -- UI: workspace wiring, PDM tab, pricing page -------------------------------------
+def _wait(app, signal_log, timeout_s=20):
+    import time
+    end = time.time() + timeout_s
+    while not signal_log and time.time() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    return bool(signal_log)
+
+
+@pytest.fixture()
+def qapp():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+def _workspace(ctx, mdb):
+    from ui.widgets.repository_workspace import RepositoryWorkspace
+    ctx.register_mdb_import_snapshot(mdb)
+    ws = RepositoryWorkspace(ctx, embedded=True)
+    done, populated = [], []
+    ws.pdm_retrieval_finished.connect(done.append)
+    ws.pdm_populated.connect(populated.append)
+    return ws, done, populated
+
+
+def test_workspace_populates_pdm_snapshot_after_mdb_load(monkeypatch, qapp):
+    ctx = _ctx(monkeypatch)
+    ctx.activate_snapshot_source("mdb_import")
+    ws, done, populated = _workspace(ctx, _mdb(CODES))
+    ws.refresh_pdm(force=False)
+    assert _wait(qapp, done)
+    rec = done[0]
+    assert rec.state == STATE_COMPLETE and populated and populated[0] is ctx.pdm_snapshot
+    assert ctx.mdb_import_snapshot.metadata.source == "MDB"        # MDB tab data preserved
+    assert "PDM populated" in ws._repository_status.text()
+    assert ws._pdm_report_btn.isEnabled() and ws._refresh_pdm_btn.isEnabled()
+    from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
+    dlg = MdbPdmReconciliationDialog(rec)
+    assert dlg.table.rowCount() == len(CODES) and "Missing in PDM" in {
+        dlg.table.item(r, 3).text() for r in range(dlg.table.rowCount())}
+
+
+def test_workspace_pdm_failure_keeps_mdb_usable_and_allows_retry(monkeypatch, qapp):
+    ctx = _ctx(monkeypatch, FakeRepo(fail_query=True))
+    ws, done, populated = _workspace(ctx, _mdb(CODES))
+    ws.refresh_pdm(force=False)
+    assert _wait(qapp, done)
+    assert done[0].state == STATE_FAILED and not populated and ctx.pdm_snapshot is None
+    assert ctx.mdb_import_snapshot is not None and ws._refresh_pdm_btn.isEnabled()
+    ctx.pdm_service._repository = FakeRepo()                       # PDM back: retry succeeds
+    done.clear()
+    ws.refresh_pdm(force=True)
+    assert _wait(qapp, done) and done[0].state == STATE_COMPLETE and populated
+
+
+def test_workspace_does_not_overwrite_a_user_loaded_pdm_product(monkeypatch, qapp):
+    ctx = _ctx(monkeypatch)
+    manual = Snapshot()
+    ctx.register_pdm_snapshot(manual)
+    ws, done, populated = _workspace(ctx, _mdb(CODES))
+    ws.refresh_pdm(force=False)
+    assert done and ctx.pdm_snapshot is manual and not populated
+    assert "already loaded" in ws._repository_status.text()
+
+
+def test_pricing_page_prices_the_populated_pdm_snapshot_by_default(monkeypatch, qapp):
+    from core.modules import WorkbenchModule
+    from ui.pages.pricing_page import PricingPage
+    ctx = _ctx(monkeypatch)
+    mdb = _mdb(CODES)
+    ctx.register_mdb_import_snapshot(mdb)
+    out = _build(ctx, mdb)
+    ctx.mdb_pdm_enrichment_service.publish(out)
+    ctx.activate_snapshot_source("pdm")
+    page = PricingPage(ctx)
+    snap = page._resolve_compute_snapshot()
+    assert snap is out.snapshot and snap.metadata.source == "PDM"
+    assert not page.is_mdb_view()                                   # standard PDM pricing path
+
+
+def test_opening_another_mdb_mid_retrieval_retrieves_for_the_new_mdb(monkeypatch, qapp):
+    import threading
+    from core.cancellation import OperationCancelled
+    ctx = _ctx(monkeypatch)
+    first, second = _mdb(["VALID1"]), _mdb(["MISSN1"])
+    ws, done, populated = _workspace(ctx, first)
+    service = ctx.mdb_pdm_enrichment_service
+    real_build, gate, built = service.build, threading.Event(), []
+
+    def slow_build(mdb, **kw):
+        built.append(mdb)
+        if mdb is first:
+            gate.wait(10)
+            raise OperationCancelled("cancelled")
+        return real_build(mdb, **kw)
+
+    monkeypatch.setattr(service, "build", slow_build)
+    ws.refresh_pdm(force=False)
+    ctx.register_mdb_import_snapshot(second)                   # user opens another MDB
+    ws.refresh_pdm(force=False, mdb_snapshot=second)           # queued behind the stale run
+    gate.set()
+    assert _wait(qapp, populated)
+    assert built[-1] is second and built.count(second) == 1
+    assert ctx.pdm_snapshot is populated[0] and {a.code for a in ctx.pdm_snapshot.articles} >= {"MISSN1AF"}

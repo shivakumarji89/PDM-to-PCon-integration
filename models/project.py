@@ -32,3 +32,5 @@ class Project:
     snapshot_source: str = "pdm"
     mdb_export_session: dict[str, Any] | None = None
     maintenance_repository_info: dict[str, Any] | None = None
+    # Top-level module needed to restore the correct application shell.
+    active_module: str | None = None

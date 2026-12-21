@@ -260,17 +260,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setFixedWidth(60)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._base_len_spin.setToolTip(
-            "Enter a base length from 0 to 999, then click Apply. "
-            "The value applies to checked rows and selected rows."
+            "Enter a base length from 0 to 999 and press Enter. "
+            "The value applies to checked and/or selected article rows."
         )
+        self._base_len_spin.returnPressed.connect(self._on_apply_base_length)
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
-
-        self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setFixedWidth(52)
-        self._apply_len_btn.setToolTip("Apply the entered base length to checked and/or selected article rows.")
-        self._apply_len_btn.clicked.connect(self._on_apply_base_length)
-        layout.addWidget(self._apply_len_btn)
 
         self._components_btn = QPushButton("Filter Components", box)
         self._components_btn.setToolTip(
@@ -604,7 +599,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._kpi_row.setVisible(on and getattr(self.window(), "_active_module", None) != WorkbenchModule.MAINTENANCE)
         body, top = self._body_layout, self._top_layout
         toolbar = self._toolbar_box
-        buttons = ((self._apply_len_btn, "secondary"),)
+        buttons = ()
         if on:
             # In Maintenance the source toolbar should sit directly above the
             # table workspace; the default section gap leaves an unnecessary
@@ -613,6 +608,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             body.removeWidget(self._table)
             top.removeWidget(self._family_box)
             top.removeWidget(self._details_box)
+            # The shell has no details panel; keep the box from floating loose.
+            self._details_box.hide()
             self._top_row.hide()
             self._shell_hsplit.insertWidget(0, self._family_box)
             self._shell_hsplit.insertWidget(1, self._table)
@@ -657,6 +654,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._shell_card.hide()
             top.insertWidget(0, self._family_box, 1)
             top.addWidget(self._details_box, 1)
+            # Article Details is shown only while a row is selected.
+            self._details_box.setVisible(bool(self._table.selectionModel().selectedRows()))
             body.addWidget(self._table, 1)
             self._top_row.show()
             self._shell_toolbar.hide()
@@ -687,26 +686,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _build_shell(self) -> None:
         self._shell_built = True
-        # Articles uses the same shared page frame as every workflow, with
-        # its existing Reload action merged into the common header. Remove the
-        # base header from the shared header region before inserting this richer
-        # page-owned header into the shared main region.
+        # Articles has its own richer shell header (Reload action, source tabs,
+        # KPIs and toolbar). BasePage also creates the standard header for
+        # ordinary pages; hide that one while the shell is active to avoid a
+        # duplicate blank card. It is kept (not deleted) so the legacy layout
+        # can show it again and no stale Qt reference is held.
         base_header = getattr(self, "header", None)
-        if base_header is not None:
-            if self.wf is not None:
-                self.wf.layout().removeWidget(base_header)
-            else:
-                self.layout().removeWidget(base_header)
-            base_header.hide()
-            base_header.deleteLater()
-            self.header = None
-        self._legacy_header = [
-            w for w in (
-                self.findChild(QLabel, "pageTitle"),
-                self.findChild(QLabel, "pageSubtitle"),
-                self.findChild(QFrame, "pageDivider"),
-            ) if w is not None
-        ]
+        self._legacy_header = [base_header] if base_header is not None else []
         self._shell_header = WorkflowHeader(self._title, self._description, self)
         # Articles owns its headline and toolbar row; hide the unused shared
         # workflow toolbar region to avoid an empty floating card above title.
@@ -751,7 +737,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         base_label = loose[loose.index(self._base_len_spin) - 1]
         group_defs = (
             [self._search],
-            [base_label, self._base_len_spin, self._apply_len_btn],
+            [base_label, self._base_len_spin],
             [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
@@ -1210,7 +1196,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_apply_len_btn", "_components_btn", "_base_len_spin",
+                "_components_btn", "_base_len_spin",
                 "_table",
             )
         ]
@@ -2951,12 +2937,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                         if getattr(m, "reduced_article", "")
                     ]
                     if lengths:
-                        self._base_len_spin.setValue(max(lengths))
+                        self._base_len_spin.setText(str(max(lengths)))
                 else:
                     member = record[1]
                     reduced = getattr(member, "reduced_article", "") or ""
                     if reduced:
-                        self._base_len_spin.setValue(len(reduced))
+                        self._base_len_spin.setText(str(len(reduced)))
         if self._populating:
             return
         rows = self._table.selectionModel().selectedRows()
@@ -2966,7 +2952,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         record = item.data(Qt.ItemDataRole.UserRole) if item else None
         if not record or isinstance(record, str):  # str = Product Range header marker
             return
-        self._details_box.setVisible(True)
+        # The Maintenance shell has no details panel (the box is detached there).
+        self._details_box.setVisible(not self._shell_on)
         if record[0] == "__base__":
             self._update_base_details(record)
             return

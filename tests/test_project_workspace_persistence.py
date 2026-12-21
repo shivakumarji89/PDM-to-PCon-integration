@@ -64,10 +64,11 @@ def test_project_round_trip_restores_pdm_mdb_snapshots_source_and_export_session
     source.mdb_export_session_service.save(session)
 
     project_path = source.project_service.save_project(
-        tmp_path / "complete.mkproj", current_step="articles"
+        tmp_path / "complete.mkproj", current_step="product", active_module="qa_validation"
     )
     document = json.loads(project_path.read_text(encoding="utf-8"))
-    assert document["version"] == 2
+    assert document["version"] == 3
+    assert document["active_module"] == "qa_validation"
     assert document["snapshot_source"] == "mdb_import"
     assert document["pdm_snapshot"]["product"]["code"] == "PDM-PRODUCT"
     assert document["mdb_import_snapshot"]["product"]["code"] == "MDB-PRODUCT"
@@ -93,6 +94,8 @@ def test_project_round_trip_restores_pdm_mdb_snapshots_source_and_export_session
     assert recovered.scheme_map["PDM-ARTICLE"] == 444
     assert recovered.workflow_status["articles"]["counts"]["inserted"] == 1
     assert project.selected_product.code == "MDB-PRODUCT"
+    assert project.active_module == "qa_validation"
+    assert project.current_step.value == "product"
 
 
 def test_project_round_trip_keeps_mdb_session_reference_when_file_is_missing(tmp_path):

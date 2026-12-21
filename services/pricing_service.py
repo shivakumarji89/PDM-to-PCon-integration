@@ -30,6 +30,9 @@ from core.errors import PDMQueryError
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
 from repositories.pdm_repository import GlobalOptionPriceRow, PDMRepository
+from services.article_identity import (
+    ArticleIdentityReport, build_report, parse_master_prefix_length, parse_prefix_length,
+)
 from services.base_service import BaseService
 from services.pricing_program import validate_pricing_program
 from services.varcond_service import VarCondService
@@ -102,6 +105,16 @@ class PriceComputeResult:
     records: list[PriceRecord] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     unresolved: list[str] = field(default_factory=list)
+    # Article-only diagnostics: PDM Item.Notes identity per full item + reasons.
+    identity_report: ArticleIdentityReport | None = None
+    unresolved_reasons: dict[str, str] = field(default_factory=dict)
+    #: Stage-by-stage counts (articles received -> identity -> price lookup -> records).
+    summary: dict[str, int] = field(default_factory=dict)
+    #: Every imported/loaded article: how it ended ("priced ..." or the exclusion reason).
+    article_status: dict[str, str] = field(default_factory=dict)
+    #: Article text-block diagnostics (records processed / with / without / unresolved /
+    #: conflicts) plus reasons and conflict details.
+    text_summary: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -226,8 +239,14 @@ class PricingService(BaseService):
         if not items:
             result.warnings.append("No articles to price.")
             return result
+        articles_received = len({a.code for a in (getattr(snapshot, "articles", None) or []) if a.code})
+        items, article_of_item = self._expand_mdb_items(snapshot, items, super_codes)
 
         prefix_by_item = self._prefix_by_item(snapshot)
+        # MDB: the stored base is the imported article itself (diagnostics only).
+        prefix_by_item.update(
+            {full: art for full, art in article_of_item.items() if full not in super_codes}
+        )
         currencies = self.target_currencies(snapshot, params)
         program_code = self._resolve_program(params, snapshot)
 
@@ -237,6 +256,12 @@ class PricingService(BaseService):
         checkpoint()
         conn = repo.get_connection()
         try:
+            items, prefix_by_item, report = self._resolve_article_plan(
+                repo, conn, items, super_codes, prefix_by_item,
+                known_notes=self._snapshot_item_notes(snapshot),
+            )
+            result.identity_report = report
+            self._note_unresolved(result, unresolved, report)
             for cur in currencies:
                 checkpoint()
                 cparams = replace(params, currency=cur, program_code=program_code)
@@ -272,12 +297,17 @@ class PricingService(BaseService):
                 records, unres = self.build_records(
                     base_rows, inc_rows, super_codes, prefix_by_item, cparams
                 )
+                unres = unres + self._missing_base_items(items, super_codes, base_rows, unres)
+                self._annotate_report(report, super_codes, base_rows, inc_rows, records, cur)
                 all_records.extend(records)
                 unresolved.extend(unres)
             self._attach_product_codes(all_records, repo, conn, params.site_id)
         finally:
             conn.close()
 
+        self._finish_summary(result, items, super_codes, article_of_item,
+                             articles_received, unresolved, all_records)
+        self._resolve_text_blocks(result, snapshot, all_records)
         commit()
         snapshot.price_records = self._accumulate_currencies(
             snapshot.price_records, all_records, currencies
@@ -318,10 +348,37 @@ class PricingService(BaseService):
         if not items:
             result.warnings.append("No articles to price.")
             return result
+        articles_received = len({a.code for a in (getattr(snapshot, "articles", None) or []) if a.code})
+        items, article_of_item = self._expand_mdb_items(snapshot, items, super_codes)
 
         prefix_by_item = self._prefix_by_item(snapshot)
+        # MDB: the stored base is the imported article itself (diagnostics only).
+        prefix_by_item.update(
+            {full: art for full, art in article_of_item.items() if full not in super_codes}
+        )
         currencies = self.target_currencies(snapshot, params)
         program_code = self._resolve_program(params, snapshot)
+        unresolved: list[str] = []
+
+        # Same authoritative article resolver as compute(): PDM Item.Notes decide the
+        # base article. A short-lived connection; workers open their own afterwards.
+        _id_repo = PDMRepository(self.context)
+        checkpoint()
+        if any(i not in super_codes for i in items):
+            _id_conn = _id_repo.get_connection()
+            try:
+                items, prefix_by_item, report = self._resolve_article_plan(
+                    _id_repo, _id_conn, items, super_codes, prefix_by_item,
+                    known_notes=self._snapshot_item_notes(snapshot),
+                )
+            finally:
+                _id_conn.close()
+        else:  # global-only run: no article identities, no extra connection
+            items, prefix_by_item, report = self._resolve_article_plan(
+                _id_repo, None, items, super_codes, prefix_by_item
+            )
+        result.identity_report = report
+        self._note_unresolved(result, unresolved, report)
 
         product_by_item = {
             a.code: str(a.product_id)
@@ -336,7 +393,6 @@ class PricingService(BaseService):
         products_seen: set[str] = set()
 
         all_records: list[PriceRecord] = []
-        unresolved: list[str] = []
         n = len(items)
         step = max(1, batch_size)
         ncur = max(1, len(currencies))
@@ -439,14 +495,18 @@ class PricingService(BaseService):
                         inc_rows = article_inc_by_item.get(str(item), [])
                     checkpoint()
                     base_row = base_by_item.get(str(item))
+                    base_list = [base_row] if base_row is not None else []
                     records, unres = self.build_records(
-                        [base_row] if base_row is not None else [],
+                        base_list,
                         inc_rows,
                         super_codes,
                         prefix_by_item,
                         cparams,
                     )
-                    completed.append((item, records, unres))
+                    unres = unres + self._missing_base_items(
+                        [item], super_codes, base_list, unres
+                    )
+                    completed.append((item, records, unres, base_list, inc_rows))
                 return start, completed
 
         for cur_index, cur in enumerate(currencies):
@@ -476,8 +536,9 @@ class PricingService(BaseService):
                     )
                     for start, completed in futures:
                         checkpoint()
-                        for offset, (item, records, unres) in enumerate(completed):
+                        for offset, (item, records, unres, b_rows, i_rows) in enumerate(completed):
                             item_no = start + offset + 1
+                            self._annotate_report(report, super_codes, b_rows, i_rows, records, cur)
                             all_records.extend(records)
                             unresolved.extend(unres)
 
@@ -521,6 +582,9 @@ class PricingService(BaseService):
                 conn.close()
 
 
+        self._finish_summary(result, items, super_codes, article_of_item,
+                             articles_received, unresolved, all_records)
+        self._resolve_text_blocks(result, snapshot, all_records)
         commit()
         snapshot.price_records = self._accumulate_currencies(
             snapshot.price_records, all_records, currencies
@@ -539,6 +603,247 @@ class PricingService(BaseService):
                 True, f"Priced {n} items · {len(all_records)} records"
             )
         return result
+
+    # -- article identity (PDM Item.Notes authoritative; article branch only) ----------
+
+    _NOTES_CHUNK = 100
+
+    @staticmethod
+    def _snapshot_item_notes(snapshot: Snapshot) -> dict[str, str]:
+        """``Item.Notes`` a PDM-loaded snapshot already holds, per full item code.
+
+        Only non-empty Notes that carry a valid prefix-length token are returned, so an
+        item whose Notes are missing/invalid is still looked up in PDM (and reported) as
+        before. MDB-sourced articles never qualify: their Notes are not PDM's.
+        """
+        out: dict[str, str] = {}
+        for article in getattr(snapshot, "articles", None) or []:
+            notes = getattr(article, "notes", "") or ""
+            if (getattr(article, "source", "") == "PDM" and article.code and notes.strip()
+                    and parse_prefix_length(notes) is not None):
+                out[str(article.code)] = notes
+        return out
+
+    def _resolve_article_plan(
+        self, repo, conn, items: list[str], super_codes: set[str],
+        prefix_by_item: dict[str, str], known_notes: dict[str, str] | None = None,
+    ) -> tuple[list[str], dict[str, str], ArticleIdentityReport]:
+        """Resolve every ARTICLE item's base article from PDM ``Item.Notes``.
+
+        Global/super items (``super_codes``) are left untouched. Returns the items still
+        to price (unresolved articles are dropped and reported, never guessed), a copy of
+        ``prefix_by_item`` overridden with the PDM-derived bases, and the diagnostics.
+        Shared by :meth:`compute` and :meth:`compute_streaming`."""
+        article_items = list(dict.fromkeys(i for i in items if i not in super_codes))
+        notes_by_item: dict[str, str | None] = {}
+        # Notes the PDM snapshot already carries are not fetched a second time.
+        known = known_notes or {}
+        for item in article_items:
+            if item in known:
+                notes_by_item[item] = known[item]
+        to_fetch = [i for i in article_items if i not in notes_by_item]
+        for start in range(0, len(to_fetch), self._NOTES_CHUNK):
+            checkpoint()
+            rows = repo.fetch_item_notes(to_fetch[start:start + self._NOTES_CHUNK], conn)
+            checkpoint()
+            for row in rows:
+                notes_by_item[str(row.Item)] = getattr(row, "Notes", None)
+        fallback_by_item = self._master_fallbacks(repo, conn, article_items, notes_by_item)
+        report = build_report(article_items, notes_by_item, prefix_by_item, fallback_by_item)
+        new_prefix = dict(prefix_by_item)
+        priced: list[str] = []
+        for item in items:
+            if item in super_codes:
+                priced.append(item)
+                continue
+            ident = report.identities[item]
+            if ident.resolved:
+                new_prefix[item] = ident.base_article
+                priced.append(item)
+        return priced, new_prefix, report
+
+    def _master_fallbacks(self, repo, conn, article_items, notes_by_item) -> dict[str, int | None]:
+        """Legacy ``getPConPrefixLengthByCategory`` per item found in PDM: the category's
+        ``CADImage2D='master'`` item Notes (first token). ``None`` when unavailable."""
+        found = [i for i in article_items if i in notes_by_item]
+        category_by_item: dict[str, Any] = {}
+        for start in range(0, len(found), self._NOTES_CHUNK):
+            checkpoint()
+            for row in repo.fetch_item_categories(found[start:start + self._NOTES_CHUNK], conn):
+                category_by_item[str(row.Item)] = getattr(row, "ProductCategoryId", None)
+        categories = sorted({str(c) for c in category_by_item.values() if c is not None})
+        master_by_category: dict[str, int] = {}
+        if categories:
+            checkpoint()
+            for row in repo.fetch_category_master_notes(categories, conn):
+                length = parse_master_prefix_length(getattr(row, "Notes", None))
+                if length is not None:
+                    master_by_category[str(row.ProductCategoryId)] = length
+        checkpoint()
+        return {
+            item: master_by_category.get(str(category_by_item.get(item)))
+            for item in found
+        }
+
+    @staticmethod
+    def _note_unresolved(result: PriceComputeResult, unresolved: list[str],
+                         report: ArticleIdentityReport) -> None:
+        for ident in report.identities.values():
+            if not ident.resolved:
+                unresolved.append(ident.full_item)
+                result.unresolved_reasons[ident.full_item] = ident.reason
+        for line in report.fallback_lines():
+            result.warnings.append(f"Prefix length from legacy master-item fallback: {line}")
+        for line in report.conflicts:
+            result.warnings.append(f"Article identity differs from MDB: {line}")
+        if report.duplicates:
+            result.warnings.append(
+                f"{len(report.duplicates)} duplicate full item code(s) were priced once."
+            )
+
+    @staticmethod
+    def _missing_base_items(items, super_codes, base_rows, already: list[str]) -> list[str]:
+        """Article items PDM returned no price row for (previously dropped silently)."""
+        got = {str(r.Item) for r in base_rows if r is not None}
+        return [
+            i for i in items
+            if i not in super_codes and i not in got and i not in already
+        ]
+
+    @staticmethod
+    def _annotate_report(report, super_codes, base_rows, inc_rows, records, currency: str = "") -> None:
+        for row in base_rows:
+            ident = report.identities.get(str(row.Item))
+            if ident is not None and row.price not in (None, ""):
+                ident.base_price = float(row.price)
+        for row in inc_rows:
+            ident = report.identities.get(str(row.Item))
+            if ident is not None and getattr(row, "IncPrice", None) not in (None, ""):
+                code = str(getattr(row, "Code", getattr(row, "OrderCodeValue2", ""))).replace("#", "")
+                ident.increments.append((f"{currency} {row.OptionId}={code}".strip(), float(row.IncPrice)))
+        for rec in records:
+            if rec.is_global or rec.level != "B":
+                continue
+            ident = report.identities.get(rec.article_code + rec.variant_condition)
+            if ident is not None:
+                ident.final_identity = (rec.article_code, rec.variant_condition)
+
+    def _expand_mdb_items(
+        self, snapshot: Snapshot, items: list[str], super_codes: set[str]
+    ) -> tuple[list[str], dict[str, str]]:
+        """Full PDM item codes for an imported MDB's article inventory.
+
+        An MDB stores BASE articles (``AER1A11``); PDM prices FULL items (base + the
+        base price's variant condition, ``AER1A11AF``). The MDB's own level-``B`` price
+        rows supply those variant conditions, so ``code + condition`` rebuilds each
+        full item (PDM ``UpdatePConItemPrice`` does the reverse split). An article with
+        no ``B`` row is priced as its own code and reported if PDM does not know it.
+        Returns ``(items, {full item: MDB article})``. No-op for non-MDB snapshots and
+        for global items; the MDB inventory itself is never modified.
+        """
+        article_of_item = {i: i for i in items}
+        if getattr(getattr(snapshot, "metadata", None), "source", "") != "MDB":
+            return items, article_of_item
+        conds: dict[str, list[str]] = {}
+        for rec in getattr(snapshot, "price_records", None) or []:
+            if rec.is_global or (rec.level or "").upper() != "B" or not rec.article_code:
+                continue
+            vc = (rec.variant_condition or "").strip()
+            if "=" in vc or " " in vc:
+                continue  # a surcharge-style condition, not a base-item suffix
+            bucket = conds.setdefault(rec.article_code, [])
+            if vc not in bucket:
+                bucket.append(vc)
+        out: list[str] = []
+        article_of_item = {}
+        for code in items:
+            if code in super_codes:
+                out.append(code)
+                article_of_item[code] = code
+                continue
+            for vc in conds.get(code) or [""]:
+                full = code + vc
+                if full not in article_of_item:
+                    out.append(full)
+                    article_of_item[full] = code
+        return out, article_of_item
+
+    @staticmethod
+    def _resolve_text_blocks(result, snapshot, records) -> None:
+        """Attach the MDB's ``price`` text blocks to article upcharge records.
+
+        Runs after pricing, on the finished records, with the snapshot's imported price
+        rows as the baseline (read before they are replaced), so ``compute`` and
+        ``compute_streaming`` share it. Does not touch values or identities."""
+        from services.price_text_blocks import name_key, resolve_article_text_blocks
+
+        price_texts = {
+            name_key(t.name): (t.en or "")
+            for t in (getattr(snapshot, "text_blocks", None) or [])
+            if (getattr(t, "type_code", "") or "").lower() == "price"
+        }
+        info = resolve_article_text_blocks(
+            records, getattr(snapshot, "price_records", None) or [], price_texts,
+            getattr(snapshot, "price_text_names_by_id", None) or None)
+        result.text_summary = info
+        if info["conflicts"]:
+            result.warnings.append(
+                f"{info['conflicts']} article text-block conflict(s); the MDB link was kept: "
+                + "; ".join(info["conflict_details"][:3]))
+        if info.get("mislinked_baseline_rows"):
+            result.warnings.append(
+                f"{info['mislinked_baseline_rows']} existing MDB upcharge row(s) link a text block "
+                "named for a different option (left unchanged): "
+                + "; ".join(info["mislinked_details"][:3]))
+        if info["unresolved"]:
+            result.warnings.append(
+                f"{info['unresolved']} upcharge record(s) have no text block: "
+                + "; ".join(f"{n} x {r}" for r, n in sorted(info["reasons"].items())
+                            if r != "base price rows carry no text block"))
+
+    def _finish_summary(self, result, items, super_codes, article_of_item,
+                        articles_received, unresolved, records) -> None:
+        """Stage counts + a reason for every article that produced no price record."""
+        report = result.identity_report
+        art_items = [i for i in items if i not in super_codes]
+        ids = [report.identities[i] for i in report.identities]
+        # Items that never reached the price lookup were dropped at identity resolution.
+        for item in unresolved:
+            result.unresolved_reasons.setdefault(
+                item, "PDM returned no list price (no row, or NULL/blank price)")
+        sent_to_lookup = [i for i in art_items if report.identities.get(i) is None
+                          or report.identities[i].resolved]
+        result.summary = {
+            "articles_received": articles_received,
+            "full_items_for_identity": len(report.identities),
+            "identity_resolved": sum(1 for i in ids if i.resolved),
+            "via_pdm_notes": sum(1 for i in ids if i.source == "pdm_notes"),
+            "via_master_fallback": sum(1 for i in ids if i.source == "legacy_master_item_fallback"),
+            "identity_unresolved": sum(1 for i in ids if not i.resolved),
+            "sent_to_price_lookup": len(sent_to_lookup),
+            "with_price": sum(1 for i in ids if i.base_price is not None),
+            "without_price": sum(
+                1 for i in ids if i.resolved and i.base_price is None),
+            "price_records": len(records),
+        }
+        by_article: dict[str, list[str]] = {}
+        for full in report.identities:  # every article item, incl. those dropped at identity
+            by_article.setdefault(article_of_item.get(full, full), []).append(full)
+        priced_full = {f for f, i in report.identities.items() if i.base_price is not None}
+        for art, fulls in by_article.items():
+            ok = [f for f in fulls if f in priced_full]
+            if ok:
+                result.article_status[art] = f"priced ({len(ok)}/{len(fulls)} full items)"
+            else:
+                reasons = sorted({result.unresolved_reasons.get(f, "no price") for f in fulls})
+                result.article_status[art] = "excluded: " + "; ".join(reasons)
+        if report.identities:
+            n_ex = sum(1 for v in result.article_status.values() if v.startswith("excluded"))
+            if n_ex:
+                result.warnings.append(
+                    f"{n_ex} of {len(result.article_status)} article(s) produced no price "
+                    "record; see PriceComputeResult.article_status for each reason."
+                )
 
     @staticmethod
     def _resolve_program(params: PriceParams, snapshot: Snapshot) -> str:

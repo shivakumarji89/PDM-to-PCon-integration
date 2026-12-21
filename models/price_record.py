@@ -41,6 +41,10 @@ class PriceRecord:
     #: ``com_TextID`` read from an imported MDB row; empty for computed records
     #: (a computed record has no text id until an export actually writes one).
     text_id: str = ""
+    #: Computed-only (never persisted): English content of the linked price text and
+    #: the reason an article upcharge could not be linked to one.
+    text_content: str = ""
+    text_reason: str = ""
     source_item: str = ""
     #: PDM worker's existing-row lookup key; separate from the insertion condition.
     #: Empty on older snapshots: use variant_condition for exact matching.

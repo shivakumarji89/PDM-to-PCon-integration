@@ -68,8 +68,27 @@ def _context(pdm_count=5, mdb_count=2) -> ApplicationContext:
     return ctx
 
 
+_PAGES = []
+
+
+@pytest.fixture(autouse=True)
+def _dispose_pages(_app):
+    """Delete pages deterministically; otherwise the GC destroys parentless widgets
+    mid-collection and signals fire into half-destroyed children (heap corruption)."""
+    yield
+    while _PAGES:
+        page = _PAGES.pop()
+        timer = getattr(page, "_filter_timer", None)
+        if timer is not None:
+            timer.stop()
+        page.close()
+        page.deleteLater()
+    _app.processEvents()
+
+
 def _page(cls, ctx):
     page = cls(ctx)
+    _PAGES.append(page)
     page._active_module = WorkbenchModule.MAINTENANCE
     page.refresh()
     return page
@@ -251,7 +270,7 @@ def test_articles_mdb_stays_read_only():
     assert not page._dot_base_btn.isEnabled()
     before = [(m.reduced_article, m.short_description)
               for f in ctx.mdb_import_snapshot.engineering.families for m in f.members]
-    page._base_len_spin.setValue(3)
+    page._base_len_spin.setText("3")
     page._on_apply_base_length()
     page._on_clear_short()
     after = [(m.reduced_article, m.short_description)

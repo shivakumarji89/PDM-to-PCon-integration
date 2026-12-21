@@ -20,7 +20,7 @@ from models.mdb_export_session import MdbExportSession
 
 #: On-disk format marker and current schema version for ``.mkproj`` files.
 PROJECT_FORMAT = "mkproj"
-PROJECT_VERSION = 2
+PROJECT_VERSION = 3
 #: Default project file extension.
 PROJECT_SUFFIX = ".mkproj"
 
@@ -68,7 +68,8 @@ class ProjectService(BaseService):
         return snapshot_to_dict(snapshot) if snapshot is not None else None
 
     def save_project(
-        self, path: str | Path, name: str = "", current_step: str = ""
+        self, path: str | Path, name: str = "", current_step: str = "",
+        active_module: str | None = None,
     ) -> Path:
         """Persist the complete Workbench workspace and its external MDB link.
 
@@ -116,6 +117,7 @@ class ProjectService(BaseService):
             "version": PROJECT_VERSION,
             "name": name,
             "current_step": current_step,
+            "active_module": active_module,
             "snapshot_source": context.snapshot_source,
             # Legacy key: retains compatibility with v1 readers and scripts.
             "snapshot": self._snapshot_payload(active),
@@ -196,6 +198,7 @@ class ProjectService(BaseService):
             snapshot_source=source_name,
             mdb_export_session=session_payload,
             maintenance_repository_info=repository_info,
+            active_module=document.get("active_module"),
         )
 
     def activate_project(self, project: Project, path: str | Path) -> Project:

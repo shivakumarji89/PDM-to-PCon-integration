@@ -15,7 +15,8 @@ from pathlib import Path
 import hashlib
 import json
 import re
-from typing import Any
+import time
+from typing import Any, Callable
 
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
@@ -41,6 +42,17 @@ _IDENTITY_COLUMNS = {
     "tCOMd_Text": "com_TextID", "tCOMd_PriceList2": "com_PriceListID",
     "tCOMd_Price": "com_PriceID", "tCOMd_GlobalPrice": "com_GlobalPriceID",
 }
+
+
+def _identity_tokens(ops: list[dict[str, Any]]) -> set[str]:
+    """Return only symbolic AutoNumber tokens, never explicit numeric keys."""
+    return {
+        value
+        for op in ops if op.get("op") == "insert" and op.get("table") in _IDENTITY_COLUMNS
+        for row in op.get("rows", [])
+        for value in [row.get(_IDENTITY_COLUMNS[op["table"]])]
+        if isinstance(value, str) and value.startswith("new:")
+    }
 
 
 def _label_key(label: Any) -> str:
@@ -138,15 +150,19 @@ class PriceMdbExportService(BaseService):
                 "lists": "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
                          "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2",
                 "linked": "SELECT DISTINCT com_PriceListID FROM tCOMd_DistributionRegionPriceList",
+                "region_links": "SELECT com_PriceListID, com_DistributionRegionID FROM tCOMd_DistributionRegionPriceList",
             })
         except Exception as exc:
             return {"error": f"Could not read price lists: {exc}"}
-        return {"lists": read["lists"], "linked": {str(r.get("com_PriceListID")) for r in read["linked"]}}
+        return {"lists": read["lists"], "linked": {str(r.get("com_PriceListID")) for r in read["linked"]},
+                "region_links": read.get("region_links", [])}
 
     def export(self, snapshot: Snapshot, mdb_path: str | Path, dry_run: bool = False,
                list_targets: dict[str, str] | None = None,
+               validity_predecessors: dict[str, str] | None = None,
                expected_plan: str | None = None,
-               require_program: bool = False) -> dict[str, Any]:
+               require_program: bool = False,
+               progress: Callable[[str], None] | None = None) -> dict[str, Any]:
         """Write ``snapshot.price_records`` into ``mdb_path`` (see module docstring).
 
         ``dry_run`` reads the MDB and reports exactly what would be updated,
@@ -160,6 +176,24 @@ class PriceMdbExportService(BaseService):
         nothing is written.
         """
         mdb = Path(mdb_path)
+        # Stage timing / counters (reported as ``report["performance"]``). ``progress`` receives a short
+        # human-readable status at each real stage boundary (not an animation).
+        t_start = time.perf_counter()
+        stage_s: dict[str, float] = {}
+        bridge = {"processes": 0, "queries": 0, "keyed_updates": 0, "keyed_inserts": 0, "sql_statements": 0}
+
+        def note(message: str) -> None:
+            if progress is not None:
+                try:
+                    progress(message)
+                except Exception:  # progress must never break an export
+                    pass
+
+        def stage_done(name: str, since: float) -> float:
+            now = time.perf_counter()
+            stage_s[name] = round(stage_s.get(name, 0.0) + now - since, 2)
+            return now
+
         if not mdb.is_file():
             return {"ok": False, "error": "Select an existing OCD MDB file."}
         if not snapshot.price_records:
@@ -191,6 +225,8 @@ class PriceMdbExportService(BaseService):
             return {"ok": False, "error": "32-bit PowerShell / ACE bridge unavailable."}
 
         optimized_reads = callable(getattr(mdb_service, "read_tables", None))
+        note(("Previewing" if dry_run else "Exporting") + f": reading destination MDB ({len(snapshot.price_records):,} computed price records)...")
+        t_mark = time.perf_counter()
         # Only fetch article IDs that are referenced by the computed snapshot.
         # Large OCD files can contain far more articles than this export needs.
         relevant_article_codes = sorted({
@@ -217,8 +253,14 @@ class PriceMdbExportService(BaseService):
                     "list_proto": "SELECT TOP 1 * FROM [tCOMd_PriceList2]",
                     "text_proto": "SELECT TOP 1 * FROM [tCOMd_Text]",
                     "linked": "SELECT DISTINCT com_PriceListID FROM tCOMd_DistributionRegionPriceList",
+                    "region_links": "SELECT com_PriceListID, com_DistributionRegionID, com_DefaultPriceList "
+                                    "FROM tCOMd_DistributionRegionPriceList",
+                    "region_link_max": "SELECT MAX(com_DistributionRegionPriceListID) AS max_id "
+                                       "FROM tCOMd_DistributionRegionPriceList",
                 })
                 linked_list_ids = {str(r.get("com_PriceListID")) for r in initial["linked"]}
+                region_link_source_rows = initial["region_links"]
+                next_region_link_id = int((initial["region_link_max"] or [{}])[0].get("max_id") or 0) + 1
                 articles = initial["articles"]
                 packages = initial["packages"]
                 existing_lists = initial["lists"]
@@ -253,8 +295,14 @@ class PriceMdbExportService(BaseService):
                          "com_VariantCondition, com_PriceLevelCode, sys_ISOCurrencyCode, com_PriceValue, com_TextID "
                          "FROM tCOMd_GlobalPrice"
                 )
-                linked_list_ids = {str(r.get("com_PriceListID")) for r in mdb_service.read_table(
-                    mdb, "SELECT DISTINCT com_PriceListID FROM tCOMd_DistributionRegionPriceList")}
+                region_link_source_rows = mdb_service.read_table(
+                    mdb, "SELECT com_PriceListID, com_DistributionRegionID, com_DefaultPriceList "
+                         "FROM tCOMd_DistributionRegionPriceList")
+                max_link_rows = mdb_service.read_table(
+                    mdb, "SELECT MAX(com_DistributionRegionPriceListID) AS max_id "
+                         "FROM tCOMd_DistributionRegionPriceList")
+                next_region_link_id = int((max_link_rows or [{}])[0].get("max_id") or 0) + 1
+                linked_list_ids = {str(r.get("com_PriceListID")) for r in region_link_source_rows}
                 price_proto = OcdExportService(self.context)._prototype(mdb, "tCOMd_Price")
                 global_proto = OcdExportService(self.context)._prototype(mdb, "tCOMd_GlobalPrice")
                 list_proto = OcdExportService(self.context)._prototype(mdb, "tCOMd_PriceList2")
@@ -266,6 +314,9 @@ class PriceMdbExportService(BaseService):
                                               "read; nothing was written. Close it and retry."}
             return {"ok": False, "error": f"Could not read destination MDB schema/data: {exc}"}
 
+        t_mark = stage_done("read_destination", t_mark)
+        bridge["processes"] += 1 if optimized_reads else 0
+        bridge["queries"] += 10 if optimized_reads else 0
         if not packages:
             return {"ok": False, "error": "Destination MDB has no package row."}
         article_ids = {
@@ -432,6 +483,9 @@ class PriceMdbExportService(BaseService):
                 if mapped is not None and mapped.get("id") is not None
                 and not str(mapped["id"]).startswith("new:")
             })
+            note("Reading existing price rows for the selected series only...")
+            t_mark = time.perf_counter()
+
             def sql_in(values):
                 return ", ".join(v if v.lstrip("-").isdigit() else "'" + v.replace("'", "''") + "'" for v in values)
             list_filter = sql_in(relevant_list_ids) if relevant_list_ids else "NULL"
@@ -466,6 +520,11 @@ class PriceMdbExportService(BaseService):
             price_texts = mdb_service.read_table(
                 mdb, "SELECT com_TextID, com_TextName FROM tCOMd_Text WHERE "
                      "com_TextTypeCode = 'price' AND com_PackageID = " + str(package_id))
+
+        t_mark = stage_done("read_existing", t_mark)
+        bridge["processes"] += 1 if optimized_reads else 0
+        bridge["queries"] += 3 if optimized_reads else 0
+        note("Planning inserts and updates...")
 
         def key(row, global_price=False):
             # Identity as in PDM's UpdatePConItemPrice: owner (article/package) +
@@ -530,6 +589,7 @@ class PriceMdbExportService(BaseService):
         value_updates: list[dict[str, Any]] = []
 
         text_name_by_id = {str(t.get("com_TextID")): str(t.get("com_TextName") or "") for t in price_texts}
+        known_text_ids = {str(t.get("com_TextID")): t.get("com_TextID") for t in price_texts}
         text_content_by_id = {str(t.get("com_TextID")): str(t.get(en_col) or "") for t in price_texts} if en_col else {}
 
         def text_entry(record, price_list, operation):
@@ -868,7 +928,16 @@ class PriceMdbExportService(BaseService):
                 }))
                 existing_global_keys.add(match_keys[0])
             else:
-                text_plan.append(text_entry(record, price_list, "insert"))
+                entry = text_entry(record, price_list, "insert")
+                # An upcharge computed against the MDB carries the id of a price text the
+                # MDB already holds; link it. Never write an id the MDB does not contain.
+                known_tid = known_text_ids.get(str(record.text_id or ""))
+                if known_tid is not None and (record.level or "").strip() == "X":
+                    common["com_TextID"] = known_tid
+                    entry.update(action=ACTION_REUSE, text_id=known_tid, text_status="existing",
+                                 text_name=text_name_by_id.get(str(known_tid), ""),
+                                 text_content=text_content_by_id.get(str(known_tid), ""))
+                text_plan.append(entry)
                 note_target(price_list, "inserts")
                 price_rows.append(OcdExportService._row(price_proto, {
                     "com_PriceID": f"new:price:{len(price_rows)}",
@@ -876,6 +945,143 @@ class PriceMdbExportService(BaseService):
                     **common,
                 }))
                 existing_price_keys.add(row_key)
+
+        region_link_rows: list[dict[str, Any]] = []
+        if list_rows:
+            # A new price list must inherit the distribution-region routing of the
+            # newest existing list for the same currency. Preserve each default flag
+            # exactly; do not promote a region merely because this is a new list.
+            link_proto_rows = mdb_service.read_table(
+                mdb, "SELECT TOP 1 * FROM [tCOMd_DistributionRegionPriceList]")
+            link_proto = self._clean_prototype(link_proto_rows, "tCOMd_DistributionRegionPriceList")
+            link_proto.pop("com_DistributionRegionPriceListID", None)
+            source_by_currency: dict[str, dict[str, Any]] = {}
+            for source in existing_lists:
+                ccy = str(source.get("sys_ISOCurrencyCode") or "").strip().upper()
+                if not ccy:
+                    continue
+                source_links = [r for r in region_link_source_rows
+                                if str(r.get("com_PriceListID")) == str(source.get("com_PriceListID"))]
+                if not source_links:
+                    continue
+                current = source_by_currency.get(ccy)
+                source_key = (norm_date(source.get("com_PriceValidTo"), ""),
+                              norm_date(source.get("com_PriceValidFrom"), ""),
+                              str(source.get("com_PriceListID") or ""))
+                current_key = ((norm_date(current.get("com_PriceValidTo"), ""),
+                                norm_date(current.get("com_PriceValidFrom"), ""),
+                                str(current.get("com_PriceListID") or "")) if current else None)
+                if current is None or source_key > current_key:
+                    source_by_currency[ccy] = source
+            for created_list in list_rows:
+                ccy = str(created_list.get("sys_ISOCurrencyCode") or "").strip().upper()
+                source = source_by_currency.get(ccy)
+                if source is None:
+                    continue
+                source_id = source.get("com_PriceListID")
+                source_links = [
+                    link for link in region_link_source_rows
+                    if str(link.get("com_PriceListID")) == str(source_id)
+                ]
+
+                def _is_default_region(value: Any) -> bool:
+                    if isinstance(value, str):
+                        return value.strip().casefold() in {"1", "true", "yes", "y"}
+                    return bool(value)
+
+                # In this MDB, a default price-list selection applies to the
+                # complete distribution-region assignment. If the source list
+                # is marked default, preserve that state on every copied region
+                # (e.g. both ANY and EURO); if it is not default, keep all false.
+                source_is_default = any(
+                    _is_default_region(link.get("com_DefaultPriceList"))
+                    for link in source_links
+                )
+                for link in source_links:
+                    row = {**link_proto,
+                           "com_DistributionRegionPriceListID": next_region_link_id,
+                           "com_DistributionRegionID": link.get("com_DistributionRegionID"),
+                           "com_PriceListID": created_list["com_PriceListID"],
+                           "com_DefaultPriceList": source_is_default,
+                           "com_StatusInfoID": None}
+                    region_link_rows.append(row)
+                    next_region_link_id += 1
+
+        # A new list starts on the computation date. Close an existing
+        # predecessor only when exactly one same-currency list has the exact
+        # same distribution-region set and is valid across that start date.
+        # Labels/suffixes are deliberately not used to infer chronology.
+        validity_updates: list[dict[str, Any]] = []
+        validity_adjustments: list[dict[str, Any]] = []
+        if strict and list_rows and comp_date:
+            try:
+                from datetime import datetime, timedelta
+                new_links_by_list: dict[str, set[str]] = {}
+                for link in region_link_rows:
+                    new_links_by_list.setdefault(str(link.get("com_PriceListID")), set()).add(
+                        str(link.get("com_DistributionRegionID")))
+                for created in list_rows:
+                    ccy = str(created.get("sys_ISOCurrencyCode") or "").strip().upper()
+                    new_id = created.get("com_PriceListID")
+                    new_regions = new_links_by_list.get(str(new_id), set())
+                    candidates = []
+                    previous_day = (datetime.strptime(comp_date, "%Y%m%d") -
+                                    timedelta(days=1)).strftime("%Y%m%d")
+                    for old in existing_lists:
+                        if str(old.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                            continue
+                        if str(old.get("com_PriceListLabel") or "").strip().casefold() == "noprice":
+                            continue
+                        old_start = norm_date(old.get("com_PriceValidFrom"), _DATE_MIN)
+                        old_end = norm_date(old.get("com_PriceValidTo"), _DATE_MIN)
+                        # The target selector deliberately offers every open-ended
+                        # list in this currency. Validate the same rule here; do not
+                        # require a region link, because the operator explicitly
+                        # selects the predecessor to close.
+                        if old_end != _DATE_MAX or old_start >= comp_date:
+                            continue
+                        candidates.append((old, old_start, old_end))
+                    requested = (validity_predecessors or {}).get(ccy)
+                    if validity_predecessors is not None and not requested:
+                        continue
+                    if validity_predecessors is not None:
+                        selected = [entry for entry in candidates if str(entry[0].get("com_PriceListID")) == str(requested)]
+                        if len(selected) != 1:
+                            blocking_errors.append(f"{ccy}: selected predecessor id {requested} is not an open-ended same-currency predecessor that starts before the computation date {comp_date}. No dates were changed.")
+                            continue
+                        candidates = selected
+                    if len(candidates) > 1:
+                        ids = ", ".join(str(row.get("com_PriceListID")) for row, _, _ in candidates)
+                        blocking_errors.append(
+                            f"{ccy}: cannot determine a unique predecessor for the new list "
+                            f"'{created.get('com_PriceListLabel')}'; same-region lists {ids} "
+                            f"overlap its start date {comp_date}. No dates were changed.")
+                        continue
+                    if len(candidates) == 1:
+                        old, old_start, old_end = candidates[0]
+                        if old_start >= comp_date:
+                            blocking_errors.append(
+                                f"{ccy}: predecessor list '{old.get('com_PriceListLabel')}' "
+                                f"does not start before the new list.")
+                            continue
+                        previous_day = (datetime.strptime(comp_date, "%Y%m%d") -
+                                        timedelta(days=1)).strftime("%Y%m%d")
+                        old_id = old.get("com_PriceListID")
+                        validity_updates.append({
+                            "op": "update", "table": "tCOMd_PriceList2",
+                            "set": {"com_PriceValidTo": _mdb_date_literal(previous_day)},
+                            "where": {"com_PriceListID": old_id},
+                        })
+                        validity_adjustments.append({
+                            "currency": ccy, "list_id": old_id,
+                            "label": str(old.get("com_PriceListLabel") or ""),
+                            "old_date_to": old_end, "new_date_to": previous_day,
+                            "new_list": str(created.get("com_PriceListLabel") or ""),
+                            "new_date_from": comp_date,
+                            "distribution_region_ids": sorted(new_regions),
+                        })
+            except (TypeError, ValueError) as exc:
+                blocking_errors.append(f"Could not safely plan price-list validity changes: {exc}")
 
         if list_rows:
             # New tCOMd_PriceList2 rows require com_ManufacturerID. The prototype cannot
@@ -898,43 +1104,63 @@ class PriceMdbExportService(BaseService):
             ops.append({"op": "insert", "table": "tCOMd_Text", "rows": text_rows_new})
         ops.extend(text_updates.values())
         ops.extend(value_updates)
+        ops.extend(validity_updates)
         if list_rows:
             ops.append({"op": "insert", "table": "tCOMd_PriceList2", "rows": list_rows})
+        if region_link_rows:
+            ops.append({"op": "insert", "table": "tCOMd_DistributionRegionPriceList", "rows": region_link_rows})
         if price_rows:
             ops.append({"op": "insert", "table": "tCOMd_Price", "rows": price_rows})
         if global_rows:
             ops.append({"op": "insert", "table": "tCOMd_GlobalPrice", "rows": global_rows})
-        tokens = {row[_IDENTITY_COLUMNS[op["table"]]]
-                  for op in ops if op["op"] == "insert" for row in op["rows"]}
+        # Only symbolic values are bridge-generated AutoNumber tokens. Explicit
+        # numeric keys (such as distribution-region link IDs) are not generated.
+        tokens = _identity_tokens(ops)
         ops = [
-            {**op, "identity": _IDENTITY_COLUMNS[op["table"]], "rows": [
-                {col: ({"$ref": value} if isinstance(value, str) and value in tokens
-                       and col in _IDENTITY_COLUMNS.values()
-                       and col != _IDENTITY_COLUMNS[op["table"]] else value) for col, value in row.items()}
-                for row in op["rows"]]}
-            if op["op"] == "insert" else op for op in ops
+            ({
+                **op,
+                **({"identity": _IDENTITY_COLUMNS[op["table"]]}
+                   if op["table"] in _IDENTITY_COLUMNS else {}),
+                "rows": [
+                    {
+                        col: ({"$ref": value}
+                              if isinstance(value, str) and value in tokens
+                              and col in _IDENTITY_COLUMNS.values()
+                              and col != _IDENTITY_COLUMNS.get(op["table"])
+                              else value)
+                        for col, value in row.items()
+                    }
+                    for row in op["rows"]
+                ],
+            } if op["op"] == "insert" else op)
+            for op in ops
         ]
+        t_mark = stage_done("plan", t_mark)
         report = {
             "mdb_path": str(mdb), "inserted_prices": 0, "inserted_global_prices": 0,
-            "inserted_price_lists": 0, "updated_prices": 0, "updated_global_prices": 0,
+            "inserted_price_lists": 0, "inserted_distribution_region_links": 0,
+            "updated_prices": 0, "updated_global_prices": 0,
             "skipped_existing": skipped_existing, "skipped_unmapped": skipped_unmapped,
             "skipped_ambiguous": skipped_ambiguous, "skipped_zero_price": skipped_zero,
             "skipped_text_blocked": blocked_rows, "skipped_no_base_price": skipped_no_base,
             "failed": 0, "verified": None, "verification_failures": [], "warnings": [],
         }
         report["target_lists"] = sorted(target_lists.values(), key=lambda e: str(e["id"]))
+        report["updated_price_list_validities"] = 0
         report["duplicate_matches"] = duplicate_matches
         report["text_rows"] = text_plan
         report["computation_date"] = comp_date
         report["strict_lists"] = strict
         report["list_plan"] = [{**p.as_dict(), "label": getattr(p, "label", p.name)}
                                for p in list_plans.values()]
+        report["validity_adjustments"] = validity_adjustments
         report["blocking_errors"] = blocking_errors
         report["blocked_reasons"] = block_reasons
         report["blocked_rows"] = blocked_detail
         report["export_allowed"] = not blocking_errors
         report["plan_digest"] = hashlib.sha256(json.dumps(
-            {"ops": ops, "lists": report["list_plan"], "texts": text_plan},
+            {"ops": ops, "lists": report["list_plan"], "validity_predecessors": validity_predecessors, "validity_adjustments": validity_adjustments,
+             "texts": text_plan},
             sort_keys=True, default=str).encode()).hexdigest()
 
         def count_action(*actions):
@@ -957,6 +1183,10 @@ class PriceMdbExportService(BaseService):
                 report["warnings"].append(
                     f"Target price list '{entry['label']}' (id {entry['id']}) is not linked to a "
                     "distribution region; pCon will not read prices written to it.")
+        if validity_adjustments:
+            for plan in list_plans.values():
+                plan.warnings = [w for w in plan.warnings
+                                 if "Existing lists are not changed." not in w]
         if blocked_rows:
             reasons = sorted({e["reason"] for e in text_plan if e["action"] == ACTION_SKIP})
             report["warnings"].append(
@@ -983,7 +1213,21 @@ class PriceMdbExportService(BaseService):
         if not ops:
             report["text_result"] = self._text_result(text_summary, 0, None)
             return {"ok": True, "error": None, **report}
-        batch = mdb_service.execute_batch(mdb, ops, transaction=True)
+        note(f"Writing {len(value_updates):,} updates and {len(price_rows) + len(global_rows):,} inserts "
+             "in one transaction...")
+        t_mark = time.perf_counter()
+        # ``fast`` (applied after the plan digest is computed, so previews still match) asks the bridge for
+        # keyed recordset writes instead of one SQL statement per row; results are verified read-back below.
+        batch = mdb_service.execute_batch(
+            mdb, [{**op, "fast": True} if op["op"] in ("insert", "update") else op for op in ops],
+            transaction=True)
+        t_mark = stage_done("write", t_mark)
+        bridge["processes"] += 1
+        bt = getattr(batch, "timing", None) or {}
+        for k in ("queries", "keyed_updates", "keyed_inserts", "sql_statements"):
+            bridge[k] += int(bt.get(k) or 0)
+        report["performance"] = {"stages_s": stage_s, "bridge": bridge, "bridge_write_ms": {
+            k: bt[k] for k in ("parse_ms", "open_ms", "ops_ms", "commit_ms", "process_ms") if k in bt}}
         if not batch.ok:
             # The batch runs in one transaction, so a failure leaves the MDB
             # untouched: nothing was written, whatever was planned.
@@ -1008,7 +1252,7 @@ class PriceMdbExportService(BaseService):
                     entry["text_status"] = "unverified"
             return {"ok": False, "error": "MDB write completed but did not return generated IDs for: "
                     + ", ".join(sorted(missing_ids)), **report}
-        for rows in (text_rows_new, list_rows, price_rows, global_rows):
+        for rows in (text_rows_new, list_rows, region_link_rows, price_rows, global_rows):
             for row in rows:
                 for col, value in row.items():
                     if col in _IDENTITY_COLUMNS.values() and isinstance(value, str) and value in generated:
@@ -1035,26 +1279,37 @@ class PriceMdbExportService(BaseService):
                 if op["table"] == "tCOMd_Text":
                     texts_created += done
                     continue
-                name = {"tCOMd_PriceList2": "inserted_price_lists", "tCOMd_Price": "inserted_prices",
+                name = {"tCOMd_PriceList2": "inserted_price_lists",
+                        "tCOMd_DistributionRegionPriceList": "inserted_distribution_region_links",
+                        "tCOMd_Price": "inserted_prices",
                         "tCOMd_GlobalPrice": "inserted_global_prices"}[op["table"]]
             else:
+                if op["table"] == "tCOMd_PriceList2":
+                    report["updated_price_list_validities"] = report.get("updated_price_list_validities", 0) + done
+                    continue
                 name = "updated_global_prices" if op["table"] == "tCOMd_GlobalPrice" else "updated_prices"
             report[name] += done
         report["failed"] = failed
         if failed:
             report["warnings"].append(
                 f"{failed} planned write(s) did not change any row; verify the MDB.")
+        linked_created_ids = {str(r.get("com_PriceListID")) for r in region_link_rows}
         for row in list_rows:
-            report["warnings"].append(
-                f"Price list '{row.get('com_PriceListLabel')}' was created but is not linked to a "
-                "distribution region (tCOMd_DistributionRegionPriceList); pCon will not read it "
-                "until it is linked.")
+            if str(row.get("com_PriceListID")) not in linked_created_ids:
+                report["warnings"].append(
+                    f"Price list '{row.get('com_PriceListLabel')}' was created without a matching "
+                    "currency source distribution-region assignment; pCon may not read its prices.")
 
         stats = None
         if optimized_reads:
+            note("Verifying written rows by reading them back from the MDB...")
+            t_mark = time.perf_counter()
             failures, stats = self._verify_writes(
                 mdb, mdb_service, value_updates, price_rows, global_rows,
-                text_rows_new, text_plan, text_lang_cols, package_id, list_rows)
+                text_rows_new, text_plan, text_lang_cols, package_id, list_rows, region_link_rows,
+                validity_updates)
+            stage_done("verify", t_mark)
+            bridge["processes"] += 1
             report["verified"] = not failures
             report["verification_failures"] = failures[:10]
             report["verification_failure_count"] = len(failures)
@@ -1068,6 +1323,10 @@ class PriceMdbExportService(BaseService):
             elif entry["action"] == ACTION_REUSE:
                 entry["text_status"] = "existing"
         report["text_result"] = self._text_result(text_summary, texts_created, stats)
+        stage_s["total"] = round(time.perf_counter() - t_start, 2)
+        report["performance"].update(
+            records=len(snapshot.price_records), updates=len(value_updates),
+            inserts=len(price_rows) + len(global_rows))
         if report["verified"] is False:
             return {
                 "ok": False, **report,
@@ -1092,7 +1351,8 @@ class PriceMdbExportService(BaseService):
 
     @staticmethod
     def _verify_writes(mdb, mdb_service, value_updates, price_rows, global_rows,
-                       text_rows_new=(), text_plan=(), text_lang_cols=(), package_id=None, list_rows=()):
+                       text_rows_new=(), text_plan=(), text_lang_cols=(), package_id=None, list_rows=(),
+                       region_link_rows=(), validity_updates=()):
         """Read the written rows back and compare them with what was intended.
 
         Returns ``(failures, stats)``: ``failures`` lists every mismatch (price
@@ -1119,14 +1379,18 @@ class PriceMdbExportService(BaseService):
                 for row_id in entry.get("row_ids") or []:
                     expected_text_link[row_id] = entry["text_id"]
         created = {r["com_TextID"]: r for r in text_rows_new}
-        referenced = {v for v in expected_text_link.values() if v is not None} | set(created)
+        article_links = {r["com_PriceID"]: r["com_TextID"] for r in price_rows
+                         if r.get("com_TextID") is not None}
+        referenced = ({v for v in expected_text_link.values() if v is not None} | set(created)
+                      | set(article_links.values()))
 
         queries: dict[str, str] = {}
         for table, wanted in expected.items():
             ids = sorted(wanted)
             for n in range(0, len(ids), 400):
                 chunk = ", ".join(str(i) for i in ids[n:n + 400])
-                extra = ", com_TextID" if table == "tCOMd_GlobalPrice" else ""
+                extra = ", com_TextID" if (
+                    table == "tCOMd_GlobalPrice" or (table == "tCOMd_Price" and article_links)) else ""
                 queries[f"{table}:{n}"] = (
                     f"SELECT {pk[table]} AS id, com_PriceValue, com_PriceListID, com_VariantCondition, "
                     f"sys_ISOCurrencyCode{extra} "
@@ -1164,6 +1428,24 @@ class PriceMdbExportService(BaseService):
             queries[f"textdup:{n}"] = (
                 "SELECT com_TextName, COUNT(*) AS n FROM tCOMd_Text WHERE com_TextTypeCode = 'price' "
                 f"AND com_PackageID = {package_id} AND com_TextName IN ({in_list}) GROUP BY com_TextName")
+        if region_link_rows:
+            wanted_links = [
+                (r["com_DistributionRegionPriceListID"], r["com_PriceListID"],
+                 r["com_DistributionRegionID"], bool(r.get("com_DefaultPriceList")))
+                for r in region_link_rows]
+            link_ids = ", ".join(str(x[0]) for x in wanted_links)
+            queries["region_links:0"] = (
+                "SELECT com_DistributionRegionPriceListID AS id, com_PriceListID, "
+                "com_DistributionRegionID, com_DefaultPriceList "
+                "FROM tCOMd_DistributionRegionPriceList WHERE com_DistributionRegionPriceListID IN ("
+                + link_ids + ")")
+        else:
+            wanted_links = []
+        validity_ids = [op["where"]["com_PriceListID"] for op in validity_updates]
+        if validity_ids:
+            queries["validity:0"] = (
+                "SELECT com_PriceListID AS id, com_PriceValidTo FROM tCOMd_PriceList2 "
+                "WHERE com_PriceListID IN (" + ", ".join(str(i) for i in validity_ids) + ")")
         stats = {"texts_ok": set(), "reused_ok": 0, "rows_linked_ok": 0, "preserved_ok": 0, "failures": []}
         if not queries:
             return [], stats
@@ -1177,6 +1459,15 @@ class PriceMdbExportService(BaseService):
             return [r for chunk, rows in read.items() if chunk.startswith(prefix + ":") for r in rows]
 
         failures: list[str] = []
+        actual_validity = {r["id"]: r for r in rows_of("validity")}
+        for op in validity_updates:
+            wanted_id = op["where"]["com_PriceListID"]
+            expected_end = op["set"]["com_PriceValidTo"]
+            expected_day = normalize_mdb_date(expected_end, "")
+            actual = actual_validity.get(wanted_id)
+            if actual is None or normalize_mdb_date(actual.get("com_PriceValidTo"), "") != expected_day:
+                failures.append(
+                    f"tCOMd_PriceList2 {wanted_id}: validity end does not match planned {expected_day}")
         text_failures: list[str] = []
         for table, wanted in expected.items():
             found = {r["id"]: r for r in rows_of(table)}
@@ -1197,6 +1488,29 @@ class PriceMdbExportService(BaseService):
                     failures.append(f"{table} {row_id}: variant {row['com_VariantCondition']} != {varcond}")
                 elif list_id is not None and str(row["com_PriceListID"]) != str(list_id):
                     failures.append(f"{table} {row_id}: list/variant differs from intended")
+
+        if wanted_links:
+            actual_links = {r["id"]: r for r in rows_of("region_links")}
+            for link_id, list_id, region_id, is_default in wanted_links:
+                actual = actual_links.get(link_id)
+                if actual is None:
+                    failures.append(f"tCOMd_DistributionRegionPriceList {link_id}: row missing after write")
+                    continue
+                if (str(actual.get("com_PriceListID")) != str(list_id)
+                        or str(actual.get("com_DistributionRegionID")) != str(region_id)
+                        or bool(actual.get("com_DefaultPriceList")) != is_default):
+                    failures.append(f"tCOMd_DistributionRegionPriceList {link_id}: routing/default differs from intended")
+        texts_read = {r["id"]: r for r in rows_of("texts")}
+        priced = {r["id"]: r for r in rows_of("tCOMd_Price")}
+        for row_id, want in article_links.items():
+            row = priced.get(row_id)
+            if row is None:
+                continue  # reported above as a missing price row
+            got = row.get("com_TextID")
+            if str(got if got is not None else "") != str(want):
+                text_failures.append(f"tCOMd_Price {row_id}: text link {got} != {want}")
+            elif want not in texts_read:
+                text_failures.append(f"tCOMd_Price {row_id}: text {want} does not exist (dangling)")
 
         lists_read = {r["id"]: r for r in rows_of("lists")}
         for list_id, currencies in row_currency_by_list.items():

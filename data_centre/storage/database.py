@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 10
 
 def default_data_centre_path() -> Path:
     """Return a per-user data path, deliberately outside the project workspace."""
@@ -124,6 +124,116 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
             last_refresh_run_id TEXT
         )""",
         "CREATE INDEX idx_text_observations_scope ON text_source_observations(source_system, series_id, is_active)",
+    ),
+    5: (
+        """CREATE TABLE raw_option_value_inventory (
+            source_key TEXT PRIMARY KEY,
+            source_system TEXT NOT NULL,
+            manufacturer TEXT NOT NULL DEFAULT '',
+            program TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL,
+            series_name TEXT NOT NULL DEFAULT '',
+            article_nr TEXT NOT NULL DEFAULT '',
+            property_class_id TEXT NOT NULL DEFAULT '',
+            property_id TEXT NOT NULL DEFAULT '',
+            property_text_id TEXT NOT NULL DEFAULT '',
+            property_name TEXT NOT NULL DEFAULT '',
+            option_id TEXT NOT NULL DEFAULT '',
+            option_text_id TEXT NOT NULL DEFAULT '',
+            option_name TEXT NOT NULL DEFAULT '',
+            option_value_id TEXT NOT NULL DEFAULT '',
+            option_value_text_id TEXT NOT NULL DEFAULT '',
+            option_value TEXT NOT NULL DEFAULT '',
+            source_path TEXT NOT NULL DEFAULT '',
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+        )""",
+        "CREATE INDEX idx_raw_inventory_scope ON raw_option_value_inventory(source_system, manufacturer, program, series_id, is_active)",
+        "CREATE INDEX idx_raw_inventory_article ON raw_option_value_inventory(series_id, article_nr)",
+        "CREATE INDEX idx_raw_inventory_property ON raw_option_value_inventory(property_id, option_id, option_value_id)",
+        "CREATE INDEX idx_raw_inventory_text ON raw_option_value_inventory(option_name, option_value)",
+    ),
+    6: (
+        """CREATE TABLE standardisation_master (
+            standard_id TEXT PRIMARY KEY,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),
+            standard_text TEXT NOT NULL CHECK (length(trim(standard_text)) > 0),
+            comparison_key TEXT NOT NULL CHECK (length(comparison_key) > 0),
+            status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'archived')),
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            approved_at TEXT,
+            UNIQUE(category, comparison_key)
+        )""",
+        "CREATE INDEX idx_standardisation_master_category_status ON standardisation_master(category, status)",
+        """CREATE TABLE raw_source_standard_mappings (
+            source_key TEXT PRIMARY KEY REFERENCES raw_option_value_inventory(source_key) ON DELETE RESTRICT,
+            standard_id TEXT NOT NULL REFERENCES standardisation_master(standard_id) ON DELETE RESTRICT,
+            mapped_at TEXT NOT NULL,
+            mapped_by TEXT NOT NULL DEFAULT 'user'
+        )""",
+        "CREATE INDEX idx_raw_standard_mappings_master ON raw_source_standard_mappings(standard_id)",
+    ),
+    7: (
+        "ALTER TABLE standardisation_master ADD COLUMN revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)",
+        "ALTER TABLE standardisation_master ADD COLUMN created_by TEXT NOT NULL DEFAULT 'Workbench User'",
+        "ALTER TABLE standardisation_master ADD COLUMN updated_by TEXT NOT NULL DEFAULT 'Workbench User'",
+    ),
+    8: (
+        """CREATE TABLE pdm_reference_observations (
+            reference_key TEXT PRIMARY KEY,
+            source_system TEXT NOT NULL DEFAULT 'PDM',
+            manufacturer TEXT NOT NULL DEFAULT '',
+            program TEXT NOT NULL DEFAULT '',
+            series_id TEXT NOT NULL,
+            series_name TEXT NOT NULL DEFAULT '',
+            article_nr TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),
+            source_text TEXT NOT NULL CHECK (length(trim(source_text)) > 0),
+            source_entity_type TEXT NOT NULL,
+            source_entity_id TEXT NOT NULL,
+            source_field TEXT NOT NULL,
+            source_context_json TEXT NOT NULL DEFAULT '{}',
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+        )""",
+        "CREATE INDEX idx_pdm_reference_scope ON pdm_reference_observations(manufacturer, program, series_id, is_active)",
+        "CREATE INDEX idx_pdm_reference_text ON pdm_reference_observations(category, source_text)",
+    ),
+    9: (
+        """CREATE TABLE standardisation_mapping_history (
+            mapping_event_id TEXT PRIMARY KEY,
+            source_key TEXT NOT NULL,
+            action TEXT NOT NULL CHECK (action IN ('mapped', 'unmapped')),
+            before_standard_id TEXT,
+            after_standard_id TEXT,
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX idx_standard_mapping_history_source ON standardisation_mapping_history(source_key, created_at)",
+    ),
+    10: (
+        "ALTER TABLE standardisation_mapping_history ADD COLUMN category TEXT NOT NULL DEFAULT 'option_value'",
+        "UPDATE standardisation_mapping_history SET category = COALESCE((SELECT category FROM standardisation_master WHERE standard_id=COALESCE(after_standard_id, before_standard_id)), 'option_value')",
+        "ALTER TABLE raw_source_standard_mappings RENAME TO raw_source_standard_mappings_legacy",
+        """CREATE TABLE raw_source_standard_mappings (
+            source_key TEXT NOT NULL REFERENCES raw_option_value_inventory(source_key) ON DELETE RESTRICT,
+            category TEXT NOT NULL CHECK (category IN ('property_name', 'option_name', 'option_value')),
+            standard_id TEXT NOT NULL REFERENCES standardisation_master(standard_id) ON DELETE RESTRICT,
+            mapped_at TEXT NOT NULL,
+            mapped_by TEXT NOT NULL DEFAULT 'user',
+            PRIMARY KEY (source_key, category)
+        )""",
+        """INSERT INTO raw_source_standard_mappings
+            (source_key, category, standard_id, mapped_at, mapped_by)
+            SELECT r.source_key, s.category, r.standard_id, r.mapped_at, r.mapped_by
+            FROM raw_source_standard_mappings_legacy r
+            JOIN standardisation_master s ON s.standard_id=r.standard_id""",
+        "DROP TABLE raw_source_standard_mappings_legacy",
+        "CREATE INDEX idx_raw_standard_mappings_master ON raw_source_standard_mappings(standard_id)",
     ),
 }
 

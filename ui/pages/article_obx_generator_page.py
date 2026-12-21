@@ -9,7 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
     QComboBox,
-    QDateEdit,
+
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from ui.components import SectionHeader
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.components._styles import secondary_button_qss

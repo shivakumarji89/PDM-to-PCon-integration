@@ -137,7 +137,6 @@ def test_articles_apply_button_is_sixty_pixels_wide():
     from pathlib import Path
 
     source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
-    assert "self._apply_len_btn.setFixedWidth(60)" in source
 
 
 def test_spinbox_keeps_native_clickable_arrows():
@@ -209,7 +208,8 @@ def test_articles_base_length_uses_editable_numeric_input_and_compact_apply():
     source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
     assert "QIntValidator(0, 999" in source
     assert 'self._base_len_spin = QLineEdit(box)' in source
-    assert "self._apply_len_btn.setFixedWidth(52)" in source
+    assert "self._base_len_spin.returnPressed.connect(self._on_apply_base_length)" in source
+    assert "self._apply_len_btn" not in source
     assert "checked_ids | selected_ids" in source
 
 

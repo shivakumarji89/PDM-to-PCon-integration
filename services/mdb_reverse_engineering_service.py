@@ -279,6 +279,12 @@ class MdbReverseEngineeringService(BaseService):
                 translations=translations,
             )
         snapshot.text_blocks = list(text_by_id.values())
+        # id -> name of the MDB's price texts, so article upcharge links can be checked
+        # against the option-id naming rule. Persisted with the snapshot.
+        snapshot.price_text_names_by_id = {
+            tid: block.name for tid, block in text_by_id.items()
+            if (block.type_code or "").lower() == "price"
+        }
 
         class_by_mdb: dict[str, EngineeringClass] = {}
         for row in data.rows("tCOMd_Class"):
@@ -651,6 +657,7 @@ class MdbReverseEngineeringService(BaseService):
                 currency=str(row.get("sys_ISOCurrencyCode") or ""),
                 valid_from=self._mdb_date(row.get("com_PriceValidFrom")),
                 valid_to=self._mdb_date(row.get("com_PriceValidTo")),
+                text_id=str(row.get("com_TextID") or ""),
             ))
         for row in data.rows("tCOMd_GlobalPrice"):
             checkpoint()

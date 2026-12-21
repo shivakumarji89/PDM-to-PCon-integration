@@ -65,6 +65,12 @@ from ui.pages.metatype_repository_page import MetatypeRepositoryPage
 from ui.pages.metatype_creation_page import MetatypeCreationPage
 from ui.pages.module_home_page import ModuleHomePage
 from ui.pages.module_placeholder_page import ModulePlaceholderPage
+from ui.oap_studio.sections import (OAP_DESIGN_SECTIONS, OAP_SECTION_KEYS, OAP_SECTIONS, OAP_STAGE_CHILDREN,
+                                    OAP_STAGES, child_index, stage_of)
+from ui.pages.oap_studio_page import OapStudioPage
+from core.file_operations import FileCommandController, ModuleFileOperations
+from ui.dialogs.unsaved_changes_dialog import ask_unsaved_changes
+from ui.workbench_project_file_operations import WorkbenchProjectFileOperations
 from workflow.host import WorkspaceHost
 from workflow.manager import WorkflowManager
 from ui.widgets.activity_panel import ActivityPanel
@@ -131,15 +137,27 @@ class MainWindow(QMainWindow):
 
         self._pages: dict[WorkflowStep, BasePage] = {}
         self._active_module: WorkbenchModule | None = None
+        self._last_active_module: WorkbenchModule | None = None
         self._stack = CurrentPageStack(self)
         self._module_home = ModuleHomePage(self._context, self)
         self._module_placeholder = ModulePlaceholderPage(self)
+        self._oap_studio_page: OapStudioPage | None = None   # built on first entry (MK OAP Studio)
         self._stack.addWidget(self._module_home)
         self._stack.addWidget(self._module_placeholder)
         self._module_home.module_selected.connect(self._on_module_selected)
         self._module_home.pdm_changes_requested.connect(self._on_check_pdm_changes)
         self._module_home.data_centre_requested.connect(self._on_open_data_centre)
-        self._module_placeholder.back_button.clicked.connect(self._show_module_home)
+        self._module_placeholder.back_button.clicked.connect(self._request_module_home)
+
+        # Central File commands: the window owns menu + shortcuts, modules own their file operations.
+        self._project_opening = False
+        self._project_file_ops = WorkbenchProjectFileOperations(self)
+        self._module_file_ops: dict[WorkbenchModule, ModuleFileOperations] = {}
+        self._file_commands = FileCommandController(
+            self.active_file_operations,
+            lambda handler: ask_unsaved_changes(self, handler),
+            self._all_file_operations,
+        )
 
         self._build_pages()
 
@@ -533,19 +551,55 @@ class MainWindow(QMainWindow):
         if select is not None:
             select(index)
 
+    @staticmethod
+    def _module_for_project(project) -> WorkbenchModule | None:
+        """Resolve the saved module, with a safe inference path for older projects."""
+        saved = getattr(project, "active_module", None)
+        if saved:
+            try:
+                module = WorkbenchModule(saved)
+            except (TypeError, ValueError):
+                module = None
+            if module is not None and is_active_module(module):
+                return module
+
+        step = getattr(project, "current_step", None)
+        candidates = [
+            item.module for item in MODULE_ITEMS
+            if step in module_workflows(item.module)
+        ]
+        if len(candidates) == 1:
+            return candidates[0]
+
+        # PRODUCT is shared by ProductStudio, QA and OAP. Older project files
+        # did not store module identity; preserve the historical default.
+        if step == WorkflowStep.PRODUCT and WorkbenchModule.MAINTENANCE in candidates:
+            return WorkbenchModule.MAINTENANCE
+        return candidates[0] if candidates else None
+
+
     def _on_module_selected(self, module: WorkbenchModule) -> None:
         """Enter Level 2 and expose only the workflows for the selected module."""
         if not is_active_module(module):
             return  # archived modules (e.g. Development) cannot be entered
+        current = self._file_handler_for(self._active_module)
+        if current is not self._file_handler_for(module) and not self._file_commands.confirm_leave(current):
+            return
         self._active_module = module
+        self._last_active_module = module
         self._product_page.set_module(module)
         steps = list(module_workflows(module))
 
+        self._refresh_file_actions()
         self._module_home.hide()
         self._module_placeholder.hide()
         self._assistant_dock.hide()
         self._activity_dock.hide()
         self._toggle_navigator_action.setEnabled(True)
+
+        if module is WorkbenchModule.OAP_STUDIO:
+            self._show_oap_studio(module)
+            return
 
         if not steps:
             self._apply_shell_chrome(module, [])
@@ -565,6 +619,123 @@ class MainWindow(QMainWindow):
         self._nav_footer.show()
         self._stack.setCurrentWidget(self._pages[self._manager.current_step()])
         self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
+
+    def _show_oap_studio(self, module: WorkbenchModule) -> None:
+        """Show OAP's page-local sections inside the shared Workbench shell."""
+        if self._oap_studio_page is None:
+            page = OapStudioPage(self._context, self)
+            page.back_requested.connect(self._request_module_home)
+            page.attach_file_commands(self._file_commands)
+            page.file_state_changed.connect(self._refresh_file_actions)
+            self.register_file_operations(WorkbenchModule.OAP_STUDIO, page.file_operations)
+            self._stack.addWidget(page)
+            self._oap_studio_page = page
+
+        # Reuse the same app header, left panel, sidebar card, page viewport,
+        # splitter and theme as Product Studio. The sidebar supports page-local
+        # section keys, so OAP does not need fake PDM workflow steps.
+        self._apply_shell_chrome(module, [WorkflowStep.PRODUCT])
+        section_keys = OAP_SECTION_KEYS
+        current_section = section_keys[self._oap_studio_page.tabs.currentIndex()]
+        self._sidebar.set_static_module(
+            module_title(module),
+            next((item.description for item in MODULE_ITEMS if item.module == module), ""),
+            OAP_STAGES,
+            stage_of(current_section),
+        )
+        # Three stages; the six existing screens are their child destinations. The Design child also carries the
+        # Design editors as a nested list.
+        titles = {s.step: s.title for s in OAP_SECTIONS}
+        for stage, children in OAP_STAGE_CHILDREN.items():
+            nested = {children.index("design"): OAP_DESIGN_SECTIONS} if "design" in children else None
+            self._sidebar.set_static_subsections(
+                stage, tuple(titles[c] for c in children), nested=nested, collapsible=True)
+        self._select_oap_navigation(current_section)
+        self._set_oap_sidebar_tip(current_section)
+        if not getattr(self, "_oap_sidebar_connected", False):
+            self._sidebar.step_selected.connect(self._on_oap_stage_clicked)
+            self._sidebar.subsection_selected.connect(self._on_oap_child_selected)
+            self._sidebar.nested_subsection_selected.connect(self._on_oap_design_nested)
+            self._oap_studio_page.tabs.currentChanged.connect(self._on_oap_tab_changed)
+            self._oap_studio_page.design_tab.sections.currentChanged.connect(
+                lambda index: self._sync_oap_design_nested(index)
+            )
+            self._oap_sidebar_connected = True
+
+        self._left_panel.show()
+        self._sidebar.show()
+        # Same shared footer as Product Studio: Modules / Back / Continue step through the OAP sections.
+        self._nav_footer.show()
+        self._oap_studio_page.back_button.hide()
+        self._update_oap_nav(current_section)
+        self._assistant_dock.hide()
+        self._activity_dock.hide()
+        self._toggle_navigator_action.setEnabled(True)
+        self._toggle_navigator_action.setChecked(True)
+        self._oap_studio_page.show()
+        self._stack.setCurrentWidget(self._oap_studio_page)
+        self.statusBar().showMessage(f"Module: {module_title(module)}", 4000)
+
+    def _select_oap_navigation(self, section: str) -> None:
+        """Highlight the stage and the child screen of ``section`` (the page and project are not touched)."""
+        stage = stage_of(section)
+        self._sidebar.set_static_selection(stage)
+        self._sidebar.nav.set_subsection(stage, child_index(section))
+        if section == "design" and self._oap_studio_page is not None:
+            self._sync_oap_design_nested(self._oap_studio_page.design_tab.sections.currentIndex())
+
+    def _sync_oap_design_nested(self, index: int) -> None:
+        group = self._sidebar.nav.subnav("stage_design")
+        inner = group.nested_groups.get(0) if group is not None else None
+        if inner is not None:
+            inner.select(index)
+
+    def _on_oap_sidebar_selected(self, section: str) -> None:
+        """Open one of the six existing screens and move the three-stage navigation to it."""
+        if self._oap_studio_page is None:
+            return
+        self._oap_studio_page.select_section(section)
+        self._select_oap_navigation(section)
+        self._set_oap_sidebar_tip(section)
+        self._update_oap_nav(section)
+
+    def _current_oap_section(self) -> str:
+        return OAP_SECTION_KEYS[self._oap_studio_page.tabs.currentIndex()]
+
+    def _on_oap_stage_clicked(self, stage: str) -> None:
+        """A stage row expands/collapses its children; opening a different stage shows its remembered child."""
+        if self._oap_studio_page is None:
+            return
+        expanded = self._sidebar.nav.toggle_expanded(stage)
+        if expanded and stage != stage_of(self._current_oap_section()):
+            children = OAP_STAGE_CHILDREN[stage]
+            remembered = self._sidebar.nav._selected.get(stage, 0)
+            self._on_oap_sidebar_selected(children[min(remembered, len(children) - 1)])
+
+    def _on_oap_child_selected(self, stage: str, index: int) -> None:
+        if stage in OAP_STAGE_CHILDREN and self._oap_studio_page is not None:
+            self._on_oap_sidebar_selected(OAP_STAGE_CHILDREN[stage][index])
+
+    def _on_oap_design_nested(self, stage: str, parent: int, index: int) -> None:
+        """Open a Design editor from the nested list under the Design child."""
+        if self._oap_studio_page is not None:
+            self._on_oap_sidebar_selected("design")
+            self._oap_studio_page.design_tab.select_subsection(index)
+
+    def _set_oap_sidebar_tip(self, section: str) -> None:
+        """Keep OAP guidance in the shared Workflow Tips card at the sidebar bottom."""
+        tips = {s.step: s.tip for s in OAP_SECTIONS}
+        self._sidebar.set_static_tip(tips.get(section, ""))
+
+    def _on_oap_tab_changed(self, index: int) -> None:
+        """Keep shared navigation in sync with programmatic OAP section changes."""
+        keys = OAP_SECTION_KEYS
+        if 0 <= index < len(keys) and self._active_module == WorkbenchModule.OAP_STUDIO:
+            self._select_oap_navigation(keys[index])
+            self._set_oap_sidebar_tip(keys[index])
+            self._update_oap_nav(keys[index])
+            if self._oap_studio_page is not None:
+                self._oap_studio_page.select_section(keys[index])
 
     #: Every module uses the same shell. Keep this derived from the enum so
     #: new modules inherit the shared chrome automatically; module-specific
@@ -615,10 +786,15 @@ class MainWindow(QMainWindow):
             "#leftPanel { background: transparent; border: none; }" if shell else "")
         self.centralWidget().findChild(QWidget, "centerPanel").setStyleSheet(
             "#centerPanel { background: transparent; border: none; }" if shell else "")
+        # Keep the application menu readable on both the dashboard and
+        # inside modules. Clearing this stylesheet on the dashboard lets the
+        # global palette render light text on a light surface.
         self.menuBar().setStyleSheet(
-            f"QMenuBar {{ background: {theme.WB_SURFACE}; color: {theme.WB_NAVY}; padding: 0 6px; }} "
-            f"QMenuBar::item {{ background: transparent; padding: 3px 10px; border-radius: 4px; }} "
-            f"QMenuBar::item:selected {{ background: {theme.WB_GREEN_SOFT}; }}" if shell else "")
+            f"QMenuBar {{ background: {theme.WB_NAVY}; color: #FFFFFF; padding: 0 6px; }}"
+            f"QMenuBar::item {{ background: transparent; color: #FFFFFF; "
+            f"padding: 3px 10px; border-radius: 4px; }}"
+            f"QMenuBar::item:selected {{ background: {theme.WB_GREEN}; color: #FFFFFF; }}"
+            f"QMenuBar::item:disabled {{ color: #AAB4C2; }}")
         if shell:
             items_by_step = {item.step: item for item in WORKFLOW_ITEMS}
             description = next(
@@ -845,6 +1021,7 @@ class MainWindow(QMainWindow):
     def _show_module_home(self) -> None:
         """Return to Level 1 and hide all workflow-specific UI."""
         self._active_module = None
+        self._refresh_file_actions()
         self._apply_shell_chrome(None, [])
         self._left_panel.hide()
         self._nav_footer.hide()
@@ -853,6 +1030,8 @@ class MainWindow(QMainWindow):
         self._toggle_navigator_action.setEnabled(False)
         self._toggle_navigator_action.setChecked(False)
         self._module_placeholder.hide()
+        if self._oap_studio_page is not None:
+            self._oap_studio_page.hide()
         self._module_home.refresh_status()
         self._module_home.show()
         self._stack.setCurrentWidget(self._module_home)
@@ -994,7 +1173,7 @@ class MainWindow(QMainWindow):
         self._modules_btn = footer_widget.modules_button
         self._back_btn = footer_widget.back_button
         self._continue_btn = footer_widget.continue_button
-        self._modules_btn.clicked.connect(self._show_module_home)
+        self._modules_btn.clicked.connect(self._request_module_home)
         self._back_btn.clicked.connect(self._on_nav_back)
         self._continue_btn.clicked.connect(self._on_nav_continue)
         self._nav_footer = footer_widget
@@ -1005,12 +1184,34 @@ class MainWindow(QMainWindow):
         return container
 
     def _on_nav_back(self) -> None:
+        if self._active_module == WorkbenchModule.OAP_STUDIO:
+            self._step_oap_section(-1)
+            return
         self._manager.back()
 
     def _on_nav_continue(self) -> None:
+        if self._active_module == WorkbenchModule.OAP_STUDIO:
+            self._step_oap_section(+1)
+            return
         self._manager.next()
 
+    def _step_oap_section(self, delta: int) -> None:
+        page = self._oap_studio_page
+        if page is None:
+            return
+        index = page.tabs.currentIndex() + delta
+        if 0 <= index < len(OAP_SECTION_KEYS):
+            self._on_oap_sidebar_selected(OAP_SECTION_KEYS[index])
+
+    def _update_oap_nav(self, section: str) -> None:
+        index = OAP_SECTION_KEYS.index(section)
+        last = len(OAP_SECTIONS) - 1
+        self._nav_footer.set_navigation_state(
+            index > 0, index < last, OAP_SECTIONS[index + 1].title if index < last else "")
+
     def _update_nav_buttons(self) -> None:
+        if self._active_module == WorkbenchModule.OAP_STUDIO:
+            return
         steps = self._manager.steps()
         index = steps.index(self._manager.current_step())
         next_title = self._manager.title(steps[index + 1]) if index + 1 < len(steps) else ""
@@ -1021,22 +1222,24 @@ class MainWindow(QMainWindow):
         menu_bar: QMenuBar = self.menuBar()
 
         file_menu = menu_bar.addMenu("&File")
-        new_action = QAction("New", self)
-        new_action.setShortcut("Ctrl+N")
-        new_action.triggered.connect(self._on_file_new)
-        file_menu.addAction(new_action)
-        open_action = QAction("Open...", self)
-        open_action.setShortcut("Ctrl+O")
-        open_action.triggered.connect(self._on_file_open)
-        file_menu.addAction(open_action)
-        save_action = QAction("Save", self)
-        save_action.setShortcut("Ctrl+S")
-        save_action.triggered.connect(self._on_file_save)
-        file_menu.addAction(save_action)
+        self._file_menu = file_menu
+        self._file_actions: dict[str, QAction] = {}
+        for command, text, shortcut in (
+            ("new", "New", "Ctrl+N"), ("open", "Open...", "Ctrl+O"),
+            ("save", "Save", "Ctrl+S"), ("save_as", "Save As...", None),
+        ):
+            action = QAction(text, self)
+            if shortcut:
+                action.setShortcut(shortcut)
+            action.triggered.connect(lambda _checked=False, c=command: getattr(self._file_commands, c)())
+            file_menu.addAction(action)
+            self._file_actions[command] = action
+        file_menu.aboutToShow.connect(self._refresh_file_actions)
         file_menu.addSeparator()
         exit_action = self._make_action("Exit")
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
+        self._refresh_file_actions()
 
         view_menu = menu_bar.addMenu("&View")
 
@@ -1180,60 +1383,76 @@ class MainWindow(QMainWindow):
         if path:
             QSettings().setValue("lastProjectDir", str(Path(path).resolve().parent))
 
-    def _confirm_discard_if_modified(self) -> bool:
-        """Prompt Save/Discard/Cancel when there are unsaved changes.
+    # -- central File commands ---------------------------------------------------------------
+    def register_file_operations(self, module: WorkbenchModule, handler: ModuleFileOperations) -> None:
+        """Let ``module`` own its File operations; the central menu then routes to it while it is active."""
+        self._module_file_ops[module] = handler
+        self._refresh_file_actions()
 
-        Returns ``True`` to proceed (saved or discarded) or ``False`` to cancel.
-        """
-        if not self._context.snapshot_manager.is_modified():
-            return True
-        from PySide6.QtWidgets import QMessageBox
+    def _file_handler_for(self, module) -> ModuleFileOperations:
+        return self._module_file_ops.get(module, self._project_file_ops)
 
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Unsaved Changes")
-        box.setText("You have unsaved changes. Save before continuing?")
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Save
-            | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel
-        )
-        box.setDefaultButton(QMessageBox.StandardButton.Save)
-        choice = box.exec()
-        if choice == QMessageBox.StandardButton.Save:
-            return self._on_file_save()
-        if choice == QMessageBox.StandardButton.Discard:
-            return True
-        return False
+    def active_file_operations(self) -> ModuleFileOperations:
+        return self._file_handler_for(self._active_module)
 
-    def _on_file_new(self) -> None:
-        """Start a fresh project (prompting to save any unsaved changes first)."""
-        if not self._confirm_discard_if_modified():
-            return
+    def _all_file_operations(self) -> list[ModuleFileOperations]:
+        return [self._project_file_ops, *self._module_file_ops.values()]
+
+    def _refresh_file_actions(self) -> None:
+        """Enable each File command only if the active module supports it right now."""
+        for command, action in getattr(self, "_file_actions", {}).items():
+            action.setEnabled(self._file_commands.is_available(command))
+
+    def _request_module_home(self) -> None:
+        """Back to Modules: resolve the active module's unsaved work first."""
+        if self._file_commands.confirm_leave(self.active_file_operations()):
+            self._show_module_home()
+
+    def _do_file_new(self) -> bool:
+        """Start a fresh workbench project (unsaved changes were already resolved by the File controller)."""
         self._context.project_service.new_project()
         self._product_status.setText("No Product Selected")
         self._manager.reset()
         self.refresh_workspaces()
         self.statusBar().showMessage("New project")
+        return True
 
-    def _on_file_open(self) -> None:
-        """Open a saved project with visible progress and background deserialization."""
-        if self._project_opening or not self._confirm_discard_if_modified():
-            return
+    def _do_file_open(self) -> bool:
+        """Choose a saved project and open it with visible progress and background deserialization."""
+        if self._project_opening:
+            return False
         from PySide6.QtWidgets import QFileDialog
 
-        path, _ = QFileDialog.getOpenFileName(
+        dialog = QFileDialog(
             self,
             "Open Project",
             self._last_project_dir(),
             "MK Project (*.mkproj);;All Files (*)",
         )
-        if path:
-            self._start_project_open(path)
+        # Use a Qt-managed dialog so the project picker has a predictable,
+        # compact initial width instead of stretching across the desktop.
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+        # Keep the navigation controls, but remove the optional new-folder and
+        # view-mode buttons from the directory toolbar to make the picker cleaner.
+        dialog.setMinimumWidth(700)
+        dialog.resize(800, 650)
+        for tool_button in dialog.findChildren(QToolButton):
+            tooltip = (tool_button.toolTip() or "").strip().lower()
+            if tooltip in {"create new folder", "list view", "detail view"}:
+                tool_button.hide()
+        if dialog.exec() != QFileDialog.DialogCode.Accepted:
+            return False
+        selected_files = dialog.selectedFiles()
+        if not selected_files:
+            return False
+        path = selected_files[0]
+        self._start_project_open(path)
+        return True
 
     def _start_project_open(self, path: str) -> None:
         """Show progress immediately, then deserialize the project off the UI thread."""
         self._project_opening = True
+        self._refresh_file_actions()
         self._project_open_path = path
 
         from ui.dialogs.progress_dialog import ProgressDialog
@@ -1316,8 +1535,14 @@ class MainWindow(QMainWindow):
         try:
             self._manager.refresh()
             project = self._project_open_project
-            if project is not None and project.current_step is not None:
-                self._manager.jump_to(project.current_step)
+            if project is not None:
+                module = self._module_for_project(project)
+                if module is not None:
+                    # Re-enter through the same path as a dashboard selection so
+                    # the module shell, sidebar, page framing and footer are restored.
+                    self._on_module_selected(module)
+                    if project.current_step in module_workflows(module):
+                        self._manager.jump_to(project.current_step)
         except Exception as error:  # noqa: BLE001
             self._on_project_open_failed(
                 f"Project data was loaded, but workspace finalization failed:\n{error}"
@@ -1364,6 +1589,7 @@ class MainWindow(QMainWindow):
     def _finish_project_open(self) -> None:
         """Release worker/progress state after success or failure."""
         self._project_opening = False
+        self._refresh_file_actions()
         progress = self._project_open_progress
         self._project_open_progress = None
         if progress is not None:
@@ -1408,6 +1634,8 @@ class MainWindow(QMainWindow):
                 target,
                 name=service.name,
                 current_step=self._manager.current_step().value,
+                active_module=(self._active_module or self._last_active_module).value
+                if (self._active_module or self._last_active_module) is not None else None,
             )
         except Exception as error:  # noqa: BLE001 (surface any save failure)
             QMessageBox.critical(
@@ -1566,6 +1794,10 @@ class MainWindow(QMainWindow):
         if self._xocd_source_snapshot() is None:
             QMessageBox.information(self, "Export XOCD", "Load a product first.")
             return
+        _ids, problem = self._xocd_selection()
+        if problem:
+            QMessageBox.information(self, "Export XOCD", problem)
+            return
 
         xocd = Path(self._context.config.xocd_svn_path)
         if not xocd.is_dir():
@@ -1616,6 +1848,8 @@ class MainWindow(QMainWindow):
         self._xocd_publish_stage = "cleanup"
         self._xocd_publish_tortoise = fallback_tortoise
         self._xocd_publish_files = []
+        self._xocd_publish_removed = []
+        self._xocd_publish_delete_paths = []
         self._xocd_publish_progress = XocdPublishProgress(self)
         self._xocd_publish_progress.show()
         self._xocd_publish_progress.raise_()
@@ -1758,6 +1992,24 @@ class MainWindow(QMainWindow):
                 )
                 dialog.append_output(f"New files to add: {len(to_add)}")
 
+            try:
+                to_delete = service.stale_delete_paths(
+                    status_xml, xocd, list(getattr(self, "_xocd_publish_removed", []) or []))
+            except Exception as exc:
+                self._xocd_publish_failed(f"Could not determine the stale XOCD files to delete.\n\n{exc}")
+                return
+            self._xocd_publish_delete_paths = to_delete
+            if to_delete:
+                if dialog is not None:
+                    dialog.append_output(
+                        f"Stale value tables to schedule for deletion: {len(to_delete)}")
+                self._xocd_publish_stage = "delete"
+                self._set_xocd_publish_stage(
+                    4, "5. Delete Stale Files",
+                    f"Scheduling {len(to_delete)} stale file(s) for SVN deletion (not committed yet)...")
+                self._start_xocd_svn_process(service.delete_args(to_delete))
+                return
+
             if to_add:
                 self._xocd_publish_stage = "add"
                 self._set_xocd_publish_stage(
@@ -1770,6 +2022,22 @@ class MainWindow(QMainWindow):
                     4, "5. Prepare Commit", "Checking that the repository is still current..."
                 )
                 self._start_xocd_svn_process(service.status_args(xocd, show_updates=True))
+            return
+
+        if stage == "delete":
+            to_add = list(getattr(self, "_xocd_publish_add_paths", []) or [])
+            if to_add:
+                self._xocd_publish_stage = "add"
+                self._set_xocd_publish_stage(
+                    4, "5. Add XOCD Files", f"Adding {len(to_add)} new file(s)..."
+                )
+                self._start_xocd_svn_process(service.add_args(to_add))
+                return
+            self._xocd_publish_stage = "remote_check"
+            self._set_xocd_publish_stage(
+                4, "5. Prepare Commit", "Checking that the repository is still current..."
+            )
+            self._start_xocd_svn_process(service.status_args(xocd, show_updates=True))
             return
 
         if stage == "add":
@@ -1799,7 +2067,7 @@ class MainWindow(QMainWindow):
                 (xocd / name).resolve()
                 for name in self._xocd_publish_files
                 if (xocd / name).is_file()
-            ]
+            ] + list(getattr(self, "_xocd_publish_delete_paths", []) or [])
             if not commit_paths:
                 self._xocd_publish_failed("No generated XOCD files are available to commit.")
                 return
@@ -1880,6 +2148,46 @@ class MainWindow(QMainWindow):
             )
             return
 
+    _XOCD_NO_SELECTION_MESSAGE = (
+        "Select one or more articles in the Articles page Export column first. "
+        "XOCD exports only the selected articles."
+    )
+
+    def _xocd_selected_article_ids(self) -> set[str]:
+        """The Articles page Export selection (empty = nothing selected)."""
+        page = next(
+            (item for item in (getattr(self, "_pages", {}) or {}).values()
+             if callable(getattr(item, "selected_export_article_ids", None))), None)
+        return {str(v) for v in page.selected_export_article_ids()} if page is not None else set()
+
+    _XOCD_SOURCE_MISMATCH_MESSAGE = (
+        "The Articles page is showing a different source than the one XOCD exports. "
+        "Switch the Articles page to the PDM source and tick the articles to export there."
+    )
+
+    def _xocd_selection(self, export_snapshot=None) -> tuple[set[str], str]:
+        """``(selected article ids, problem)``; ``problem`` is "" when the export may proceed.
+
+        The ids come from the Articles page, which lists the ACTIVE snapshot. They are only valid
+        for the snapshot XOCD exports (Maintenance: the PDM snapshot). With the released-MDB import
+        active the page lists ``mdb:article:*`` ids that do not exist in the PDM snapshot, so the
+        export is refused rather than guessed (same rule as the VARCOND export's MDB view)."""
+        source = self._xocd_source_snapshot()
+        if source is not None and source is not self._context.active_snapshot:
+            return set(), self._XOCD_SOURCE_MISMATCH_MESSAGE
+        ids = self._xocd_selected_article_ids()
+        if not ids:
+            return set(), self._XOCD_NO_SELECTION_MESSAGE
+        target = export_snapshot if export_snapshot is not None else source
+        valid = {str(getattr(a, "id", "")) for a in (getattr(target, "articles", None) or [])}
+        unknown = sorted(ids - valid)
+        if unknown:
+            return set(), (
+                "Some selected articles are not in the snapshot being exported: "
+                + ", ".join(unknown[:5]) + ". Re-tick the articles in the Articles page."
+            )
+        return ids, ""
+
     def _xocd_source_snapshot(self):
         """The snapshot XOCD is exported from.
 
@@ -1914,6 +2222,12 @@ class MainWindow(QMainWindow):
         """
         import copy
 
+        # Selection is taken (and validated) before anything runs: an empty selection never
+        # becomes a whole-series export.
+        selected_ids, problem = self._xocd_selection(snapshot)
+        if problem:
+            on_error(problem)
+            return
         runner = self._exports()
         if not runner.begin("Export XOCD", popup=False):
             on_error("Another export is still running. Wait for it to finish first.")
@@ -1926,7 +2240,8 @@ class MainWindow(QMainWindow):
             raise
 
         def work(emit):
-            return service.export_series(export_snapshot, xocd, force=True)
+            return service.export_series(
+                export_snapshot, xocd, force=True, selected_article_ids=selected_ids)
 
         def finished(result) -> None:
             runner.end()
@@ -1951,11 +2266,19 @@ class MainWindow(QMainWindow):
         self._xocd_publish_files = sorted(result.files.keys())
         total = len(self._xocd_publish_files)
         rows = sum(result.files.values())
+        removed = list(getattr(result, "removed", []) or [])
+        self._xocd_publish_removed = removed
         if dialog is not None:
             dialog.set_files(self._xocd_publish_files)
             dialog.append_output(
                 f"Generated {total} XOCD file(s), {rows} row(s)."
             )
+            if removed:
+                dialog.append_output(
+                    f"Removed {len(removed)} stale value-table file(s) no longer produced: "
+                    + ", ".join(removed)
+                    + ". Versioned ones are scheduled for SVN deletion and committed with the publish."
+                )
 
         self._xocd_publish_stage = "status"
         self._set_xocd_publish_stage(
@@ -2041,6 +2364,11 @@ class MainWindow(QMainWindow):
                 f"Generated {len(self._xocd_publish_files)} file(s). "
                 "Select only these generated files in the TortoiseSVN commit dialog."
             )
+            if getattr(result, "removed", None):
+                dialog.append_output(
+                    "Stale value tables removed from disk (select them for deletion in the TortoiseSVN dialog): "
+                    + ", ".join(result.removed)
+                )
             comment = f"{result.program} - Updating OAS"
             self._xocd_publish_stage = "commit"
             self._set_xocd_publish_stage(
@@ -2832,7 +3160,7 @@ class MainWindow(QMainWindow):
         return QAction(text, self)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        if not self._confirm_discard_if_modified():
+        if not self._file_commands.confirm_exit():
             event.ignore()
             return
         self._save_layout()

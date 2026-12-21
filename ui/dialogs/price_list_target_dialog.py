@@ -25,17 +25,15 @@ from services.price_list_targets import ListTargetPlan, label_key, resolve_targe
 
 
 def describe_plan(plan: ListTargetPlan) -> str:
-    """One-line status shown next to a name (also used by tests)."""
+    """Compact status shown below each currency selector."""
     if plan.errors:
-        return "BLOCKED: " + " ".join(plan.errors)
-    window = f"{_day(plan.date_from)} to {_day(plan.date_to)}"
+        return "Cannot use this list: " + " ".join(plan.errors)
+    window = f"{_day(plan.date_from)} – {_day(plan.date_to)}"
     if plan.action == "reuse":
-        text = f"Reuse existing list id {plan.list_id}, valid {window}"
-        text += ", region-linked" if plan.linked else ", NOT region-linked"
-    else:
-        text = f"Create new {plan.currency} list, valid {window}"
-    if plan.warnings:
-        text += "\n" + "\n".join(plan.warnings)
+        return f"Using existing list · {window}"
+    text = f"New list · {window}"
+    if any("overlap" in warning.casefold() for warning in plan.warnings):
+        text += "\nExisting lists overlap; review the previous-list choice below."
     return text
 
 
@@ -50,38 +48,44 @@ class PriceListTargetDialog(QDialog):
 
     def __init__(self, currencies: Sequence[str], names: dict[str, str],
                  existing_lists: Sequence[dict[str, Any]], linked_ids: set[str],
-                 comp_date: str, parent: QWidget | None = None) -> None:
+                 comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = ()) -> None:
         super().__init__(parent)
         self.setWindowTitle("Target price lists")
-        self.resize(820, 380)
+        self.resize(500, 340)
+        self.setMinimumWidth(500)
+        self.setMaximumWidth(500)
         self._lists, self._linked, self._comp = list(existing_lists), set(linked_ids), comp_date
+        self._region_links = list(region_links)
         self._currencies = list(currencies)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
-            f"Prices computed for {_day(comp_date) if comp_date else 'an unknown date'}. "
-            "Select one existing list per currency, or choose Create new price list. "
-            "New lists are created only after you approve the export preview. Existing lists are never changed or deleted.",
-            self))
+        intro = QLabel(
+            f"Computed: {_day(comp_date) if comp_date else 'unknown date'}. "
+            "Choose a price list for each currency. New lists require export approval.",
+            self)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
         grid = QGridLayout()
         layout.addLayout(grid)
         self.selectors: dict[str, QComboBox] = {}
         self.edits: dict[str, QLineEdit] = {}
         self.status: dict[str, QLabel] = {}
+        self.predecessors: dict[str, QComboBox] = {}
         for row, ccy in enumerate(self._currencies):
             grid.addWidget(QLabel(f"{ccy} price list:", self), row, 0)
             selector = QComboBox(self)
             selector.addItem(self._CREATE_NEW, userData=None)
             currency_lists = sorted(
                 (item for item in self._lists
-                 if str(item.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy),
+                 if str(item.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy
+                 and label_key(str(item.get("com_PriceListLabel") or "")) != label_key("NOPRICE")),
                 key=lambda item: (str(item.get("com_PriceListLabel") or "").casefold(),
                                   str(item.get("com_PriceListID") or "")),
             )
             for item in currency_lists:
                 label = str(item.get("com_PriceListLabel") or "").strip()
                 pid = item.get("com_PriceListID")
-                linked = " · region-linked" if str(pid) in self._linked else ""
-                selector.addItem(f"{label} (ID {pid}){linked}", userData=label)
+                linked = " · linked" if str(pid) in self._linked else ""
+                selector.addItem(f"{label}{linked}", userData=label)
             grid.addWidget(selector, row, 1)
             edit = QLineEdit(names.get(ccy, ""), self)
             edit.setPlaceholderText(f"{'EURO' if ccy == 'EUR' else ccy}_YYYY")
@@ -90,7 +94,35 @@ class PriceListTargetDialog(QDialog):
             label = QLabel("", self)
             label.setWordWrap(True)
             grid.addWidget(label, row + len(self._currencies), 0, 1, 3)
+            predecessor_label = QLabel(f"{ccy} list to end:", self)
+            predecessor = QComboBox(self)
+            predecessor.addItem("Do not change an existing list", userData="")
+            candidates, unavailable = self._predecessor_choices(ccy)
+            for old in candidates:
+                pid = old.get("com_PriceListID")
+                proposed_end = self._previous_day()
+                predecessor.addItem(
+                    f"{old.get('com_PriceListLabel')} · ends {_day(proposed_end)}",
+                    userData=str(pid))
+            for old, reason in unavailable:
+                pid = old.get("com_PriceListID")
+                predecessor.addItem(
+                    f"{old.get('com_PriceListLabel')} · {reason}",
+                    userData="")
+                predecessor.model().item(predecessor.count() - 1).setEnabled(False)
+            if len(candidates) == 1:
+                predecessor.setCurrentIndex(1)
+            # Explain an empty predecessor list rather than making it look as if
+            # this currency was omitted from the validity workflow.
+            predecessor_note = QLabel("", self)
+            predecessor_note.setWordWrap(True)
+            if not candidates:
+                predecessor_note.setText(self._no_predecessor_message(ccy))
+            grid.addWidget(predecessor_label, row + 2 * len(self._currencies), 0)
+            grid.addWidget(predecessor, row + 2 * len(self._currencies), 1, 1, 2)
+            grid.addWidget(predecessor_note, row + 3 * len(self._currencies), 0, 1, 3)
             self.selectors[ccy], self.edits[ccy], self.status[ccy] = selector, edit, label
+            self.predecessors[ccy] = predecessor
 
             # Default to an existing list only when the proposed name resolves to it.
             target_key = str(names.get(ccy, "")).strip().casefold()
@@ -111,6 +143,79 @@ class PriceListTargetDialog(QDialog):
         for ccy in self._currencies:
             self._selection_changed(ccy)
         self._revalidate()
+
+    def validity_predecessors(self) -> dict[str, str]:
+        """Selected predecessor id per currency; empty means no date change."""
+        return {ccy: str(combo.currentData() or "") for ccy, combo in self.predecessors.items()}
+
+    def _previous_day(self) -> str:
+        from datetime import datetime, timedelta
+        try:
+            return (datetime.strptime(self._comp, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+        except ValueError:
+            return self._comp
+
+    def _list_end(self, row: dict[str, Any]) -> str:
+        from services.price_list_targets import normalize_mdb_date, DATE_MAX
+        return normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
+
+    def _no_predecessor_message(self, ccy: str) -> str:
+        """Explain why no prior list is eligible for automatic closure."""
+        from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
+        same_start = [
+            row for row in self._lists
+            if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy
+            and str(row.get("com_PriceListID")) in self._linked
+            and normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN) == self._comp
+        ]
+        if same_start:
+            labels = ", ".join(str(row.get("com_PriceListLabel")) for row in same_start)
+            return (f"{labels} already starts on {_day(self._comp)}. "
+                    "Reuse that list; it cannot end the day before its own start.")
+        earlier = []
+        for row in self._lists:
+            if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                continue
+            pid = str(row.get("com_PriceListID"))
+            if pid not in self._linked:
+                continue
+            start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
+            if start >= self._comp:
+                continue
+            earlier.append(row)
+        if not earlier:
+            return "No previous linked list found. No date change."
+        latest = max(earlier, key=lambda row: (
+            normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MIN),
+            normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN),
+            str(row.get("com_PriceListID"))))
+        end = self._list_end(latest)
+        if end < self._previous_day():
+            return f"No date change needed. Previous list already ends {_day(end)}."
+        return "No clear predecessor found. Existing dates will stay unchanged."
+
+    def _predecessor_choices(self, ccy: str) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+        """Show every non-NOPRICE same-currency list with an open-ended Valid To."""
+        from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
+        eligible = []
+        unavailable = []
+        for row in self._lists:
+            if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                continue
+            if label_key(str(row.get("com_PriceListLabel") or "")) == label_key("NOPRICE"):
+                continue
+            end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MIN)
+            if end != DATE_MAX:
+                continue
+            start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
+            if start >= self._comp:
+                unavailable.append((row, f"starts {_day(start)}; cannot end before it"))
+            else:
+                eligible.append(row)
+        key = lambda row: (
+            normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN),
+            str(row.get("com_PriceListID")))
+        return sorted(eligible, key=key), sorted(unavailable, key=lambda item: key(item[0]))
 
     def names(self) -> dict[str, str]:
         result: dict[str, str] = {}

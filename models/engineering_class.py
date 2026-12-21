@@ -8,12 +8,12 @@ definitions.
 A class stores STRUCTURE, not per-article values. Each property inside a class
 is a :class:`ClassPropertyAssignment` that declares:
 
-* ``width`` - how many characters this property consumes from an article's
-  *remaining* string (the Articles-workspace split). The per-article letters are
-  sliced positionally by cumulative width, in list order (VARCOND-style).
+* ``width`` - maximum character capacity for this property's code segment.
+  It remains the configured upper bound used by Class Creation and MDB export.
 * ``values`` - the property's :class:`ClassValue` list (``code`` -> ``value``),
-  seeded from the linked PDM property and extendable manually. The sliced letter
-  is matched against these codes to resolve the article's value.
+  seeded from the linked PDM property and extendable manually. Each article
+  consumes the exact length of the matched value code, so mixed one- and
+  two-character values do not shift the following property.
 
 Pure data - fields only, no methods, logic, validation or services.
 """
@@ -39,7 +39,7 @@ class ClassPropertyAssignment:
 
     property_id: str = ""
     property_name: str = ""
-    width: int = 0      # chars consumed from the article's remaining (manual)
+    width: int = 0      # maximum character capacity for this property's value codes
     # Authoritative pre-dot reduction order. Lower values are removed first.
     # Kept explicit so placement is no longer an accidental side-effect of UI order.
     placement: int = 0

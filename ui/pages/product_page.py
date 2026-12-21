@@ -478,6 +478,7 @@ class ProductPage(BasePage):
         )
         self._repository_workspace.repository_loaded.connect(self._on_shared_repository_loaded)
         self._repository_workspace.repository_cleared.connect(self._on_shared_repository_cleared)
+        self._repository_workspace.pdm_populated.connect(self._on_pdm_populated_from_mdb)
         content_layout.addWidget(self._repository_workspace)
 
         # Keep the two engineering subsections on the same card/border
@@ -624,6 +625,20 @@ class ProductPage(BasePage):
             )
             self._repository_workspace._repository_status.setText(message)
         self.snapshot_changed.emit()
+
+    def _on_pdm_populated_from_mdb(self, snapshot) -> None:
+        """The MDB's PDM records were retrieved and published as the PDM snapshot: refresh
+        every workspace exactly as a normal PDM family load does."""
+        if snapshot is None or snapshot is not self._context.pdm_snapshot:
+            return
+        self._loaded_product = snapshot.product
+        if snapshot.product is not None:
+            self._refresh_display(snapshot.product, 0.0, [])
+        self.product_loaded.emit(f"MDB-linked PDM: {len(snapshot.articles)} articles")
+        self.snapshot_published.emit()
+        self.engineering_ready.emit()
+        self.snapshot_changed.emit()
+        self.load_complete.emit()
 
     def _on_shared_repository_cleared(self) -> None:
         self._context.register_maintenance_snapshot(None)

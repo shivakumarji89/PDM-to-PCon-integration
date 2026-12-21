@@ -37,6 +37,7 @@ from services.article_obx.article_obx_service import ArticleObxService
 from services.article_obx.article_permutation_service import ArticlePermutationService
 from services.pip_service import PipService
 from services.price_list_service import PriceListService
+from services.mdb_pdm_enrichment_service import MdbPdmEnrichmentService
 from services.mdb_reconcile_service import MdbReconcileService
 from services.mdb_reverse_engineering_service import MdbReverseEngineeringService
 from services.pdm_mdb_parity_service import PdmMdbParityService
@@ -99,6 +100,9 @@ class ApplicationContext:
         self._mdb_import_snapshot: Snapshot | None = None
         self._mdb_export_snapshot: Snapshot | None = None
         self._qa_snapshot: Snapshot | None = None
+        #: Reconciliation of the last MDB -> PDM retrieval, and the PDM snapshot it published.
+        self._mdb_pdm_reconciliation = None
+        self._mdb_pdm_snapshot: Snapshot | None = None
         self._maintenance_repository_info: dict | None = None
         self._maintenance_snapshot: MaintenanceSnapshot | None = None
         # UI-independent session state for long-running validation workflows.
@@ -261,8 +265,25 @@ class ApplicationContext:
     def qa_snapshot(self) -> Snapshot | None:
         return self._qa_snapshot
 
+    @property
+    def mdb_pdm_reconciliation(self):
+        """Result of the automatic MDB -> PDM retrieval (``None`` before one has run)."""
+        return self._mdb_pdm_reconciliation
+
+    @property
+    def mdb_pdm_snapshot(self) -> Snapshot | None:
+        """The PDM snapshot published by MDB -> PDM retrieval, if it is still the PDM source."""
+        snap = self._mdb_pdm_snapshot
+        return snap if snap is not None and snap is self._pdm_snapshot else None
+
+    def register_mdb_pdm_reconciliation(self, reconciliation, published_snapshot=None) -> None:
+        self._mdb_pdm_reconciliation = reconciliation
+        self._mdb_pdm_snapshot = published_snapshot
+
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
         """Store imported MDB state without replacing the PDM source."""
+        if snapshot is not self._mdb_import_snapshot:
+            self._mdb_pdm_reconciliation = None  # describes the previous MDB
         self._mdb_import_snapshot = snapshot
         if self._snapshot_source == "mdb_import":
             if snapshot is None:
@@ -516,6 +537,10 @@ class ApplicationContext:
     @property
     def price_list_service(self) -> PriceListService:
         return self.get_service(PriceListService)
+
+    @property
+    def mdb_pdm_enrichment_service(self) -> MdbPdmEnrichmentService:
+        return self.get_service(MdbPdmEnrichmentService)
 
     @property
     def mdb_reconcile_service(self) -> MdbReconcileService:

@@ -12,6 +12,7 @@ from services.oap_studio import design_edit as de
 from services.oap_studio.naming import normalize_suffix, suggest_suffix
 from services.oap_studio.oap_tables.schema import SCHEMAS, TABLE_ORDER
 from services.oap_studio.validator import ProjectValidator
+from services.oap_studio.studio_validation import validate_studio
 from services.oap_studio.oap_tables import generate_tables
 from ui.components.action_row import ActionRow
 from ui.components.workflow_styles import standard_layout
@@ -93,7 +94,8 @@ class DesignTab(StudioTab):
         self.ia_table = make_table(["Interactor", "Symbol", "Size", "Condition", "Types"], page, stretch_col=3)
         self.ia_table.setObjectName("interactorTable")
         self.ia_table.itemSelectionChanged.connect(self._fill_ia_detail)
-        self._set_context_menu(self.ia_table, [("Delete interactor", self.delete_interactor)])
+        self._set_context_menu(self.ia_table, [("Edit interactor…", self.edit_interactor),
+                                                  ("Delete interactor", self.delete_interactor)])
         ll.addWidget(self.ia_table, 1)
         row = ActionRow(left)
         row.addWidget(make_button("New interactor…", page, "primary", "", self.new_interactor, "iaNew"))
@@ -149,6 +151,9 @@ class DesignTab(StudioTab):
         self.live_table_selector.setObjectName("liveOapTableSelector")
         for stem in TABLE_ORDER:
             self.live_table_selector.addItem(SCHEMAS[stem].filename, stem)
+        action_index = self.live_table_selector.findData("action")
+        if action_index >= 0:
+            self.live_table_selector.setCurrentIndex(action_index)
         self.live_table_selector.currentIndexChanged.connect(self._fill_live_table)
         top.addWidget(self.live_table_selector, 1)
         layout.addLayout(top)
@@ -161,6 +166,7 @@ class DesignTab(StudioTab):
         self.live_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.live_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.live_table.itemSelectionChanged.connect(self._show_live_row_details)
+        self.live_table.cellDoubleClicked.connect(self._open_live_row_source)
         split.addWidget(self.live_table)
         details = QGroupBox("Selected row — values and references", page)
         details_layout = QVBoxLayout(details)
@@ -169,6 +175,7 @@ class DesignTab(StudioTab):
         self.live_row_details.setColumnCount(3)
         self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value", "Resolved relationship"])
         self.live_row_details.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.live_row_details.cellDoubleClicked.connect(self._open_live_relationship)
         details_layout.addWidget(self.live_row_details)
         split.addWidget(details)
         split.setStretchFactor(0, 3)
@@ -177,20 +184,92 @@ class DesignTab(StudioTab):
         self.sections.addWidget(page)
 
     def _build_source_records(self) -> None:
-        """Show the canonical source records and their live incoming relationships."""
+        """Show canonical source records and their live incoming relationships."""
         page = QWidget(self)
         layout = QVBoxLayout(page)
         standard_layout(layout, "section")
         layout.addWidget(QLabel(
-            "Read-only inventory of the records that feed the native OAP CSV tables. "
-            "Edit records in their existing Design editors; this inventory always reflects those same models.",
+            "Read-only inventory of records feeding the native OAP CSV tables. "
+            "Edit records in their existing Design editors; this view reflects those same models.",
             page))
         self.source_record_table = make_table(
             ["CSV table", "Record ID", "Record kind", "Owned by type", "Referenced by"],
             page, stretch_col=4)
         self.source_record_table.setObjectName("oapSourceRecordInventory")
+        self.source_record_table.cellDoubleClicked.connect(self._open_source_record)
+        self._set_context_menu(self.source_record_table, [("Set record lifecycle…", self.set_record_lifecycle)])
         layout.addWidget(self.source_record_table, 1)
         self.sections.addWidget(page)
+
+    def set_record_lifecycle(self) -> None:
+        row = selected_row(self.source_record_table)
+        if row < 0:
+            show_error(self, "Select a source record.")
+            return
+        table_item = self.source_record_table.item(row, 0)
+        id_item = self.source_record_table.item(row, 1)
+        if table_item is None or id_item is None:
+            return
+        table, record_id = table_item.text(), id_item.text()
+        from services.oap_studio.design_edit import record_lifecycle, set_record_lifecycle
+        current = record_lifecycle(self.design, table, record_id)
+        choices = [("Standard (reusable default)", "standard"),
+                   ("Project-specific", "project-specific"),
+                   ("Customized (protect from standard refresh)", "customized")]
+        values = ask("Record lifecycle", [
+            Field("lifecycle", "Classification", "combo", current, choices)], self,
+            intro="Customized records are user-owned and must not be overwritten by future standard-record refreshes.")
+        if values is not None and guarded(self, lambda: set_record_lifecycle(
+                self.design, table, record_id, values["lifecycle"])):
+            self._done()
+
+    def _open_source_record(self, row: int, column: int) -> None:
+        """Open the existing editor for a selected source record; never create a shadow copy."""
+        item = self.source_record_table.item(row, 1)
+        table_item = self.source_record_table.item(row, 0)
+        if item is None or table_item is None:
+            return
+        table = table_item.text()
+        record_id = item.text()
+        # Parameter-table rows are not action IDs. Resolve them through the canonical
+        # model relationship first, then navigate to the owning action editor. This keeps
+        # the inventory read-only and ensures edits happen to the one source record.
+        if table == "actionlist":
+            choice = next((c for c in self.design.choices.values() if c.list_id == record_id), None)
+            if choice and self.navigate((f"choice:{choice.id}",)):
+                return
+        parameter_tables = {
+            "methodcall", "propchange", "propedit2", "createobj", "dimchange",
+            "message", "extmedia",
+        }
+        if table in parameter_tables:
+            action = next((a for a in self.design.actions.values() if a.parameter == record_id), None)
+            if action and self.navigate((f"action:{action.id}",)):
+                return
+        if table in {"propeditprops", "propeditclasses"}:
+            propedit = next((p for p in self.design.propedits.values()
+                             if record_id in {p.props_id, p.classes_id}), None)
+            if propedit:
+                action = next((a for a in self.design.actions.values() if a.parameter == propedit.id), None)
+                if action and self.navigate((f"action:{action.id}",)):
+                    return
+        if table == "numtripel":
+            interactor = next((ia for ia in self.design.interactors.values()
+                               if any(sd.offset == record_id or sd.direction == record_id or
+                                      sd.orientation_x == record_id for sd in ia.symbol_displays)), None)
+            if interactor and self.navigate((f"interactor:{interactor.id}",)):
+                return
+        routes = {
+            "interactor": "interactor", "action": "action", "actionchoice": "choice",
+            "object": "object", "text": "text", "image": "image",
+        }
+        kind = routes.get(table)
+        if kind and self.navigate((f"{kind}:{record_id}",)):
+            return
+        self.live_table_status.setText(
+            f"{record_id} belongs to {table}; inspect its generated row in Live OAP tables. "
+            "This record does not have a dedicated editor yet.")
+        self.sections.setCurrentIndex(self.section_names.index("Live OAP tables"))
 
     def _fill_source_records(self) -> None:
         if not self.session.is_open:
@@ -216,9 +295,26 @@ class DesignTab(StudioTab):
         if not stem:
             return
         try:
-            # Use the complete Studio validation result, which builds tables with the same connected
-            # source adapters and OAM resolver as Validation and Generation.
-            report = self.session.last_validation or self.session.validate()
+            # A preview must not mark the project as formally validated. Reuse the
+            # session's report only when Validation has actually been run; otherwise
+            # build a private preview snapshot from the same validator and adapters.
+            report = self.session.last_validation
+            if report is None:
+                source_key = (id(self.session.hub.snapshot),
+                              tuple(sorted((kind.value, id(source))
+                                           for kind, source in self.session.hub.sources.items())))
+                preview_key = (self.session._validation_fingerprint(self.session.studio), source_key)
+                if self._preview_report is None or self._preview_key != preview_key:
+                    self._preview_report = validate_studio(
+                        self.session.studio, sources=self.session.hub.sources, assets_dir=self.session.assets_dir)
+                    self._preview_key = preview_key
+                report = self._preview_report
+            else:
+                self._preview_report = report
+                self._preview_key = (self.session._validation_fingerprint(self.session.studio),
+                                     (id(self.session.hub.snapshot),
+                                      tuple(sorted((kind.value, id(source))
+                                                   for kind, source in self.session.hub.sources.items()))))
             generated = report.tables
             if generated is None:
                 self.live_table.setRowCount(0)
@@ -231,6 +327,7 @@ class DesignTab(StudioTab):
             self.live_table_status.setText(f"Table preview failed: {exc}")
             return
         self._live_generated = generated
+        self._live_relationships = report.relationships
         self._live_id_index = {}
         for target_stem, target_output in generated.outputs.items():
             for target_row, target_values in enumerate(target_output.rows):
@@ -251,6 +348,30 @@ class DesignTab(StudioTab):
             f"{len(generated.issues)} table issue(s). Data is from the full validated native engine run.")
         self.live_row_details.setRowCount(0)
 
+    def _open_live_row_source(self, row: int, column: int) -> None:
+        """Open the canonical editor for a generated row when its source record is editable."""
+        stem = self.live_table_selector.currentData()
+        if not stem or row < 0 or row >= self.live_table.rowCount():
+            return
+        key_item = self.live_table.item(row, 0)
+        if key_item is None or not key_item.text():
+            self.live_table_status.setText(
+                "This generated row has no direct source-record key; edit its owning project or design record.")
+            return
+        record_id = key_item.text()
+        # Find the matching source inventory row by both table and ID. Some generated
+        # tables (for example ActionList) have a separate key that maps to an owner.
+        for inventory_row in range(self.source_record_table.rowCount()):
+            table_item = self.source_record_table.item(inventory_row, 0)
+            id_item = self.source_record_table.item(inventory_row, 1)
+            if (table_item is not None and id_item is not None and
+                    table_item.text() == stem and id_item.text() == record_id):
+                self._open_source_record(inventory_row, 1)
+                return
+        self.live_table_status.setText(
+            f"{record_id} in {SCHEMAS[stem].filename} is generated from project/source data "
+            "and has no direct Design editor in this workspace.")
+
     def _show_live_row_details(self) -> None:
         row = self.live_table.currentRow()
         if row < 0:
@@ -260,25 +381,59 @@ class DesignTab(StudioTab):
         schema = SCHEMAS[stem]
         self.live_row_details.setColumnCount(3)
         self.live_row_details.setHorizontalHeaderLabels(["Field", "Generated value", "Resolved relationship"])
-        self.live_row_details.setRowCount(len(schema.columns))
+        self.live_row_details.setRowCount(len(schema.columns) + 2)
+        self._live_detail_targets = {}
+        graph = getattr(self, "_live_relationships", None)
+        row_ref = next((ref for ref in graph.rows if ref.table == stem and ref.row == row), None) if graph else None
+        outgoing = graph.outgoing(row_ref) if graph and row_ref else ()
+        incoming = graph.incoming(row_ref) if graph and row_ref else ()
         for index, column in enumerate(schema.columns):
             value_item = self.live_table.item(row, index)
             value = value_item.text() if value_item else ""
             resolved = []
-            # Only resolve values that can represent OAP references; exact ID matching avoids guessing.
-            if value and column.name.casefold() in {
-                "interactors", "interactor", "actions", "action", "parameter", "objects", "parent", "title",
-                "listid", "typeid", "textid", "imageid", "argument", "article", "properties", "classes",
-            }:
-                for token in (part.strip() for part in value.split(",")):
-                    for target_stem, target_row in self._live_id_index.get(token, []):
-                        target_schema = SCHEMAS[target_stem]
-                        target_id = self._live_generated.outputs[target_stem].rows[target_row][0]
-                        resolved.append(f"{target_schema.filename} · row {target_row + 1} · {target_id}")
+            if row_ref:
+                for edge in outgoing:
+                    if edge.field == column.name:
+                        self._live_detail_targets.setdefault(index, []).append(edge.target)
+                        resolved.append(
+                            f"→ {SCHEMAS[edge.target.table].filename} · row {edge.target.row + 1} "
+                            f"· {edge.target.key[0]} ({edge.kind})")
+                if index == 0:
+                    for edge in incoming:
+                        self._live_detail_targets.setdefault(index, []).append(edge.source)
+                        resolved.append(
+                            f"← {SCHEMAS[edge.source.table].filename} · row {edge.source.row + 1} "
+                            f"· {edge.source.key[0]} via {edge.field} ({edge.kind})")
             self.live_row_details.setItem(index, 0, QTableWidgetItem(column.name))
             self.live_row_details.setItem(index, 1, QTableWidgetItem(value))
             self.live_row_details.setItem(index, 2, QTableWidgetItem("; ".join(resolved)))
+        from services.oap_studio.record_inventory import trace_generated_row
+        trace = trace_generated_row(self.session.studio, stem, tuple(c.name for c in schema.columns),
+                                    tuple(self.live_table.item(row, i).text() if self.live_table.item(row, i) else ""
+                                          for i in range(len(schema.columns))))
+        base = len(schema.columns)
+        self.live_row_details.setItem(base, 0, QTableWidgetItem("Record lifecycle"))
+        self.live_row_details.setItem(base, 1, QTableWidgetItem(trace.lifecycle))
+        self.live_row_details.setItem(base + 1, 0, QTableWidgetItem("Source trace"))
+        self.live_row_details.setItem(base + 1, 1, QTableWidgetItem(trace.origin))
+        self.live_row_details.setItem(base, 2, QTableWidgetItem(""))
+        self.live_row_details.setItem(base + 1, 2, QTableWidgetItem(""))
         self.live_row_details.resizeColumnsToContents()
+
+    def _open_live_relationship(self, row: int, column: int) -> None:
+        """Jump to the related generated row (outgoing reference, or first incoming referrer on the key field)."""
+        targets = getattr(self, "_live_detail_targets", {}).get(row)
+        if column != 2 or not targets:
+            return
+        target = targets[0]
+        index = self.live_table_selector.findData(target.table)
+        if index < 0:
+            return
+        self.live_table_selector.setCurrentIndex(index)         # refills from the same validated snapshot
+        if 0 <= target.row < self.live_table.rowCount():
+            self.live_table.selectRow(target.row)
+            self.live_table.scrollToItem(self.live_table.item(target.row, 0))
+
     def current_interactor(self):
         iid = selected_data(self.ia_table)
         return self.design.interactors.get(iid) if (iid and self.session.is_open) else None
@@ -296,6 +451,30 @@ class DesignTab(StudioTab):
                                                            v["condition"], [v["action"]] if v["action"] else [])):
             self._done()
 
+    def edit_interactor(self) -> None:
+        ia = self.current_interactor()
+        if ia is None:
+            show_error(self, "Select an interactor.")
+            return
+        v = ask("Edit interactor", [
+            Field("symbol", "Symbol", "combo", ia.symbol_type.value,
+                  [(s.value, s.value) for s in SymbolType]),
+            Field("size", "Size", "combo", ia.symbol_size.value,
+                  [(s.value, s.value) for s in SymbolSize]),
+            Field("condition", "Condition", default=ia.condition),
+        ], self)
+        if v is None:
+            return
+        if guarded(self, lambda: self._apply_interactor_edit(ia, v)):
+            de.mark_customized(self.design, "interactor", ia.id)
+            self._done()
+
+    @staticmethod
+    def _apply_interactor_edit(ia, values) -> None:
+        ia.symbol_type = SymbolType(values["symbol"])
+        ia.symbol_size = SymbolSize(values["size"])
+        ia.condition = values["condition"]
+
     def delete_interactor(self) -> None:
         ia = self.current_interactor()
         if ia is None:
@@ -311,6 +490,7 @@ class DesignTab(StudioTab):
             return
         action = self._create_action(kind)
         if action is not None and guarded(self, lambda: de.add_action_to_interactor(self.design, ia, action)):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
         elif action is not None:
             self._done()
@@ -336,6 +516,7 @@ class DesignTab(StudioTab):
             return
         v = ask("Existing action", [Field("action", "Action", "combo", opts[0][1], opts)], self)
         if v and guarded(self, lambda: de.add_action_to_interactor(self.design, ia, v["action"])):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def remove_interactor_action(self) -> None:
@@ -343,7 +524,8 @@ class DesignTab(StudioTab):
         if ia is None or not aid:
             show_error(self, "Select an action of the interactor.")
             return
-        if guarded(self, lambda: de.remove_action_from_interactor(ia, aid)):
+        if guarded(self, lambda: de.remove_action_from_interactor(ia, aid, self.design)):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def set_ia_condition(self) -> None:
@@ -353,7 +535,8 @@ class DesignTab(StudioTab):
             return
         v = ask("Interactor condition", [Field("condition", "Condition", default=ia.condition)], self)
         if v is not None:
-            de.set_interactor_condition(ia, v["condition"])
+            de.set_interactor_condition(ia, v["condition"], self.design)
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def set_position(self) -> None:
@@ -376,6 +559,7 @@ class DesignTab(StudioTab):
             else:
                 self.design.set_position(ia, v["x"], v["y"], v["z"])
         if guarded(self, go):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def set_3d(self) -> None:
@@ -388,6 +572,7 @@ class DesignTab(StudioTab):
                             Field("angle", "View angle", default="120", required=True)], self,
                 intro="Only directions pinned by reference data are offered; others are not invented.")
         if v and guarded(self, lambda: self.design.make_3d(ia.symbol_displays[0], v["direction"], v["angle"])):
+            de.mark_customized(self.design, "interactor", ia.id)
             self._done()
 
     def assign_to_type(self) -> None:
@@ -398,6 +583,7 @@ class DesignTab(StudioTab):
             return
         v = ask("Assign to type", [Field("type", "Type", "combo", types[0], [(t, t) for t in types])], self)
         if v and guarded(self, lambda: self.design.assign_interactor(v["type"], ia)):
+            de.mark_customized(self.design, "type", v["type"])
             self._done()
 
     def unassign_from_type(self) -> None:
@@ -406,6 +592,7 @@ class DesignTab(StudioTab):
             show_error(self, "Select a type in the list.")
             return
         if guarded(self, lambda: de.unassign_interactor(self.design, tname, ia.id)):
+            de.mark_customized(self.design, "type", tname)
             self._done()
 
     def move_in_type(self, delta: int) -> None:
@@ -414,6 +601,7 @@ class DesignTab(StudioTab):
             show_error(self, "Select a type in the list.")
             return
         de.move_interactor(self.design, tname, ia.id, delta)
+        de.mark_customized(self.design, "type", tname)
         self._done()
 
     def _display_text(self, sd) -> str:
@@ -468,7 +656,10 @@ class DesignTab(StudioTab):
                                        stretch_col=5)
         self.action_table.setObjectName("actionTable")
         layout.addWidget(self.action_table, 1)
-        self._set_context_menu(self.action_table, [("Set condition…", self.set_action_condition), ("Delete action", self.delete_action)])
+        self._set_context_menu(self.action_table, [("Edit parameter…", self.edit_action_parameter),
+                                                    ("Edit target objects…", self.edit_action_objects),
+                                                    ("Edit condition…", self.edit_action_condition),
+                                                    ("Delete action", self.delete_action)])
         row = ActionRow(page)
         self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
         menu = QMenu(self.new_action_button)
@@ -482,6 +673,156 @@ class DesignTab(StudioTab):
 
     def new_standalone_action(self, kind: ActionKind) -> None:
         if self._need_project() and self._create_action(kind) is not None:
+            self._done()
+
+    def edit_action_objects(self) -> None:
+        aid = selected_data(self.action_table)
+        action = self.design.actions.get(aid) if aid else None
+        if action is None:
+            show_error(self, "Select an action.")
+            return
+        if action.kind in {ActionKind.ACTION_CHOICE, ActionKind.CREATE_OBJ, ActionKind.DIM_CHANGE,
+                           ActionKind.MESSAGE, ActionKind.SHOW_MEDIA, ActionKind.NO_ACTION}:
+            show_error(self, f"{action.kind.value} does not support object targets.")
+            return
+        values = ask("Edit action target objects", [
+            Field("objects", "Object IDs (one per line)", "multiline", "\\n".join(action.objects))], self,
+            intro="Use existing object IDs such as OB_self, OB_parent, OB_top or a defined OB_ method-call object.")
+        if values is None:
+            return
+        objects = [line.strip() for line in values["objects"].splitlines() if line.strip()]
+        if guarded(self, lambda: de.edit_action_objects(self.design, aid, objects)):
+            self._done()
+
+    def edit_action_condition(self) -> None:
+        aid = selected_data(self.action_table)
+        action = self.design.actions.get(aid) if aid else None
+        if action is None:
+            show_error(self, "Select an action.")
+            return
+        v = ask("Edit action condition", [
+            Field("condition", "Condition", default=action.condition,
+                  help="OFML expression; leave empty to run unconditionally.")
+        ], self)
+        if v is None:
+            return
+        action.condition = v["condition"]
+        de.mark_customized(self.design, "action", action.id)
+        self._done()
+
+    def edit_action_parameter(self) -> None:
+        aid = selected_data(self.action_table)
+        action = self.design.actions.get(aid) if aid else None
+        if action is None:
+            show_error(self, "Select an action.")
+            return
+        d = self.design
+        if not action.parameter:
+            show_error(self, f"{action.id} has no parameter record to edit.")
+            return
+        values = None
+        if action.kind is ActionKind.PROP_CHANGE:
+            row = d.propchanges[action.parameter]
+            values = ask("Edit property change", [
+                Field("property", "Property", default=row.property, required=True),
+                Field("value", "Value", default=row.value, required=True)], self)
+        elif action.kind is ActionKind.CREATE_OBJ:
+            row = d.createobjs[action.parameter]
+            values = ask("Edit create object", [
+                Field("parent", "Parent object", "combo", row.parent[3:], da.object_options(d)),
+                Field("art_spec_mode", "Article specification", "combo", row.art_spec_mode,
+                      [("Explicit", "Explicit"), ("Self", "Self")]),
+                Field("package", "Package", default=row.package), Field("article", "Article", default=row.article),
+                Field("var_code", "Variant code", default=row.var_code),
+                Field("arg1", "Position argument 1", default=row.arg1),
+                Field("arg2", "Position argument 2", default=row.arg2),
+                Field("arg3", "Position argument 3", default=row.arg3)], self)
+        elif action.kind is ActionKind.SHOW_MEDIA:
+            row = d.extmedia[action.parameter]
+            values = ask("Edit media", [
+                Field("type", "Media type", "combo", row.type, [("YouTube", "YouTube"), ("PIM", "PIM")]),
+                Field("media", "Media ID / URL", default=row.media, required=True),
+                Field("language", "Language", default=row.language)], self)
+        elif action.kind is ActionKind.DIM_CHANGE:
+            row = d.dimchanges[action.parameter]
+            if not row.entries:
+                show_error(self, "This dimension-change record has no entries.")
+                return
+            values = ask("Edit dimension change entries", [
+                Field("entries", "One entry per line: Dimension | Property | Multiplier | Precision | Condition | Separate | Third dimension",
+                      "multiline", "\n".join(" | ".join((e.dimension, e.property, e.multiplier, e.precision,
+                                                              e.condition, e.separate, e.third_dim))
+                                                  for e in row.entries))], self,
+                intro="All existing entries are shown. Edit, add or remove lines; keep the seven columns in order.")
+            if values is not None:
+                parsed = []
+                for line_no, line in enumerate(values["entries"].splitlines(), 1):
+                    if not line.strip():
+                        continue
+                    parts = [part.strip() for part in line.split("|")]
+                    if len(parts) != 7:
+                        show_error(self, f"Dimension entry line {line_no} must contain exactly seven | separated fields.")
+                        return
+                    if parts[0] not in ("X", "Y", "Z") or not parts[1] or not parts[2] or not parts[3]:
+                        show_error(self, f"Dimension entry line {line_no} has an invalid dimension or missing required value.")
+                        return
+                    parsed.append(dict(zip(("dimension", "property", "multiplier", "precision", "condition",
+                                            "separate", "third_dim"), parts)))
+                if not parsed:
+                    show_error(self, "A dimension change needs at least one entry.")
+                    return
+                values = {"entries": parsed}
+        elif action.kind is ActionKind.MESSAGE:
+            row = d.messages[action.parameter]
+            values = ask("Edit message", [
+                Field("arg_type", "Message source", "combo", row.arg_type,
+                      [("Fixed text", "Text"), ("Method call", "Method")]),
+                Field("argument", "Current text / method action ID", default=row.argument, required=True)], self,
+                intro="Select Text and enter an existing TXT_ ID, or select Method and enter an existing MethodCall action ID.")
+        elif action.kind is ActionKind.METHOD_CALL:
+            row = d.methodcalls[action.parameter]
+            values = ask("Edit method call", [
+                Field("call_type", "Call type", "combo", row.call_type,
+                      [("Instance", "Instance"), ("Class", "Class")]),
+                Field("context", "OFML class", default=row.context, required=True),
+                Field("method", "Method", default=row.method, required=True),
+                Field("arguments", "Arguments (comma separated)", default=row.arguments),
+                Field("basename", "Group name", default=row.basename)], self)
+        elif action.kind is ActionKind.PROP_EDIT:
+            row = d.propedits[action.parameter]
+            values = ask("Edit property editor", [
+                Field("title", "Title text ID", default=row.title),
+                Field("props", "Properties: name | condition | state restriction (one per line)", "multiline",
+                      "\n".join(" | ".join((item.property, item.condition, item.state_restr)) for item in row.props)),
+                Field("classes", "Property classes: name | condition | state restriction (one per line)", "multiline",
+                      "\n".join(" | ".join((item.prop_class, item.condition, item.state_restr))
+                                  for item in row.classes))], self,
+                intro="Use state restriction None, Visible or VisibleEditable. Existing conditions and restrictions are retained unless edited.")
+            if values is not None:
+                def parse_editor_rows(raw, label):
+                    parsed = []
+                    for line_no, line in enumerate(raw.splitlines(), 1):
+                        if not line.strip():
+                            continue
+                        parts = [part.strip() for part in line.split("|", 2)]
+                        if len(parts) > 3 or not parts[0]:
+                            raise DesignError(f"{label} line {line_no} must be name | condition | state restriction.")
+                        parts += [""] * (3 - len(parts))
+                        state = parts[2] or "None"
+                        if state not in ("None", "Visible", "VisibleEditable"):
+                            raise DesignError(f"{label} line {line_no} has unsupported state restriction {state!r}.")
+                        parsed.append((parts[0], parts[1], state))
+                    return parsed
+                try:
+                    values["props"] = parse_editor_rows(values["props"], "Property")
+                    values["classes"] = parse_editor_rows(values["classes"], "Property class")
+                except DesignError as exc:
+                    show_error(self, str(exc))
+                    return
+        else:
+            show_error(self, f"Editing parameters for {action.kind.value} is not supported yet.")
+            return
+        if values is not None and guarded(self, lambda: de.edit_action_parameter(d, aid, values)):
             self._done()
 
     def delete_action(self) -> None:
@@ -500,6 +841,7 @@ class DesignTab(StudioTab):
         v = ask("Action condition", [Field("condition", "Condition", default=self.design.actions[aid].condition)], self)
         if v is not None:
             de.set_action_condition(self.design, aid, v["condition"])
+            de.mark_customized(self.design, "action", aid)
             self._done()
 
     def _fill_actions(self) -> None:
@@ -525,6 +867,7 @@ class DesignTab(StudioTab):
         self.choice_table = make_table(["Choice", "Title", "View"], page, stretch_col=1)
         self.choice_table.setObjectName("choiceTable")
         self.choice_table.itemSelectionChanged.connect(self._fill_choice_items)
+        self._set_context_menu(self.choice_table, [("Edit choice…", self.edit_choice)])
         ll.addWidget(self.choice_table, 1)
         ll.addWidget(make_button("New choice list…", page, "primary", "",
                                  lambda: self.new_standalone_action(ActionKind.ACTION_CHOICE), "choiceNew"))
@@ -534,7 +877,10 @@ class DesignTab(StudioTab):
         standard_layout(rl, "card")
         self.item_table = make_table(["#", "Action", "Text", "Image", "Condition"], page, stretch_col=1)
         self.item_table.setObjectName("choiceItems")
-        self._set_context_menu(self.item_table, [("Remove item", self.remove_choice_item)])
+        self._set_context_menu(self.item_table, [("Edit item…", self.edit_choice_item),
+                                                    ("Move item up", lambda: self.move_choice_item(-1)),
+                                                    ("Move item down", lambda: self.move_choice_item(1)),
+                                                    ("Remove item", self.remove_choice_item)])
         rl.addWidget(self.item_table, 1)
         row = ActionRow(right)
         row.addWidget(make_button("Add item…", page, "primary", "", self.add_choice_item, "choiceItemAdd"))
@@ -546,6 +892,49 @@ class DesignTab(StudioTab):
     def _current_choice(self):
         cid = selected_data(self.choice_table)
         return self.design.choices.get(cid) if (cid and self.session.is_open) else None
+
+    def edit_choice(self) -> None:
+        choice = self._current_choice()
+        if choice is None:
+            show_error(self, "Select a choice list.")
+            return
+        values = ask("Edit choice list", [
+            Field("title", "Title text ID", default=choice.title),
+            Field("view_type", "View type", "combo", choice.view_type,
+                  [("Automatic", ""), ("List", "List"), ("Tile", "Tile")]),
+            Field("argument", "Tile size (only for Tile)", "combo", choice.argument or "medium",
+                  [("small", "small"), ("medium", "medium"), ("large", "large")])], self)
+        if values is not None and guarded(self, lambda: de.edit_choice(
+                self.design, choice.id, title=values["title"].strip(),
+                view_type=values["view_type"], argument=values["argument"] if values["view_type"] == "Tile" else "")):
+            self._done()
+
+    def edit_choice_item(self) -> None:
+        choice, index = self._current_choice(), selected_row(self.item_table)
+        if choice is None or index < 0 or index >= len(choice.items):
+            show_error(self, "Select a choice item.")
+            return
+        item = choice.items[index]
+        actions = [(f"{a.id} [{a.kind.value}]", a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)]
+        texts = [("", "")] + [(tid, tid) for tid in sorted(self.design.texts)]
+        images = [("", "")] + [(iid, iid) for iid in sorted(self.design.images)]
+        values = ask("Edit choice item", [
+            Field("action", "Action", "combo", item.action, actions),
+            Field("text", "Text ID", "combo", item.text, texts),
+            Field("image", "Image set", "combo", item.image, images),
+            Field("condition", "Condition", default=item.condition)], self)
+        if values is not None and guarded(self, lambda: de.edit_choice_item(
+                self.design, choice.id, index, action=values["action"], text=values["text"],
+                image=values["image"], condition=values["condition"])):
+            self._done()
+
+    def move_choice_item(self, delta: int) -> None:
+        choice, index = self._current_choice(), selected_row(self.item_table)
+        if choice is None or index < 0:
+            show_error(self, "Select a choice item.")
+            return
+        if guarded(self, lambda: de.move_choice_item(self.design, choice.id, index, delta)):
+            self._done()
 
     def add_choice_item(self) -> None:
         choice = self._current_choice()
@@ -570,6 +959,7 @@ class DesignTab(StudioTab):
                     raise DesignError("Choose an action or enter a name for a new no-action.")
                 aid = d.add_no_action(normalize_suffix(v["name"], "AC_NA_")).id
             d.add_choice_item(choice, aid, v["text"] or None, v["image"], v["condition"])
+            de.mark_customized(d, "actionlist", choice.list_id)
         if guarded(self, go):
             self._done()
 
@@ -650,6 +1040,7 @@ class DesignTab(StudioTab):
             self.design.set_translation(tid, lang, value)
         else:
             self.design.texts[tid].pop(lang, None)
+        de.mark_customized(self.design, "text", tid)
         self.session.touch()
         self.changed.emit()
 
@@ -739,7 +1130,8 @@ class DesignTab(StudioTab):
                                  "objects are created here from a method call.", page))
         self.object_table = make_table(["Object", "Category", "Argument"], page, stretch_col=2)
         self.object_table.setObjectName("objectTable")
-        self._set_context_menu(self.object_table, [("Delete object", self.delete_object)])
+        self._set_context_menu(self.object_table, [("Edit object…", self.edit_object),
+                                                    ("Delete object", self.delete_object)])
         layout.addWidget(self.object_table, 1)
         row = ActionRow(page)
         row.addWidget(make_button("New method-call object…", page, "primary", "", self.new_object, "objectNew"))
@@ -760,6 +1152,22 @@ class DesignTab(StudioTab):
             action = da.build_action(self.design, ActionKind.METHOD_CALL, v)
             self.design.add_method_call_object(normalize_suffix(v["name"], "OB_"), MethodCallRef(action.id, action.parameter))
         if guarded(self, go):
+            self._done()
+
+    def edit_object(self) -> None:
+        oid = selected_data(self.object_table)
+        obj = self.design.objects.get(oid) if oid else None
+        if obj is None:
+            show_error(self, "Select a method-call object; built-in objects cannot be edited.")
+            return
+        actions = [(f"{a.id} [{a.parameter}]", a.id) for a in sorted(self.design.actions.values(), key=lambda a: a.id)
+                   if a.kind is ActionKind.METHOD_CALL]
+        if not actions:
+            show_error(self, "Create a MethodCall action first.")
+            return
+        values = ask("Edit method-call object", [
+            Field("action", "MethodCall action", "combo", obj.argument1, actions)], self)
+        if values is not None and guarded(self, lambda: de.edit_method_call_object(self.design, oid, values["action"])):
             self._done()
 
     def delete_object(self) -> None:
@@ -789,9 +1197,25 @@ class DesignTab(StudioTab):
         self._fill_live_table()
         self._fill_source_records()
 
+    def open_inventory_record(self, table: str, record_id: str) -> bool:
+        """Open a Source inventory record in its existing Design editor or source-record view."""
+        self.sections.setCurrentIndex(7)
+        for row in range(self.source_record_table.rowCount()):
+            table_item = self.source_record_table.item(row, 0)
+            id_item = self.source_record_table.item(row, 1)
+            if (table_item is not None and id_item is not None and
+                    table_item.text() == table and id_item.text() == record_id):
+                self.source_record_table.selectRow(row)
+                self._open_source_record(row, 1)
+                return True
+        self.live_table_status.setText(
+            f"{record_id} ({table}) is not currently present in the Design source-record inventory.")
+        return False
+
     def navigate(self, where) -> bool:
-        pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table), "text": (3, self.text_table),
-                 "image": (4, self.image_table)}
+        pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table),
+                 "choice": (2, self.choice_table), "text": (3, self.text_table),
+                 "image": (4, self.image_table), "object": (5, self.object_table)}
         for w in where:
             kind, _, ident = w.partition(":")
             if kind in pages and ident:

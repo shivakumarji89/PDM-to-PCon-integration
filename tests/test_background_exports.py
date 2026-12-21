@@ -18,7 +18,7 @@ from types import SimpleNamespace
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QSettings, QThread, QThreadPool, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QSettings, Qt, QThread, QThreadPool, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 from core.application_context import ApplicationContext
@@ -615,6 +615,10 @@ def _xocd_window(window, monkeypatch, tmp_path):
         set_stage=lambda *a: None, set_busy=lambda *a: None,
         fail=lambda message: dialog_events.append(("fail", message)),
     )
+    # XOCD exports only the Articles-page Export selection; tick the first few articles.
+    ticked = {str(a.id) for a in (window._context.active_snapshot.articles or [])[:3]}
+    window._xocd_ticked = ticked
+    window._xocd_selected_article_ids = lambda: set(ticked)
     started, failures = [], []
     window._start_xocd_svn_process = lambda args: started.append(args)
     window._xocd_publish_failed = lambda message: failures.append(message)
@@ -626,7 +630,8 @@ def test_xocd_export_runs_in_the_background_and_continues_the_publish_workflow(w
     seen = {}
 
     def export_series(snapshot, folder, force=False, **kwargs):
-        seen.update(on_gui=on_gui_thread(), snapshot=snapshot, folder=folder, force=force)
+        seen.update(on_gui=on_gui_thread(), snapshot=snapshot, folder=folder, force=force,
+                    selected=kwargs.get("selected_article_ids"))
         return SimpleNamespace(error=None, program="aeron", files={"xocd_article.csv": 3, "xocd_price.csv": 4})
 
     _install(monkeypatch, window, "xocd_export_service", SimpleNamespace(export_series=export_series))
@@ -637,6 +642,7 @@ def test_xocd_export_runs_in_the_background_and_continues_the_publish_workflow(w
     assert pump(lambda: started and not window._exports().busy)
 
     assert seen["on_gui"] is False and seen["snapshot"] is not live and seen["force"] is True
+    assert seen["selected"] == window._xocd_ticked and seen["selected"]  # the Export selection, not None
     assert window._xocd_publish_stage == "status" and window._xocd_publish_program == "aeron"
     assert window._xocd_publish_files == ["xocd_article.csv", "xocd_price.csv"]
     assert ("output", "Generated 2 XOCD file(s), 7 row(s).") in dialog_events
@@ -663,6 +669,29 @@ def test_xocd_export_reports_service_errors_and_exceptions(window, monkeypatch, 
 
     assert failures == ["XOCD export failed:\n\nRelation binding conflict", "no space"]
     assert started == [] and not window._exports().busy
+
+
+def test_xocd_export_refuses_an_empty_selection_and_never_runs_a_full_series_export(window, monkeypatch, tmp_path):
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    called = []
+    _install(monkeypatch, window, "xocd_export_service", SimpleNamespace(export_series=lambda *a, **k: called.append(k)))
+    window._xocd_selected_article_ids = lambda: set()
+
+    window._run_xocd_export(window._context.active_snapshot, tmp_path, window._on_xocd_export_done,
+                            window._xocd_publish_failed)
+
+    assert failures == [window._XOCD_NO_SELECTION_MESSAGE] and not called and not window._exports().busy
+    assert "Export column" in failures[0]
+
+
+def test_xocd_selection_is_read_from_the_articles_page_export_column(window):
+    from ui.main_window import MainWindow
+
+    page = SimpleNamespace(selected_export_article_ids=lambda: {"a1", 2})
+    window._pages = {"articles": page}
+    assert MainWindow._xocd_selected_article_ids(window) == {"a1", "2"}
+    window._pages = {}
+    assert MainWindow._xocd_selected_article_ids(window) == set()
 
 
 def test_xocd_export_is_refused_while_another_export_runs(window, monkeypatch, tmp_path):
@@ -698,7 +727,8 @@ def test_real_xocd_export_from_the_background_equals_the_synchronous_export(wind
     snapshot = ctx.active_snapshot
     ctx.engineering_reduction_service.materialize_class_creation_article_sets(snapshot)
     dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
-    expected = ctx.xocd_export_service.export_series(snapshot, tmp_path / "sync", force=True)
+    expected = ctx.xocd_export_service.export_series(
+        snapshot, tmp_path / "sync", force=True, selected_article_ids=window._xocd_ticked)
     assert expected.error is None and expected.files
 
     window._run_xocd_export(snapshot, tmp_path / "async", window._on_xocd_export_done, window._xocd_publish_failed)
@@ -881,3 +911,162 @@ def test_check_mdb_failure_is_reported_in_the_status_and_unlocks_the_button(app,
     pump(lambda: host._recon_task is None and host._recon_btn.isEnabled())
     assert host._recon_status.text() == "Reconcile failed: price file locked" and host.shown == []
     QThreadPool.globalInstance().waitForDone(2000)
+
+
+# -- XOCD: real Articles page checkbox -> main-window action -> generated package ------------------
+def _real_articles_page(window):
+    page = next(p for p in window._pages.values() if callable(getattr(p, "selected_export_article_ids", None)))
+    page.refresh()
+    return page
+
+
+def _tick_first_export_row(page, checked=True):
+    """Tick the narrowest exportable row (a single article / base group, not a range header)."""
+    from ui.pages.articles_page import _COL_SOURCE
+
+    rows = [(len(page._table.item(r, _COL_SOURCE).data(page._EXPORT_IDS_ROLE) or ()), r)
+            for r in range(page._table.rowCount())
+            if page._table.item(r, _COL_SOURCE) is not None
+            and page._table.item(r, _COL_SOURCE).data(page._EXPORT_IDS_ROLE)]
+    assert rows, "the Articles page has no exportable row"
+    item = page._table.item(min(rows)[1], _COL_SOURCE)
+    item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+    return set(item.data(page._EXPORT_IDS_ROLE))
+
+
+def test_real_articles_checkbox_selection_drives_the_generated_xocd_package(window, monkeypatch, tmp_path):
+    # Ticking marks the snapshot modified; closing the window must not open the discard dialog.
+    monkeypatch.setattr(window._file_commands, "confirm_exit", lambda: True)
+    ctx = window._context
+    snapshot = ctx.active_snapshot
+    ctx.engineering_reduction_service.materialize_class_creation_article_sets(snapshot)
+    later = {str(a.id): a.code for a in snapshot.articles[15:]}    # a second base article
+    for family in snapshot.engineering.families:
+        for member in family.members:
+            if str(member.article_id) in later:
+                member.reduced_article = later[str(member.article_id)][:5]
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    del window._xocd_selected_article_ids          # use the real selection helper, not the test override
+    page = _real_articles_page(window)
+    assert window._xocd_selection()[1] == window._XOCD_NO_SELECTION_MESSAGE   # nothing ticked yet
+
+    ticked = _tick_first_export_row(page)                                    # 1. the real checkbox
+    assert page.selected_export_article_ids() == ticked                      # 2. read back by the page
+    assert window._xocd_selected_article_ids() == ticked                     # 3. seen by the main window
+    xocd = ctx.xocd_export_service
+    entries = xocd.base_code_entries(snapshot)
+    expected_bases = {b for a, b in entries if a in ticked and b}
+    all_bases = {b for _a, b in entries if b}
+    assert expected_bases and expected_bases < all_bases, "fixture must have bases beyond the ticked ones"
+
+    window._run_xocd_export(snapshot, tmp_path / "pkg", window._on_xocd_export_done, window._xocd_publish_failed)
+    assert pump(lambda: started and not window._exports().busy)
+    assert failures == []
+    import csv
+    with (tmp_path / "pkg" / "xocd_article.csv").open(encoding="latin-1", newline="") as fh:
+        exported = {row[2] for row in csv.reader(fh, delimiter=";") if row}
+    assert exported == expected_bases                                         # 4. only the selected articles
+    assert not (exported & (all_bases - expected_bases))
+
+
+def test_real_articles_page_empty_selection_refuses_the_export(window, monkeypatch, tmp_path):
+    # Ticking marks the snapshot modified; closing the window must not open the discard dialog.
+    monkeypatch.setattr(window._file_commands, "confirm_exit", lambda: True)
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    del window._xocd_selected_article_ids
+    page = _real_articles_page(window)
+    _tick_first_export_row(page, True)
+    _tick_first_export_row(page, False)
+    assert page.selected_export_article_ids() == set()
+    called = []
+    _install(monkeypatch, window, "xocd_export_service", SimpleNamespace(export_series=lambda *a, **k: called.append(k)))
+
+    window._run_xocd_export(window._context.active_snapshot, tmp_path / "pkg", window._on_xocd_export_done,
+                            window._xocd_publish_failed)
+
+    assert failures == [window._XOCD_NO_SELECTION_MESSAGE] and not called and not (tmp_path / "pkg").exists()
+
+
+# -- XOCD selection vs snapshot source (Maintenance) -----------------------------------------------
+def _xocd_calls(window, monkeypatch):
+    called = []
+    _install(monkeypatch, window, "xocd_export_service",
+             SimpleNamespace(export_series=lambda snap, folder, **kw: called.append((snap, kw)) or
+                             SimpleNamespace(error=None, program="p", files={"xocd_article.csv": 1})))
+    return called
+
+
+def test_maintenance_with_the_mdb_import_active_refuses_xocd_instead_of_guessing_ids(window, monkeypatch, tmp_path):
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    pdm, mdb, received = _maintenance_xocd(window, monkeypatch)
+    called = _xocd_calls(window, monkeypatch)
+    window._xocd_selected_article_ids = lambda: {"mdb:article:1"}      # what the MDB view would hold
+
+    ids, problem = window._xocd_selection()
+    window._run_xocd_export(pdm, tmp_path / "pkg", window._on_xocd_export_done, window._xocd_publish_failed)
+
+    assert ids == set() and problem == window._XOCD_SOURCE_MISMATCH_MESSAGE
+    assert failures == [window._XOCD_SOURCE_MISMATCH_MESSAGE] and not called
+
+
+def test_maintenance_with_the_pdm_source_active_exports_the_ticked_pdm_articles(window, monkeypatch, tmp_path):
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    pdm, mdb, received = _maintenance_xocd(window, monkeypatch)
+    window._context.activate_snapshot_source("pdm")
+    assert window._context.active_snapshot is pdm and window._xocd_source_snapshot() is pdm
+    called = _xocd_calls(window, monkeypatch)
+    ticked = {str(a.id) for a in pdm.articles[:2]}
+    window._xocd_selected_article_ids = lambda: set(ticked)
+
+    window._run_xocd_export(pdm, tmp_path / "pkg", window._on_xocd_export_done, window._xocd_publish_failed)
+    assert pump(lambda: called and not window._exports().busy)
+
+    assert called[0][1]["selected_article_ids"] == ticked and failures == []
+
+
+def test_maintenance_refuses_selected_ids_that_are_not_in_the_exported_pdm_snapshot(window, monkeypatch, tmp_path):
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    pdm, mdb, received = _maintenance_xocd(window, monkeypatch)
+    window._context.activate_snapshot_source("pdm")
+    called = _xocd_calls(window, monkeypatch)
+    window._xocd_selected_article_ids = lambda: {str(pdm.articles[0].id), "mdb:article:9"}
+
+    window._run_xocd_export(pdm, tmp_path / "pkg", window._on_xocd_export_done, window._xocd_publish_failed)
+
+    assert len(failures) == 1 and "mdb:article:9" in failures[0] and not called
+
+
+def test_exporter_receives_the_active_workflow_and_follows_its_program_label(window, monkeypatch, tmp_path):
+    """Product panel label -> snapshot -> prepared copy -> export_series -> the one series in the CSVs."""
+    import csv
+
+    monkeypatch.setattr(window._file_commands, "confirm_exit", lambda: True)
+    ctx = window._context
+    snapshot = ctx.active_snapshot
+    ctx.engineering_reduction_service.materialize_class_creation_article_sets(snapshot)
+    snapshot.product.range_name = "Ratio Desks"
+    dialog_events, started, failures = _xocd_window(window, monkeypatch, tmp_path)
+    del window._xocd_selected_article_ids
+    ticked = _tick_first_export_row(_real_articles_page(window))
+
+    def export(folder):
+        copy_, _standardised = window._prepare_xocd_snapshot()      # what the publish workflow exports
+        assert copy_ is not snapshot and copy_.product.range_name == "Ratio Desks"
+        window._run_xocd_export(copy_, folder, window._on_xocd_export_done, window._xocd_publish_failed,
+                                copy_snapshot=False)
+        assert pump(lambda: (started or failures) and not window._exports().busy)
+        assert failures == []
+        rows = lambda name: [r for r in csv.reader((folder / name).open(encoding="latin-1", newline=""),
+                                                   delimiter=";") if r]
+        return rows("xocd_programs.csv"), rows("xocd_article.csv")
+
+    programs, articles = export(tmp_path / "one")
+    assert programs == [["ratiodesks", "RATIODESKS", "Ratio Desks", ""]]
+    assert {r[5] for r in articles} == {"RATIODESKS"} and len(articles) >= 1
+
+    started.clear()
+    snapshot.generation_program_label = "Ratio Panels"                 # what the Product panel persists
+    programs, articles = export(tmp_path / "two")
+    assert programs == [["ratiopanels", "RATIOPANELS", "Ratio Panels", ""]]
+    assert {r[5] for r in articles} == {"RATIOPANELS"}
+    assert snapshot.product.range_name == "Ratio Desks"                # the Workbench value was not modified

@@ -429,6 +429,7 @@ class WorkflowStepNav(QWidget):
 
     step_clicked = Signal(object)
     subsection_selected = Signal(object, int)
+    nested_subsection_selected = Signal(object, int, int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -438,14 +439,21 @@ class WorkflowStepNav(QWidget):
         self._rows: dict = {}
         self._subnavs: dict = {}
         self._selected: dict = {}  # remembered sub-selection per step
+        self._collapsible: set = set()   # steps whose group the user expands/collapses (page-local modules)
+        self._expanded: set = set()
+        self._current_step = None
 
     def set_steps(self, items) -> None:
         """``items``: iterable of objects with ``step``, ``title``, ``description``."""
         for widget in (*self._rows.values(), *self._subnavs.values()):
             self._col.removeWidget(widget)
+            widget.hide()          # deleteLater() is deferred: never leave a stale row painted meanwhile
+            widget.setParent(None)
             widget.deleteLater()
         self._rows = {}
         self._subnavs = {}
+        self._expanded = set()
+        self._current_step = None
         items = list(items)
         for i, item in enumerate(items, start=1):
             row = _StepRow(item.step, i, item.title, item.description,
@@ -466,6 +474,33 @@ class WorkflowStepNav(QWidget):
         self._selected[step] = index
         self.subsection_selected.emit(step, index)
 
+    def set_subsections(self, step, sections, nested=None, collapsible: bool = False) -> SubNavigationGroup:
+        """Create or replace indented navigation beneath an existing step.
+
+        ``collapsible`` groups are opened/closed by the user (``toggle_expanded``) instead of following the
+        current step; ``nested`` maps a button index to a deeper list shown while that button is checked."""
+        old = self._subnavs.pop(step, None)
+        if old is not None:
+            self._col.removeWidget(old)
+            old.hide()
+            old.setParent(None)
+            old.deleteLater()
+        row = self._rows.get(step)
+        if row is None:
+            raise KeyError(f"Unknown workflow step: {step!r}")
+        group = SubNavigationGroup(sections, self, nested=nested)
+        group.select(self._selected.get(step, 0))
+        group.selected.connect(lambda idx, key=step: self._on_subsection(key, idx))
+        group.nested_selected.connect(lambda parent, idx, key=step: self.nested_subsection_selected.emit(key, parent, idx))
+        group.hide()
+        if collapsible:
+            self._collapsible.add(step)
+        else:
+            self._collapsible.discard(step)
+        self._col.insertWidget(self._col.indexOf(row) + 1, group)
+        self._subnavs[step] = group
+        return group
+
     def subnav(self, step) -> SubNavigationGroup | None:
         return self._subnavs.get(step)
 
@@ -481,11 +516,38 @@ class WorkflowStepNav(QWidget):
             row.set_state(state)
         group = self._subnavs.get(step)
         if group is not None:
-            group.setVisible(state == "current")
+            if step in self._collapsible:
+                if state == "current":
+                    if self._current_step != step:
+                        for other in self._collapsible - {step}:
+                            self.set_expanded(other, False)      # moving into a stage closes the others
+                        self._expanded.add(step)         # and opens this one
+                    self._current_step = step
+                group.set_active(state == "current")
+                if state == "current":
+                    group.select(self._selected.get(step, 0))
+                group.setVisible(step in self._expanded)
+            else:
+                group.setVisible(state == "current")
         previous_done = False
         for current in self._rows.values():
             current.set_prev_done(previous_done)
             previous_done = current.state == "completed"
+
+    def is_expanded(self, step) -> bool:
+        return step in self._expanded
+
+    def set_expanded(self, step, expanded: bool) -> None:
+        group = self._subnavs.get(step)
+        if group is None or step not in self._collapsible:
+            return
+        (self._expanded.add if expanded else self._expanded.discard)(step)
+        group.setVisible(expanded)
+
+    def toggle_expanded(self, step) -> bool:
+        """Expand or collapse a stage's children; returns the new state."""
+        self.set_expanded(step, step not in self._expanded)
+        return step in self._expanded
 
     def rows(self) -> dict:
         return dict(self._rows)
@@ -534,10 +596,11 @@ class WorkflowTipsCard(Card):
 
 
 class WorkflowSidebar(QWidget):
-    subsection_selected = Signal(object, int)
-    """Module identity + vertical workflow steps + tips, bound to the manager.
+    """Shared module identity and vertical navigation, bound to workflow or page-local state."""
 
-    Painted as one white rounded card with a faint corner tint (no images)."""
+    subsection_selected = Signal(object, int)
+    nested_subsection_selected = Signal(object, int, int)
+    step_selected = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -567,9 +630,11 @@ class WorkflowSidebar(QWidget):
         col.addWidget(scroll, 1)
         col.addWidget(self.tips)
         self._manager = None
+        self._static_navigation = False
         self._items: dict = {}
         self.nav.step_clicked.connect(self._on_step_clicked)
         self.nav.subsection_selected.connect(self.subsection_selected)
+        self.nav.nested_subsection_selected.connect(self.nested_subsection_selected)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         """Render the sidebar's restrained editorial finish behind its controls."""
@@ -675,19 +740,47 @@ class WorkflowSidebar(QWidget):
         manager.step_changed.connect(lambda *_: self.render())
 
     def set_module(self, title: str, description: str, items) -> None:
+        self._static_navigation = False
         items = list(items)
         self._items = {item.step: item for item in items}
         self.identity.set_module(title, description)
         self.nav.set_steps(items)
         self.render()
 
+    def set_static_module(self, title: str, description: str, items, active_step=None) -> None:
+        """Use the shared sidebar for modules whose sections are page-local, not PDM workflows."""
+        self._static_navigation = True
+        items = list(items)
+        self._items = {item.step: item for item in items}
+        self.identity.set_module(title, description)
+        self.nav.set_steps(items)
+        self.set_static_selection(active_step if active_step is not None else (items[0].step if items else None))
+
+    def set_static_tip(self, text: str) -> None:
+        """Show module guidance in the same shared bottom tips card."""
+        if self._static_navigation:
+            self.tips.set_tip(text)
+
+    def set_static_subsections(self, step, sections, nested=None, collapsible: bool = False):
+        """Add Product-style nested navigation beneath a page-local module step."""
+        return self.nav.set_subsections(step, sections, nested=nested, collapsible=collapsible)
+
+    def set_static_selection(self, step) -> None:
+        if not self._static_navigation:
+            return
+        for key in self._items:
+            self.nav.set_state(key, "current" if key == step else "not_started")
+
     def _on_step_clicked(self, step) -> None:
-        # Navigation and readiness rules stay entirely in the manager.
-        if self._manager is not None:
+        # Workflow modules delegate readiness to the manager; page-local modules
+        # receive the selection and own only their section content.
+        if self._static_navigation:
+            self.step_selected.emit(step)
+        elif self._manager is not None:
             self._manager.jump_to(step)
 
     def render(self) -> None:
-        if self._manager is None or not self._items:
+        if self._static_navigation or self._manager is None or not self._items:
             return
         current = self._manager.current_step()
         for step in self._items:

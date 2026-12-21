@@ -630,7 +630,7 @@ class PriceUpdateService(BaseService):
         standardising a re-published series to CAD Maintenance."""
         if snapshot.product is None:
             return {}
-        program = self.context.xocd_export_service.program_key(snapshot.product)
+        program = self.context.xocd_export_service.export_program(snapshot)
         out: dict[str, int] = {}
         for (prog, item), row in self._read_registry_all(registry_path).items():
             if prog and prog != program:

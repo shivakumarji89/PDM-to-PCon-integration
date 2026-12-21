@@ -153,21 +153,32 @@ class VarCondService(BaseService):
 
     @staticmethod
     def _apply_substitutions(prop: str, subs: str) -> str:
-        """Exact port of PDM's substitution pass (comma list of ``old=new``).
+        """Apply property renames from the substitution dialog.
 
-        Replaces ``old`` with ``new`` in ``prop`` only when ``prop`` contains
-        ``old``, differs from ``new`` and either does not already contain ``new``
-        or ``new`` has no underscore.
+        Exact substring replacement is retained for legacy mappings. When the
+        source and generated names differ only in spaces, underscores,
+        parentheses or casing, treat them as the same complete property name
+        and replace the whole identifier. This is important because Class
+        Creation stores canonical identifiers while live PDM rows can expose
+        their display-form names.
         """
         if not subs:
             return prop
+
+        def canonical(value: str) -> str:
+            return "".join(ch.casefold() for ch in str(value or "") if ch.isalnum())
+
         for token in subs.split(","):
             if not token or "=" not in token:
                 continue
-            old = token[: token.index("=")]
-            new = token[token.index("=") + 1 :]
-            if old in prop and prop != new and (new not in prop or "_" not in new):
+            old, new = token.split("=", 1)
+            old, new = old.strip(), new.strip()
+            if not old or not new or prop == new:
+                continue
+            if old in prop:
                 prop = prop.replace(old, new)
+            elif canonical(old) and canonical(old) == canonical(prop):
+                prop = new
         return prop
 
     # -- option-increment name parsing (ports of the PDM helpers) ---------
@@ -231,6 +242,46 @@ class VarCondService(BaseService):
         dot = item.find(".")
         return item[: dot + 1] if dot > -1 else item
 
+    @staticmethod
+    def _workbench_property_value_code(
+        snapshot, article_id, attribute_id, attribute_value_id
+    ) -> str:
+        """Resolve a missing PDM OrderCodeValue from the active Workbench class.
+
+        The article/value link is authoritative: only the ClassValue with the same
+        PDM AttributeValueId is eligible. Never borrow a code from another value
+        or infer a character solely from a default width.
+        """
+        if snapshot is None or attribute_id is None or attribute_value_id is None:
+            return ""
+        article_key = str(article_id)
+        value_key = str(attribute_value_id)
+        linked_value_ids = getattr(snapshot, "article_property_value_ids", {}) or {}
+        if linked_value_ids:
+            if value_key not in {
+                str(value_id) for value_id in (linked_value_ids.get(article_key, []) or [])
+            }:
+                return ""
+
+        # Engineering classes are Workbench-owned and are not the same as
+        # article_class_ids (those identify imported MDB classes). The globally
+        # unique AttributeValueId is the safe bridge across all Class Creation
+        # groups. Accept a code only when all matching assignments agree.
+        engineering = getattr(snapshot, "engineering", None)
+        classes = list(getattr(engineering, "classes", []) or [])
+        codes: set[str] = set()
+        for cls in classes:
+            for assignment in (getattr(cls, "properties", []) or []):
+                if str(getattr(assignment, "property_id", "")) != str(attribute_id):
+                    continue
+                for value in (getattr(assignment, "values", []) or []):
+                    if str(getattr(value, "value_id", "")) != value_key:
+                        continue
+                    code = str(getattr(value, "code", "") or "").strip()
+                    if code:
+                        codes.add(code)
+        return next(iter(codes)) if len(codes) == 1 else ""
+
     # -- live PDM generation ------------------------------------------------
 
     def generate_live(
@@ -255,6 +306,7 @@ class VarCondService(BaseService):
         from repositories.pdm_repository import PDMRepository
 
         result = VarCondResult()
+        snapshot = getattr(self.context, "active_snapshot", None)
         codes = list(dict.fromkeys((code or "").strip() for code in article_codes if (code or "").strip()))
         if not codes:
             result.warnings.append("No parent article codes selected.")
@@ -302,7 +354,7 @@ class VarCondService(BaseService):
                     )
 
                 attr_sql = (
-                    "SELECT DISTINCT Product.Product, "
+                    "SELECT DISTINCT Product.Product, attr.AttributeId, bav.AttributeValueId, atval.Name AS ValueName, "
                     "CASE WHEN ABS(attr.HasDependentOptions) > 0 THEN "
                     "SUBSTRING(Item.Item, ? + 1 + (SELECT COALESCE((SELECT SUM(ABS(attr2.HasDependentOptions)) "
                     "FROM Item i2 INNER JOIN BaseAttributeValues bav2 ON i2.ItemId = bav2.ItemId "
@@ -319,7 +371,7 @@ class VarCondService(BaseService):
                     "INNER JOIN BaseAttributeValues bav ON Item.ItemId = bav.ItemId "
                     "INNER JOIN AttributeValue atval ON bav.AttributeValueId = atval.AttributeValueId "
                     "INNER JOIN Attribute attr ON atval.AttributeId = attr.AttributeId "
-                    "WHERE Item.Item = ? AND (atval.OrderCodeValue IS NOT NULL OR ABS(attr.HasDependentOptions) > 0) "
+                    "WHERE Item.Item = ? "
                     "ORDER BY attr.DisplayOrder"
                 )
                 attrs = repo._execute(
@@ -333,7 +385,33 @@ class VarCondService(BaseService):
                             result.excluded.append(prop)
                         continue
                     prop = self._apply_substitutions(prop, property_substitutions)
-                    value = str(getattr(attr, "OrderCodeValue", "") or "").replace(".", "")
+                    value = str(getattr(attr, "OrderCodeValue", "") or "").strip()
+                    if not value:
+                        value = self._workbench_property_value_code(
+                            snapshot,
+                            item_id,
+                            getattr(attr, "AttributeId", None),
+                            getattr(attr, "AttributeValueId", None),
+                        )
+                    if not value:
+                        # PDM always has the selected AttributeValue display name,
+                        # even when OrderCodeValue is NULL. Use that exact linked
+                        # value as the final fallback rather than dropping the term.
+                        value = str(getattr(attr, "ValueName", "") or "").strip()
+                        if value:
+                            result.warnings.append(
+                                f"{parent}: using PDM AttributeValue.Name for "
+                                f"'{getattr(attr, 'prop', '')}' because no OrderCodeValue "
+                                f"or Workbench Class Creation code is available."
+                            )
+                    if not value:
+                        result.warnings.append(
+                            f"{parent}: no PDM, Workbench, or PDM value name for property "
+                            f"'{getattr(attr, 'prop', '')}' "
+                            f"(AttributeValueId={getattr(attr, 'AttributeValueId', '')})."
+                        )
+                        continue
+                    value = value.replace(".", "")
                     condition_parts.append(
                         f"{(prefix.strip() + '.') if prefix.strip() else ''}{prop} = '{value}'"
                     )

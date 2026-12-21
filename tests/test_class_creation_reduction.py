@@ -361,8 +361,9 @@ def test_variant_condition_does_not_consume_a_property_not_carried_by_article():
     assert resolved.consumed == (("p1", "Height", "1"),)
 
 
-def test_variant_condition_rejects_invalid_width_but_keeps_unassigned_tail():
+def test_variant_condition_rejects_unmatched_code_but_keeps_unassigned_tail():
     snapshot = _snapshot()
+    snapshot.articles[0].code = "A1Z100"
     assignment = snapshot.engineering.classes[0].properties[0]
     assignment.width = 2
     service = _service(snapshot)
@@ -370,9 +371,64 @@ def test_variant_condition_rejects_invalid_width_but_keeps_unassigned_tail():
     resolved = service.resolve_variant_condition(snapshot, "a1", 2)
 
     assert resolved.base == "A1"
-    assert resolved.remaining == "X100"
-    assert resolved.unassigned == "X100"
-    assert any("width" in issue.lower() for issue in resolved.issues)
+    assert resolved.remaining == "Z100"
+    assert resolved.unassigned == "Z100"
+    assert any("no configured code" in issue.lower() for issue in resolved.issues)
+
+
+def test_variable_length_class_creation_codes_do_not_consume_next_property():
+    snapshot = Snapshot(
+        id="variable-width",
+        articles=[Article(id="a1", product_id="prod", code="BASEABC")],
+        properties=[
+            Property(id="p1", name="Type", values=[
+                PropertyValue(id="v1", property_id="p1", value="Single", code="A"),
+            ], has_dependent_options=True),
+            Property(id="p2", name="Width", values=[
+                PropertyValue(id="v2", property_id="p2", value="Wide", code="BC"),
+            ], has_dependent_options=True),
+        ],
+        article_property_value_ids={"a1": ["v1", "v2"]},
+        engineering=Engineering(
+            classes=[EngineeringClass(
+                id="variable",
+                name="Chair_Attribute",
+                properties=[
+                    ClassPropertyAssignment(
+                        property_id="p1", property_name="Type", width=2, placement=0,
+                        values=[ClassValue(value_id="v1", code="A", value="Single")],
+                    ),
+                    ClassPropertyAssignment(
+                        property_id="p2", property_name="Width", width=2, placement=1,
+                        values=[ClassValue(value_id="v2", code="BC", value="Wide")],
+                    ),
+                ],
+            )],
+            families=[EngineeringFamily(
+                id="f-variable", name="Chair",
+                members=[MemberArticle(id="m-variable", article_id="a1", family_id="f-variable")],
+            )],
+        ),
+    )
+    service = _service(snapshot)
+
+    resolved = service.resolve_variant_condition(snapshot, "a1", 4)
+
+    assert resolved.base == "BASE"
+    assert resolved.consumed == (
+        ("p1", "Type", "A"),
+        ("p2", "Width", "BC"),
+    )
+    assert resolved.remaining == ""
+    assert resolved.unassigned == ""
+
+    article_set = service.materialize_class_creation_article_sets(snapshot)[0]
+    linked = {
+        attribute.id: {value.code: value.article_ids for value in attribute.values}
+        for attribute in article_set.properties
+    }
+    assert linked["p1"]["A"] == ["a1"]
+    assert linked["p2"]["BC"] == ["a1"]
 
 
 def test_class_creation_split_metadata_round_trips():

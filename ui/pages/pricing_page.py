@@ -10,6 +10,7 @@ the stored baseline so only changed cells stand out.
 from __future__ import annotations
 
 from pathlib import Path
+from copy import deepcopy
 
 import shiboken6
 from PySide6.QtCore import QObject, Qt, QThreadPool, QTimer
@@ -39,7 +40,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QDate
 
-from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.dropdown import DropdownSelector as QComboBox, SplitDropdownButton
+from ui.components.date_picker import create_shared_calendar
 from core.engines.filtering import text_match
 from core.activity.models import ActivityType, LogLevel
 from core.progress import ProgressReporter
@@ -58,10 +60,7 @@ from ui.dialogs.price_list_target_dialog import PriceListTargetDialog
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
-from ui.widgets.maintenance_source_tabs import (
-    MaintenanceSourceMixin,
-    read_only_in_mdb,
-)
+from ui.widgets.maintenance_source_tabs import SOURCE_MDB, MaintenanceSourceMixin
 from core.modules import WorkbenchModule
 
 # Map ProgressReporter log kinds to activity log levels.
@@ -221,11 +220,6 @@ _TEXT_NEW_BG = QColor(222, 235, 255)
 _TEXT_ISSUE_FG = QColor(176, 0, 32)
 
 
-@read_only_in_mdb(
-    "_on_compute", "_on_pricing_finished", "_on_pricing_failed",
-    "_on_export_prices",
-    "_on_preview_export",
-)
 class PricingPage(MaintenanceSourceMixin, BasePage):
     """Compute and review OCD price records for the active snapshot."""
 
@@ -294,28 +288,38 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         controls.addWidget(self._currency)
 
         controls.addWidget(QLabel("Effective date:", box))
+        # Keep the date value as the pricing input, but render it inside the
+        # same shared split-dropdown used by Reload.
         self._date = QDateEdit(box)
         self._date.setDisplayFormat("dd-MMM-yyyy")
-        # Keep the date editable, but provide an explicit calendar menu
-        # button. This avoids relying on the native QDateEdit drop-down arrow,
-        # which can be swallowed by the shared toolbar styling on some systems.
         self._date.setCalendarPopup(False)
         self._date.setDate(QDate.currentDate())
-        controls.addWidget(self._date)
+        self._date.hide()
 
-        self._date_calendar = QCalendarWidget(box)
+        self._date_calendar = create_shared_calendar(box, self._date.date())
         self._date_calendar.setSelectedDate(self._date.date())
         self._date_calendar.clicked.connect(self._date.setDate)
+        self._date.dateChanged.connect(self._date_calendar.setSelectedDate)
         self._date_calendar_menu = QMenu(self)
         calendar_action = QWidgetAction(self._date_calendar_menu)
         calendar_action.setDefaultWidget(self._date_calendar)
         self._date_calendar_menu.addAction(calendar_action)
-        self._date_calendar_button = QToolButton(box)
-        self._date_calendar_button.setText("▾")
-        self._date_calendar_button.setToolTip("Choose effective date")
-        self._date_calendar_button.setFixedHeight(self._date.height())
-        self._date_calendar_button.setMenu(self._date_calendar_menu)
-        self._date_calendar_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._date_calendar_button = SplitDropdownButton(
+            self._date.date().toString("dd-MMM-yyyy"), box,
+            menu=self._date_calendar_menu, tooltip="Choose effective date",
+            object_name="pricingEffectiveDateDropdown",
+        )
+        self._date_calendar_button.adjustSize()
+        self._date.dateChanged.connect(
+            lambda date: self._date_calendar_button.setText(date.toString("dd-MMM-yyyy"))
+        )
+        self._date_calendar_button.clicked.connect(
+            lambda: self._date_calendar_menu.popup(
+                self._date_calendar_button.mapToGlobal(
+                    self._date_calendar_button.rect().bottomLeft()
+                )
+            )
+        )
         controls.addWidget(self._date_calendar_button)
 
         box.add_divider()
@@ -412,7 +416,10 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             )
 
     def _lockable_widgets(self) -> list:
-        return [getattr(self, "_compute_btn", None)]
+        # Unlike the other Maintenance source pages, Pricing is intentionally
+        # actionable in MDB mode: it computes against the imported article
+        # inventory and exports only price tables back to that same MDB.
+        return []
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
         # Reload from the snapshot whenever the page is shown, matching every
@@ -454,14 +461,49 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         d = self._date.date()
         sel = self._currency.currentText()
         snapshot = self._context.active_snapshot
+        # MDB view computes against the PDM snapshot, so resolve its program
+        # from that same source rather than the read-only MDB import snapshot.
+        # MDB mode is self-contained: compute from the imported article
+        # inventory and query PDM directly by those article codes.
+        program_snapshot = snapshot
         return PriceParams(
             currency="" if sel == "All" else sel,
             mydate=d.toString("dd-MMM-yyyy"),
             site_id=self._site.value(),
             valid_from=d.toString("yyyy-MM-dd"),
             valid_to="",
-            program_code=self._program_code(snapshot),
+            program_code=self._program_code(program_snapshot),
         )
+
+    def _resolve_compute_snapshot(self):
+        """The snapshot to price, or ``None`` after telling the user why.
+
+        PDM workflow: the selected source's snapshot (a loaded product). MDB
+        workflow: the imported MDB's article inventory - no PDM product needed.
+        When only an MDB is loaded but the PDM tab is selected (the default),
+        the page switches to the MDB tab instead of reporting a missing product.
+        """
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            mdb = getattr(self._context.real, "mdb_import_snapshot", None)
+            if (mdb is not None and getattr(mdb, "articles", None)
+                    and self.is_maintenance_module()):
+                self._source_tabs.set_source(SOURCE_MDB)  # -> source_changed -> refresh
+                self._sync_source()
+                snapshot = self._context.active_snapshot
+        if snapshot is None:
+            QMessageBox.information(
+                self, "Compute Prices",
+                "Load a product first, or import an MDB workspace to price its articles.",
+            )
+            return None
+        if self.is_mdb_view() and not getattr(snapshot, "articles", None):
+            QMessageBox.information(
+                self, "Compute Prices",
+                "The imported MDB has no article inventory to price.",
+            )
+            return None
+        return snapshot
 
     def _on_compute(self) -> None:
         if self._pricing_in_progress():
@@ -472,22 +514,32 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 monitor.show()
                 monitor.raise_()
             return
-        snapshot = self._context.active_snapshot
+        snapshot = self._resolve_compute_snapshot()
         if snapshot is None:
-            QMessageBox.information(self, "Compute Prices", "Load a product first.")
             return
 
         params = self._params()
+        display_snapshot = snapshot
+        compute_snapshot = snapshot
+        if self.is_mdb_view():
+            # The imported MDB is authoritative for article identities, base
+            # articles, component structure and existing prices. PDMRepository
+            # still retrieves current PDM prices by item code; a separately
+            # loaded PDM snapshot is not required for this MDB workflow.
+            # Using this snapshot also makes _prefix_by_item consume the MDB's
+            # own article sets and base-length overrides.
+            compute_snapshot = deepcopy(snapshot)
+
         # Compute every price-list currency (EUR + GBP + ...), or the selected
-        # currency when no lists are defined. Diff only within the computed
-        # currencies; any other currency's records stay for their own lists.
+        # currency when no lists are defined. Diff against the visible source's
+        # baseline while querying PDM with the aligned calculation snapshot.
         currencies = {
             c.upper()
-            for c in PricingService(self._context).target_currencies(snapshot, params)
+            for c in PricingService(self._context).target_currencies(display_snapshot, params)
         }
         self._pricing_currencies = currencies
         self._baseline = [
-            r for r in snapshot.price_records if (r.currency or "").upper() in currencies
+            r for r in display_snapshot.price_records if (r.currency or "").upper() in currencies
         ]
         # Stream: clear the table and append records as each batch arrives so the
         # operator sees progress instead of a frozen window until the end.
@@ -504,7 +556,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._set_header_export_enabled(False)
 
         self._price_params = params
-        self._pricing_snapshot = snapshot
+        self._pricing_snapshot = display_snapshot
+        self._pricing_compute_snapshot = compute_snapshot
         # Also record the run in the Activity timeline so it lands in the log.
         activity = self._context.activity_service.start_activity(
             "Computing Prices", ActivityType.GENERIC,
@@ -528,7 +581,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def work(emit):
             return PricingService(context).compute_streaming(
                 params,
-                snapshot,
+                compute_snapshot,
                 on_batch=emit,
                 reporter=reporter,
             )
@@ -563,6 +616,24 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._update_summary(
             unresolved=len(result.unresolved), diff=diff, params=self._price_params
         )
+        stages = getattr(result, "summary", None)
+        if stages:
+            self._summary.setText(
+                f"{self._summary.text()}\n"
+                f"Articles {stages['articles_received']} -> items {stages['full_items_for_identity']} "
+                f"-> identity {stages['identity_resolved']} (Notes {stages['via_pdm_notes']}, "
+                f"fallback {stages['via_master_fallback']}, unresolved {stages['identity_unresolved']}) "
+                f"-> price lookup {stages['sent_to_price_lookup']} -> priced {stages['with_price']}, "
+                f"no price {stages['without_price']} -> {stages['price_records']} record(s)"
+            )
+        ts = getattr(result, "text_summary", None)
+        if ts:
+            self._summary.setText(
+                f"{self._summary.text()}\n"
+                f"Text blocks: {ts['with_text']} of {ts['records_processed']} article record(s) linked, "
+                f"{ts['without_text']} without (unresolved {ts['unresolved']}, "
+                f"conflicts {ts['conflicts']})"
+            )
         self._compute_btn.setEnabled(True)
         self._restore_export_buttons()
         if result.warnings:
@@ -599,8 +670,11 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._start_export_workflow(write=False)
 
     def _restore_export_buttons(self) -> None:
+        # Pricing is writable in both source views: PDM computes against the
+        # selected snapshot, while MDB mode exports only price tables back to
+        # the exact imported MDB. The article inventory remains untouched.
         enabled = (
-            bool(self._records) and not self.is_mdb_view()
+            bool(self._records)
             and not getattr(self, "_pricing_running", False)
             and not pricing_requires_recompute(self._context.active_snapshot)
         )
@@ -640,8 +714,21 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 "today's date is never substituted.")
             return
         export_snapshot = snapshot
-        if self.is_maintenance_module():
-            # Maintenance pricing belongs to the same one-product MDB session
+        if self.is_maintenance_module() and self.is_mdb_view():
+            # MDB-source pricing is exported back to the exact repository file
+            # from which this snapshot was imported. Do not require the PDM
+            # export session and do not rebuild or re-export article inventory.
+            repository = self._context.maintenance_repository_info or {}
+            mdb_path = str(repository.get("ocd_path") or "")
+            if not mdb_path or not Path(mdb_path).is_file():
+                QMessageBox.warning(
+                    self, "Export Prices",
+                    "The imported repository MDB is unavailable. Reload the MDB repository before exporting prices.",
+                )
+                self._restore_export_buttons()
+                return
+        elif self.is_maintenance_module():
+            # PDM-source Maintenance pricing belongs to the same one-product MDB session
             # as Articles/Class Creation. Never ask for or create a second MDB.
             try:
                 session = self._context.mdb_export_session_service.get_active(snapshot)
@@ -750,13 +837,15 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         # already present in a legacy snapshot so strict export can route them too.
         currencies = ["EUR", "GBP"] + sorted(record_currencies - {"EUR", "GBP"})
         names = default_names(currencies, comp, info["lists"], snapshot.price_lists)
-        dialog = PriceListTargetDialog(currencies, names, info["lists"], info["linked"], comp, self)
+        dialog = PriceListTargetDialog(currencies, names, info["lists"], info["linked"], comp, self, region_links=info.get("region_links", []))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._summary.setText("Export cancelled; nothing was written.")
             self._restore_export_buttons()
             return
         targets = dialog.names()
         self._wf["targets"] = targets
+        validity_predecessors = dialog.validity_predecessors()
+        self._wf["validity_predecessors"] = validity_predecessors
         self._summary.setText("Building export preview (nothing is written)...")
         runner = self._price_export_runner()
         if not runner.begin("Preview Price Export"):
@@ -767,7 +856,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def preview_work(emit):
             emit("Building export preview; no MDB records are being changed...")
             return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets)
+                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets, validity_predecessors=validity_predecessors, progress=emit)
 
         runner.run(preview_work, finished=self._on_preview_finished, failed=self._on_price_export_failed)
 
@@ -800,7 +889,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def write_prices(emit):
             emit("Writing price records and verifying the MDB...")
             return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", list_targets=targets, expected_plan=digest)
+                snapshot, mdb_path, "pricing", list_targets=targets, validity_predecessors=self._wf.get("validity_predecessors", {}), expected_plan=digest,
+                progress=emit)
 
         runner.run(
             write_prices,

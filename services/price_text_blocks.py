@@ -198,6 +198,124 @@ def record_result_key(record) -> tuple:
             record.level, (record.currency or "").upper())
 
 
+def surcharge_option_id(variant_condition: str) -> str:
+    """Option id of an article/global surcharge condition (``"AF 8=21"`` -> ``"8"``);
+    empty for a base condition. Same parse as :func:`price_text_labels`."""
+    vc = variant_condition or ""
+    if " " in vc and "=" in vc and vc.index(" ") < vc.index("="):
+        return vc[vc.index(" ") + 1:].split("=", 1)[0].strip()
+    return ""
+
+
+REASON_BASE_NO_TEXT = "base price rows carry no text block"
+
+
+def resolve_article_text_blocks(records, baseline, price_texts: dict[str, str] | None = None,
+                                names_by_id: dict[str, str] | None = None) -> dict:
+    """Link computed ARTICLE upcharge records to the MDB's ``price`` text blocks.
+
+    Rule (``OcdExportService`` price rows + every real OCD MDB checked): a level-``X``
+    ``tCOMd_Price`` row links to the ``price`` text whose name is the surcharge's OPTION
+    id, shared by every value/variant of that option; level-``B`` rows carry none. An id
+    is only ever one the MDB already holds, taken from ``baseline`` (imported rows):
+    the identical row's own link wins (preserved, a differing option-wide id is a
+    conflict); else the option's single shared id; several ids or none stay unresolved
+    with a reason. Nothing is invented. Mutates ``text_id`` / ``text_content`` /
+    ``text_reason`` on the records and returns diagnostics. Global records are skipped.
+
+    ``names_by_id`` (``{text id: com_TextName}`` of the MDB's price texts, when known) lets
+    the rule be checked, not assumed: only a text NAMED like the option counts. Legacy MDBs
+    hold a few rows linked to another option's text; those are reported as conflicts and the
+    option's own text is used. Without the map the option's imported ids are used as they are.
+    """
+    price_texts = price_texts or {}
+    by_key: dict[tuple, set[str]] = {}
+    by_option: dict[str, set[str]] = {}
+    for rec in baseline or []:
+        tid = str(getattr(rec, "text_id", "") or "")
+        if rec.is_global or not tid:
+            continue
+        by_key.setdefault(
+            (rec.article_code, rec.variant_condition, rec.level, (rec.currency or "").upper()), set()
+        ).add(tid)
+        oid = surcharge_option_id(rec.variant_condition)
+        if oid and (rec.level or "").upper() == "X":
+            by_option.setdefault(oid, set()).add(tid)
+    out = {"records_processed": 0, "with_text": 0, "without_text": 0,
+           "unresolved": 0, "conflicts": 0, "reasons": {}, "conflict_details": [],
+           "mislinked_baseline_rows": 0, "mislinked_details": []}
+    if names_by_id:
+        # Audit of the MDB itself, independent of record keys (several price lists can share
+        # one currency, so a bad row in one list is invisible to a per-key check).
+        for rec in baseline or []:
+            tid = str(getattr(rec, "text_id", "") or "")
+            oid = surcharge_option_id(rec.variant_condition)
+            if (rec.is_global or not tid or not oid or (rec.level or "").upper() != "X"):
+                continue
+            if name_key(names_by_id.get(tid, "")) != name_key(oid):
+                out["mislinked_baseline_rows"] += 1
+                if len(out["mislinked_details"]) < 20:
+                    out["mislinked_details"].append(
+                        f"{rec.article_code} {rec.variant_condition} [{rec.currency}] links text {tid} "
+                        f"('{names_by_id.get(tid, '?')}'), expected option {oid}'s text")
+
+    def reason(rec, text, unresolved=True):
+        rec.text_id, rec.text_content, rec.text_reason = "", "", text
+        out["without_text"] += 1
+        out["unresolved"] += int(unresolved)
+        out["reasons"][text] = out["reasons"].get(text, 0) + 1
+
+    for rec in records:
+        if rec.is_global:
+            continue
+        out["records_processed"] += 1
+        oid = surcharge_option_id(rec.variant_condition)
+        if (rec.level or "B").upper() != "X" or not oid:
+            reason(rec, REASON_BASE_NO_TEXT, unresolved=False)
+            continue
+        key = (rec.article_code, rec.variant_condition, rec.level, (rec.currency or "").upper())
+        shared = by_option.get(oid, set())
+        if names_by_id:
+            correct = {t for t in shared if name_key(names_by_id.get(t, "")) == name_key(oid)}
+        else:
+            correct = shared
+        ids_here = by_key.get(key, set())
+        # Prefer a link whose text is named like the option; without the name map only an
+        # unambiguous single link is an "own" link.
+        good_here = ids_here & correct if names_by_id else set()
+        own = (sorted(good_here)[0] if good_here
+               else (sorted(ids_here)[0] if (ids_here and (names_by_id or len(ids_here) == 1)) else None))
+        if own and (not names_by_id or own in correct):
+            chosen = own
+            if correct - {own}:
+                out["conflicts"] += 1
+                out["conflict_details"].append(
+                    f"{rec.article_code}{rec.variant_condition}: MDB row links text {own}, "
+                    f"option {oid} elsewhere links {sorted(correct - {own})}; MDB link kept")
+        elif len(correct) == 1:
+            chosen = next(iter(correct))
+            if own:
+                out["conflicts"] += 1
+                out["conflict_details"].append(
+                    f"{rec.article_code}{rec.variant_condition}: MDB row links text {own} "
+                    f"('{names_by_id.get(own, '?')}'), not option {oid}'s text; using {chosen}")
+        elif len(correct) > 1:
+            out["conflicts"] += 1
+            out["conflict_details"].append(
+                f"option {oid}: {len(correct)} different text blocks in the MDB {sorted(correct)}")
+            reason(rec, f"option {oid} links to {len(correct)} different price texts in the MDB (ambiguous)")
+            continue
+        else:
+            reason(rec, f"no price text for option {oid} among the MDB's imported rows "
+                        "(an export would have to create it)")
+            continue
+        rec.text_id = chosen
+        rec.text_content = price_texts.get(name_key(oid), "")
+        rec.text_reason = ""
+        out["with_text"] += 1
+    return out
+
+
 def text_block_cells(record, result: dict | None = None, from_mdb: bool = False,
                      price_texts: dict[str, str] | None = None) -> tuple[str, str, str]:
     """``(Text Block ID, Text Block, status)`` of one price row.
@@ -207,6 +325,12 @@ def text_block_cells(record, result: dict | None = None, from_mdb: bool = False,
     ``price_texts`` maps text name -> English content for imported MDBs.
     """
     if not record.is_global:
+        text_id = getattr(record, "text_id", "")
+        if text_id:
+            name = surcharge_option_id(record.variant_condition)
+            return str(text_id), _describe(name, getattr(record, "text_content", "")), STATUS_EXISTING
+        if getattr(record, "text_reason", "") and (record.level or "").upper() == "X":
+            return "Unresolved", record.text_reason, STATUS_MISSING
         return "\u2014", "", STATUS_NA
     name, display = price_text_labels(record.variant_condition, getattr(record, "product_code", ""))
     if result is not None:

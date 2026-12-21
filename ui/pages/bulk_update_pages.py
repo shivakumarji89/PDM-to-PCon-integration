@@ -10,13 +10,14 @@ from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDateEdit, QFileDialog, QFormLayout, QHBoxLayout,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QAbstractItemView,
     QTabWidget,
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import ReportedTask

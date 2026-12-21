@@ -111,12 +111,15 @@ class VarCondGenerationPanel(QWidget):
         self._maintenance_load_task = None
         self._maintenance_pending_refresh = False
         self._compute_after_load = False
+        self._compute_selected_after_load = False
         self._maintenance_load_snapshot = None
         self._maintenance_reporter = None
         self._maintenance_monitor = None
         self._relation_store = None
         self._reload_requested = False
         self._base_to_dot = False
+        self._base_identity_snapshot = None
+        self._base_identity_map = None
         self.setObjectName("varcondGenerationPanel")
 
         root = QVBoxLayout(self)
@@ -128,6 +131,7 @@ class VarCondGenerationPanel(QWidget):
         # Use the shared workflow toolbar shell; this panel contributes controls only.
         self.controls_widget = SharedToolbar(self)
         controls = self.controls_widget.controls_layout
+        controls.setSpacing(4)
         self._filter = QLineEdit(self.controls_widget)
         self._filter.setPlaceholderText("Article code... (* = any, ? or _ = one)")
         self._filter.setToolTip(
@@ -162,7 +166,7 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         self._actions_combo.activated.connect(self._on_actions_activated)
         self._actions_combo.view().setMinimumWidth(190)
-        self._actions_combo.setMaximumWidth(150)
+        self._actions_combo.setFixedWidth(125)
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         controls.addWidget(self._actions_combo)
 
@@ -179,9 +183,14 @@ class VarCondGenerationPanel(QWidget):
         self._relation_length.valueChanged.connect(self._refresh_relations)
         controls.addWidget(self._relation_length)
         self.controls_widget.add_divider()
-        self._compute_button = QPushButton("Compute Relation", self.controls_widget)
-        self._compute_button.clicked.connect(self._on_compute_relation)
-        controls.addWidget(self._compute_button)
+        self._compute_combo = QComboBox(self.controls_widget)
+        self._compute_combo.addItem("Compute", None)
+        self._compute_combo.addItem("Compute Selected", "selected")
+        self._compute_combo.addItem("Compute All", "all")
+        self._compute_combo.setFixedWidth(135)
+        self._compute_combo.setToolTip("Compute the selected price relation or all relations currently listed.")
+        self._compute_combo.activated.connect(self._on_compute_action_activated)
+        controls.addWidget(self._compute_combo)
 
         # The parent Pricing Relation group box supplies the workspace frame.
         # Keep this as a plain container to avoid drawing a second nested border.
@@ -199,7 +208,7 @@ class VarCondGenerationPanel(QWidget):
         left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(6)
         self._relations = QListWidget(workspace)
-        self._relations.setMinimumWidth(300)
+        self._relations.setMinimumWidth(190)
         self._relations.currentItemChanged.connect(self._on_relation_changed)
         left.addWidget(self._relations, 1)
         self._relation_count = QLabel("", workspace)
@@ -234,7 +243,7 @@ class VarCondGenerationPanel(QWidget):
         right.addWidget(self._summary)
         right_widget = QWidget(workspace)
         right_widget.setLayout(right)
-        split.addWidget(right_widget, 4)
+        split.addWidget(right_widget, 5)
         workspace_layout.addLayout(split, 1)
         root.addWidget(workspace, 1)
 
@@ -259,11 +268,9 @@ class VarCondGenerationPanel(QWidget):
             self._article_rows.append((code, label, str(article_id)))
         self._article_rows.sort(key=lambda row: row[0].casefold())
 
-        self._reset_base_to_dot_mode()
-        max_length = max((len(row[0]) for row in self._article_rows), default=1)
-        self._relation_length.setRange(1, max_length)
-        self._relation_length.setValue(max_length)
-        self._refresh_relations()
+        # Default the relation list to each article's own base (before the dot).
+        # Full article codes remain unchanged for source loading and generation.
+        self.reduce_relations_to_dot()
         self._current_parent_codes = [row[0] for row in self._article_rows]
         self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
 
@@ -298,10 +305,9 @@ class VarCondGenerationPanel(QWidget):
                 label = code + (f" — {article.name}" if article and article.name else "")
                 self._article_rows.append((code, label, str(article_id)))
         self._article_rows.sort(key=lambda row: row[0].casefold())
-        max_length = max((len(row[0]) for row in self._article_rows), default=1)
-        self._relation_length.setRange(1, max_length)
-        self._relation_length.setValue(max_length)
-        self._refresh_relations()
+        # Keep the base-article grouping as the default after a product reload.
+        self._base_to_dot = False
+        self.reduce_relations_to_dot()
         self._current_parent_codes = [row[0] for row in self._article_rows]
         self._summary.setText(f"{len(self._article_rows)} parent articles available.")
         self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
@@ -351,31 +357,71 @@ class VarCondGenerationPanel(QWidget):
             return value[:adjusted_length]
         return value[:size] if len(value) > size else value
 
+    def _base_article_for(self, code: str, article_id: str) -> str:
+        """Return the canonical Article-workflow base for one parent article."""
+        from services.engineering.base_identity import resolve_base_identities
+
+        snapshot = self._snapshot
+        if snapshot is not None:
+            if self._base_identity_snapshot is not snapshot:
+                self._base_identity_map = resolve_base_identities(snapshot)
+                self._base_identity_snapshot = snapshot
+            identities = self._base_identity_map
+            base = identities.base_of(article_id) if identities is not None else ""
+            if base:
+                return base
+            length = int((getattr(snapshot, "base_length_overrides", {}) or {}).get(code) or 0)
+            if length > 0:
+                return code[:length]
+        return self._relation_prefix(code)
+
+    def _codes_for_relation(self, relation_name: str, needle: str | None = None) -> list[str]:
+        """Return exactly the displayed parent articles belonging to a base relation."""
+        base = relation_name[3:] if relation_name.startswith("PA_") else relation_name
+        filter_text = self._filter.text().strip().casefold() if needle is None else needle
+        return [
+            code for code, _label, article_id in self._article_rows
+            if self._base_article_for(code, article_id) == base
+            and _article_code_matches_filter(code, filter_text)
+        ]
+
     def _refresh_relations(self, *_args) -> None:
         """Mirror PDM updateItemList: unique PA_<prefix> entries from filtered items."""
         self._filter_timer.stop()          # this rebuild supersedes a pending debounced one
         self._rules_by_relation.clear()    # prefix length / filter changed: cached rules no longer apply
         current = self._relations.currentItem().text() if self._relations.currentItem() else ""
-        current_prefix = current[3:] if current.startswith("PA_") else current
-        anchor_code = next(
-            (code for code, _label, _article_id in self._article_rows
-             if current_prefix and code.startswith(current_prefix)),
-            "",
-        )
+        current_base = current[3:] if current.startswith("PA_") else current
         needle = self._filter.text().strip().casefold()
         length = self._relation_length.value()
+
+        # Use the same canonical base identity as the Articles workflow and MDB
+        # export: edited reduced_article first, then explicit base-length override.
+        # The dot/prefix rule is only a fallback for articles without an identity.
+        from services.engineering.base_identity import resolve_base_identities
+        identities = resolve_base_identities(self._snapshot) if self._snapshot is not None else None
+        overrides = getattr(self._snapshot, "base_length_overrides", {}) or {}
+        relation_by_article: dict[str, str] = {}
         relation_names: set[str] = set()
-        for code, _label, _article_id in self._article_rows:
+        for code, _label, article_id in self._article_rows:
             if not _article_code_matches_filter(code, needle):
                 continue
-            relation_prefix = self._relation_prefix(code, length)
-            relation_names.add("PA_" + relation_prefix)
+            base = identities.base_of(article_id) if identities is not None else ""
+            if not base:
+                base_length = int(overrides.get(code) or 0)
+                if base_length > 0:
+                    base = code[:base_length]
+            if not base:
+                base = self._relation_prefix(code, length)
+            relation_by_article[article_id] = base
+            relation_names.add("PA_" + base)
+
+        # Preserve the selected base across a list rebuild only when it still exists.
+        anchor_base = current_base if current_base and ("PA_" + current_base) in relation_names else ""
         self._relations.blockSignals(True)
         self._relations.clear()
         for name in sorted(relation_names, key=str.casefold):
             self._relations.addItem(QListWidgetItem(name))
-        target_prefix = self._relation_prefix(anchor_code, length) if anchor_code else ""
-        target_name = "PA_" + target_prefix if target_prefix else current
+        target_name = "PA_" + anchor_base if anchor_base else current
         match = self._relations.findItems(target_name, Qt.MatchFlag.MatchExactly) if target_name else []
         if match:
             self._relations.setCurrentItem(match[0])
@@ -386,8 +432,12 @@ class VarCondGenerationPanel(QWidget):
 
     def _on_relation_changed(self, current, _previous) -> None:
         self._output.setRowCount(0)
-        if current is not None:
-            self._summary.setText(f"{current.text()} selected. Click Compute Relation to generate.")
+        if current is None:
+            return
+        if current.text() in self._rules_by_relation:
+            self._display_relation_rules(current.text())
+        else:
+            self._summary.setText(f"{current.text()} selected. Choose Compute Selected or Compute All.")
 
     def _display_relation_rules(self, relation_name: str) -> None:
         """Show only the rules belonging to the currently selected relation."""
@@ -440,21 +490,46 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setCurrentIndex(0)
         self._actions_combo.blockSignals(False)
 
+    def _on_compute_action_activated(self, index: int) -> None:
+        action = self._compute_combo.itemData(index)
+        if action == "selected":
+            self._on_compute_relation()
+        elif action == "all":
+            self._generate_all()
+        self._compute_combo.blockSignals(True)
+        self._compute_combo.setCurrentIndex(0)
+        self._compute_combo.blockSignals(False)
+
     def _on_compute_relation(self) -> None:
-        """Explicitly load missing Maintenance sources or compute the selected relation."""
+        """Compute only the highlighted relation."""
+        selected = self._relations.currentItem()
+        if selected is None:
+            self._summary.setText("Select a price relation to compute.")
+            return
+        relation_name = selected.text()
+        prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
+        needle = self._filter.text().strip().casefold()
+        codes = self._codes_for_relation(relation_name, needle)
+        if not codes:
+            self._summary.setText(f"{relation_name} has no matching parent articles.")
+            return
         if self._maintenance_check():
             if self._maintenance_load_task is not None:
                 return
             service = self._ensure_maintenance_service()
-            codes = [row[0] for row in self._article_rows]
-            if not codes:
-                self._summary.setText("No parent articles available to compute.")
-                return
             if not service.has_sources(codes):
                 self._compute_after_load = True
+                self._compute_selected_after_load = True
                 self._load_maintenance_sources_async(codes, refresh=False)
                 return
-        self._generate_all()
+            result = service.generate(codes, prefix="",
+                property_exclusions=self._exclusions.text(),
+                property_substitutions=self._substitutions.text())
+            self._rules_by_relation[relation_name] = [rule.rule for rule in result.rules]
+            self._summary.setToolTip("\\n".join(result.warnings))
+            self._display_relation_rules(relation_name)
+            return
+        self._request_live_generation()
 
     def _on_reload_relations(self) -> None:
         """Explicit user action: read the relation sources from PDM again."""
@@ -505,8 +580,8 @@ class VarCondGenerationPanel(QWidget):
         for code, _label, _article_id in self._article_rows:
             if not _article_code_matches_filter(code, stream_filter_text):
                 continue
-            prefix = self._relation_prefix(code, stream_prefix_length)
-            relation_groups.setdefault("PA_" + prefix, []).append(code)
+            base = self._base_article_for(code, _article_id)
+            relation_groups.setdefault("PA_" + base, []).append(code)
 
         def load_sources(_progress):
             def report_source_progress(completed, total, parent_code):
@@ -648,7 +723,11 @@ class VarCondGenerationPanel(QWidget):
         self._finish_maintenance_progress(True, "VARCOND source data ready")
         if self._compute_after_load:
             self._compute_after_load = False
-            self._generate_all()
+            if self._compute_selected_after_load:
+                self._compute_selected_after_load = False
+                self._on_compute_relation()
+            else:
+                self._generate_all()
 
     def _on_maintenance_sources_failed(self, message: str) -> None:
         was_reload = self._reload_requested
@@ -714,11 +793,7 @@ class VarCondGenerationPanel(QWidget):
                     relation_name[3:] if relation_name.startswith("PA_")
                     else relation_name
                 )
-                parent_codes = [
-                    code for code, _label, _article_id in self._article_rows
-                    if code.startswith(relation_prefix)
-                    and _article_code_matches_filter(code, needle)
-                ]
+                parent_codes = self._codes_for_relation(relation_name, needle)
                 if not parent_codes:
                     self._rules_by_relation[relation_name] = []
                     continue
@@ -742,15 +817,68 @@ class VarCondGenerationPanel(QWidget):
             )
             return
 
-        # Development continues to use the live single-relation worker path.
-        # The Maintenance workflow is the cached legacy-source workflow where
-        # all relation groups can be computed together in one operation.
-        if selected is None:
-            self._output.setRowCount(0)
-            return
-        self._request_live_generation()
+        # Development mode computes each visible relation sequentially on a worker.
+        self._request_live_all_generation(relation_names, needle, selected_name)
 
     # -- Development: live PDM generation on a worker ----------------------
+    def _request_live_all_generation(self, relation_names: list[str], needle: str, selected_name: str) -> None:
+        """Compute every currently listed relation using the live PDM service."""
+        if self._live_task is not None:
+            self._live_task.cancel()
+        self._live_seq += 1
+        seq = self._live_seq
+        context = self._context
+        exclusions, substitutions = self._exclusions.text(), self._substitutions.text()
+        groups = []
+        for name in relation_names:
+            prefix = name[3:] if name.startswith("PA_") else name
+            codes = self._codes_for_relation(name, needle)
+            if codes:
+                groups.append((name, codes))
+        if not groups:
+            self._summary.setText("No parent articles match the listed price relations.")
+            return
+        self._compute_combo.setEnabled(False)
+        self._summary.setText(f"Computing {len(groups):,} listed price relations from PDM...")
+
+        def work(_progress):
+            service = VarCondService(context)
+            computed, warnings = {}, []
+            for name, codes in groups:
+                result = service.generate_live(article_codes=codes, prefix="",
+                    property_exclusions=exclusions, property_substitutions=substitutions)
+                computed[name] = [rule.rule for rule in result.rules]
+                warnings.extend(result.warnings)
+            return computed, list(dict.fromkeys(warnings))
+
+        task = BackgroundTask(work)
+        self._live_task = task
+        self.destroyed.connect(lambda *_args, running=task: running.cancel())
+        task.signals.finished.connect(lambda result, current_seq=seq, current_name=selected_name:
+            self._on_live_all_generated(current_seq, current_name, result))
+        task.signals.failed.connect(lambda message, current_seq=seq:
+            self._on_live_all_failed(current_seq, message))
+        QThreadPool.globalInstance().start(task)
+
+    def _on_live_all_generated(self, seq: int, selected_name: str, payload) -> None:
+        if not shiboken6.isValid(self) or seq != self._live_seq:
+            return
+        self._live_task = None
+        self._compute_combo.setEnabled(True)
+        computed, warnings = payload
+        self._rules_by_relation.update(computed)
+        self._summary.setToolTip("\\n".join(warnings))
+        if selected_name in computed:
+            self._display_relation_rules(selected_name)
+        self._summary.setText(f"Computed {len(computed):,} listed price relation(s).")
+
+    def _on_live_all_failed(self, seq: int, message: str) -> None:
+        if not shiboken6.isValid(self) or seq != self._live_seq:
+            return
+        self._live_task = None
+        self._compute_combo.setEnabled(True)
+        self._summary.setText(f"Could not compute all price relations: {message}")
+
     def _request_live_generation(self) -> None:
         """Generate the selected relation from PDM on a worker thread.
 
@@ -769,11 +897,7 @@ class VarCondGenerationPanel(QWidget):
         relation_name = selected.text()
         relation_prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
         needle = self._filter.text().strip().casefold()
-        parent_codes = [
-            code for code, _label, _article_id in self._article_rows
-            if code.startswith(relation_prefix)
-            and _article_code_matches_filter(code, needle)
-        ]
+        parent_codes = self._codes_for_relation(relation_name, needle)
         if not parent_codes:
             return
         if self._live_task is not None:
@@ -858,8 +982,8 @@ class VarCondGenerationPanel(QWidget):
             length = self._relation_length.value()
             for row in all_rows:
                 code, _label, article_id = row
-                prefix = self._relation_prefix(code, length)
-                rows_by_prefix.setdefault("PA_" + prefix, []).append(row)
+                base = self._base_article_for(code, article_id)
+                rows_by_prefix.setdefault("PA_" + base, []).append(row)
             selected_rows = []
             for relation_name, rows in rows_by_prefix.items():
                 group_ids = {str(row[2]) for row in rows}
@@ -887,8 +1011,8 @@ class VarCondGenerationPanel(QWidget):
         length = self._relation_length.value()
         groups: dict[str, list[tuple[str, str]]] = {}
         for code, _label, article_id in article_rows:
-            prefix = self._relation_prefix(code, length)
-            groups.setdefault("PA_" + prefix, []).append((code, article_id))
+            base = self._base_article_for(code, article_id)
+            groups.setdefault("PA_" + base, []).append((code, article_id))
 
         xocd = getattr(self._context, "xocd_export_service", None)
         entries = None
@@ -1021,9 +1145,19 @@ class VarCondGenerationPanel(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._selected_exclusions = {name for name, row in rows.items() if row.checkState() == Qt.CheckState.Checked}
             self._exclusions.setText(",".join(sorted(self._selected_exclusions, key=str.casefold)))
-            self._rules_by_relation.clear()
-            self._output.setRowCount(0)
-            self._summary.setText("Settings updated. Click Compute Relation to regenerate.")
+            # Keep the currently computed output visible. The next Compute action
+            # will regenerate with the newly applied substitutions; applying settings
+            # must not discard the user's existing results or force a PDM reload.
+            selected = self._relations.currentItem()
+            if selected is not None and selected.text() in self._rules_by_relation:
+                self._display_relation_rules(selected.text())
+                self._summary.setText(
+                    "Substitutions updated. Existing output is retained; compute again to apply them."
+                )
+            else:
+                self._summary.setText(
+                    "Substitutions updated. Compute a relation to apply them."
+                )
 
     def _extract_relation_substitution_names(self, parent_codes: list[str]) -> list[str]:
         """Return generated VARCOND property names plus option-increment names."""
@@ -1080,13 +1214,16 @@ class VarCondGenerationPanel(QWidget):
             if raw_name and property_id:
                 property_ids_by_name.setdefault(raw_name.casefold(), set()).add(property_id)
 
+        from services.engineering.engineering_text_service import text_block_name
+
         class_names_by_property_id: dict[str, set[str]] = {}
         all_class_names: set[str] = set()
         engineering = getattr(snapshot, "engineering", None)
         for cls in getattr(engineering, "classes", []) or []:
             for assignment in getattr(cls, "properties", []) or []:
                 property_id = str(getattr(assignment, "property_id", "") or "").strip()
-                class_name = str(getattr(assignment, "property_name", "") or "").strip()
+                raw_class_name = str(getattr(assignment, "property_name", "") or "").strip()
+                class_name = text_block_name(raw_class_name) if raw_class_name else ""
                 if not class_name:
                     continue
                 all_class_names.add(class_name)
@@ -1152,10 +1289,58 @@ class VarCondGenerationPanel(QWidget):
                 suggestions[generated] = next(iter(matches))
         return suggestions
 
+    def _class_creation_property_names(self, parent_codes: list[str]) -> list[str]:
+        """Unique target names from the Class Creation Attribute properties."""
+        snapshot = self._snapshot
+        engineering = getattr(snapshot, "engineering", None) if snapshot is not None else None
+        classes = list(getattr(engineering, "classes", []) or [])
+        if not classes:
+            return []
+
+        # Prefer classes explicitly linked to the selected parent articles.
+        article_id_by_code = {
+            str(article.code or "").strip(): str(article.id)
+            for article in getattr(snapshot, "articles", []) or []
+            if getattr(article, "id", None) is not None and getattr(article, "code", None)
+        }
+        linked_class_ids: set[str] = set()
+        article_class_ids = getattr(snapshot, "article_class_ids", {}) or {}
+        for code in parent_codes:
+            article_id = article_id_by_code.get(code)
+            if article_id:
+                linked_class_ids.update(
+                    str(value) for value in (article_class_ids.get(article_id, []) or [])
+                )
+        if linked_class_ids:
+            scoped = [cls for cls in classes if str(getattr(cls, "id", "")) in linked_class_ids]
+            if scoped:
+                classes = scoped
+
+        # The Attribute Explorer's visible Property column uses the canonical
+        # MDB/text-block identifier, not the human-readable PDM property label.
+        # Substitution targets must match those exact identifiers (e.g. DeskTypeA,
+        # ControlBoxA, AccessDetailA), otherwise generated VARCOND names do not
+        # match the Class Creation Attribute properties.
+        from services.engineering.engineering_text_service import text_block_name
+
+        names = {
+            text_block_name(str(getattr(assignment, "property_name", "") or "").strip())
+            for cls in classes
+            for assignment in (getattr(cls, "properties", []) or [])
+            if str(getattr(assignment, "property_name", "") or "").strip()
+        }
+        return sorted((name for name in names if name), key=str.casefold)
+
     def _edit_substitutions(self) -> None:
-        parent_codes = [row[0] for row in self._article_rows]
+        selected = self._relations.currentItem()
+        if selected is None:
+            self._summary.setText("Select a price relation before editing substitutions.")
+            return
+        relation_name = selected.text()
+        parent_codes = self._codes_for_relation(relation_name)
         properties = self._extract_relation_substitution_names(parent_codes)
         suggestions = self._class_creation_substitution_suggestions(parent_codes)
+        class_creation_names = self._class_creation_property_names(parent_codes)
         if not properties:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, "Substitutions", "No properties were found for this relation.")
@@ -1184,7 +1369,30 @@ class VarCondGenerationPanel(QWidget):
             table.setItem(i, 0, original)
             suggested = suggestions.get(name, "")
             current = self._property_substitutions.get(name, suggested)
-            table.setItem(i, 1, QTableWidgetItem(current))
+            target = QComboBox(table)
+            target.setEditable(True)
+            target.addItem("")
+            target.addItems(class_creation_names)
+            target.setCurrentText(current)
+            target.setMinimumHeight(28)
+            target.setMaximumHeight(28)
+            target.setMinimumWidth(180)
+            target.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
+            target.setToolTip(
+                "Choose a target from the Class Creation Attribute properties, "
+                "or type a custom property name."
+            )
+            # Give the editor a small, symmetric inset so it sits centrally
+            # within the table cell rather than touching the row borders.
+            cell = QWidget(table)
+            cell_layout = QHBoxLayout(cell)
+            cell_layout.setContentsMargins(4, 2, 4, 2)
+            cell_layout.setSpacing(0)
+            cell_layout.addWidget(target)
+            table.setCellWidget(i, 1, cell)
+            table.setRowHeight(i, 36)
         layout.addWidget(table, 1)
         search.textChanged.connect(lambda value: [
             table.setRowHidden(i, bool(value.strip()) and value.casefold() not in properties[i].casefold())
@@ -1197,15 +1405,30 @@ class VarCondGenerationPanel(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             updated: dict[str, str] = {}
             for i, name in enumerate(properties):
-                item = table.item(i, 1)
-                replacement = item.text().strip() if item else ""
+                cell = table.cellWidget(i, 1)
+                target = cell.findChild(QComboBox) if cell is not None else None
+                replacement = target.currentText().strip() if target else ""
                 if replacement and replacement != name:
                     updated[name] = replacement
             self._property_substitutions = updated
             self._substitutions.setText(",".join(
                 f"{old}={new}" for old, new in sorted(updated.items(), key=lambda pair: pair[0].casefold())
             ))
-            self._rules_by_relation.clear()
-            self._output.setRowCount(0)
-            self._summary.setText("Settings updated. Click Compute Relation to regenerate.")
+            # Recompute using the new mappings immediately. Keep the old result
+            # visible while the worker runs; do not clear cached relations or
+            # reload PDM sources merely because the dialog was accepted.
+            visible_names = [
+                self._relations.item(i).text()
+                for i in range(self._relations.count())
+            ]
+            all_were_computed = bool(visible_names) and all(
+                name in self._rules_by_relation for name in visible_names
+            )
+            self._summary.setText(
+                "Substitutions applied. Regenerating the affected VARCOND output..."
+            )
+            if all_were_computed:
+                self._generate_all()
+            else:
+                self._on_compute_relation()
 

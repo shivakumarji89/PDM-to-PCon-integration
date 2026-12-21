@@ -118,16 +118,17 @@ class ArticleRelationBindingTests(unittest.TestCase):
         bindings = {}
         obj_rows, rel_rows, _, _ = xocd._relations(snapshot, {"program": "PRG"}, bindings)
 
-        # One RelObjID per container; container rows keep their own relation name.
+        # One RelObjID per container (the imported MDB id, as the MDB export keeps it); container rows
+        # keep their own relation name.
         self.assertEqual(
             [row[1:] for row in obj_rows],
-            [[1, 100, "PA_PRICING_STOOL", "3", "P"], [1, 110, "BA_CHAIR_FABRIC", "4", "C"],
-             [2, 100, "B_TYPE_6", "1", "C"]],
+            [[11935, 100, "PA_PRICING_STOOL", "3", "P"], [11935, 110, "BA_CHAIR_FABRIC", "4", "C"],
+             [22760, 100, "BA_TYPE_6", "1", "C"]],
         )
         self.assertEqual(sorted({row[1] for row in rel_rows}),
-                         ["BA_CHAIR_FABRIC", "B_TYPE_6", "PA_PRICING_STOOL"])
-        self.assertEqual(bindings["article"], {"NOALE18": 1, "NOALE19": 1})
-        self.assertEqual(bindings["article_class"], {("NOALE18", "Chair"): 2})
+                         ["BA_CHAIR_FABRIC", "BA_TYPE_6", "PA_PRICING_STOOL"])
+        self.assertEqual(bindings["article"], {"NOALE18": 11935, "NOALE19": 11935})
+        self.assertEqual(bindings["article_class"], {("NOALE18", "Chair"): 22760})
 
         _, _, _, _, _ = OcdExportService(_Context())._relations(snapshot, 1, _PROTOS, mdb := {})
         # Same entities bound, each to the same logical container on both paths.
@@ -136,7 +137,7 @@ class ArticleRelationBindingTests(unittest.TestCase):
 
         with patch.object(XocdExportService, "_base_codes", return_value=["NOALE18", "NOALE1"]):
             rows = xocd._articles(snapshot, {"program": "PRG", "program_id": "P"}, {}, bindings["article"])
-        self.assertEqual([r[8] for r in rows], [1, 0])
+        self.assertEqual([r[8] for r in rows], [11935, 0])
 
     def test_shared_relation_body_is_written_once_in_xocd(self):
         a = _pricing()

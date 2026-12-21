@@ -59,6 +59,24 @@ _STACKS: list = []
 
 
 @pytest.fixture(autouse=True)
+def _no_live_pdm_connection(monkeypatch):
+    """``ArticlesPage`` starts article-set validation on the global thread pool, and that opens a PDM connection
+    (``PDMRepository.get_connection`` -> ``pyodbc.connect``, which blocks for its login timeout when the server is
+    unreachable). The workers outlived this module and made later tests that drain the pool (e.g.
+    ``tests/test_module_home_page.py``) fail only when run after it. Fail the connection instantly instead, as an
+    unreachable server would, so no worker is left blocked on the network."""
+    from PySide6.QtCore import QThreadPool
+    from repositories.pdm_repository import PDMConnectionError, PDMRepository
+
+    def _unreachable(self):
+        raise PDMConnectionError("PDM access is disabled in this test")
+
+    monkeypatch.setattr(PDMRepository, "get_connection", _unreachable)
+    yield
+    QThreadPool.globalInstance().waitForDone(10000)
+
+
+@pytest.fixture(autouse=True)
 def _tear_down_pages():
     """``WorkspaceHost.activate`` schedules ``QTimer.singleShot(0, page.auto_fit_tables)``. Run those timers while
     the pages are alive and delete the widgets explicitly; otherwise they fire (or crash) inside a later,
