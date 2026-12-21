@@ -153,6 +153,86 @@ class MaintenanceParityService:
             self._compare_domain(report, domain, expected, actual)
         return report
 
+    def compare_selected_price_lists(
+        self,
+        maintenance_snapshot: MaintenanceSnapshot,
+        mdb_price_list,
+        pdm_price_list,
+    ) -> list[dict[str, Any]]:
+        """Compare article-price lines from two selected lists without mutating either source.
+
+        Business identity is article code + VARCOND + price level. Database row IDs
+        and the price-list IDs are deliberately excluded from the line identity.
+        Global/super-product prices are outside this comparison.
+        """
+        if maintenance_snapshot is None or maintenance_snapshot.pdm_snapshot is None:
+            raise ValueError("A PDM snapshot is required.")
+        if maintenance_snapshot.mdb_import_snapshot is None:
+            raise ValueError("An MDB snapshot is required.")
+        if mdb_price_list is None or pdm_price_list is None:
+            raise ValueError("Select both an MDB and a PDM price list.")
+
+        pdm_snapshot = maintenance_snapshot.pdm_snapshot
+        mdb_snapshot = maintenance_snapshot.mdb_import_snapshot
+
+        def selected_records(snapshot, selected_list):
+            rows = {}
+            for record in snapshot.price_records:
+                if record.is_global:
+                    continue
+                resolved = _resolve_price_list(record, snapshot.price_lists)
+                if resolved is None:
+                    continue
+                if (
+                    _norm(resolved.label or resolved.id)
+                    != _norm(selected_list.label or selected_list.id)
+                    or _norm(resolved.currency) != _norm(selected_list.currency)
+                    or _norm(resolved.date_from) != _norm(selected_list.date_from)
+                ):
+                    continue
+                key = (
+                    _norm(record.article_code),
+                    _norm(record.variant_condition),
+                    _norm(record.level),
+                )
+                rows.setdefault(key, []).append(record)
+            return rows
+
+        mdb_rows = selected_records(mdb_snapshot, mdb_price_list)
+        pdm_rows = selected_records(pdm_snapshot, pdm_price_list)
+        result = []
+        for key in sorted(mdb_rows.keys() | pdm_rows.keys()):
+            left = mdb_rows.get(key, [])
+            right = pdm_rows.get(key, [])
+            # A duplicate business identity is surfaced as a validation row rather
+            # than silently overwriting one price with another.
+            if len(left) > 1 or len(right) > 1:
+                result.append({
+                    "article": key[0], "condition": key[1], "level": key[2],
+                    "mdb": " / ".join(str(r.value) for r in left),
+                    "pdm": " / ".join(str(r.value) for r in right),
+                    "difference": "Duplicate identity",
+                    "status": "Duplicate",
+                })
+                continue
+            mdb_value = left[0].value if left else None
+            pdm_value = right[0].value if right else None
+            if not left:
+                status, difference = "New", pdm_value
+            elif not right:
+                status, difference = "Missing in PDM", -float(mdb_value or 0)
+            else:
+                difference = float(pdm_value or 0) - float(mdb_value or 0)
+                status = "Unchanged" if abs(difference) < 0.000001 else "Changed"
+            result.append({
+                "article": key[0], "condition": key[1], "level": key[2],
+                "mdb": "" if mdb_value is None else str(mdb_value),
+                "pdm": "" if pdm_value is None else str(pdm_value),
+                "difference": "" if difference is None else str(difference),
+                "status": status,
+            })
+        return result
+
     @staticmethod
     def _compare_domain(
         report: ParityReport,
