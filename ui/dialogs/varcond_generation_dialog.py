@@ -131,6 +131,7 @@ class VarCondGenerationPanel(QWidget):
         # Use the shared workflow toolbar shell; this panel contributes controls only.
         self.controls_widget = SharedToolbar(self)
         controls = self.controls_widget.controls_layout
+        controls.setSpacing(4)
         self._filter = QLineEdit(self.controls_widget)
         self._filter.setPlaceholderText("Article code... (* = any, ? or _ = one)")
         self._filter.setToolTip(
@@ -165,7 +166,7 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         self._actions_combo.activated.connect(self._on_actions_activated)
         self._actions_combo.view().setMinimumWidth(190)
-        self._actions_combo.setMaximumWidth(135)
+        self._actions_combo.setFixedWidth(125)
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         controls.addWidget(self._actions_combo)
 
@@ -186,7 +187,7 @@ class VarCondGenerationPanel(QWidget):
         self._compute_combo.addItem("Compute", None)
         self._compute_combo.addItem("Compute Selected", "selected")
         self._compute_combo.addItem("Compute All", "all")
-        self._compute_combo.setMaximumWidth(145)
+        self._compute_combo.setFixedWidth(135)
         self._compute_combo.setToolTip("Compute the selected price relation or all relations currently listed.")
         self._compute_combo.activated.connect(self._on_compute_action_activated)
         controls.addWidget(self._compute_combo)
