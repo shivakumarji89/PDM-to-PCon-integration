@@ -60,7 +60,7 @@ class PriceListTargetDialog(QDialog):
         layout.addWidget(QLabel(
             f"Prices computed for {_day(comp_date) if comp_date else 'an unknown date'}. "
             "Select one existing list per currency, or choose Create new price list. "
-            "New lists are created only after you approve the export preview. Existing lists are never changed or deleted.",
+            "New lists are created only after you approve the export preview. Review which previous list will end; choose Do not change to keep current dates.",
             self))
         grid = QGridLayout()
         layout.addLayout(grid)
@@ -112,6 +112,35 @@ class PriceListTargetDialog(QDialog):
             self._selection_changed(ccy)
         self._revalidate()
 
+    def validity_predecessors(self) -> dict[str, str]:
+        """Selected predecessor id per currency; empty means no date change."""
+        return {ccy: str(combo.currentData() or "") for ccy, combo in self.predecessors.items()}
+
+    def _list_end(self, row: dict[str, Any]) -> str:
+        from services.price_list_targets import normalize_mdb_date, DATE_MAX
+        return normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
+
+    def _suggested_predecessors(self, ccy: str) -> list[dict[str, Any]]:
+        from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
+        linked = [r for r in self._lists if str(r.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy and str(r.get("com_PriceListID")) in self._linked]
+        if not linked:
+            return []
+        source = max(linked, key=lambda r: (normalize_mdb_date(r.get("com_PriceValidTo"), DATE_MAX), normalize_mdb_date(r.get("com_PriceValidFrom"), DATE_MIN), str(r.get("com_PriceListID") or "")))
+        source_regions = {str(link.get("com_DistributionRegionID")) for link in self._region_links if str(link.get("com_PriceListID")) == str(source.get("com_PriceListID"))}
+        if not source_regions:
+            return []
+        result = []
+        for row in self._lists:
+            if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                continue
+            start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
+            end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
+            if not (start < self._comp <= end):
+                continue
+            regions = {str(link.get("com_DistributionRegionID")) for link in self._region_links if str(link.get("com_PriceListID")) == str(row.get("com_PriceListID"))}
+            if regions == source_regions:
+                result.append(row)
+        return sorted(result, key=lambda r: str(r.get("com_PriceListID")))
     def names(self) -> dict[str, str]:
         result: dict[str, str] = {}
         for ccy in self._currencies:
