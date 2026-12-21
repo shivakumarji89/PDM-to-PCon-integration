@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import QTimer, QThreadPool
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
@@ -231,6 +231,19 @@ class MaintenanceComparisonPage(BasePage):
                 action.setChecked(checked and item_list is price_list)
         self._update_price_list_button()
         self.refresh_readiness()
+        # QMenu normally closes after every QAction activation. Reopen it on
+        # the next event-loop turn so multiple currency baselines can be ticked
+        # without repeatedly opening the dropdown.
+        QTimer.singleShot(0, self._show_price_list_menu)
+
+    def _show_price_list_menu(self) -> None:
+        if not self._price_list_button.isVisible():
+            return
+        self._price_list_menu.popup(
+            self._price_list_button.mapToGlobal(
+                self._price_list_button.rect().bottomLeft()
+            )
+        )
 
     def _update_price_list_button(self) -> None:
         selected = [
