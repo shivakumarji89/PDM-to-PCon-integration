@@ -30,6 +30,10 @@ QCalendarWidget QToolButton {
 QCalendarWidget QToolButton:hover {
     background: #f1f4f7;
 }
+QCalendarWidget QToolButton#qt_calendar_monthbutton::menu-indicator {
+    image: none;
+    width: 0px;
+}
 QCalendarWidget QSpinBox {
     color: #202833;
     background: #ffffff;
@@ -87,6 +91,8 @@ def _configure_calendar(calendar: QCalendarWidget) -> QCalendarWidget:
     # Keep the month visible as a label; navigation is only through arrows.
     month_button = calendar.findChild(QToolButton, "qt_calendar_monthbutton")
     if month_button is not None:
+        month_button.setMenu(None)
+        month_button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
         month_button.setEnabled(False)
         month_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     return calendar
