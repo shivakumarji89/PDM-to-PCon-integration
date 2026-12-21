@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QDateEdit,
+
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
 from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
