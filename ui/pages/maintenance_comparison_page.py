@@ -168,11 +168,10 @@ class MaintenanceComparisonPage(BasePage):
 
     def _computed_groups_for_list(self, snapshot, price_list) -> list:
         currency = str(getattr(price_list, "currency", "") or "").strip().upper()
-        return [
-            group for group in self._computed_groups(snapshot, currency)
-            if str(group.date_from or "") == str(getattr(price_list, "date_from", "") or "")
-            and str(group.date_to or "") == str(getattr(price_list, "date_to", "") or "")
-        ]
+        # The current Pricing run's validity dates are not required to match
+        # the MDB baseline list's dates. Compare the latest computed records
+        # for the selected currency, using the MDB list only as the baseline.
+        return self._computed_groups(snapshot, currency)
 
     def _rebuild_price_list_menu(self) -> None:
         previous = {
