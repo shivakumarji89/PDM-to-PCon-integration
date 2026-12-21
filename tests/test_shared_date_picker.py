@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QDate
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from ui.components.date_picker import SharedDateEdit, create_shared_calendar
 
@@ -24,6 +24,9 @@ def test_shared_date_edit_uses_compact_calendar_and_preserves_value():
     assert calendar.verticalHeaderFormat().name == "NoVerticalHeader"
     assert calendar.horizontalHeaderFormat().name == "SingleLetterDayNames"
     assert calendar.selectedDate() == selected
+    month_button = calendar.findChild(QToolButton, "qt_calendar_monthbutton")
+    assert month_button is not None
+    assert not month_button.isEnabled()
     assert edit.displayFormat() == "yyyy-MM-dd"
     edit.close()
 
@@ -35,4 +38,6 @@ def test_shared_calendar_factory_applies_same_navigation_style():
     assert calendar.selectedDate() == selected
     assert calendar.isNavigationBarVisible()
     assert calendar.verticalHeaderFormat().name == "NoVerticalHeader"
+    month_button = calendar.findChild(QToolButton, "qt_calendar_monthbutton")
+    assert month_button is not None and not month_button.isEnabled()
     calendar.close()
