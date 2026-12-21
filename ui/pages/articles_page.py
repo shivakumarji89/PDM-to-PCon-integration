@@ -260,17 +260,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._base_len_spin.setFixedWidth(60)
         self._base_len_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._base_len_spin.setToolTip(
-            "Enter a base length from 0 to 999, then click Apply. "
-            "The value applies to checked rows and selected rows."
+            "Enter a base length from 0 to 999 and press Enter. "
+            "The value applies to checked and/or selected article rows."
         )
+        self._base_len_spin.returnPressed.connect(self._on_apply_base_length)
         layout.addWidget(base_label)
         layout.addWidget(self._base_len_spin)
-
-        self._apply_len_btn = QPushButton("Apply", box)
-        self._apply_len_btn.setFixedWidth(52)
-        self._apply_len_btn.setToolTip("Apply the entered base length to checked and/or selected article rows.")
-        self._apply_len_btn.clicked.connect(self._on_apply_base_length)
-        layout.addWidget(self._apply_len_btn)
 
         self._components_btn = QPushButton("Filter Components", box)
         self._components_btn.setToolTip(
@@ -604,7 +599,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._kpi_row.setVisible(on and getattr(self.window(), "_active_module", None) != WorkbenchModule.MAINTENANCE)
         body, top = self._body_layout, self._top_layout
         toolbar = self._toolbar_box
-        buttons = ((self._apply_len_btn, "secondary"),)
+        buttons = ()
         if on:
             # In Maintenance the source toolbar should sit directly above the
             # table workspace; the default section gap leaves an unnecessary
@@ -742,7 +737,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         base_label = loose[loose.index(self._base_len_spin) - 1]
         group_defs = (
             [self._search],
-            [base_label, self._base_len_spin, self._apply_len_btn],
+            [base_label, self._base_len_spin],
             [self._components_btn, self._view_combo],
         )
         self._toolbar_groups = []
@@ -1201,7 +1196,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_apply_len_btn", "_components_btn", "_base_len_spin",
+                "_components_btn", "_base_len_spin",
                 "_table",
             )
         ]
