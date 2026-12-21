@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QDate
 
-from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.dropdown import DropdownSelector as QComboBox, SplitDropdownButton
 from core.engines.filtering import text_match
 from core.activity.models import ActivityType, LogLevel
 from core.progress import ProgressReporter
@@ -304,13 +304,11 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         calendar_action = QWidgetAction(self._date_calendar_menu)
         calendar_action.setDefaultWidget(self._date_calendar)
         self._date_calendar_menu.addAction(calendar_action)
-        self._date_calendar_button = QToolButton(box)
-        self._date_calendar_button.setText("▾")
-        self._date_calendar_button.setToolTip("Choose effective date")
-        self._date_calendar_button.setProperty("toolbarControlHeightExempt", True)
-        self._date_calendar_button.setFixedSize(28, self._date.sizeHint().height())
-        self._date_calendar_button.setMenu(self._date_calendar_menu)
-        self._date_calendar_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._date_calendar_button = SplitDropdownButton(
+            "", box, menu=self._date_calendar_menu,
+            tooltip="Choose effective date", object_name="pricingEffectiveDateDropdown",
+        )
+        self._date_calendar_button.adjustSize()
         controls.addWidget(self._date_calendar_button)
 
         box.add_divider()
