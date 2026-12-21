@@ -82,8 +82,6 @@ class SharedDateEdit(QDateEdit):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.setCalendarPopup(True)
-        self.setDisplayFormat("dd-MMM-yyyy")
-        self.setDate(QDate.currentDate())
 
     def calendarWidget(self) -> QCalendarWidget:
         calendar = super().calendarWidget()
