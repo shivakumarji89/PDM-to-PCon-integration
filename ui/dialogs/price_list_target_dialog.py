@@ -76,7 +76,8 @@ class PriceListTargetDialog(QDialog):
             selector.addItem(self._CREATE_NEW, userData=None)
             currency_lists = sorted(
                 (item for item in self._lists
-                 if str(item.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy),
+                 if str(item.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy
+                 and label_key(str(item.get("com_PriceListLabel") or "")) != label_key("NOPRICE")),
                 key=lambda item: (str(item.get("com_PriceListLabel") or "").casefold(),
                                   str(item.get("com_PriceListID") or "")),
             )
@@ -194,25 +195,24 @@ class PriceListTargetDialog(QDialog):
         return "No clear predecessor found. Existing dates will stay unchanged."
 
     def _predecessor_choices(self, ccy: str) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
-        """Return valid predecessors and visible, disabled same-currency alternatives."""
+        """List linked same-currency price lists with an open-ended validity end."""
         from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
         eligible = []
         unavailable = []
-        previous_day = self._previous_day()
         for row in self._lists:
             if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                continue
+            if label_key(str(row.get("com_PriceListLabel") or "")) == label_key("NOPRICE"):
                 continue
             pid = str(row.get("com_PriceListID"))
             if pid not in self._linked:
                 continue
+            end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MIN)
+            if end != DATE_MAX:
+                continue
             start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
-            end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
-            if start == self._comp:
-                unavailable.append((row, f"starts {_day(start)}; cannot end"))
-            elif start > self._comp:
-                unavailable.append((row, f"starts after {_day(self._comp)}"))
-            elif end < previous_day:
-                unavailable.append((row, f"already ended {_day(end)}"))
+            if start >= self._comp:
+                unavailable.append((row, f"starts {_day(start)}; cannot end before it"))
             else:
                 eligible.append(row)
         key = lambda row: (
