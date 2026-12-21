@@ -165,7 +165,7 @@ class VarCondGenerationPanel(QWidget):
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         self._actions_combo.activated.connect(self._on_actions_activated)
         self._actions_combo.view().setMinimumWidth(190)
-        self._actions_combo.setMaximumWidth(150)
+        self._actions_combo.setMaximumWidth(135)
         self._actions_combo.setToolTip("Choose a Pricing Relation action.")
         controls.addWidget(self._actions_combo)
 
@@ -186,7 +186,7 @@ class VarCondGenerationPanel(QWidget):
         self._compute_combo.addItem("Compute", None)
         self._compute_combo.addItem("Compute Selected", "selected")
         self._compute_combo.addItem("Compute All", "all")
-        self._compute_combo.setMaximumWidth(160)
+        self._compute_combo.setMaximumWidth(145)
         self._compute_combo.setToolTip("Compute the selected price relation or all relations currently listed.")
         self._compute_combo.activated.connect(self._on_compute_action_activated)
         controls.addWidget(self._compute_combo)
