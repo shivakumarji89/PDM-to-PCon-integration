@@ -289,11 +289,27 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         controls.addWidget(QLabel("Effective date:", box))
         self._date = QDateEdit(box)
         self._date.setDisplayFormat("dd-MMM-yyyy")
-        # One native date editor and one calendar popup; avoid the duplicate
-        # standalone calendar-menu button that previously appeared beside it.
-        self._date.setCalendarPopup(True)
+        # Use an explicit calendar button. The native QDateEdit popup arrow can
+        # be swallowed by the shared toolbar styling on some Windows themes.
+        self._date.setCalendarPopup(False)
         self._date.setDate(QDate.currentDate())
         controls.addWidget(self._date)
+
+        self._date_calendar = QCalendarWidget(box)
+        self._date_calendar.setSelectedDate(self._date.date())
+        self._date_calendar.clicked.connect(self._date.setDate)
+        self._date.dateChanged.connect(self._date_calendar.setSelectedDate)
+        self._date_calendar_menu = QMenu(self)
+        calendar_action = QWidgetAction(self._date_calendar_menu)
+        calendar_action.setDefaultWidget(self._date_calendar)
+        self._date_calendar_menu.addAction(calendar_action)
+        self._date_calendar_button = QToolButton(box)
+        self._date_calendar_button.setText("▾")
+        self._date_calendar_button.setToolTip("Choose effective date")
+        self._date_calendar_button.setFixedHeight(self._date.height())
+        self._date_calendar_button.setMenu(self._date_calendar_menu)
+        self._date_calendar_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        controls.addWidget(self._date_calendar_button)
 
         box.add_divider()
 
