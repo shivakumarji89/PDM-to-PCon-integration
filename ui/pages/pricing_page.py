@@ -434,13 +434,19 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         d = self._date.date()
         sel = self._currency.currentText()
         snapshot = self._context.active_snapshot
+        # MDB view computes against the PDM snapshot, so resolve its program
+        # from that same source rather than the read-only MDB import snapshot.
+        program_snapshot = (
+            getattr(self._context.real, "pdm_snapshot", None)
+            if self.is_mdb_view() else snapshot
+        ) or snapshot
         return PriceParams(
             currency="" if sel == "All" else sel,
             mydate=d.toString("dd-MMM-yyyy"),
             site_id=self._site.value(),
             valid_from=d.toString("yyyy-MM-dd"),
             valid_to="",
-            program_code=self._program_code(snapshot),
+            program_code=self._program_code(program_snapshot),
         )
 
     def _on_compute(self) -> None:
