@@ -162,16 +162,14 @@ class MaintenanceComparisonPage(BasePage):
             row.addWidget(val, 1)
             summary_layout.addLayout(row)
             return val
-        self._total_metric = summary_row("Total price lines", "—")
-        self._changed_metric = summary_row("Changed prices", "—", "#D97706")
         summary_layout.addWidget(QLabel("Comparison breakdown", self._summary_card))
         chart_row = QHBoxLayout()
         chart_row.setSpacing(12)
         self._status_donut = _StatusDonut(self._summary_card)
         chart_row.addWidget(self._status_donut, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._breakdown_label = QLabel("New · Missing · Changed · Unchanged · Duplicates", self._summary_card)
+        self._breakdown_label = QLabel("Total price lines: —", self._summary_card)
         self._breakdown_label.setWordWrap(True)
-        self._breakdown_label.setStyleSheet("color: #465363; background: transparent; font-weight: 600; line-height: 1.25;")
+        self._breakdown_label.setStyleSheet("color: #465363; background: transparent; font-weight: 600;")
         chart_row.addWidget(self._breakdown_label, 1)
         summary_layout.addLayout(chart_row)
         self._price_result = QLabel("Run a comparison to see whether matched prices changed.", self._summary_card)
@@ -464,13 +462,12 @@ class MaintenanceComparisonPage(BasePage):
         has_price_changes = counts["Changed"] > 0
         change_label = "YES" if has_price_changes else "NO"
         currencies = ", ".join(self._comparison_currencies)
-        self._total_metric.setText(f"{len(rows):,}")
-        self._changed_metric.setText(f"{counts['Changed']:,}")
         self._status_donut.set_counts(counts)
         self._breakdown_label.setText(
+            f"<b>Total price lines:</b> {len(rows):,}<br>"
+            f"<b>Changed prices:</b> {counts['Changed']:,}<br>"
             f"<b>New:</b> {counts['New']:,}<br>"
             f"<b>Missing:</b> {counts['Missing in PDM']:,}<br>"
-            f"<b>Changed:</b> {counts['Changed']:,}<br>"
             f"<b>Unchanged:</b> {counts['Unchanged']:,}<br>"
             f"<b>Duplicates:</b> {counts['Duplicate']:,}<br>"
             f"<b>Net line change:</b> {net_new:+,}"
