@@ -25,17 +25,16 @@ from services.price_list_targets import ListTargetPlan, label_key, resolve_targe
 
 
 def describe_plan(plan: ListTargetPlan) -> str:
-    """One-line status shown next to a name (also used by tests)."""
+    """Compact status shown below each currency selector."""
     if plan.errors:
-        return "BLOCKED: " + " ".join(plan.errors)
-    window = f"{_day(plan.date_from)} to {_day(plan.date_to)}"
+        return "Cannot use this list: " + " ".join(plan.errors)
+    window = f"{_day(plan.date_from)} – {_day(plan.date_to)}"
     if plan.action == "reuse":
-        text = f"Reuse existing list id {plan.list_id}, valid {window}"
-        text += ", region-linked" if plan.linked else ", NOT region-linked"
-    else:
-        text = f"Create new {plan.currency} list, valid {window}"
-    if plan.warnings:
-        text += "\n" + "\n".join(plan.warnings)
+        return f"Using existing list · {window}"
+    warnings = [warning for warning in plan.warnings if "overlap" in warning.casefold()]
+    text = f"New list · {window}"
+    if warnings:
+        text += "\nOverlapping lists: " + "; ".join(warnings)
     return text
 
 
@@ -60,11 +59,12 @@ class PriceListTargetDialog(QDialog):
         self._region_links = list(region_links)
         self._currencies = list(currencies)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
-            f"Prices computed for {_day(comp_date) if comp_date else 'an unknown date'}. "
-            "Select one existing list per currency, or choose Create new price list. "
-            "New lists are created only after you approve the export preview. Review which previous list will end; choose Do not change to keep current dates.",
-            self))
+        intro = QLabel(
+            f"Computed: {_day(comp_date) if comp_date else 'unknown date'}. "
+            "Choose a price list for each currency. New lists require export approval.",
+            self)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
         grid = QGridLayout()
         layout.addLayout(grid)
         self.selectors: dict[str, QComboBox] = {}
@@ -84,8 +84,8 @@ class PriceListTargetDialog(QDialog):
             for item in currency_lists:
                 label = str(item.get("com_PriceListLabel") or "").strip()
                 pid = item.get("com_PriceListID")
-                linked = " · region-linked" if str(pid) in self._linked else ""
-                selector.addItem(f"{label} (ID {pid}){linked}", userData=label)
+                linked = " · linked" if str(pid) in self._linked else ""
+                selector.addItem(f"{label}{linked}", userData=label)
             grid.addWidget(selector, row, 1)
             edit = QLineEdit(names.get(ccy, ""), self)
             edit.setPlaceholderText(f"{'EURO' if ccy == 'EUR' else ccy}_YYYY")
@@ -94,20 +94,15 @@ class PriceListTargetDialog(QDialog):
             label = QLabel("", self)
             label.setWordWrap(True)
             grid.addWidget(label, row + len(self._currencies), 0, 1, 3)
-            predecessor_label = QLabel("Previous list to end:", self)
+            predecessor_label = QLabel(f"{ccy} previous list:", self)
             predecessor = QComboBox(self)
             predecessor.addItem("Do not change an existing list", userData="")
             candidates = self._suggested_predecessors(ccy)
             for old in candidates:
                 pid = old.get("com_PriceListID")
                 proposed_end = self._previous_day()
-                region_ids = sorted({str(link.get("com_DistributionRegionID"))
-                                     for link in self._region_links
-                                     if str(link.get("com_PriceListID")) == str(pid)})
-                region_text = ", ".join(region_ids) if region_ids else "no region links"
                 predecessor.addItem(
-                    f"{old.get('com_PriceListLabel')} (ID {pid}) · {region_text} · "
-                    f"{_day(self._list_end(old))} → {_day(proposed_end)}",
+                    f"{old.get('com_PriceListLabel')} · ends {_day(proposed_end)}",
                     userData=str(pid))
             if len(candidates) == 1:
                 predecessor.setCurrentIndex(1)
