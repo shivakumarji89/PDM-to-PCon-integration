@@ -157,6 +157,7 @@ class PriceMdbExportService(BaseService):
 
     def export(self, snapshot: Snapshot, mdb_path: str | Path, dry_run: bool = False,
                list_targets: dict[str, str] | None = None,
+               validity_predecessors: dict[str, str] | None = None,
                expected_plan: str | None = None,
                require_program: bool = False,
                progress: Callable[[str], None] | None = None) -> dict[str, Any]:
@@ -1022,6 +1023,15 @@ class PriceMdbExportService(BaseService):
                         }
                         if old_regions == new_regions:
                             candidates.append((old, old_start, old_end))
+                    requested = (validity_predecessors or {}).get(ccy)
+                    if validity_predecessors is not None and not requested:
+                        continue
+                    if validity_predecessors is not None:
+                        selected = [entry for entry in candidates if str(entry[0].get("com_PriceListID")) == str(requested)]
+                        if len(selected) != 1:
+                            blocking_errors.append(f"{ccy}: selected predecessor id {requested} is not a valid same-currency, same-region list covering {comp_date}. No dates were changed.")
+                            continue
+                        candidates = selected
                     if len(candidates) > 1:
                         ids = ", ".join(str(row.get("com_PriceListID")) for row, _, _ in candidates)
                         blocking_errors.append(
@@ -1131,7 +1141,7 @@ class PriceMdbExportService(BaseService):
         report["blocked_rows"] = blocked_detail
         report["export_allowed"] = not blocking_errors
         report["plan_digest"] = hashlib.sha256(json.dumps(
-            {"ops": ops, "lists": report["list_plan"], "validity_adjustments": validity_adjustments,
+            {"ops": ops, "lists": report["list_plan"], "validity_predecessors": validity_predecessors, "validity_adjustments": validity_adjustments,
              "texts": text_plan},
             sort_keys=True, default=str).encode()).hexdigest()
 
