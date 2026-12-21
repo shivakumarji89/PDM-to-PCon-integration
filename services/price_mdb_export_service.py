@@ -41,6 +41,7 @@ _GLOBAL_LEVEL = "X"
 _IDENTITY_COLUMNS = {
     "tCOMd_Text": "com_TextID", "tCOMd_PriceList2": "com_PriceListID",
     "tCOMd_Price": "com_PriceID", "tCOMd_GlobalPrice": "com_GlobalPriceID",
+    "tCOMd_DistributionRegionPriceList": "com_DistributionRegionPriceListID",
 }
 
 
@@ -1019,7 +1020,8 @@ class PriceMdbExportService(BaseService):
         t_mark = stage_done("plan", t_mark)
         report = {
             "mdb_path": str(mdb), "inserted_prices": 0, "inserted_global_prices": 0,
-            "inserted_price_lists": 0, "updated_prices": 0, "updated_global_prices": 0,
+            "inserted_price_lists": 0, "inserted_distribution_region_links": 0,
+            "updated_prices": 0, "updated_global_prices": 0,
             "skipped_existing": skipped_existing, "skipped_unmapped": skipped_unmapped,
             "skipped_ambiguous": skipped_ambiguous, "skipped_zero_price": skipped_zero,
             "skipped_text_blocked": blocked_rows, "skipped_no_base_price": skipped_no_base,
