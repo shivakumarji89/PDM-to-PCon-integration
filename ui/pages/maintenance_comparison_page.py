@@ -7,7 +7,7 @@ from PySide6.QtCore import QTimer, QThreadPool, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
-    QFrame, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
+    QFrame, QGroupBox, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget, QSizePolicy,
 )
 
@@ -92,20 +92,21 @@ class MaintenanceComparisonPage(BasePage):
         style_table(self._table)
         # Summary-only view: prevent the unused detail table header floating at (0, 0).
         self._table.hide()
-        self._table_card = DataCard(
-            "Price Comparison",
-            "Choose MDB baseline price lists and compare them with the latest Workbench computation.",
-            parent=self,
-        )
-        # Keep the comparison workspace intentionally compact instead of
-        # stretching a dashboard card across the full application width.
-        # One portrait comparison card: 400 px wide and approximately 600 px tall.
-        # All controls and results live inside this single card.
+        # Match Product workflow's Engineering Context section: the title is
+        # integrated into the top border using the shared QGroupBox styling.
+        self._table_card = QGroupBox("Price Comparison", self)
+        self._table_card.setObjectName("priceComparisonGroup")
         self._table_card.setFixedSize(400, 400)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        card_layout = QVBoxLayout(self._table_card)
+        card_layout.setContentsMargins(8, 8, 8, 8)
+        card_layout.setSpacing(8)
+        status_row = QHBoxLayout()
+        status_row.addStretch(1)
         self._header_status = QLabel("Not ready", self._table_card)
         self._header_status.setStyleSheet("color: #64748B; background: #F1F5F9; border-radius: 9px; padding: 3px 9px; font-weight: 600;")
-        self._table_card.add_header_action(self._header_status)
+        status_row.addWidget(self._header_status)
+        card_layout.addLayout(status_row)
         table_content = QWidget(self)
         table_content.setFixedWidth(368)
         table_layout = QVBoxLayout(table_content)
@@ -180,7 +181,7 @@ class MaintenanceComparisonPage(BasePage):
         summary_layout.addWidget(self._price_result)
         table_layout.addWidget(self._summary_card, 0, Qt.AlignmentFlag.AlignLeft)
         table_layout.addStretch(1)
-        self._table_card.set_content(table_content, 0)
+        card_layout.addWidget(table_content)
         self.add_content(self._table_card)
         # Keep this compact card anchored to the top-left of the workflow area;
         # do not let the expanding main workspace vertically centre it.
