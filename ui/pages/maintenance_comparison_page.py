@@ -102,7 +102,7 @@ class MaintenanceComparisonPage(BasePage):
         card_layout.setContentsMargins(8, 8, 8, 8)
         card_layout.setSpacing(8)
         table_content = QWidget(self)
-        table_content.setFixedWidth(318)
+        table_content.setFixedWidth(334)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(10)
@@ -141,7 +141,7 @@ class MaintenanceComparisonPage(BasePage):
         # Native Workbench information-card layout with restrained status colours.
         self._summary_card = QWidget(table_content)
         self._summary_card.setObjectName("priceComparisonSummaryContent")
-        self._summary_card.setFixedWidth(318)
+        self._summary_card.setFixedWidth(334)
         summary_layout = QVBoxLayout(self._summary_card)
         summary_layout.setContentsMargins(2, 4, 2, 4)
         summary_layout.setSpacing(8)
