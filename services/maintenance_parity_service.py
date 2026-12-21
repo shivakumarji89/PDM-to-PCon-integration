@@ -209,7 +209,9 @@ class MaintenanceParityService:
             # than silently overwriting one price with another.
             if len(left) > 1 or len(right) > 1:
                 result.append({
-                    "article": key[0], "condition": key[1], "level": key[2],
+                    "article": (left or right)[0].article_code,
+                    "condition": (left or right)[0].variant_condition,
+                    "level": (left or right)[0].level,
                     "mdb": " / ".join(str(r.value) for r in left),
                     "pdm": " / ".join(str(r.value) for r in right),
                     "difference": "Duplicate identity",
@@ -226,7 +228,9 @@ class MaintenanceParityService:
                 difference = float(pdm_value or 0) - float(mdb_value or 0)
                 status = "Unchanged" if abs(difference) < 0.000001 else "Changed"
             result.append({
-                "article": key[0], "condition": key[1], "level": key[2],
+                "article": (left or right)[0].article_code,
+                "condition": (left or right)[0].variant_condition,
+                "level": (left or right)[0].level,
                 "mdb": "" if mdb_value is None else str(mdb_value),
                 "pdm": "" if pdm_value is None else str(pdm_value),
                 "difference": "" if difference is None else str(difference),
