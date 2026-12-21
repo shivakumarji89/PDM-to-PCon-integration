@@ -96,7 +96,7 @@ class MaintenanceComparisonPage(BasePage):
         # integrated into the top border using the shared QGroupBox styling.
         self._table_card = QGroupBox("Price Comparison", self)
         self._table_card.setObjectName("priceComparisonGroup")
-        self._table_card.setFixedSize(400, 400)
+        self._table_card.setFixedWidth(400)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         card_layout = QVBoxLayout(self._table_card)
         card_layout.setContentsMargins(8, 8, 8, 8)
@@ -106,7 +106,7 @@ class MaintenanceComparisonPage(BasePage):
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(10)
-        table_content.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        table_content.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         table_toolbar = QVBoxLayout()
         table_toolbar.setSpacing(6)
         baseline_row = QHBoxLayout()
@@ -171,7 +171,6 @@ class MaintenanceComparisonPage(BasePage):
         self._price_result.setStyleSheet("color: #263342; background: transparent; font-weight: 600; border-top: 1px solid #E4E8ED; padding-top: 8px;")
         summary_layout.addWidget(self._price_result)
         table_layout.addWidget(self._summary_card, 0, Qt.AlignmentFlag.AlignLeft)
-        table_layout.addStretch(1)
         card_layout.addWidget(table_content)
         self.add_content(self._table_card)
         # Keep this compact card anchored to the top-left of the workflow area;
@@ -180,7 +179,18 @@ class MaintenanceComparisonPage(BasePage):
             self._table_card,
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
         )
+        self._fit_card_to_content()
         self.refresh()
+
+    def _fit_card_to_content(self) -> None:
+        """Resize the outer group box to its current content, retaining 400 px width."""
+        self._summary_card.adjustSize()
+        self._summary_card.updateGeometry()
+        self._summary_card.parentWidget().adjustSize()
+        layout = self._table_card.layout()
+        layout.activate()
+        self._table_card.setFixedHeight(layout.sizeHint().height() + 8)
+        self._table_card.updateGeometry()
 
     @staticmethod
     def _make_metric(label: str, value: str, parent: QWidget) -> QFrame:
@@ -424,6 +434,7 @@ class MaintenanceComparisonPage(BasePage):
         self._breakdown_label.setText("Comparing selected price lists…")
         self._price_result.setText("Checking matched price lines for increases and decreases.")
         self._table.setRowCount(0)
+        self._fit_card_to_content()
         self._sync_presentation()
 
         self._comparison_currencies = tuple(selections)
@@ -478,6 +489,7 @@ class MaintenanceComparisonPage(BasePage):
         self._table_card.set_subtitle(f"{currencies} baseline comparison")
         self._table.setRowCount(0)
         self.refresh_readiness()
+        self._fit_card_to_content()
         self._sync_presentation()
 
     def _on_failed(self, message: str) -> None:
@@ -485,6 +497,7 @@ class MaintenanceComparisonPage(BasePage):
         self._progress.hide()
         self.refresh_readiness()
         self._status.setText(f"Price comparison failed: {message}")
+        self._fit_card_to_content()
         self._sync_presentation()
 
     def _sync_presentation(self) -> None:
