@@ -233,6 +233,9 @@ def test_pricing_cancel_after_base_query_preserves_complete_snapshot(monkeypatch
         return []
 
     repo.fetch_item_base_prices.side_effect = cancel_after_base_query
+    repo.fetch_item_notes.return_value = [
+        SimpleNamespace(Item="A", Notes="1"), SimpleNamespace(Item="B", Notes="1")
+    ]
     monkeypatch.setattr("services.pricing_service.PDMRepository", lambda context: repo)
     service = PricingService(SimpleNamespace(active_snapshot=snapshot))
     monkeypatch.setattr(service, "_price_plan", lambda s: (["A", "B"], set()))
@@ -244,7 +247,7 @@ def test_pricing_cancel_after_base_query_preserves_complete_snapshot(monkeypatch
     assert snapshot.price_records is previous
     assert batches == []
     repo.fetch_article_option_increment_prices.assert_not_called()
-    repo.get_connection.return_value.close.assert_called_once()
+    repo.get_connection.return_value.close.assert_called()
 
 
 def test_family_cancel_in_second_stage_keeps_previous_snapshot(monkeypatch):

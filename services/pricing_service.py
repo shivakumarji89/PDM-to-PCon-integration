@@ -30,6 +30,7 @@ from core.errors import PDMQueryError
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
 from repositories.pdm_repository import GlobalOptionPriceRow, PDMRepository
+from services.article_identity import ArticleIdentityReport, build_report
 from services.base_service import BaseService
 from services.pricing_program import validate_pricing_program
 from services.varcond_service import VarCondService
@@ -102,6 +103,9 @@ class PriceComputeResult:
     records: list[PriceRecord] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     unresolved: list[str] = field(default_factory=list)
+    # Article-only diagnostics: PDM Item.Notes identity per full item + reasons.
+    identity_report: ArticleIdentityReport | None = None
+    unresolved_reasons: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -237,6 +241,11 @@ class PricingService(BaseService):
         checkpoint()
         conn = repo.get_connection()
         try:
+            items, prefix_by_item, report = self._resolve_article_plan(
+                repo, conn, items, super_codes, prefix_by_item
+            )
+            result.identity_report = report
+            self._note_unresolved(result, unresolved, report)
             for cur in currencies:
                 checkpoint()
                 cparams = replace(params, currency=cur, program_code=program_code)
@@ -272,6 +281,8 @@ class PricingService(BaseService):
                 records, unres = self.build_records(
                     base_rows, inc_rows, super_codes, prefix_by_item, cparams
                 )
+                unres = unres + self._missing_base_items(items, super_codes, base_rows, unres)
+                self._annotate_report(report, super_codes, base_rows, inc_rows, records, cur)
                 all_records.extend(records)
                 unresolved.extend(unres)
             self._attach_product_codes(all_records, repo, conn, params.site_id)
@@ -322,6 +333,26 @@ class PricingService(BaseService):
         prefix_by_item = self._prefix_by_item(snapshot)
         currencies = self.target_currencies(snapshot, params)
         program_code = self._resolve_program(params, snapshot)
+        unresolved: list[str] = []
+
+        # Same authoritative article resolver as compute(): PDM Item.Notes decide the
+        # base article. A short-lived connection; workers open their own afterwards.
+        _id_repo = PDMRepository(self.context)
+        checkpoint()
+        if any(i not in super_codes for i in items):
+            _id_conn = _id_repo.get_connection()
+            try:
+                items, prefix_by_item, report = self._resolve_article_plan(
+                    _id_repo, _id_conn, items, super_codes, prefix_by_item
+                )
+            finally:
+                _id_conn.close()
+        else:  # global-only run: no article identities, no extra connection
+            items, prefix_by_item, report = self._resolve_article_plan(
+                _id_repo, None, items, super_codes, prefix_by_item
+            )
+        result.identity_report = report
+        self._note_unresolved(result, unresolved, report)
 
         product_by_item = {
             a.code: str(a.product_id)
@@ -336,7 +367,6 @@ class PricingService(BaseService):
         products_seen: set[str] = set()
 
         all_records: list[PriceRecord] = []
-        unresolved: list[str] = []
         n = len(items)
         step = max(1, batch_size)
         ncur = max(1, len(currencies))
@@ -439,14 +469,18 @@ class PricingService(BaseService):
                         inc_rows = article_inc_by_item.get(str(item), [])
                     checkpoint()
                     base_row = base_by_item.get(str(item))
+                    base_list = [base_row] if base_row is not None else []
                     records, unres = self.build_records(
-                        [base_row] if base_row is not None else [],
+                        base_list,
                         inc_rows,
                         super_codes,
                         prefix_by_item,
                         cparams,
                     )
-                    completed.append((item, records, unres))
+                    unres = unres + self._missing_base_items(
+                        [item], super_codes, base_list, unres
+                    )
+                    completed.append((item, records, unres, base_list, inc_rows))
                 return start, completed
 
         for cur_index, cur in enumerate(currencies):
@@ -476,8 +510,9 @@ class PricingService(BaseService):
                     )
                     for start, completed in futures:
                         checkpoint()
-                        for offset, (item, records, unres) in enumerate(completed):
+                        for offset, (item, records, unres, b_rows, i_rows) in enumerate(completed):
                             item_no = start + offset + 1
+                            self._annotate_report(report, super_codes, b_rows, i_rows, records, cur)
                             all_records.extend(records)
                             unresolved.extend(unres)
 
@@ -539,6 +574,82 @@ class PricingService(BaseService):
                 True, f"Priced {n} items · {len(all_records)} records"
             )
         return result
+
+    # -- article identity (PDM Item.Notes authoritative; article branch only) ----------
+
+    _NOTES_CHUNK = 100
+
+    def _resolve_article_plan(
+        self, repo, conn, items: list[str], super_codes: set[str],
+        prefix_by_item: dict[str, str],
+    ) -> tuple[list[str], dict[str, str], ArticleIdentityReport]:
+        """Resolve every ARTICLE item's base article from PDM ``Item.Notes``.
+
+        Global/super items (``super_codes``) are left untouched. Returns the items still
+        to price (unresolved articles are dropped and reported, never guessed), a copy of
+        ``prefix_by_item`` overridden with the PDM-derived bases, and the diagnostics.
+        Shared by :meth:`compute` and :meth:`compute_streaming`."""
+        article_items = list(dict.fromkeys(i for i in items if i not in super_codes))
+        notes_by_item: dict[str, str | None] = {}
+        for start in range(0, len(article_items), self._NOTES_CHUNK):
+            checkpoint()
+            rows = repo.fetch_item_notes(article_items[start:start + self._NOTES_CHUNK], conn)
+            checkpoint()
+            for row in rows:
+                notes_by_item[str(row.Item)] = getattr(row, "Notes", None)
+        report = build_report(article_items, notes_by_item, prefix_by_item)
+        new_prefix = dict(prefix_by_item)
+        priced: list[str] = []
+        for item in items:
+            if item in super_codes:
+                priced.append(item)
+                continue
+            ident = report.identities[item]
+            if ident.resolved:
+                new_prefix[item] = ident.base_article
+                priced.append(item)
+        return priced, new_prefix, report
+
+    @staticmethod
+    def _note_unresolved(result: PriceComputeResult, unresolved: list[str],
+                         report: ArticleIdentityReport) -> None:
+        for ident in report.identities.values():
+            if not ident.resolved:
+                unresolved.append(ident.full_item)
+                result.unresolved_reasons[ident.full_item] = ident.reason
+        for line in report.conflicts:
+            result.warnings.append(f"Article identity differs from MDB: {line}")
+        if report.duplicates:
+            result.warnings.append(
+                f"{len(report.duplicates)} duplicate full item code(s) were priced once."
+            )
+
+    @staticmethod
+    def _missing_base_items(items, super_codes, base_rows, already: list[str]) -> list[str]:
+        """Article items PDM returned no price row for (previously dropped silently)."""
+        got = {str(r.Item) for r in base_rows if r is not None}
+        return [
+            i for i in items
+            if i not in super_codes and i not in got and i not in already
+        ]
+
+    @staticmethod
+    def _annotate_report(report, super_codes, base_rows, inc_rows, records, currency: str = "") -> None:
+        for row in base_rows:
+            ident = report.identities.get(str(row.Item))
+            if ident is not None and row.price not in (None, ""):
+                ident.base_price = float(row.price)
+        for row in inc_rows:
+            ident = report.identities.get(str(row.Item))
+            if ident is not None and getattr(row, "IncPrice", None) not in (None, ""):
+                code = str(getattr(row, "Code", getattr(row, "OrderCodeValue2", ""))).replace("#", "")
+                ident.increments.append((f"{currency} {row.OptionId}={code}".strip(), float(row.IncPrice)))
+        for rec in records:
+            if rec.is_global or rec.level != "B":
+                continue
+            ident = report.identities.get(rec.article_code + rec.variant_condition)
+            if ident is not None:
+                ident.final_identity = (rec.article_code, rec.variant_condition)
 
     @staticmethod
     def _resolve_program(params: PriceParams, snapshot: Snapshot) -> str:

@@ -54,6 +54,12 @@ def test_streaming_prices_batches_on_two_connections_and_keeps_item_order(monkey
             increment_connections.append(connection)
         return []
 
+    monkeypatch.setattr(
+        PDMRepository, "fetch_item_notes",
+        lambda self, codes, connection=None: [
+            SimpleNamespace(Item=c, Notes="3") for c in codes
+        ],
+    )
     monkeypatch.setattr(PDMRepository, "get_connection", get_connection)
     monkeypatch.setattr(PDMRepository, "fetch_item_base_prices", fetch_base)
     monkeypatch.setattr(

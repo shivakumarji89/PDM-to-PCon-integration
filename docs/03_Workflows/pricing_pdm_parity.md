@@ -660,3 +660,15 @@ export flow. First compare its output with the current workflow on the same
 input and classify option-condition differences (Fabric Type, Fabric Colour,
 Trim, Finish and other options). Only a demonstrated parity fix should then
 change the Maintenance workflow.
+
+## Article base identity from `Item.Notes` (21-Dec-2026)
+
+| | PDM (`UpdatePriceThread.execThread` -> `getArticlePrefixLength`) | Product Studio before | Now |
+|---|---|---|---|
+| Base length source | `Item.Notes` comma-token (last 1-2 digit token) | article-set `base_length` / overrides in the snapshot | `Item.Notes` (`services/article_identity.py`), fetched per full item in both `compute` and `compute_streaming` |
+| Missing/invalid/zero Notes | category fallback / whole item | silently used the snapshot length | item **unresolved** with a reason (`PriceComputeResult.unresolved_reasons`); no record, nothing guessed |
+| Prefix >= item length | whole item used (BR-CFG-052) | n/a | whole item is the base, suffix empty |
+| Item absent from PDM | n/a | silently dropped | reported unresolved ("item not found in PDM") |
+| MDB base differs from PDM base | n/a | invisible | warning + `identity_report.conflicts`; MDB inventory itself is never rewritten |
+
+Scope: article items only. Global/super items (`super_codes`) skip this path entirely; `fetch_item_base_prices` still receives the full item code. Diagnostics per item live in `PriceComputeResult.identity_report` (`ArticleIdentityReport.summary()`).
