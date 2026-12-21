@@ -404,7 +404,10 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             )
 
     def _lockable_widgets(self) -> list:
-        return [getattr(self, "_compute_btn", None)]
+        # Unlike the other Maintenance source pages, Pricing is intentionally
+        # actionable in MDB mode: it computes against the imported article
+        # inventory and exports only price tables back to that same MDB.
+        return []
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
         # Reload from the snapshot whenever the page is shown, matching every
