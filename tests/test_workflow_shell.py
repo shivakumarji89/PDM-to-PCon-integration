@@ -219,14 +219,14 @@ def test_articles_shell_kpis_use_real_counts(app):
 
 def test_articles_shell_keeps_existing_controls_and_signals(app):
     page = _articles(WorkbenchModule.MAINTENANCE)
-    for name in ("_search", "_base_len_spin", "_apply_len_btn", "_actions_combo",
+    for name in ("_search", "_base_len_spin", "_actions_combo",
                  "_view_combo"):
         assert page._shell_toolbar.isAncestorOf(getattr(page, name))
     # Rows are always grouped under Class Creation headers, so column sorting is off by design.
     assert not page._table.isSortingEnabled()
     # the original click handlers are still connected (signal receivers unchanged)
     assert page._copy_long_btn.receivers("2clicked(bool)") > 0
-    assert page._apply_len_btn.receivers("2clicked(bool)") > 0
+    assert page._base_len_spin.receivers("2returnPressed()") > 0
 
 
 def test_articles_selection_does_not_show_a_details_panel_in_maintenance(app):
