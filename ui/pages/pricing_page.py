@@ -837,13 +837,15 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         # already present in a legacy snapshot so strict export can route them too.
         currencies = ["EUR", "GBP"] + sorted(record_currencies - {"EUR", "GBP"})
         names = default_names(currencies, comp, info["lists"], snapshot.price_lists)
-        dialog = PriceListTargetDialog(currencies, names, info["lists"], info["linked"], comp, self)
+        dialog = PriceListTargetDialog(currencies, names, info["lists"], info["linked"], comp, self, region_links=info.get("region_links", []))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._summary.setText("Export cancelled; nothing was written.")
             self._restore_export_buttons()
             return
         targets = dialog.names()
         self._wf["targets"] = targets
+        validity_predecessors = dialog.validity_predecessors()
+        self._wf["validity_predecessors"] = validity_predecessors
         self._summary.setText("Building export preview (nothing is written)...")
         runner = self._price_export_runner()
         if not runner.begin("Preview Price Export"):
@@ -854,7 +856,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def preview_work(emit):
             emit("Building export preview; no MDB records are being changed...")
             return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets, progress=emit)
+                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets, validity_predecessors=validity_predecessors, progress=emit)
 
         runner.run(preview_work, finished=self._on_preview_finished, failed=self._on_price_export_failed)
 
@@ -887,7 +889,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def write_prices(emit):
             emit("Writing price records and verifying the MDB...")
             return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", list_targets=targets, expected_plan=digest,
+                snapshot, mdb_path, "pricing", list_targets=targets, validity_predecessors=self._wf.get("validity_predecessors", {}), expected_plan=digest,
                 progress=emit)
 
         runner.run(
