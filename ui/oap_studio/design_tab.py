@@ -1197,6 +1197,21 @@ class DesignTab(StudioTab):
         self._fill_live_table()
         self._fill_source_records()
 
+    def open_inventory_record(self, table: str, record_id: str) -> bool:
+        """Open a Source inventory record in its existing Design editor or source-record view."""
+        self.sections.setCurrentIndex(7)
+        for row in range(self.source_record_table.rowCount()):
+            table_item = self.source_record_table.item(row, 0)
+            id_item = self.source_record_table.item(row, 1)
+            if (table_item is not None and id_item is not None and
+                    table_item.text() == table and id_item.text() == record_id):
+                self.source_record_table.selectRow(row)
+                self._open_source_record(row, 1)
+                return True
+        self.live_table_status.setText(
+            f"{record_id} ({table}) is not currently present in the Design source-record inventory.")
+        return False
+
     def navigate(self, where) -> bool:
         pages = {"interactor": (0, self.ia_table), "action": (1, self.action_table),
                  "choice": (2, self.choice_table), "text": (3, self.text_table),
