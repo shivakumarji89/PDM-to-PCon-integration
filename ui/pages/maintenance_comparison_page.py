@@ -171,7 +171,7 @@ class MaintenanceComparisonPage(BasePage):
         chart_row.addWidget(self._status_donut, 0, Qt.AlignmentFlag.AlignVCenter)
         self._breakdown_label = QLabel("New · Missing · Changed · Unchanged · Duplicates", self._summary_card)
         self._breakdown_label.setWordWrap(True)
-        self._breakdown_label.setStyleSheet("color: #465363; background: transparent;")
+        self._breakdown_label.setStyleSheet("color: #465363; background: transparent; font-weight: 600; line-height: 1.25;")
         chart_row.addWidget(self._breakdown_label, 1)
         summary_layout.addLayout(chart_row)
         self._price_result = QLabel("Run a comparison to see whether matched prices changed.", self._summary_card)
@@ -468,10 +468,12 @@ class MaintenanceComparisonPage(BasePage):
         self._changed_metric.setText(f"{counts['Changed']:,}")
         self._status_donut.set_counts(counts)
         self._breakdown_label.setText(
-            f"New: {counts['New']:,}   ·   Missing: {counts['Missing in PDM']:,}   ·   "
-            f"Changed: {counts['Changed']:,}\n"
-            f"Unchanged: {counts['Unchanged']:,}   ·   Duplicates: {counts['Duplicate']:,}   ·   "
-            f"Net line change: {net_new:+,}"
+            f"<b>New:</b> {counts['New']:,}<br>"
+            f"<b>Missing:</b> {counts['Missing in PDM']:,}<br>"
+            f"<b>Changed:</b> {counts['Changed']:,}<br>"
+            f"<b>Unchanged:</b> {counts['Unchanged']:,}<br>"
+            f"<b>Duplicates:</b> {counts['Duplicate']:,}<br>"
+            f"<b>Net line change:</b> {net_new:+,}"
         )
         matched = counts["Changed"] + counts["Unchanged"]
         if matched:
