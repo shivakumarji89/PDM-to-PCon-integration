@@ -117,7 +117,6 @@ class MaintenanceComparisonPage(BasePage):
         table_toolbar.setSpacing(6)
         baseline_row = QHBoxLayout()
         baseline_row.setSpacing(8)
-        baseline_row.addWidget(QLabel("MDB baseline:", table_content))
         self._price_list_button = SplitDropdownButton(
             "Select EUR / GBP", table_content,
             menu=self._price_list_menu,
