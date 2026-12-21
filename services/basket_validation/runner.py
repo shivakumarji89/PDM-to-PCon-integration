@@ -29,7 +29,7 @@ ENV_ROOT, ENV_PYTHON, ENV_RUNS = "MK_BASKET_AUTOMATION_ROOT", "MK_BASKET_AUTOMAT
 CHECK_LABELS = {
     "import_count_and_numbers": "Import: article count and numbers match",
     "all_selected": "All imported articles selected",
-    "checkboxes_verified_unchecked": "Header Data checkboxes unchecked",
+    "checkboxes_unchecked_verified": "Header Data checkboxes unchecked",
     "update_clicked_once": "Update articles clicked once",
     "popup_captured_and_closed": "Update result popup captured and closed",
     "popup_updated_equals_selected": "Popup: updated count equals selected",
@@ -108,6 +108,7 @@ class ValidationResult:
     originals_unchanged: bool | None = None
     hashes_before: dict[str, str] = field(default_factory=dict)
     exit_code: int | None = None
+    blocking: bool = False                     # environment problem (login/network/profile): retrying articles cannot help
 
     @property
     def passed(self) -> bool:
@@ -166,6 +167,15 @@ def _friendly_failure(console: str) -> str:
     return ""
 
 
+def _terminate_tree(proc: subprocess.Popen) -> None:
+    """Stop the automation AND its children. On Windows the venv ``python.exe`` is a launcher whose child runs the script and
+    owns headless Chrome; ``proc.terminate()`` alone leaves both running and holding the browser profile."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if proc.poll() is None:
+        proc.terminate()
+
+
 def parse_report(report_path: Path, expected: Sequence[str]) -> list[FileResult]:
     """Per-file results from the automation's own report. A file without a result is ERROR, never PASS."""
     data = json.loads(Path(report_path).read_text(encoding="utf-8"))
@@ -220,7 +230,7 @@ def run_validation(obx_paths: Sequence[Path | str], config: AutomationConfig | N
         while proc.poll() is None:
             if cancel is not None and cancel.wait(0.3):
                 cancelled = True
-                proc.terminate()
+                _terminate_tree(proc)
                 return
             if cancel is None:
                 return
@@ -245,7 +255,9 @@ def run_validation(obx_paths: Sequence[Path | str], config: AutomationConfig | N
     if cancelled:
         result.overall, result.message = "CANCELLED", "Basket Validation was cancelled; no result is claimed."
     elif exit_code != 0 or not report.is_file():
-        result.message = (_friendly_failure("\n".join(console)) or
+        friendly_failure = _friendly_failure("\n".join(console))
+        result.blocking = bool(friendly_failure)
+        result.message = (friendly_failure or
                           f"The automation failed (exit code {exit_code}, "
                           f"{'no report written' if not report.is_file() else 'report present'}). See {run_dir / 'console.log'}.")
     else:
@@ -259,6 +271,7 @@ def run_validation(obx_paths: Sequence[Path | str], config: AutomationConfig | N
                 result.overall, result.message = PASS, f"All {len(result.files)} file(s) passed every check."
             else:
                 friendly = _friendly_failure("\n".join(console)) if ERROR in statuses else ""
+                result.blocking = bool(friendly)
                 result.overall = FAIL if FAIL in statuses else (NOT_VERIFIED if NOT_VERIFIED in statuses else ERROR)
                 bad = [f"{f.filename}: {f.status}" for f in result.files if f.status != PASS]
                 result.message = friendly or ("Not passed - " + "; ".join(bad))
