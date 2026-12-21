@@ -6,9 +6,9 @@ from types import SimpleNamespace
 from PySide6.QtCore import QThreadPool
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QLabel,
-    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget,
+    QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
+    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from services.maintenance_parity_service import MaintenanceParityService
@@ -38,8 +38,8 @@ class MaintenanceComparisonPage(BasePage):
         self._task: BackgroundTask | None = None
         self._mdb_lists: list = []
         self._computed_lists: dict[str, list] = {ccy: [] for ccy in self.CURRENCIES}
-        self._mdb_combos: dict[str, QComboBox] = {}
-        self._pdm_combos: dict[str, QComboBox] = {}
+        self._selected_mdb_lists: dict[str, object] = {}
+        self._price_list_menu = QMenu(self)
 
         self._banner = StatusCard(
             "Price comparison", "Load the MDB and compute EUR and GBP prices in Workbench.",
@@ -58,31 +58,23 @@ class MaintenanceComparisonPage(BasePage):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setHorizontalSpacing(10)
         layout.setVerticalSpacing(8)
-        layout.addWidget(QLabel("Currency", selectors), 0, 0)
-        layout.addWidget(QLabel("Existing MDB price list", selectors), 0, 1)
-        layout.addWidget(QLabel("Computed PDM price set", selectors), 0, 2)
-        for row, ccy in enumerate(self.CURRENCIES, start=1):
-            layout.addWidget(QLabel(ccy, selectors), row, 0)
-            mdb_combo = QComboBox(selectors)
-            mdb_combo.setMinimumWidth(240)
-            pdm_combo = QComboBox(selectors)
-            pdm_combo.setMinimumWidth(240)
-            pdm_combo.setEnabled(False)
-            layout.addWidget(mdb_combo, row, 1)
-            layout.addWidget(pdm_combo, row, 2)
-            self._mdb_combos[ccy] = mdb_combo
-            self._pdm_combos[ccy] = pdm_combo
-
+        layout.addWidget(QLabel("MDB baseline price lists", selectors), 0, 0)
+        self._price_list_button = QToolButton(selectors)
+        self._price_list_button.setText("Select EUR / GBP price lists")
+        self._price_list_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._price_list_button.setMenu(self._price_list_menu)
+        self._price_list_button.setMinimumWidth(420)
+        layout.addWidget(self._price_list_button, 0, 1)
         controls = QHBoxLayout()
         controls.addStretch(1)
-        self._compare_button = QPushButton("Compare EUR + GBP", selectors)
+        self._compare_button = QPushButton("Compare selected currencies", selectors)
         self._compare_button.clicked.connect(self._run_comparison)
         controls.addWidget(self._compare_button)
-        layout.addLayout(controls, 3, 0, 1, 3)
+        layout.addLayout(controls, 1, 0, 1, 2)
 
         self._selector_card = DataCard(
             "Select price lists",
-            "Choose one MDB baseline for each currency. Computed sets come from the latest Pricing run, whether computed from the PDM or MDB tab.",
+            "Tick the MDB baseline price lists to compare. EUR and GBP results appear together in one table; computed values come from the latest Workbench Pricing run.",
             parent=self,
         )
         self._selector_card.set_content(selectors)
@@ -162,17 +154,19 @@ class MaintenanceComparisonPage(BasePage):
         )
         self._computed_snapshot = computed_snapshot
         self._mdb_snapshot = mdb_snapshot
-        self._mdb_lists = list(getattr(mdb_snapshot, "price_lists", []) or [])        for ccy in self.CURRENCIES:
-            mdb_lists = [
-                item for item in self._mdb_lists
-                if str(getattr(item, "currency", "") or "").strip().upper() == ccy
-            ]
-            self._computed_lists[ccy] = self._computed_groups(computed_snapshot, ccy)
-            self._fill_combo(self._mdb_combos[ccy], mdb_lists)
-            self._fill_combo(self._pdm_combos[ccy], self._computed_lists[ccy])
+        self._mdb_lists = list(getattr(mdb_snapshot, "price_lists", []) or [])
+        self._computed_lists = {
+            ccy: self._computed_groups(computed_snapshot, ccy)
+            for ccy in self.CURRENCIES
+        }
+        self._rebuild_price_list_menu()
         ready = bool(
             computed_snapshot and mdb_snapshot
-            and all(self._computed_lists[c] and self._mdb_combos[c].count() for c in self.CURRENCIES)
+            and self._selected_mdb_lists
+            and all(
+                self._computed_groups_for_list(computed_snapshot, price_list)
+                for price_list in self._selected_mdb_lists.values()
+            )
         )
         self._compare_button.setEnabled(ready and self._task is None)
         if not ready:
@@ -185,26 +179,90 @@ class MaintenanceComparisonPage(BasePage):
                 for ccy in self.CURRENCIES:
                     if not self._computed_lists[ccy]:
                         missing.append(f"computed {ccy} prices")
-                    if not self._mdb_combos[ccy].count():
-                        missing.append(f"MDB {ccy} price list")
             if mdb_snapshot is None:
                 missing.append("MDB data")
             self._status.setText("Waiting for " + ", ".join(missing) + ".")
             self._table.setRowCount(0)
         else:
-            self._status.setText("Select the MDB baseline for EUR and GBP, then compare.")
+            self._status.setText("Select one or both currency price lists in the dropdown, then compare.")
         self._sync_presentation()
 
-    def is_ready(self) -> bool:
-        return bool(
-            self._computed_snapshot and self._mdb_snapshot
-            and all(self._computed_lists[c] and self._mdb_combos[c].count() for c in self.CURRENCIES)
-        )
+    def _computed_groups_for_list(self, snapshot, price_list) -> list:
+        currency = str(getattr(price_list, "currency", "") or "").strip().upper()
+        return [
+            group for group in self._computed_groups(snapshot, currency)
+            if str(group.date_from or "") == str(getattr(price_list, "date_from", "") or "")
+            and str(group.date_to or "") == str(getattr(price_list, "date_to", "") or "")
+        ]
 
-    @staticmethod
-    def _selected(combo: QComboBox, lists: list):
-        index = combo.currentData()
-        return lists[int(index)] if index is not None and 0 <= int(index) < len(lists) else None
+    def _rebuild_price_list_menu(self) -> None:
+        previous = {
+            currency: getattr(price_list, "id", None)
+            for currency, price_list in self._selected_mdb_lists.items()
+        }
+        self._price_list_menu.clear()
+        available_by_currency = {currency: [] for currency in self.CURRENCIES}
+        for price_list in self._mdb_lists:
+            currency = str(getattr(price_list, "currency", "") or "").strip().upper()
+            if currency in available_by_currency:
+                available_by_currency[currency].append(price_list)
+
+        self._selected_mdb_lists = {}
+        for currency, lists in available_by_currency.items():
+            if not lists:
+                continue
+            chosen = next(
+                (item for item in lists if getattr(item, "id", None) == previous.get(currency)),
+                lists[0],
+            )
+            self._selected_mdb_lists[currency] = chosen
+
+        for price_list in self._mdb_lists:
+            currency = str(getattr(price_list, "currency", "") or "").strip().upper()
+            if currency not in self.CURRENCIES:
+                continue
+            action = self._price_list_menu.addAction(
+                f"{currency} — {self._list_label(price_list)}"
+            )
+            action.setCheckable(True)
+            action.setChecked(self._selected_mdb_lists.get(currency) is price_list)
+            action.setData((currency, price_list))
+            action.triggered.connect(
+                lambda checked, c=currency, p=price_list: self._on_price_list_toggled(c, p, checked)
+            )
+        self._update_price_list_button()
+
+    def _on_price_list_toggled(self, currency: str, price_list, checked: bool) -> None:
+        if checked:
+            self._selected_mdb_lists[currency] = price_list
+        elif self._selected_mdb_lists.get(currency) is price_list:
+            self._selected_mdb_lists.pop(currency, None)
+        for action in self._price_list_menu.actions():
+            item_currency, item_list = action.data()
+            if item_currency == currency:
+                action.setChecked(checked and item_list is price_list)
+        self._update_price_list_button()
+        self.refresh_readiness()
+
+    def _update_price_list_button(self) -> None:
+        selected = [
+            f"{currency}: {getattr(price_list, 'label', '') or getattr(price_list, 'id', '')}"
+            for currency, price_list in sorted(self._selected_mdb_lists.items())
+        ]
+        self._price_list_button.setText("  |  ".join(selected) if selected else "Select EUR / GBP price lists")
+
+    def refresh_readiness(self) -> None:
+        ready = bool(
+            self._computed_snapshot and self._mdb_snapshot and self._selected_mdb_lists
+            and all(
+                self._computed_groups_for_list(self._computed_snapshot, price_list)
+                for price_list in self._selected_mdb_lists.values()
+            )
+        )
+        self._compare_button.setEnabled(ready and self._task is None)
+
+    def is_ready(self) -> bool:
+        return bool(self._computed_snapshot and self._mdb_snapshot and self._selected_mdb_lists)
 
     def _run_comparison(self) -> None:
         if self._task is not None:
@@ -221,23 +279,25 @@ class MaintenanceComparisonPage(BasePage):
             mdb_import_snapshot=self._mdb_snapshot,
         )
         selections = {}
-        for ccy in self.CURRENCIES:
-            mdb_list = self._selected(self._mdb_combos[ccy], [
-                item for item in self._mdb_lists
-                if str(getattr(item, "currency", "") or "").strip().upper() == ccy
-            ])
-            pdm_list = self._selected(self._pdm_combos[ccy], self._computed_lists[ccy])
-            if mdb_list is None or pdm_list is None:
-                self._status.setText(f"Select both MDB and computed PDM price sets for {ccy}.")
+        for ccy, mdb_list in self._selected_mdb_lists.items():
+            computed_groups = self._computed_groups_for_list(self._computed_snapshot, mdb_list)
+            if not computed_groups:
+                self._status.setText(f"No latest computed {ccy} prices match the selected MDB list validity dates.")
                 self._sync_presentation()
                 return
-            selections[ccy] = (mdb_list, pdm_list)
+            # Computed records are filtered by the selected MDB currency and
+            # validity window; no separate saved PDM price-list selector exists.
+            selections[ccy] = (mdb_list, mdb_list)
         if state is None:
+            return
+        if not selections:
+            self._status.setText("Select at least one currency price list.")
+            self._sync_presentation()
             return
 
         self._progress.show()
         self._compare_button.setEnabled(False)
-        self._status.setText("Comparing computed EUR and GBP article price lines...")
+        self._status.setText("Comparing selected currency article price lines...")
         self._table.setRowCount(0)
         self._sync_presentation()
 
@@ -294,7 +354,7 @@ class MaintenanceComparisonPage(BasePage):
             f"{counts['Changed']:,} changed · {counts['Unchanged']:,} unchanged"
         )
         self._table_card.set_subtitle(
-            f"EUR + GBP · {len(rows):,} price-line identities · "
+            f"{', '.join(sorted(selections))} · {len(rows):,} price-line identities · "
             f"{counts['New']:,} new PDM lines · net change {net_new:+,}"
         )
         self._sync_presentation()
