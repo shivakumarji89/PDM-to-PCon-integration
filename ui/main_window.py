@@ -1432,8 +1432,14 @@ class MainWindow(QMainWindow):
         # Use a Qt-managed dialog so the project picker has a predictable,
         # compact initial width instead of stretching across the desktop.
         dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
-        dialog.setMinimumWidth(850)
-        dialog.resize(1050, 650)
+        # Keep the navigation controls, but remove the optional new-folder and
+        # view-mode buttons from the directory toolbar to make the picker cleaner.
+        dialog.setMinimumWidth(700)
+        dialog.resize(800, 650)
+        for tool_button in dialog.findChildren(QToolButton):
+            tooltip = (tool_button.toolTip() or "").strip().lower()
+            if tooltip in {"create new folder", "list view", "detail view"}:
+                tool_button.hide()
         if dialog.exec() != QFileDialog.DialogCode.Accepted:
             return False
         selected_files = dialog.selectedFiles()
