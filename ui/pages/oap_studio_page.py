@@ -128,6 +128,7 @@ class OapStudioPage(BasePage):
             tab.changed.connect(self.refresh_all)
             tab.busy.connect(self._on_busy)
         self.validation_tab.navigate_requested.connect(self.navigate)
+        self.types_tab.inventory_open_requested.connect(self._open_design_inventory_record)
         self.add_content(self.tabs)
         if not self.session.is_open:             # the user starts working at once: an empty working project
             self.session.new_project()
@@ -241,6 +242,17 @@ class OapStudioPage(BasePage):
 
     def refresh(self) -> None:
         self.refresh_all()
+
+    def _open_design_inventory_record(self, table: str, record_id: str) -> None:
+        """Route a Source inventory double-click to the existing canonical Design editor."""
+        if table == "type":
+            self.tabs.setCurrentWidget(self.types_tab)
+            self.types_tab.navigate((f"type:{record_id}",))
+            return
+        self.tabs.setCurrentWidget(self.design_tab)
+        if not self.design_tab.open_inventory_record(table, record_id):
+            self.header.set_status(
+                f"{record_id} ({table}) has no matching Design source record.", "warning")
 
     # -- navigation from findings ----------------------------------------------------------------------
     def navigate(self, where) -> bool:
