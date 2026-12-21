@@ -101,12 +101,6 @@ class MaintenanceComparisonPage(BasePage):
         card_layout = QVBoxLayout(self._table_card)
         card_layout.setContentsMargins(8, 8, 8, 8)
         card_layout.setSpacing(8)
-        status_row = QHBoxLayout()
-        status_row.addStretch(1)
-        self._header_status = QLabel("Not ready", self._table_card)
-        self._header_status.setStyleSheet("color: #64748B; background: #F1F5F9; border-radius: 9px; padding: 3px 9px; font-weight: 600;")
-        status_row.addWidget(self._header_status)
-        card_layout.addLayout(status_row)
         table_content = QWidget(self)
         table_content.setFixedWidth(368)
         table_layout = QVBoxLayout(table_content)
@@ -509,8 +503,3 @@ class MaintenanceComparisonPage(BasePage):
         # Status is displayed inline in the comparison toolbar; this page no
         # longer owns a separate StatusCard/banner.
         self.wf.header.set_status(pill, tone)
-        if hasattr(self, "_header_status"):
-            self._header_status.setText(pill)
-            colours = {"success": ("#23834B", "#EAF6EE"), "danger": ("#B42318", "#FDECEC"), "warning": ("#9A6700", "#FFF5D6"), "neutral": ("#64748B", "#F1F5F9")}
-            fg, bg = colours.get(tone, colours["neutral"])
-            self._header_status.setStyleSheet(f"color: {fg}; background: {bg}; border-radius: 9px; padding: 3px 9px; font-weight: 600;")
