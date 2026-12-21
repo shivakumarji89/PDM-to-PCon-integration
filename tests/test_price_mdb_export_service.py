@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from models.price_list import PriceList
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
-from services.price_mdb_export_service import PriceMdbExportService
+from services.price_mdb_export_service import PriceMdbExportService, _IDENTITY_COLUMNS, _identity_tokens
 
 
 _TEXT_COLS = ["com_TextID", "com_PackageID", "com_TextTypeCode", "com_TextName",
@@ -103,6 +103,23 @@ class _FakeMDB:
 
 
 class PriceMdbExportServiceTests(unittest.TestCase):
+    def test_only_symbolic_autonumber_values_are_generated_identity_tokens(self):
+        ops = [
+            {"op": "insert", "table": "tCOMd_PriceList2", "rows": [
+                {"com_PriceListID": "new:list:EUR"},
+            ]},
+            {"op": "insert", "table": "tCOMd_DistributionRegionPriceList", "rows": [
+                {"com_DistributionRegionPriceListID": 8863},
+            ]},
+            {"op": "insert", "table": "tCOMd_Price", "rows": [
+                {"com_PriceID": 1234},
+            ]},
+        ]
+
+        self.assertEqual(_identity_tokens(ops), {"new:list:EUR"})
+        self.assertNotIn("tCOMd_DistributionRegionPriceList", _IDENTITY_COLUMNS)
+
+
     def test_export_only_inserts_and_skips_existing_identity(self):
         fake_mdb = _FakeMDB()
         context = SimpleNamespace(mdb_service=fake_mdb)
