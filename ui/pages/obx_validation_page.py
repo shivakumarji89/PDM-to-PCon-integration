@@ -15,12 +15,13 @@ import shiboken6
 
 from PySide6.QtCore import QDate, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDateEdit, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QAbstractItemView, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QLabel, QMenu, QMessageBox, QProgressBar, QPushButton,
     QSizePolicy, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
