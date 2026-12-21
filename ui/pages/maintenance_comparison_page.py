@@ -7,13 +7,14 @@ from PySide6.QtCore import QThreadPool
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
-    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QToolButton,
+    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
 
 from services.maintenance_parity_service import MaintenanceParityService
 from ui import theme
 from ui.components import DataCard, StatusCard, style_progress_bar, style_table
+from ui.components.dropdown import SplitDropdownButton
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import BackgroundTask
 
@@ -76,11 +77,20 @@ class MaintenanceComparisonPage(BasePage):
         table_layout.setSpacing(8)
         table_toolbar = QHBoxLayout()
         table_toolbar.addWidget(QLabel("MDB baseline:", table_content))
-        self._price_list_button = QToolButton(table_content)
-        self._price_list_button.setText("Select EUR / GBP price lists")
-        self._price_list_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._price_list_button.setMenu(self._price_list_menu)
+        self._price_list_button = SplitDropdownButton(
+            "Select EUR / GBP price lists", table_content,
+            menu=self._price_list_menu,
+            tooltip="Select the MDB baseline price lists for comparison",
+            object_name="maintenancePriceListDropdown",
+        )
         self._price_list_button.setMinimumWidth(420)
+        self._price_list_button.clicked.connect(
+            lambda: self._price_list_menu.popup(
+                self._price_list_button.mapToGlobal(
+                    self._price_list_button.rect().bottomLeft()
+                )
+            )
+        )
         table_toolbar.addWidget(self._price_list_button)
         table_toolbar.addStretch(1)
         self._compare_button = QPushButton("Compare selected", table_content)
