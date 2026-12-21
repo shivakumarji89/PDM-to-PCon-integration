@@ -53,9 +53,9 @@ class PriceListTargetDialog(QDialog):
                  comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = ()) -> None:
         super().__init__(parent)
         self.setWindowTitle("Target price lists")
-        self.resize(720, 340)
-        self.setMinimumWidth(640)
-        self.setMaximumWidth(760)
+        self.resize(500, 340)
+        self.setMinimumWidth(500)
+        self.setMaximumWidth(500)
         self._lists, self._linked, self._comp = list(existing_lists), set(linked_ids), comp_date
         self._region_links = list(region_links)
         self._currencies = list(currencies)
@@ -163,7 +163,8 @@ class PriceListTargetDialog(QDialog):
                 continue
             start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
             end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
-            if start < self._comp <= end:
+            previous_day = self._previous_day()
+            if start < self._comp and end >= previous_day:
                 result.append(row)
         return sorted(result, key=lambda r: (
             normalize_mdb_date(r.get("com_PriceValidFrom"), DATE_MIN),
