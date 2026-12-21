@@ -93,7 +93,7 @@ class MaintenanceComparisonPage(BasePage):
         # Summary-only view: prevent the unused detail table header floating at (0, 0).
         self._table.hide()
         self._table_card = DataCard(
-            "Price line comparison",
+            "Price Comparison",
             "Choose MDB baseline price lists and compare them with the latest Workbench computation.",
             parent=self,
         )
@@ -101,7 +101,7 @@ class MaintenanceComparisonPage(BasePage):
         # stretching a dashboard card across the full application width.
         # One portrait comparison card: 400 px wide and approximately 600 px tall.
         # All controls and results live inside this single card.
-        self._table_card.setFixedSize(400, 600)
+        self._table_card.setFixedSize(400, 400)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         table_content = QWidget(self)
         table_content.setFixedWidth(368)
@@ -141,7 +141,8 @@ class MaintenanceComparisonPage(BasePage):
         table_toolbar.addLayout(action_row)
         table_layout.addLayout(table_toolbar)
         self._summary_card = QFrame(table_content)
-        self._summary_card.setObjectName("priceComparisonSummaryCard")
+        self._summary_card.setObjectName("priceComparisonSummaryContent")
+        self._summary_card.setStyleSheet("QFrame#priceComparisonSummaryContent { background: transparent; border: 0px; }")
         self._summary_card.setFixedWidth(368)
         self._summary_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         summary_layout = QVBoxLayout(self._summary_card)
@@ -198,10 +199,8 @@ class MaintenanceComparisonPage(BasePage):
     def _list_label(cls, price_list) -> str:
         label = str(getattr(price_list, "label", "") or getattr(price_list, "id", "") or "Unnamed")
         currency = str(getattr(price_list, "currency", "") or "")
-        start = cls._date_label(getattr(price_list, "date_from", ""))
-        end = cls._date_label(getattr(price_list, "date_to", ""))
-        details = " · ".join(value for value in (currency, start, end) if value)
-        return f"{label} ({details})" if details else label
+        # Dates remain available for matching but are omitted from the selector.
+        return f"{label} ({currency})" if currency else label
 
     @staticmethod
     def _computed_groups(snapshot, currency: str) -> list:
