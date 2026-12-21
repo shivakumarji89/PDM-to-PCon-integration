@@ -41,7 +41,6 @@ _GLOBAL_LEVEL = "X"
 _IDENTITY_COLUMNS = {
     "tCOMd_Text": "com_TextID", "tCOMd_PriceList2": "com_PriceListID",
     "tCOMd_Price": "com_PriceID", "tCOMd_GlobalPrice": "com_GlobalPriceID",
-    "tCOMd_DistributionRegionPriceList": "com_DistributionRegionPriceListID",
 }
 
 
@@ -1007,8 +1006,16 @@ class PriceMdbExportService(BaseService):
             ops.append({"op": "insert", "table": "tCOMd_Price", "rows": price_rows})
         if global_rows:
             ops.append({"op": "insert", "table": "tCOMd_GlobalPrice", "rows": global_rows})
-        tokens = {row[_IDENTITY_COLUMNS[op["table"]]]
-                  for op in ops if op["op"] == "insert" for row in op["rows"]}
+        # Only symbolic values are bridge-generated AutoNumber tokens. Some
+        # tables (notably DistributionRegionPriceList) use an explicitly allocated
+        # numeric key; those values must never be treated as generated tokens.
+        tokens = {
+            value
+            for op in ops if op["op"] == "insert"
+            for row in op["rows"]
+            for value in [row.get(_IDENTITY_COLUMNS[op["table"]])]
+            if isinstance(value, str) and value.startswith("new:")
+        }
         ops = [
             {**op, "identity": _IDENTITY_COLUMNS[op["table"]], "rows": [
                 {col: ({"$ref": value} if isinstance(value, str) and value in tokens
