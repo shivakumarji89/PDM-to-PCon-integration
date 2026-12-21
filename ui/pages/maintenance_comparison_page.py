@@ -117,7 +117,7 @@ class MaintenanceComparisonPage(BasePage):
             tooltip="Select the MDB baseline price lists for comparison",
             object_name="maintenancePriceListDropdown",
         )
-        self._price_list_button.setFixedWidth(190)
+        self._price_list_button.setFixedWidth(200)
         self._price_list_button.clicked.connect(
             lambda: self._price_list_menu.popup(
                 self._price_list_button.mapToGlobal(
