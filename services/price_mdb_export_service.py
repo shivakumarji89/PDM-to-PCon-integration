@@ -1016,7 +1016,8 @@ class PriceMdbExportService(BaseService):
                             continue
                         old_start = norm_date(old.get("com_PriceValidFrom"), _DATE_MIN)
                         old_end = norm_date(old.get("com_PriceValidTo"), _DATE_MAX)
-                        if not (old_start < comp_date <= old_end):
+                        previous_day = (datetime.strptime(comp_date, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+                        if not (old_start < comp_date and old_end >= previous_day):
                             continue
                         old_regions = {
                             str(link.get("com_DistributionRegionID"))
@@ -1031,7 +1032,7 @@ class PriceMdbExportService(BaseService):
                     if validity_predecessors is not None:
                         selected = [entry for entry in candidates if str(entry[0].get("com_PriceListID")) == str(requested)]
                         if len(selected) != 1:
-                            blocking_errors.append(f"{ccy}: selected predecessor id {requested} is not a valid same-currency, same-region list covering {comp_date}. No dates were changed.")
+                            blocking_errors.append(f"{ccy}: selected predecessor id {requested} is not a valid same-currency, same-region predecessor ending on or after the day before {comp_date}. No dates were changed.")
                             continue
                         candidates = selected
                     if len(candidates) > 1:
