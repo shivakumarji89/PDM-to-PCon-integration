@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from services.maintenance_parity_service import MaintenanceParityService
 from ui import theme
-from ui.components import DataCard, StatusCard, style_progress_bar, style_table
+from ui.components import DataCard, style_progress_bar, style_table
 from ui.components.dropdown import SplitDropdownButton
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import BackgroundTask
@@ -42,17 +42,11 @@ class MaintenanceComparisonPage(BasePage):
         self._selected_mdb_lists: dict[str, object] = {}
         self._price_list_menu = QMenu(self)
 
-        self._banner = StatusCard(
-            "Price comparison", "Choose MDB baselines below; values are taken from the latest Workbench computation.",
-            "neutral", parent=self,
-        )
-        self._status = self._banner.message_label
+        self._status = None
         self._progress = QProgressBar(self)
         self._progress.setRange(0, 0)
         style_progress_bar(self._progress, "success")
         self._progress.hide()
-        self._banner.body.addWidget(self._progress)
-        self.wf.add_summary(self._banner)
 
         self._table = QTableWidget(0, 6, self)
         self._table.setObjectName("pdmMdbPriceLineComparison")
@@ -93,6 +87,11 @@ class MaintenanceComparisonPage(BasePage):
         )
         table_toolbar.addWidget(self._price_list_button)
         table_toolbar.addStretch(1)
+        self._status = QLabel("Select one or both currency baselines.", table_content)
+        self._status.setObjectName("priceComparisonStatus")
+        table_toolbar.addWidget(self._status)
+        self._progress.setParent(table_content)
+        table_toolbar.addWidget(self._progress)
         self._compare_button = QPushButton("Compare selected", table_content)
         self._compare_button.clicked.connect(self._run_comparison)
         table_toolbar.addWidget(self._compare_button)
