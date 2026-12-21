@@ -487,7 +487,6 @@ class MaintenanceComparisonPage(BasePage):
                 "Price movement: NOT ASSESSABLE · no matching MDB/PDM price-line identities."
             )
         self._status.setText("Comparison complete.")
-        self._table_card.set_subtitle(f"{currencies} baseline comparison")
         self._table.setRowCount(0)
         self.refresh_readiness()
         self._fit_card_to_content()
