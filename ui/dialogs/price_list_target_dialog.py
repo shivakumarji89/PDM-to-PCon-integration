@@ -93,7 +93,7 @@ class PriceListTargetDialog(QDialog):
             label = QLabel("", self)
             label.setWordWrap(True)
             grid.addWidget(label, row + len(self._currencies), 0, 1, 3)
-            predecessor_label = QLabel(f"{ccy} previous list:", self)
+            predecessor_label = QLabel(f"{ccy} list to end:", self)
             predecessor = QComboBox(self)
             predecessor.addItem("Do not change an existing list", userData="")
             candidates = self._suggested_predecessors(ccy)
