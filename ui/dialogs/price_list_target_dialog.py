@@ -111,8 +111,15 @@ class PriceListTargetDialog(QDialog):
                     userData=str(pid))
             if len(candidates) == 1:
                 predecessor.setCurrentIndex(1)
+            # Explain an empty predecessor list rather than making it look as if
+            # this currency was omitted from the validity workflow.
+            predecessor_note = QLabel("", self)
+            predecessor_note.setWordWrap(True)
+            if not candidates:
+                predecessor_note.setText(self._no_predecessor_message(ccy))
             grid.addWidget(predecessor_label, row + 2 * len(self._currencies), 0)
             grid.addWidget(predecessor, row + 2 * len(self._currencies), 1, 1, 2)
+            grid.addWidget(predecessor_note, row + 3 * len(self._currencies), 0, 1, 3)
             self.selectors[ccy], self.edits[ccy], self.status[ccy] = selector, edit, label
             self.predecessors[ccy] = predecessor
 
@@ -150,6 +157,34 @@ class PriceListTargetDialog(QDialog):
     def _list_end(self, row: dict[str, Any]) -> str:
         from services.price_list_targets import normalize_mdb_date, DATE_MAX
         return normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
+
+    def _no_predecessor_message(self, ccy: str) -> str:
+        """Explain why no prior list is eligible for automatic closure."""
+        from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
+        earlier = []
+        for row in self._lists:
+            if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                continue
+            pid = str(row.get("com_PriceListID"))
+            if pid not in self._linked:
+                continue
+            start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
+            if start >= self._comp:
+                continue
+            earlier.append(row)
+        if not earlier:
+            return f"No region-linked previous {ccy} price list was found. No existing validity date will be changed."
+        latest = max(earlier, key=lambda row: (
+            normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MIN),
+            normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN),
+            str(row.get("com_PriceListID"))))
+        end = self._list_end(latest)
+        if end < self._previous_day():
+            return (f"No {ccy} predecessor needs closing: {latest.get('com_PriceListLabel')} "
+                    f"(ID {latest.get('com_PriceListID')}) already ends {_day(end)}, "
+                    f"before the new list starts {_day(self._comp)}.")
+        return (f"No unambiguous region-matched {ccy} predecessor is available. "
+                "Existing validity dates will remain unchanged.")
 
     def _suggested_predecessors(self, ccy: str) -> list[dict[str, Any]]:
         """Show linked same-currency lists covering the new-list start date."""
