@@ -17,7 +17,7 @@ from models.engineering_family import EngineeringFamily
 from models.member_article import MemberArticle
 from models.product import Product
 from models.snapshot import Snapshot
-from ui.components import AppHeaderBar, DetailTabs, WorkflowSidebar
+from ui.components import AppHeaderBar, WorkflowSidebar
 from ui.components.flow_layout import FlowFrame
 from ui.pages.articles_page import ArticlesPage
 from workflow.state import WorkflowState
@@ -255,6 +255,12 @@ def test_articles_shell_roundtrip_restores_legacy_details_and_toolbar(app):
     assert not page._details_box.isVisibleTo(page)  # no details panel in the Maintenance shell
     page._active_module = WorkbenchModule.DEVELOPMENT
     page._apply_shell(False)
+    app.processEvents()
+    # the selected article's details panel is back in the legacy layout
+    assert page._details_box.isVisibleTo(page)
+    assert page._details_box.title() == "Article Details"
+    assert page._legacy_header and all(w.isVisibleTo(page) for w in page._legacy_header)
+    assert not page._shell_header.isVisibleTo(page)
     # every detail label is back in the original form, the toolbar in its box
     for row, attr in enumerate(page._DETAIL_FIELDS):
         assert page._details_form.itemAt(row, QFormLayout.ItemRole.FieldRole).widget() is getattr(page, attr)
@@ -263,7 +269,10 @@ def test_articles_shell_roundtrip_restores_legacy_details_and_toolbar(app):
     assert page._search.parent() is page._toolbar_box
     # and the shell can be re-entered
     page._apply_shell(True)
+    app.processEvents()
     assert page._shell_toolbar.isAncestorOf(page._search)
+    assert not page._details_box.isVisibleTo(page)
+    assert not any(w.isVisibleTo(page) for w in page._legacy_header)
 
 
 def test_sidebar_step_text_wraps_instead_of_clipping(app):

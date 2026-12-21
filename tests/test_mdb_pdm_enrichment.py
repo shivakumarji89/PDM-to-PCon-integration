@@ -414,3 +414,29 @@ def test_pricing_page_prices_the_populated_pdm_snapshot_by_default(monkeypatch, 
     snap = page._resolve_compute_snapshot()
     assert snap is out.snapshot and snap.metadata.source == "PDM"
     assert not page.is_mdb_view()                                   # standard PDM pricing path
+
+
+def test_opening_another_mdb_mid_retrieval_retrieves_for_the_new_mdb(monkeypatch, qapp):
+    import threading
+    from core.cancellation import OperationCancelled
+    ctx = _ctx(monkeypatch)
+    first, second = _mdb(["VALID1"]), _mdb(["MISSN1"])
+    ws, done, populated = _workspace(ctx, first)
+    service = ctx.mdb_pdm_enrichment_service
+    real_build, gate, built = service.build, threading.Event(), []
+
+    def slow_build(mdb, **kw):
+        built.append(mdb)
+        if mdb is first:
+            gate.wait(10)
+            raise OperationCancelled("cancelled")
+        return real_build(mdb, **kw)
+
+    monkeypatch.setattr(service, "build", slow_build)
+    ws.refresh_pdm(force=False)
+    ctx.register_mdb_import_snapshot(second)                   # user opens another MDB
+    ws.refresh_pdm(force=False, mdb_snapshot=second)           # queued behind the stale run
+    gate.set()
+    assert _wait(qapp, populated)
+    assert built[-1] is second and built.count(second) == 1
+    assert ctx.pdm_snapshot is populated[0] and {a.code for a in ctx.pdm_snapshot.articles} >= {"MISSN1AF"}

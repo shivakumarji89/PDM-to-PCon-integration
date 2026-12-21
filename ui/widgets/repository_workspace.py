@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import shiboken6
+
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -470,7 +472,8 @@ class RepositoryWorkspace(QWidget):
         self.repository_loaded.emit(snapshot)
         # The MDB import is complete and usable; PDM enrichment is a separate, failure-isolated step.
         if self._auto_populate_pdm():
-            QTimer.singleShot(0, lambda: self.refresh_pdm(force=False, mdb_snapshot=snapshot))
+            QTimer.singleShot(0, lambda: shiboken6.isValid(self) and self.refresh_pdm(
+                force=False, mdb_snapshot=snapshot))
 
     def _on_repository_extraction_failed(self, token: int, message: str) -> None:
         if token != self._repository_load_token:
@@ -503,7 +506,14 @@ class RepositoryWorkspace(QWidget):
         if mdb is None or mdb is not context.mdb_import_snapshot:
             return
         if self._pdm_run is not None and self._pdm_run.active:
-            self._repository_progress_dialog.show()
+            if getattr(self, "_pdm_run_mdb", None) is mdb:
+                self._repository_progress_dialog.show()
+                return
+            # A different MDB was opened mid-retrieval: drop the stale run (its result is ignored
+            # by token) and start this one as soon as the worker has wound down.
+            self._pdm_token += 1
+            self._pdm_run.reporter.request_cancel()
+            self._pdm_pending = (force, mdb)
             return
         service = context.mdb_pdm_enrichment_service
         allowed, why = service.can_auto_populate()
@@ -527,6 +537,7 @@ class RepositoryWorkspace(QWidget):
             self._repository_path_value).name
         run = ReportedTask(self)
         self._pdm_run = run
+        self._pdm_run_mdb = mdb
         reporter = run.reporter
         dialog = getattr(self, "_repository_progress_dialog", None)
         if dialog is None:
@@ -552,8 +563,15 @@ class RepositoryWorkspace(QWidget):
             cancelled=lambda message: self._on_pdm_retrieval_failed(token, message),
         )
 
+    def _run_pending_pdm(self) -> None:
+        pending, self._pdm_pending = getattr(self, "_pdm_pending", None), None
+        if pending is not None:
+            QTimer.singleShot(0, lambda: shiboken6.isValid(self) and self.refresh_pdm(
+                force=pending[0], mdb_snapshot=pending[1]))
+
     def _on_pdm_retrieval_finished(self, token: int, mdb, outcome, reporter) -> None:
         if token != self._pdm_token or mdb is not self._context.mdb_import_snapshot:
+            self._run_pending_pdm()
             return
         service = self._context.mdb_pdm_enrichment_service
         published = service.publish(outcome)
@@ -568,6 +586,7 @@ class RepositoryWorkspace(QWidget):
 
     def _on_pdm_retrieval_failed(self, token: int, message: str) -> None:
         if token != self._pdm_token:
+            self._run_pending_pdm()
             return
         recon = MdbPdmReconciliation(
             state=STATE_FAILED, message=f"MDB loaded; PDM retrieval failed: {message}", error=message)

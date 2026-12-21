@@ -613,6 +613,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             body.removeWidget(self._table)
             top.removeWidget(self._family_box)
             top.removeWidget(self._details_box)
+            # The shell has no details panel; keep the box from floating loose.
+            self._details_box.hide()
             self._top_row.hide()
             self._shell_hsplit.insertWidget(0, self._family_box)
             self._shell_hsplit.insertWidget(1, self._table)
@@ -657,6 +659,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._shell_card.hide()
             top.insertWidget(0, self._family_box, 1)
             top.addWidget(self._details_box, 1)
+            # Article Details is shown only while a row is selected.
+            self._details_box.setVisible(bool(self._table.selectionModel().selectedRows()))
             body.addWidget(self._table, 1)
             self._top_row.show()
             self._shell_toolbar.hide()
@@ -687,26 +691,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _build_shell(self) -> None:
         self._shell_built = True
-        # Articles uses the same shared page frame as every workflow, with
-        # its existing Reload action merged into the common header. Remove the
-        # base header from the shared header region before inserting this richer
-        # page-owned header into the shared main region.
+        # Articles has its own richer shell header (Reload action, source tabs,
+        # KPIs and toolbar). BasePage also creates the standard header for
+        # ordinary pages; hide that one while the shell is active to avoid a
+        # duplicate blank card. It is kept (not deleted) so the legacy layout
+        # can show it again and no stale Qt reference is held.
         base_header = getattr(self, "header", None)
-        if base_header is not None:
-            if self.wf is not None:
-                self.wf.layout().removeWidget(base_header)
-            else:
-                self.layout().removeWidget(base_header)
-            base_header.hide()
-            base_header.deleteLater()
-            self.header = None
-        self._legacy_header = [
-            w for w in (
-                self.findChild(QLabel, "pageTitle"),
-                self.findChild(QLabel, "pageSubtitle"),
-                self.findChild(QFrame, "pageDivider"),
-            ) if w is not None
-        ]
+        self._legacy_header = [base_header] if base_header is not None else []
         self._shell_header = WorkflowHeader(self._title, self._description, self)
         # Articles owns its headline and toolbar row; hide the unused shared
         # workflow toolbar region to avoid an empty floating card above title.
@@ -2966,7 +2957,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         record = item.data(Qt.ItemDataRole.UserRole) if item else None
         if not record or isinstance(record, str):  # str = Product Range header marker
             return
-        self._details_box.setVisible(True)
+        # The Maintenance shell has no details panel (the box is detached there).
+        self._details_box.setVisible(not self._shell_on)
         if record[0] == "__base__":
             self._update_base_details(record)
             return

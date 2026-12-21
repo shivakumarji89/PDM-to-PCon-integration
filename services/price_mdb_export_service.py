@@ -15,7 +15,8 @@ from pathlib import Path
 import hashlib
 import json
 import re
-from typing import Any
+import time
+from typing import Any, Callable
 
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
@@ -146,7 +147,8 @@ class PriceMdbExportService(BaseService):
     def export(self, snapshot: Snapshot, mdb_path: str | Path, dry_run: bool = False,
                list_targets: dict[str, str] | None = None,
                expected_plan: str | None = None,
-               require_program: bool = False) -> dict[str, Any]:
+               require_program: bool = False,
+               progress: Callable[[str], None] | None = None) -> dict[str, Any]:
         """Write ``snapshot.price_records`` into ``mdb_path`` (see module docstring).
 
         ``dry_run`` reads the MDB and reports exactly what would be updated,
@@ -160,6 +162,24 @@ class PriceMdbExportService(BaseService):
         nothing is written.
         """
         mdb = Path(mdb_path)
+        # Stage timing / counters (reported as ``report["performance"]``). ``progress`` receives a short
+        # human-readable status at each real stage boundary (not an animation).
+        t_start = time.perf_counter()
+        stage_s: dict[str, float] = {}
+        bridge = {"processes": 0, "queries": 0, "keyed_updates": 0, "keyed_inserts": 0, "sql_statements": 0}
+
+        def note(message: str) -> None:
+            if progress is not None:
+                try:
+                    progress(message)
+                except Exception:  # progress must never break an export
+                    pass
+
+        def stage_done(name: str, since: float) -> float:
+            now = time.perf_counter()
+            stage_s[name] = round(stage_s.get(name, 0.0) + now - since, 2)
+            return now
+
         if not mdb.is_file():
             return {"ok": False, "error": "Select an existing OCD MDB file."}
         if not snapshot.price_records:
@@ -191,6 +211,8 @@ class PriceMdbExportService(BaseService):
             return {"ok": False, "error": "32-bit PowerShell / ACE bridge unavailable."}
 
         optimized_reads = callable(getattr(mdb_service, "read_tables", None))
+        note(("Previewing" if dry_run else "Exporting") + f": reading destination MDB ({len(snapshot.price_records):,} computed price records)...")
+        t_mark = time.perf_counter()
         # Only fetch article IDs that are referenced by the computed snapshot.
         # Large OCD files can contain far more articles than this export needs.
         relevant_article_codes = sorted({
@@ -266,6 +288,9 @@ class PriceMdbExportService(BaseService):
                                               "read; nothing was written. Close it and retry."}
             return {"ok": False, "error": f"Could not read destination MDB schema/data: {exc}"}
 
+        t_mark = stage_done("read_destination", t_mark)
+        bridge["processes"] += 1 if optimized_reads else 0
+        bridge["queries"] += 8 if optimized_reads else 0
         if not packages:
             return {"ok": False, "error": "Destination MDB has no package row."}
         article_ids = {
@@ -432,6 +457,9 @@ class PriceMdbExportService(BaseService):
                 if mapped is not None and mapped.get("id") is not None
                 and not str(mapped["id"]).startswith("new:")
             })
+            note("Reading existing price rows for the selected series only...")
+            t_mark = time.perf_counter()
+
             def sql_in(values):
                 return ", ".join(v if v.lstrip("-").isdigit() else "'" + v.replace("'", "''") + "'" for v in values)
             list_filter = sql_in(relevant_list_ids) if relevant_list_ids else "NULL"
@@ -466,6 +494,11 @@ class PriceMdbExportService(BaseService):
             price_texts = mdb_service.read_table(
                 mdb, "SELECT com_TextID, com_TextName FROM tCOMd_Text WHERE "
                      "com_TextTypeCode = 'price' AND com_PackageID = " + str(package_id))
+
+        t_mark = stage_done("read_existing", t_mark)
+        bridge["processes"] += 1 if optimized_reads else 0
+        bridge["queries"] += 3 if optimized_reads else 0
+        note("Planning inserts and updates...")
 
         def key(row, global_price=False):
             # Identity as in PDM's UpdatePConItemPrice: owner (article/package) +
@@ -924,6 +957,7 @@ class PriceMdbExportService(BaseService):
                 for row in op["rows"]]}
             if op["op"] == "insert" else op for op in ops
         ]
+        t_mark = stage_done("plan", t_mark)
         report = {
             "mdb_path": str(mdb), "inserted_prices": 0, "inserted_global_prices": 0,
             "inserted_price_lists": 0, "updated_prices": 0, "updated_global_prices": 0,
@@ -993,7 +1027,21 @@ class PriceMdbExportService(BaseService):
         if not ops:
             report["text_result"] = self._text_result(text_summary, 0, None)
             return {"ok": True, "error": None, **report}
-        batch = mdb_service.execute_batch(mdb, ops, transaction=True)
+        note(f"Writing {len(value_updates):,} updates and {len(price_rows) + len(global_rows):,} inserts "
+             "in one transaction...")
+        t_mark = time.perf_counter()
+        # ``fast`` (applied after the plan digest is computed, so previews still match) asks the bridge for
+        # keyed recordset writes instead of one SQL statement per row; results are verified read-back below.
+        batch = mdb_service.execute_batch(
+            mdb, [{**op, "fast": True} if op["op"] in ("insert", "update") else op for op in ops],
+            transaction=True)
+        t_mark = stage_done("write", t_mark)
+        bridge["processes"] += 1
+        bt = getattr(batch, "timing", None) or {}
+        for k in ("queries", "keyed_updates", "keyed_inserts", "sql_statements"):
+            bridge[k] += int(bt.get(k) or 0)
+        report["performance"] = {"stages_s": stage_s, "bridge": bridge, "bridge_write_ms": {
+            k: bt[k] for k in ("parse_ms", "open_ms", "ops_ms", "commit_ms", "process_ms") if k in bt}}
         if not batch.ok:
             # The batch runs in one transaction, so a failure leaves the MDB
             # untouched: nothing was written, whatever was planned.
@@ -1062,9 +1110,13 @@ class PriceMdbExportService(BaseService):
 
         stats = None
         if optimized_reads:
+            note("Verifying written rows by reading them back from the MDB...")
+            t_mark = time.perf_counter()
             failures, stats = self._verify_writes(
                 mdb, mdb_service, value_updates, price_rows, global_rows,
                 text_rows_new, text_plan, text_lang_cols, package_id, list_rows)
+            stage_done("verify", t_mark)
+            bridge["processes"] += 1
             report["verified"] = not failures
             report["verification_failures"] = failures[:10]
             report["verification_failure_count"] = len(failures)
@@ -1078,6 +1130,10 @@ class PriceMdbExportService(BaseService):
             elif entry["action"] == ACTION_REUSE:
                 entry["text_status"] = "existing"
         report["text_result"] = self._text_result(text_summary, texts_created, stats)
+        stage_s["total"] = round(time.perf_counter() - t_start, 2)
+        report["performance"].update(
+            records=len(snapshot.price_records), updates=len(value_updates),
+            inserts=len(price_rows) + len(global_rows))
         if report["verified"] is False:
             return {
                 "ok": False, **report,

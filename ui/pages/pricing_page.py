@@ -827,7 +827,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def preview_work(emit):
             emit("Building export preview; no MDB records are being changed...")
             return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets)
+                snapshot, mdb_path, "pricing", dry_run=True, list_targets=targets, progress=emit)
 
         runner.run(preview_work, finished=self._on_preview_finished, failed=self._on_price_export_failed)
 
@@ -860,7 +860,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def write_prices(emit):
             emit("Writing price records and verifying the MDB...")
             return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", list_targets=targets, expected_plan=digest)
+                snapshot, mdb_path, "pricing", list_targets=targets, expected_plan=digest,
+                progress=emit)
 
         runner.run(
             write_prices,
