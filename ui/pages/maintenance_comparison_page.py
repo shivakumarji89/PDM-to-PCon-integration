@@ -103,6 +103,9 @@ class MaintenanceComparisonPage(BasePage):
         # All controls and results live inside this single card.
         self._table_card.setFixedSize(400, 400)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self._header_status = QLabel("Not ready", self._table_card)
+        self._header_status.setStyleSheet("color: #64748B; background: #F1F5F9; border-radius: 9px; padding: 3px 9px; font-weight: 600;")
+        self._table_card.add_header_action(self._header_status)
         table_content = QWidget(self)
         table_content.setFixedWidth(368)
         table_layout = QVBoxLayout(table_content)
@@ -467,21 +470,15 @@ class MaintenanceComparisonPage(BasePage):
         matched = counts["Changed"] + counts["Unchanged"]
         if matched:
             self._price_result.setText(
-                f"Price changes: {'YES' if has_price_changes else 'NO'} · "
-                f"{counts['Changed']:,} changed across {matched:,} matched lines."
+                f"Price movement: {'CHANGED' if has_price_changes else 'UNCHANGED'} "
+                f"across {matched:,} matched lines."
             )
         else:
             self._price_result.setText(
                 "Price movement: NOT ASSESSABLE · no matching MDB/PDM price-line identities."
             )
-        self._status.setText(
-            f"{len(rows):,} lines checked · price changes: {change_label} "
-            f"({counts['Changed']:,})"
-        )
-        self._table_card.set_subtitle(
-            f"{currencies} · {len(rows):,} price-line identities · "
-            f"{counts['Changed']:,} changed prices"
-        )
+        self._status.setText("Comparison complete.")
+        self._table_card.set_subtitle(f"{currencies} baseline comparison")
         self._table.setRowCount(0)
         self.refresh_readiness()
         self._sync_presentation()
@@ -507,3 +504,8 @@ class MaintenanceComparisonPage(BasePage):
         # Status is displayed inline in the comparison toolbar; this page no
         # longer owns a separate StatusCard/banner.
         self.wf.header.set_status(pill, tone)
+        if hasattr(self, "_header_status"):
+            self._header_status.setText(pill)
+            colours = {"success": ("#23834B", "#EAF6EE"), "danger": ("#B42318", "#FDECEC"), "warning": ("#9A6700", "#FFF5D6"), "neutral": ("#64748B", "#F1F5F9")}
+            fg, bg = colours.get(tone, colours["neutral"])
+            self._header_status.setStyleSheet(f"color: {fg}; background: {bg}; border-radius: 9px; padding: 3px 9px; font-weight: 600;")
