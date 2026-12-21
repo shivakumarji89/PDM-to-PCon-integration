@@ -150,10 +150,12 @@ class PriceMdbExportService(BaseService):
                 "lists": "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
                          "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2",
                 "linked": "SELECT DISTINCT com_PriceListID FROM tCOMd_DistributionRegionPriceList",
+                "region_links": "SELECT com_PriceListID, com_DistributionRegionID FROM tCOMd_DistributionRegionPriceList",
             })
         except Exception as exc:
             return {"error": f"Could not read price lists: {exc}"}
-        return {"lists": read["lists"], "linked": {str(r.get("com_PriceListID")) for r in read["linked"]}}
+        return {"lists": read["lists"], "linked": {str(r.get("com_PriceListID")) for r in read["linked"]},
+                "region_links": read.get("region_links", [])}
 
     def export(self, snapshot: Snapshot, mdb_path: str | Path, dry_run: bool = False,
                list_targets: dict[str, str] | None = None,
