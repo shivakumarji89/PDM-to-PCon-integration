@@ -99,15 +99,18 @@ class MaintenanceComparisonPage(BasePage):
         )
         # Keep the comparison workspace intentionally compact instead of
         # stretching a dashboard card across the full application width.
-        self._table_card.setMaximumWidth(1040)
+        # One portrait comparison card: 400 px wide and approximately 600 px tall.
+        # All controls and results live inside this single card.
+        self._table_card.setFixedSize(400, 600)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         table_content = QWidget(self)
-        table_content.setMaximumWidth(1000)
+        table_content.setFixedWidth(368)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
-        table_layout.setSpacing(8)
-        table_content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        table_toolbar = QHBoxLayout()
+        table_layout.setSpacing(10)
+        table_content.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        table_toolbar = QVBoxLayout()
+        table_toolbar.setSpacing(6)
         table_toolbar.addWidget(QLabel("MDB baseline:", table_content))
         self._price_list_button = SplitDropdownButton(
             "Select EUR / GBP price lists", table_content,
@@ -115,7 +118,8 @@ class MaintenanceComparisonPage(BasePage):
             tooltip="Select the MDB baseline price lists for comparison",
             object_name="maintenancePriceListDropdown",
         )
-        self._price_list_button.setMinimumWidth(420)
+        self._price_list_button.setMinimumWidth(0)
+        self._price_list_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._price_list_button.clicked.connect(
             lambda: self._price_list_menu.popup(
                 self._price_list_button.mapToGlobal(
@@ -124,20 +128,22 @@ class MaintenanceComparisonPage(BasePage):
             )
         )
         table_toolbar.addWidget(self._price_list_button)
-        table_toolbar.addStretch(1)
         self._status = QLabel("Select one or both currency baselines.", table_content)
         self._status.setObjectName("priceComparisonStatus")
+        self._status.setWordWrap(True)
         table_toolbar.addWidget(self._status)
+        action_row = QHBoxLayout()
         self._progress.setParent(table_content)
-        table_toolbar.addWidget(self._progress)
+        action_row.addWidget(self._progress, 1)
         self._compare_button = QPushButton("Compare selected", table_content)
         self._compare_button.clicked.connect(self._run_comparison)
-        table_toolbar.addWidget(self._compare_button)
+        action_row.addWidget(self._compare_button)
+        table_toolbar.addLayout(action_row)
         table_layout.addLayout(table_toolbar)
         self._summary_card = QFrame(table_content)
         self._summary_card.setObjectName("priceComparisonSummaryCard")
-        self._summary_card.setMaximumWidth(760)
-        self._summary_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self._summary_card.setFixedWidth(368)
+        self._summary_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         summary_layout = QVBoxLayout(self._summary_card)
         summary_layout.setContentsMargins(14, 12, 14, 12)
         summary_layout.setSpacing(10)
@@ -162,7 +168,8 @@ class MaintenanceComparisonPage(BasePage):
         self._price_result.setWordWrap(True)
         summary_layout.addWidget(self._price_result)
         table_layout.addWidget(self._summary_card, 0, Qt.AlignmentFlag.AlignLeft)
-        self._table_card.set_content(table_content)
+        table_layout.addStretch(1)
+        self._table_card.set_content(table_content, 0)
         self.add_content(self._table_card)
         self.refresh()
 
