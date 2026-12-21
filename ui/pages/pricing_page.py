@@ -58,10 +58,7 @@ from ui.dialogs.price_list_target_dialog import PriceListTargetDialog
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
-from ui.widgets.maintenance_source_tabs import (
-    MaintenanceSourceMixin,
-    read_only_in_mdb,
-)
+from ui.widgets.maintenance_source_tabs import MaintenanceSourceMixin
 from core.modules import WorkbenchModule
 
 # Map ProgressReporter log kinds to activity log levels.
@@ -221,11 +218,6 @@ _TEXT_NEW_BG = QColor(222, 235, 255)
 _TEXT_ISSUE_FG = QColor(176, 0, 32)
 
 
-@read_only_in_mdb(
-    "_on_compute", "_on_pricing_finished", "_on_pricing_failed",
-    "_on_export_prices",
-    "_on_preview_export",
-)
 class PricingPage(MaintenanceSourceMixin, BasePage):
     """Compute and review OCD price records for the active snapshot."""
 
@@ -599,8 +591,11 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._start_export_workflow(write=False)
 
     def _restore_export_buttons(self) -> None:
+        # Pricing is writable in both source views: PDM computes against the
+        # selected snapshot, while MDB mode exports only price tables back to
+        # the exact imported MDB. The article inventory remains untouched.
         enabled = (
-            bool(self._records) and not self.is_mdb_view()
+            bool(self._records)
             and not getattr(self, "_pricing_running", False)
             and not pricing_requires_recompute(self._context.active_snapshot)
         )
@@ -640,8 +635,21 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 "today's date is never substituted.")
             return
         export_snapshot = snapshot
-        if self.is_maintenance_module():
-            # Maintenance pricing belongs to the same one-product MDB session
+        if self.is_maintenance_module() and self.is_mdb_view():
+            # MDB-source pricing is exported back to the exact repository file
+            # from which this snapshot was imported. Do not require the PDM
+            # export session and do not rebuild or re-export article inventory.
+            repository = self._context.maintenance_repository_info or {}
+            mdb_path = str(repository.get("ocd_path") or "")
+            if not mdb_path or not Path(mdb_path).is_file():
+                QMessageBox.warning(
+                    self, "Export Prices",
+                    "The imported repository MDB is unavailable. Reload the MDB repository before exporting prices.",
+                )
+                self._restore_export_buttons()
+                return
+        elif self.is_maintenance_module():
+            # PDM-source Maintenance pricing belongs to the same one-product MDB session
             # as Articles/Class Creation. Never ask for or create a second MDB.
             try:
                 session = self._context.mdb_export_session_service.get_active(snapshot)
