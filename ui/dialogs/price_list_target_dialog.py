@@ -195,7 +195,7 @@ class PriceListTargetDialog(QDialog):
         return "No clear predecessor found. Existing dates will stay unchanged."
 
     def _predecessor_choices(self, ccy: str) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
-        """List linked same-currency price lists with an open-ended validity end."""
+        """Show every non-NOPRICE same-currency list with an open-ended Valid To."""
         from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
         eligible = []
         unavailable = []
@@ -203,9 +203,6 @@ class PriceListTargetDialog(QDialog):
             if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
                 continue
             if label_key(str(row.get("com_PriceListLabel") or "")) == label_key("NOPRICE"):
-                continue
-            pid = str(row.get("com_PriceListID"))
-            if pid not in self._linked:
                 continue
             end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MIN)
             if end != DATE_MAX:
