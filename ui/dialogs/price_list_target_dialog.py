@@ -53,7 +53,9 @@ class PriceListTargetDialog(QDialog):
                  comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = ()) -> None:
         super().__init__(parent)
         self.setWindowTitle("Target price lists")
-        self.resize(820, 380)
+        self.resize(720, 340)
+        self.setMinimumWidth(640)
+        self.setMaximumWidth(760)
         self._lists, self._linked, self._comp = list(existing_lists), set(linked_ids), comp_date
         self._region_links = list(region_links)
         self._currencies = list(currencies)
@@ -99,7 +101,14 @@ class PriceListTargetDialog(QDialog):
             for old in candidates:
                 pid = old.get("com_PriceListID")
                 proposed_end = self._previous_day()
-                predecessor.addItem(f"{old.get('com_PriceListLabel')} (ID {pid}) — current end {_day(self._list_end(old))}; proposed end {_day(proposed_end)}", userData=str(pid))
+                region_ids = sorted({str(link.get("com_DistributionRegionID"))
+                                     for link in self._region_links
+                                     if str(link.get("com_PriceListID")) == str(pid)})
+                region_text = ", ".join(region_ids) if region_ids else "no region links"
+                predecessor.addItem(
+                    f"{old.get('com_PriceListLabel')} (ID {pid}) · {region_text} · "
+                    f"{_day(self._list_end(old))} → {_day(proposed_end)}",
+                    userData=str(pid))
             if len(candidates) == 1:
                 predecessor.setCurrentIndex(1)
             grid.addWidget(predecessor_label, row + 2 * len(self._currencies), 0)
@@ -143,26 +152,23 @@ class PriceListTargetDialog(QDialog):
         return normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
 
     def _suggested_predecessors(self, ccy: str) -> list[dict[str, Any]]:
+        """Show linked same-currency lists covering the new-list start date."""
         from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
-        linked = [r for r in self._lists if str(r.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy and str(r.get("com_PriceListID")) in self._linked]
-        if not linked:
-            return []
-        source = max(linked, key=lambda r: (normalize_mdb_date(r.get("com_PriceValidTo"), DATE_MAX), normalize_mdb_date(r.get("com_PriceValidFrom"), DATE_MIN), str(r.get("com_PriceListID") or "")))
-        source_regions = {str(link.get("com_DistributionRegionID")) for link in self._region_links if str(link.get("com_PriceListID")) == str(source.get("com_PriceListID"))}
-        if not source_regions:
-            return []
         result = []
         for row in self._lists:
             if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
                 continue
+            pid = str(row.get("com_PriceListID"))
+            if pid not in self._linked:
+                continue
             start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
             end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
-            if not (start < self._comp <= end):
-                continue
-            regions = {str(link.get("com_DistributionRegionID")) for link in self._region_links if str(link.get("com_PriceListID")) == str(row.get("com_PriceListID"))}
-            if regions == source_regions:
+            if start < self._comp <= end:
                 result.append(row)
-        return sorted(result, key=lambda r: str(r.get("com_PriceListID")))
+        return sorted(result, key=lambda r: (
+            normalize_mdb_date(r.get("com_PriceValidFrom"), DATE_MIN),
+            str(r.get("com_PriceListID"))))
+
     def names(self) -> dict[str, str]:
         result: dict[str, str] = {}
         for ccy in self._currencies:
