@@ -10,6 +10,7 @@ the stored baseline so only changed cells stand out.
 from __future__ import annotations
 
 from pathlib import Path
+from copy import deepcopy
 
 import shiboken6
 from PySide6.QtCore import QObject, Qt, QThreadPool, QTimer
@@ -288,27 +289,11 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         controls.addWidget(QLabel("Effective date:", box))
         self._date = QDateEdit(box)
         self._date.setDisplayFormat("dd-MMM-yyyy")
-        # Keep the date editable, but provide an explicit calendar menu
-        # button. This avoids relying on the native QDateEdit drop-down arrow,
-        # which can be swallowed by the shared toolbar styling on some systems.
-        self._date.setCalendarPopup(False)
+        # One native date editor and one calendar popup; avoid the duplicate
+        # standalone calendar-menu button that previously appeared beside it.
+        self._date.setCalendarPopup(True)
         self._date.setDate(QDate.currentDate())
         controls.addWidget(self._date)
-
-        self._date_calendar = QCalendarWidget(box)
-        self._date_calendar.setSelectedDate(self._date.date())
-        self._date_calendar.clicked.connect(self._date.setDate)
-        self._date_calendar_menu = QMenu(self)
-        calendar_action = QWidgetAction(self._date_calendar_menu)
-        calendar_action.setDefaultWidget(self._date_calendar)
-        self._date_calendar_menu.addAction(calendar_action)
-        self._date_calendar_button = QToolButton(box)
-        self._date_calendar_button.setText("▾")
-        self._date_calendar_button.setToolTip("Choose effective date")
-        self._date_calendar_button.setFixedHeight(self._date.height())
-        self._date_calendar_button.setMenu(self._date_calendar_menu)
-        self._date_calendar_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        controls.addWidget(self._date_calendar_button)
 
         box.add_divider()
 
@@ -473,16 +458,44 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             return
 
         params = self._params()
+        display_snapshot = snapshot
+        compute_snapshot = snapshot
+        if self.is_mdb_view():
+            # The MDB tab owns the released article inventory and is the export
+            # destination, but price calculation must query PDM using its richer
+            # article/product/BOM metadata. Overlay the released MDB base
+            # boundaries on an isolated PDM snapshot; never mutate either source.
+            pdm_snapshot = getattr(self._context.real, "pdm_snapshot", None)
+            mdb_snapshot = snapshot
+            if pdm_snapshot is None:
+                QMessageBox.warning(
+                    self, "Compute Prices",
+                    "Load the PDM source as well as the MDB source before computing prices.",
+                )
+                return
+            compute_snapshot = deepcopy(pdm_snapshot)
+            try:
+                from services.maintenance_alignment_service import MaintenanceAlignmentService
+                MaintenanceAlignmentService(self._context).apply_released_mdb_base_lengths(
+                    compute_snapshot, mdb_snapshot
+                )
+            except Exception as exc:
+                QMessageBox.warning(
+                    self, "Compute Prices",
+                    f"Could not align PDM article base lengths to the released MDB:\n{exc}",
+                )
+                return
+
         # Compute every price-list currency (EUR + GBP + ...), or the selected
-        # currency when no lists are defined. Diff only within the computed
-        # currencies; any other currency's records stay for their own lists.
+        # currency when no lists are defined. Diff against the visible source's
+        # baseline while querying PDM with the aligned calculation snapshot.
         currencies = {
             c.upper()
-            for c in PricingService(self._context).target_currencies(snapshot, params)
+            for c in PricingService(self._context).target_currencies(display_snapshot, params)
         }
         self._pricing_currencies = currencies
         self._baseline = [
-            r for r in snapshot.price_records if (r.currency or "").upper() in currencies
+            r for r in display_snapshot.price_records if (r.currency or "").upper() in currencies
         ]
         # Stream: clear the table and append records as each batch arrives so the
         # operator sees progress instead of a frozen window until the end.
@@ -499,7 +512,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._set_header_export_enabled(False)
 
         self._price_params = params
-        self._pricing_snapshot = snapshot
+        self._pricing_snapshot = display_snapshot
+        self._pricing_compute_snapshot = compute_snapshot
         # Also record the run in the Activity timeline so it lands in the log.
         activity = self._context.activity_service.start_activity(
             "Computing Prices", ActivityType.GENERIC,
@@ -523,7 +537,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         def work(emit):
             return PricingService(context).compute_streaming(
                 params,
-                snapshot,
+                compute_snapshot,
                 on_batch=emit,
                 reporter=reporter,
             )
