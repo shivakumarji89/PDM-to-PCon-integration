@@ -59,7 +59,7 @@ from ui.dialogs.price_list_target_dialog import PriceListTargetDialog
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
-from ui.widgets.maintenance_source_tabs import MaintenanceSourceMixin
+from ui.widgets.maintenance_source_tabs import SOURCE_MDB, MaintenanceSourceMixin
 from core.modules import WorkbenchModule
 
 # Map ProgressReporter log kinds to activity log levels.
@@ -448,6 +448,36 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             program_code=self._program_code(program_snapshot),
         )
 
+    def _resolve_compute_snapshot(self):
+        """The snapshot to price, or ``None`` after telling the user why.
+
+        PDM workflow: the selected source's snapshot (a loaded product). MDB
+        workflow: the imported MDB's article inventory - no PDM product needed.
+        When only an MDB is loaded but the PDM tab is selected (the default),
+        the page switches to the MDB tab instead of reporting a missing product.
+        """
+        snapshot = self._context.active_snapshot
+        if snapshot is None:
+            mdb = getattr(self._context.real, "mdb_import_snapshot", None)
+            if (mdb is not None and getattr(mdb, "articles", None)
+                    and self.is_maintenance_module()):
+                self._source_tabs.set_source(SOURCE_MDB)  # -> source_changed -> refresh
+                self._sync_source()
+                snapshot = self._context.active_snapshot
+        if snapshot is None:
+            QMessageBox.information(
+                self, "Compute Prices",
+                "Load a product first, or import an MDB workspace to price its articles.",
+            )
+            return None
+        if self.is_mdb_view() and not getattr(snapshot, "articles", None):
+            QMessageBox.information(
+                self, "Compute Prices",
+                "The imported MDB has no article inventory to price.",
+            )
+            return None
+        return snapshot
+
     def _on_compute(self) -> None:
         if self._pricing_in_progress():
             # One computation at a time: a second run would interleave batches
@@ -457,9 +487,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 monitor.show()
                 monitor.raise_()
             return
-        snapshot = self._context.active_snapshot
+        snapshot = self._resolve_compute_snapshot()
         if snapshot is None:
-            QMessageBox.information(self, "Compute Prices", "Load a product first.")
             return
 
         params = self._params()
