@@ -298,7 +298,6 @@ class MaintenanceComparisonPage(BasePage):
     def _run_comparison(self) -> None:
         if self._task is not None:
             return
-        state = self._context.maintenance_snapshot
         if self._computed_snapshot is None or self._mdb_snapshot is None:
             self._status.setText("Load an MDB baseline and compute prices in Workbench first.")
             self._sync_presentation()
@@ -319,8 +318,6 @@ class MaintenanceComparisonPage(BasePage):
             # Computed records are filtered by the selected MDB currency and
             # validity window; no separate saved PDM price-list selector exists.
             selections[ccy] = (mdb_list, mdb_list)
-        if state is None:
-            return
         if not selections:
             self._status.setText("Select at least one currency price list.")
             self._sync_presentation()
