@@ -21,11 +21,14 @@ def test_effective_date_dropdown_is_compact_and_updates_date():
         assert button.property("sharedDropdown") is True
         assert button.height() == page._date.height()
         assert button.width() > 0
+        assert button.text() == page._date.date().toString("dd-MMM-yyyy")
+        assert not page._date.isVisible()
 
         selected = QDate(2027, 1, 15)
         page._date_calendar.clicked.emit(selected)
         app.processEvents()
         assert page._date.date() == selected
         assert page._date_calendar.selectedDate() == selected
+        assert button.text() == selected.toString("dd-MMM-yyyy")
     finally:
         page.close()
