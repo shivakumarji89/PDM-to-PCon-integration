@@ -27,7 +27,7 @@ class MaintenanceComparisonPage(BasePage):
         super().__init__(
             title="PDM ↔ MDB Price Comparison",
             description=(
-                "Compare computed EUR and GBP article prices from PDM against "
+                "Compare the latest computed EUR and GBP article prices in Workbench against "
                 "the corresponding existing MDB price lists. Both sources remain read-only."
             ),
             parent=parent, show_placeholder=False, content_stretch=True,
@@ -42,7 +42,7 @@ class MaintenanceComparisonPage(BasePage):
         self._pdm_combos: dict[str, QComboBox] = {}
 
         self._banner = StatusCard(
-            "Price comparison", "Load the MDB and compute PDM prices for EUR and GBP.",
+            "Price comparison", "Load the MDB and compute EUR and GBP prices in Workbench.",
             "neutral", parent=self,
         )
         self._status = self._banner.message_label
@@ -82,7 +82,7 @@ class MaintenanceComparisonPage(BasePage):
 
         self._selector_card = DataCard(
             "Select price lists",
-            "Choose one MDB baseline for each currency. Computed PDM price sets are populated from Pricing.",
+            "Choose one MDB baseline for each currency. Computed sets come from the latest Pricing run, whether computed from the PDM or MDB tab.",
             parent=self,
         )
         self._selector_card.set_content(selectors)
@@ -153,28 +153,34 @@ class MaintenanceComparisonPage(BasePage):
 
     def refresh(self) -> None:
         state = self._context.maintenance_snapshot
-        pdm_snapshot = state.pdm_snapshot if state and state.pdm_snapshot else self._context.pdm_snapshot
-        mdb_snapshot = state.mdb_import_snapshot if state and state.mdb_import_snapshot else self._context.mdb_import_snapshot
-        self._mdb_lists = list(getattr(mdb_snapshot, "price_lists", []) or [])
-        for ccy in self.CURRENCIES:
+        # Pricing commits its latest result to the active Workbench snapshot,
+        # whether the operator computed from the PDM or MDB source tab.
+        computed_snapshot = self._context.active_snapshot
+        mdb_snapshot = (
+            state.mdb_import_snapshot if state and state.mdb_import_snapshot
+            else self._context.mdb_import_snapshot
+        )
+        self._computed_snapshot = computed_snapshot
+        self._mdb_snapshot = mdb_snapshot
+        self._mdb_lists = list(getattr(mdb_snapshot, "price_lists", []) or [])        for ccy in self.CURRENCIES:
             mdb_lists = [
                 item for item in self._mdb_lists
                 if str(getattr(item, "currency", "") or "").strip().upper() == ccy
             ]
-            self._computed_lists[ccy] = self._computed_groups(pdm_snapshot, ccy)
+            self._computed_lists[ccy] = self._computed_groups(computed_snapshot, ccy)
             self._fill_combo(self._mdb_combos[ccy], mdb_lists)
             self._fill_combo(self._pdm_combos[ccy], self._computed_lists[ccy])
         ready = bool(
-            state and state.pdm_snapshot and state.mdb_import_snapshot
+            computed_snapshot and mdb_snapshot
             and all(self._computed_lists[c] and self._mdb_combos[c].count() for c in self.CURRENCIES)
         )
         self._compare_button.setEnabled(ready and self._task is None)
         if not ready:
             missing = []
-            if pdm_snapshot is None:
-                missing.append("PDM data")
+            if computed_snapshot is None:
+                missing.append("active Workbench snapshot")
             elif not any(self._computed_lists.values()):
-                missing.append("computed PDM EUR/GBP prices")
+                missing.append("most recent computed EUR/GBP prices")
             else:
                 for ccy in self.CURRENCIES:
                     if not self._computed_lists[ccy]:
@@ -191,9 +197,7 @@ class MaintenanceComparisonPage(BasePage):
 
     def is_ready(self) -> bool:
         return bool(
-            self._context.maintenance_snapshot
-            and self._context.maintenance_snapshot.pdm_snapshot
-            and self._context.maintenance_snapshot.mdb_import_snapshot
+            self._computed_snapshot and self._mdb_snapshot
             and all(self._computed_lists[c] and self._mdb_combos[c].count() for c in self.CURRENCIES)
         )
 
@@ -206,6 +210,16 @@ class MaintenanceComparisonPage(BasePage):
         if self._task is not None:
             return
         state = self._context.maintenance_snapshot
+        if self._computed_snapshot is None or self._mdb_snapshot is None:
+            self._status.setText("Load an MDB baseline and compute prices in Workbench first.")
+            self._sync_presentation()
+            return
+        # Pass the latest computed snapshot through the service's PDM-side slot;
+        # the source tab used for computation is deliberately irrelevant.
+        comparison_state = SimpleNamespace(
+            pdm_snapshot=self._computed_snapshot,
+            mdb_import_snapshot=self._mdb_snapshot,
+        )
         selections = {}
         for ccy in self.CURRENCIES:
             mdb_list = self._selected(self._mdb_combos[ccy], [
@@ -231,7 +245,7 @@ class MaintenanceComparisonPage(BasePage):
             rows = []
             for ccy in self.CURRENCIES:
                 mdb_list, pdm_list = selections[ccy]
-                for item in self._service.compare_selected_price_lists(state, mdb_list, pdm_list):
+                for item in self._service.compare_selected_price_lists(comparison_state, mdb_list, pdm_list):
                     item["currency"] = ccy
                     rows.append(item)
             return rows
