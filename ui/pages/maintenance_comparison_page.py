@@ -96,7 +96,13 @@ class MaintenanceComparisonPage(BasePage):
         self._compare_button.clicked.connect(self._run_comparison)
         table_toolbar.addWidget(self._compare_button)
         table_layout.addLayout(table_toolbar)
-        table_layout.addWidget(self._table)
+        self._summary = QLabel(
+            "Run a comparison to see price-line counts and whether any prices changed.",
+            table_content,
+        )
+        self._summary.setObjectName("priceComparisonSummary")
+        self._summary.setWordWrap(True)
+        table_layout.addWidget(self._summary)
         self._table_card.set_content(table_content)
         self.add_content(self._table_card)
         self.refresh()
@@ -326,6 +332,7 @@ class MaintenanceComparisonPage(BasePage):
         self._progress.show()
         self._compare_button.setEnabled(False)
         self._status.setText("Comparing selected currency article price lines...")
+        self._summary.setText("Comparing selected price lists…")
         self._table.setRowCount(0)
         self._sync_presentation()
 
@@ -349,46 +356,37 @@ class MaintenanceComparisonPage(BasePage):
     def _on_finished(self, rows: list[dict]) -> None:
         self._task = None
         self._progress.hide()
-        self._table.setSortingEnabled(False)
-        self._table.setRowCount(len(rows))
-        for row_index, record in enumerate(rows):
-            identity = record["article"]
-            if record["condition"]:
-                identity += " · " + record["condition"]
-            if record["level"]:
-                identity += " · " + record["level"]
-            values = (
-                record["currency"], identity, record["mdb"], record["pdm"],
-                record["difference"], record["status"],
-            )
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
-                if column == 5:
-                    color = (
-                        theme.WB_GREEN_DARK if value == "Unchanged"
-                        else theme.WB_RED if value in ("Missing in PDM", "Duplicate")
-                        else theme.WB_AMBER
-                    )
-                    item.setForeground(QBrush(QColor(color)))
-                self._table.setItem(row_index, column, item)
-        self._table.setSortingEnabled(True)
         counts = {
             status: sum(1 for row in rows if row["status"] == status)
             for status in ("New", "Missing in PDM", "Changed", "Unchanged", "Duplicate")
         }
         net_new = counts["New"] - counts["Missing in PDM"]
+        has_price_changes = counts["Changed"] > 0
+        change_label = "YES" if has_price_changes else "NO"
+        currencies = ", ".join(self._comparison_currencies)
+        summary = (
+            f"{currencies} comparison complete\n"
+            f"Total price lines: {len(rows):,}    "
+            f"New: {counts['New']:,}    "
+            f"Missing: {counts['Missing in PDM']:,}    "
+            f"Net line change: {net_new:+,}\n"
+            f"Price changes available: {change_label}    "
+            f"Changed prices: {counts['Changed']:,}    "
+            f"Unchanged: {counts['Unchanged']:,}    "
+            f"Duplicate identities: {counts['Duplicate']:,}"
+        )
+        self._summary.setText(summary)
         self._status.setText(
-            f"{len(rows):,} price lines · {counts['New']:,} new · "
-            f"{counts['Missing in PDM']:,} missing · net {net_new:+,} · "
-            f"{counts['Changed']:,} changed · {counts['Unchanged']:,} unchanged"
+            f"{len(rows):,} lines checked · price changes: {change_label} "
+            f"({counts['Changed']:,})"
         )
         self._table_card.set_subtitle(
-            f"{', '.join(self._comparison_currencies)} · {len(rows):,} price-line identities · "
-            f"{counts['New']:,} new PDM lines · net change {net_new:+,}"
+            f"{currencies} · {len(rows):,} price-line identities · "
+            f"{counts['Changed']:,} changed prices"
         )
+        self._table.setRowCount(0)
         self.refresh_readiness()
         self._sync_presentation()
-        self.auto_fit_tables()
 
     def _on_failed(self, message: str) -> None:
         self._task = None
