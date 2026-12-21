@@ -69,7 +69,7 @@ class _RepositoryStatusWorker(QRunnable):
                             detail = "(—/—)"
                     except Exception as exc:
                         detail = "(—/—)"
-                        results[label] = (False, status.path, status.detail, detail, str(exc))
+                        results[label] = (True, status.path, status.detail, detail, str(exc))
                         continue
                 results[label] = (status.connected, status.path, status.detail, detail, "")
             except Exception as exc:
