@@ -125,14 +125,14 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self._filter.addItem(_FILTER_ALL)
         for code, label in RELATION_TYPE_LABELS.items():
             self._filter.addItem(label, code)
-        self._filter.setMaximumWidth(150)
+        self._filter.setMaximumWidth(135)
         self._filter.currentIndexChanged.connect(self._apply_filter)
         layout.addWidget(self._filter)
 
         layout.addWidget(QLabel("Group:", box))
         self._group = QComboBox(box)
         self._group.addItems([_GROUP_NONE, _GROUP_TYPE, _GROUP_PROPERTY])
-        self._group.setMaximumWidth(160)
+        self._group.setMaximumWidth(145)
         self._group.currentIndexChanged.connect(self._apply_filter)
         layout.addWidget(self._group)
 
