@@ -50,11 +50,12 @@ class PriceListTargetDialog(QDialog):
 
     def __init__(self, currencies: Sequence[str], names: dict[str, str],
                  existing_lists: Sequence[dict[str, Any]], linked_ids: set[str],
-                 comp_date: str, parent: QWidget | None = None) -> None:
+                 comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = ()) -> None:
         super().__init__(parent)
         self.setWindowTitle("Target price lists")
         self.resize(820, 380)
         self._lists, self._linked, self._comp = list(existing_lists), set(linked_ids), comp_date
+        self._region_links = list(region_links)
         self._currencies = list(currencies)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
@@ -67,6 +68,7 @@ class PriceListTargetDialog(QDialog):
         self.selectors: dict[str, QComboBox] = {}
         self.edits: dict[str, QLineEdit] = {}
         self.status: dict[str, QLabel] = {}
+        self.predecessors: dict[str, QComboBox] = {}
         for row, ccy in enumerate(self._currencies):
             grid.addWidget(QLabel(f"{ccy} price list:", self), row, 0)
             selector = QComboBox(self)
