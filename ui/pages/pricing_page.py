@@ -589,6 +589,16 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._update_summary(
             unresolved=len(result.unresolved), diff=diff, params=self._price_params
         )
+        stages = getattr(result, "summary", None)
+        if stages:
+            self._summary.setText(
+                f"{self._summary.text()}\n"
+                f"Articles {stages['articles_received']} -> items {stages['full_items_for_identity']} "
+                f"-> identity {stages['identity_resolved']} (Notes {stages['via_pdm_notes']}, "
+                f"fallback {stages['via_master_fallback']}, unresolved {stages['identity_unresolved']}) "
+                f"-> price lookup {stages['sent_to_price_lookup']} -> priced {stages['with_price']}, "
+                f"no price {stages['without_price']} -> {stages['price_records']} record(s)"
+            )
         self._compute_btn.setEnabled(True)
         self._restore_export_buttons()
         if result.warnings:
