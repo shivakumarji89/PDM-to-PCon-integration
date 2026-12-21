@@ -436,10 +436,9 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         # MDB view computes against the PDM snapshot, so resolve its program
         # from that same source rather than the read-only MDB import snapshot.
-        program_snapshot = (
-            getattr(self._context.real, "pdm_snapshot", None)
-            if self.is_mdb_view() else snapshot
-        ) or snapshot
+        # MDB mode is self-contained: compute from the imported article
+        # inventory and query PDM directly by those article codes.
+        program_snapshot = snapshot
         return PriceParams(
             currency="" if sel == "All" else sel,
             mydate=d.toString("dd-MMM-yyyy"),
@@ -467,30 +466,13 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         display_snapshot = snapshot
         compute_snapshot = snapshot
         if self.is_mdb_view():
-            # The MDB tab owns the released article inventory and is the export
-            # destination, but price calculation must query PDM using its richer
-            # article/product/BOM metadata. Overlay the released MDB base
-            # boundaries on an isolated PDM snapshot; never mutate either source.
-            pdm_snapshot = getattr(self._context.real, "pdm_snapshot", None)
-            mdb_snapshot = snapshot
-            if pdm_snapshot is None:
-                QMessageBox.warning(
-                    self, "Compute Prices",
-                    "Load the PDM source as well as the MDB source before computing prices.",
-                )
-                return
-            compute_snapshot = deepcopy(pdm_snapshot)
-            try:
-                from services.maintenance_alignment_service import MaintenanceAlignmentService
-                MaintenanceAlignmentService(self._context).apply_released_mdb_base_lengths(
-                    compute_snapshot, mdb_snapshot
-                )
-            except Exception as exc:
-                QMessageBox.warning(
-                    self, "Compute Prices",
-                    f"Could not align PDM article base lengths to the released MDB:\n{exc}",
-                )
-                return
+            # The imported MDB is authoritative for article identities, base
+            # articles, component structure and existing prices. PDMRepository
+            # still retrieves current PDM prices by item code; a separately
+            # loaded PDM snapshot is not required for this MDB workflow.
+            # Using this snapshot also makes _prefix_by_item consume the MDB's
+            # own article sets and base-length overrides.
+            compute_snapshot = deepcopy(snapshot)
 
         # Compute every price-list currency (EUR + GBP + ...), or the selected
         # currency when no lists are defined. Diff against the visible source's
