@@ -111,15 +111,16 @@ class MaintenanceComparisonPage(BasePage):
         table_content.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         table_toolbar = QVBoxLayout()
         table_toolbar.setSpacing(6)
-        table_toolbar.addWidget(QLabel("MDB baseline:", table_content))
+        baseline_row = QHBoxLayout()
+        baseline_row.setSpacing(8)
+        baseline_row.addWidget(QLabel("MDB baseline:", table_content))
         self._price_list_button = SplitDropdownButton(
-            "Select EUR / GBP price lists", table_content,
+            "Select EUR / GBP", table_content,
             menu=self._price_list_menu,
             tooltip="Select the MDB baseline price lists for comparison",
             object_name="maintenancePriceListDropdown",
         )
-        self._price_list_button.setMinimumWidth(0)
-        self._price_list_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._price_list_button.setFixedWidth(205)
         self._price_list_button.clicked.connect(
             lambda: self._price_list_menu.popup(
                 self._price_list_button.mapToGlobal(
@@ -127,18 +128,18 @@ class MaintenanceComparisonPage(BasePage):
                 )
             )
         )
-        table_toolbar.addWidget(self._price_list_button)
+        baseline_row.addWidget(self._price_list_button, 1)
+        self._compare_button = QPushButton("Compare", table_content)
+        self._compare_button.setFixedWidth(112)
+        self._compare_button.clicked.connect(self._run_comparison)
+        baseline_row.addWidget(self._compare_button)
+        table_toolbar.addLayout(baseline_row)
         self._status = QLabel("Select one or both currency baselines.", table_content)
         self._status.setObjectName("priceComparisonStatus")
         self._status.setWordWrap(True)
         table_toolbar.addWidget(self._status)
-        action_row = QHBoxLayout()
         self._progress.setParent(table_content)
-        action_row.addWidget(self._progress, 1)
-        self._compare_button = QPushButton("Compare selected", table_content)
-        self._compare_button.clicked.connect(self._run_comparison)
-        action_row.addWidget(self._compare_button)
-        table_toolbar.addLayout(action_row)
+        table_toolbar.addWidget(self._progress)
         table_layout.addLayout(table_toolbar)
         # Native Workbench information-card layout with restrained status colours.
         self._summary_card = QWidget(table_content)
