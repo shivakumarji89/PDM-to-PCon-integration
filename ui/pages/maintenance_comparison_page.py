@@ -133,18 +133,49 @@ class MaintenanceComparisonPage(BasePage):
 
     def refresh(self) -> None:
         state = self._context.maintenance_snapshot
-        # Pricing commits its latest result to the active Workbench snapshot,
-        # whether the operator computed from the PDM or MDB source tab.
-        computed_snapshot = self._context.active_snapshot
+        # Pricing can run from either the PDM or MDB source tab. The active
+        # source may have changed by the time this page is opened, so inspect
+        # every Workbench-owned snapshot and retain only records stamped by the
+        # Pricing engine (imported MDB baseline rows have revision 0).
+        candidates = [
+            self._context.active_snapshot,
+            self._context.pdm_snapshot,
+            self._context.mdb_import_snapshot,
+            getattr(state, "pdm_snapshot", None) if state else None,
+            getattr(state, "mdb_import_snapshot", None) if state else None,
+        ]
+        unique = []
+        seen = set()
+        for candidate in candidates:
+            if candidate is not None and id(candidate) not in seen:
+                unique.append(candidate)
+                seen.add(id(candidate))
+        latest_records = []
+        for currency in self.CURRENCIES:
+            currency_records = [
+                record
+                for snapshot in unique
+                for record in (getattr(snapshot, "price_records", None) or [])
+                if not getattr(record, "is_global", False)
+                and str(getattr(record, "currency", "") or "").strip().upper() == currency
+                and int(getattr(record, "pricing_revision", 0) or 0) > 0
+            ]
+            if currency_records:
+                latest_date = max(str(getattr(record, "valid_from", "") or "") for record in currency_records)
+                latest_records.extend(
+                    record for record in currency_records
+                    if str(getattr(record, "valid_from", "") or "") == latest_date
+                )
+        computed_snapshot = SimpleNamespace(price_records=latest_records)
         mdb_snapshot = (
             state.mdb_import_snapshot if state and state.mdb_import_snapshot
             else self._context.mdb_import_snapshot
         )
-        self._computed_snapshot = computed_snapshot
+        self._computed_snapshot = computed_snapshot if latest_records else None
         self._mdb_snapshot = mdb_snapshot
         self._mdb_lists = list(getattr(mdb_snapshot, "price_lists", []) or [])
         self._computed_lists = {
-            ccy: self._computed_groups(computed_snapshot, ccy)
+            ccy: self._computed_groups(self._computed_snapshot, ccy)
             for ccy in self.CURRENCIES
         }
         self._rebuild_price_list_menu()
