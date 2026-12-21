@@ -98,7 +98,8 @@ class PriceListTargetDialog(QDialog):
             candidates = self._suggested_predecessors(ccy)
             for old in candidates:
                 pid = old.get("com_PriceListID")
-                predecessor.addItem(f"{old.get('com_PriceListLabel')} (ID {pid}) — ends {_day(self._list_end(old))}", userData=str(pid))
+                proposed_end = self._previous_day()
+                predecessor.addItem(f"{old.get('com_PriceListLabel')} (ID {pid}) — current end {_day(self._list_end(old))}; proposed end {_day(proposed_end)}", userData=str(pid))
             if len(candidates) == 1:
                 predecessor.setCurrentIndex(1)
             grid.addWidget(predecessor_label, row + 2 * len(self._currencies), 0)
@@ -129,6 +130,13 @@ class PriceListTargetDialog(QDialog):
     def validity_predecessors(self) -> dict[str, str]:
         """Selected predecessor id per currency; empty means no date change."""
         return {ccy: str(combo.currentData() or "") for ccy, combo in self.predecessors.items()}
+
+    def _previous_day(self) -> str:
+        from datetime import datetime, timedelta
+        try:
+            return (datetime.strptime(self._comp, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+        except ValueError:
+            return self._comp
 
     def _list_end(self, row: dict[str, Any]) -> str:
         from services.price_list_targets import normalize_mdb_date, DATE_MAX
