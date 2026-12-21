@@ -1,4 +1,4 @@
-"""Effective-date calendar wiring without opening native popup windows."""
+"""Effective-date editor uses its integrated calendar popup."""
 from __future__ import annotations
 
 import os
@@ -10,25 +10,16 @@ from PySide6.QtWidgets import QApplication
 from tests.test_pricing_page_text_blocks import _page
 
 
-def test_effective_date_calendar_is_attached_and_updates_date():
+def test_effective_date_editor_has_integrated_calendar():
     app = QApplication.instance() or QApplication([])
     page = _page([])
     try:
-        button = page._date_calendar_button
-        menu = page._date_calendar_menu
-
-        # Verify the user-facing button is wired to the calendar menu. Do not
-        # show a native popup in the offscreen test environment: Windows Qt's
-        # offscreen plugin cannot raise popup windows or grab the keyboard.
-        assert button.menu() is None
-        assert button.width() == 28
-        assert page._date.width() == 145
-        assert page._date_calendar.parent() is not None
+        assert page._date.calendarPopup() is True
+        assert page._date.width() == 180
 
         selected = QDate(2027, 1, 15)
-        page._date_calendar.clicked.emit(selected)
+        page._date.setDate(selected)
         app.processEvents()
         assert page._date.date() == selected
-        assert page._date_calendar.selectedDate() == selected
     finally:
         page.close()
