@@ -39,6 +39,17 @@ def list_lines(result: dict) -> list[str]:
             f"{p['currency']} -> {p.get('label') or p['name']} ({what}, {lid}, valid "
             f"{p['date_from'] or '?'} to {p['date_to'] or '?'}"
             + (", region-linked" if p.get("linked") else ", not region-linked") + ")")
+    for change in result.get("validity_adjustments") or []:
+        old_to = change["old_date_to"]
+        new_to = change["new_date_to"]
+        lines.append(
+            f"Validity change: {change['currency']} list '{change['label']}' "
+            f"(id {change['list_id']}) ends {old_to[:4]}-{old_to[4:6]}-{old_to[6:8]} "
+            f"instead of {new_to[:4]}-{new_to[4:6]}-{new_to[6:8]}; "
+            f"new list '{change['new_list']}' starts "
+            f"{change['new_date_from'][:4]}-{change['new_date_from'][4:6]}-{change['new_date_from'][6:8]}.")
+    if result.get("updated_price_list_validities"):
+        lines.append(f"Previous price-list validity dates updated: {result['updated_price_list_validities']:,}")
     for err in result.get("blocking_errors") or []:
         lines.append("ERROR: " + err)
     for reason, n in (result.get("blocked_reasons") or {}).items():
