@@ -15,9 +15,11 @@ def test_effective_date_dropdown_is_compact_and_updates_date():
     page = _page([])
     try:
         button = page._date_calendar_button
+        from ui.components.dropdown import SplitDropdownButton
+        assert isinstance(button, SplitDropdownButton)
         assert button.menu() is page._date_calendar_menu
-        assert button.width() == 28
-        assert button.property("toolbarControlHeightExempt") is True
+        assert button.property("sharedDropdown") is True
+        assert button._arrow.width() == 24
 
         selected = QDate(2027, 1, 15)
         page._date_calendar.clicked.emit(selected)
