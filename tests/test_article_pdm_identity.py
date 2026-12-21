@@ -47,7 +47,11 @@ def test_case_preserved_and_conflicts_visible():
 
 
 # ---- helpers for compute -----------------------------------------------------
-NOTES = {"NOALE211": "6", "NOALE251": "6", "ZZ99": None, "DUP1234": "4"}
+NOTES = {"NOALE211": "6", "NOALE251": "6", "ZZ99": None, "DUP1234": "4",
+         "FB1234": None, "FB5678": "xx", "FB0": "0", "CF1234": "5", "NOFB99": ""}
+CATS = {"NOALE211": 1, "NOALE251": 1, "ZZ99": 9, "FB1234": 2, "FB5678": 2, "FB0": 2,
+        "CF1234": 2, "NOFB99": 9}
+MASTER = {1: "6,x", 2: "4,abc"}   # category 9 has no master item
 
 
 def _install(monkeypatch):
@@ -72,6 +76,14 @@ def _install(monkeypatch):
         return [SimpleNamespace(Item=i, OptionId=8, Code="AB", IncPrice=2.5) for i in items]
 
     monkeypatch.setattr(PDMRepository, "fetch_item_notes", notes)
+    monkeypatch.setattr(PDMRepository, "fetch_item_categories",
+                        lambda self, codes, connection=None: [
+                            SimpleNamespace(Item=c, ProductCategoryId=CATS[c])
+                            for c in codes if c in CATS])
+    monkeypatch.setattr(PDMRepository, "fetch_category_master_notes",
+                        lambda self, ids, connection=None: [
+                            SimpleNamespace(ProductCategoryId=int(c), Notes=MASTER[int(c)])
+                            for c in ids if int(c) in MASTER])
     monkeypatch.setattr(PDMRepository, "fetch_item_base_prices", base)
     monkeypatch.setattr(PDMRepository, "fetch_article_option_increment_prices", inc)
     monkeypatch.setattr(PricingService, "_attach_product_codes", lambda *a: None)
@@ -116,7 +128,7 @@ def test_compute_uses_pdm_notes_not_snapshot_base_length(monkeypatch):
     assert log["inc"][0][2:] == ("16-Oct-2026", 7)
     # unresolved ZZ99 is reported with its reason; duplicates priced once
     assert res.unresolved == ["ZZ99"]
-    assert res.unresolved_reasons["ZZ99"] == "PDM Item.Notes missing"
+    assert res.unresolved_reasons["ZZ99"].startswith("PDM Item.Notes missing")
     rep = res.identity_report
     assert rep.duplicates == []  # _price_plan already de-duplicates full items
     d = rep.identities["NOALE211"]
@@ -152,4 +164,56 @@ def test_streaming_matches_normal(monkeypatch):
     b = PricingService(None).compute_streaming(PARAMS, _snapshot(codes), batch_size=1)
     assert _sig(a) == _sig(b)
     assert a.identity_report.summary() == b.identity_report.summary()
+    assert sorted(a.warnings) == sorted(b.warnings)
+
+
+# ---- legacy master-item fallback -----------------------------------------------------
+from services.article_identity import parse_master_prefix_length
+
+
+@pytest.mark.parametrize("notes,expected", [
+    ("4,abc", 4), ("12", 12), ("123,4", None), ("x,4", None), ("", None), (None, None),
+])
+def test_master_prefix_is_first_token_only(notes, expected):
+    assert parse_master_prefix_length(notes) == expected
+
+
+def test_resolver_sources():
+    n = resolve_article_identity("AB1234", {"AB1234": "3"}, fallback_by_item={"AB1234": 4})
+    assert (n.source, n.base_article, n.fallback_length) == ("pdm_notes", "AB1", 4)
+    for notes in (None, "", "zz", "0"):
+        f = resolve_article_identity("AB1234", {"AB1234": notes}, fallback_by_item={"AB1234": 4})
+        assert (f.source, f.base_article, f.variant_condition) == (
+            "legacy_master_item_fallback", "AB12", "34")
+        assert f.notes == notes and f.fallback_length == 4 and f.reason.startswith("fallback used")
+    u = resolve_article_identity("AB1234", {"AB1234": "zz"}, fallback_by_item={"AB1234": None})
+    assert u.source == "unresolved" and not u.resolved and "no valid category" in u.reason
+
+
+def test_compute_fallback_and_conflicts(monkeypatch):
+    _install(monkeypatch)
+    codes = ["NOALE211", "FB1234", "FB5678", "FB0", "CF1234", "NOFB99"]
+    res = PricingService(None).compute(PARAMS, _snapshot(codes))
+    ids = res.identity_report.identities
+    assert ids["NOALE211"].source == "pdm_notes"
+    assert (ids["FB1234"].base_article, ids["FB1234"].source) == ("FB12", "legacy_master_item_fallback")
+    assert ids["FB5678"].base_article == "FB56" and ids["FB0"].base_article == "FB0"  # len 3 item: 4>=3 whole
+    assert ids["CF1234"].base_article == "CF123" and ids["CF1234"].source == "pdm_notes"
+    assert res.identity_report.source_conflicts and "CF1234" in res.identity_report.source_conflicts[0]
+    assert ids["NOFB99"].source == "unresolved" and res.unresolved == ["NOFB99"]
+    fb_warn = [w for w in res.warnings if "master-item fallback" in w]
+    assert len(fb_warn) == 3
+    assert res.identity_report.summary()["fallback_used"] == 3
+    assert ("FB12", "34", "B") in {(r.article_code, r.variant_condition, r.level) for r in res.records}
+
+
+def test_streaming_matches_normal_with_fallback(monkeypatch):
+    _install(monkeypatch)
+    codes = ["NOALE211", "FB1234", "FB5678", "CF1234", "NOFB99", "GHOST1"]
+    a = PricingService(None).compute(PARAMS, _snapshot(codes))
+    b = PricingService(None).compute_streaming(PARAMS, _snapshot(codes), batch_size=1)
+    assert _sig(a) == _sig(b)
+    assert a.identity_report.summary() == b.identity_report.summary()
+    assert a.identity_report.fallback_lines() == b.identity_report.fallback_lines()
+    assert a.identity_report.source_conflicts == b.identity_report.source_conflicts
     assert sorted(a.warnings) == sorted(b.warnings)

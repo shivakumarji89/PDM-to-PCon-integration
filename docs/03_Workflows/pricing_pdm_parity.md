@@ -672,3 +672,7 @@ change the Maintenance workflow.
 | MDB base differs from PDM base | n/a | invisible | warning + `identity_report.conflicts`; MDB inventory itself is never rewritten |
 
 Scope: article items only. Global/super items (`super_codes`) skip this path entirely; `fetch_item_base_prices` still receives the full item code. Diagnostics per item live in `PriceComputeResult.identity_report` (`ArticleIdentityReport.summary()`).
+
+### Master-item fallback (21-Dec-2026)
+
+When `Item.Notes` gives no valid prefix length (missing, empty, invalid or zero), the article identity falls back to PDM's `getPConPrefixLengthByCategory`: the item's category `CADImage2D='master'` item, first Notes token, 1-2 chars, integer (same rule as `PDMService._index_article_prefix_lengths`; the original C# is not in the repo, so the port documented in BR-CFG-051 is the reference). Identity `source` is `pdm_notes`, `legacy_master_item_fallback` or `unresolved`; every fallback item is a result warning; a Notes-vs-master length difference is listed in `identity_report.source_conflicts` (Notes win). Note: legacy PDM accepts Notes `0` as a valid length; here zero is treated as invalid and falls back, per the task spec.

@@ -253,6 +253,8 @@ def test_article_price_compute_uses_the_article_inline_fetch(monkeypatch):
         calls["procedure"].append((list(items), currency))
         return []
 
+    monkeypatch.setattr(PDMRepository, "fetch_item_categories", lambda self, codes, connection=None: [])
+    monkeypatch.setattr(PDMRepository, "fetch_category_master_notes", lambda self, ids, connection=None: [])
     monkeypatch.setattr(
         PDMRepository, "fetch_item_notes",
         lambda self, codes, connection=None: [
@@ -306,6 +308,8 @@ def test_article_price_streaming_uses_generation_program(monkeypatch):
         calls.append((list(items), currency, mydate, site_id, program_code))
         return []
 
+    monkeypatch.setattr(PDMRepository, "fetch_item_categories", lambda self, codes, connection=None: [])
+    monkeypatch.setattr(PDMRepository, "fetch_category_master_notes", lambda self, ids, connection=None: [])
     monkeypatch.setattr(
         PDMRepository, "fetch_item_notes",
         lambda self, codes, connection=None: [

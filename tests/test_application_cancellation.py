@@ -233,6 +233,8 @@ def test_pricing_cancel_after_base_query_preserves_complete_snapshot(monkeypatch
         return []
 
     repo.fetch_item_base_prices.side_effect = cancel_after_base_query
+    repo.fetch_item_categories.return_value = []
+    repo.fetch_category_master_notes.return_value = []
     repo.fetch_item_notes.return_value = [
         SimpleNamespace(Item="A", Notes="1"), SimpleNamespace(Item="B", Notes="1")
     ]

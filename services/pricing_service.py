@@ -30,7 +30,9 @@ from core.errors import PDMQueryError
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
 from repositories.pdm_repository import GlobalOptionPriceRow, PDMRepository
-from services.article_identity import ArticleIdentityReport, build_report
+from services.article_identity import (
+    ArticleIdentityReport, build_report, parse_master_prefix_length,
+)
 from services.base_service import BaseService
 from services.pricing_program import validate_pricing_program
 from services.varcond_service import VarCondService
@@ -597,7 +599,8 @@ class PricingService(BaseService):
             checkpoint()
             for row in rows:
                 notes_by_item[str(row.Item)] = getattr(row, "Notes", None)
-        report = build_report(article_items, notes_by_item, prefix_by_item)
+        fallback_by_item = self._master_fallbacks(repo, conn, article_items, notes_by_item)
+        report = build_report(article_items, notes_by_item, prefix_by_item, fallback_by_item)
         new_prefix = dict(prefix_by_item)
         priced: list[str] = []
         for item in items:
@@ -610,6 +613,29 @@ class PricingService(BaseService):
                 priced.append(item)
         return priced, new_prefix, report
 
+    def _master_fallbacks(self, repo, conn, article_items, notes_by_item) -> dict[str, int | None]:
+        """Legacy ``getPConPrefixLengthByCategory`` per item found in PDM: the category's
+        ``CADImage2D='master'`` item Notes (first token). ``None`` when unavailable."""
+        found = [i for i in article_items if i in notes_by_item]
+        category_by_item: dict[str, Any] = {}
+        for start in range(0, len(found), self._NOTES_CHUNK):
+            checkpoint()
+            for row in repo.fetch_item_categories(found[start:start + self._NOTES_CHUNK], conn):
+                category_by_item[str(row.Item)] = getattr(row, "ProductCategoryId", None)
+        categories = sorted({str(c) for c in category_by_item.values() if c is not None})
+        master_by_category: dict[str, int] = {}
+        if categories:
+            checkpoint()
+            for row in repo.fetch_category_master_notes(categories, conn):
+                length = parse_master_prefix_length(getattr(row, "Notes", None))
+                if length is not None:
+                    master_by_category[str(row.ProductCategoryId)] = length
+        checkpoint()
+        return {
+            item: master_by_category.get(str(category_by_item.get(item)))
+            for item in found
+        }
+
     @staticmethod
     def _note_unresolved(result: PriceComputeResult, unresolved: list[str],
                          report: ArticleIdentityReport) -> None:
@@ -617,6 +643,8 @@ class PricingService(BaseService):
             if not ident.resolved:
                 unresolved.append(ident.full_item)
                 result.unresolved_reasons[ident.full_item] = ident.reason
+        for line in report.fallback_lines():
+            result.warnings.append(f"Prefix length from legacy master-item fallback: {line}")
         for line in report.conflicts:
             result.warnings.append(f"Article identity differs from MDB: {line}")
         if report.duplicates:

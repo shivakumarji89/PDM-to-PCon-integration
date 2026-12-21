@@ -14,6 +14,10 @@ from typing import Mapping, Sequence
 RESOLVED = "resolved"
 UNRESOLVED = "unresolved"
 
+SOURCE_NOTES = "pdm_notes"
+SOURCE_FALLBACK = "legacy_master_item_fallback"
+SOURCE_UNRESOLVED = "unresolved"
+
 REASON_NOT_IN_PDM = "item not found in PDM"
 REASON_NOTES_MISSING = "PDM Item.Notes missing"
 REASON_NOTES_EMPTY = "PDM Item.Notes empty"
@@ -33,6 +37,18 @@ def parse_prefix_length(notes: str | None) -> int | None:
     return num
 
 
+def parse_master_prefix_length(notes: str | None) -> int | None:
+    """PDM ``getPConPrefixLengthByCategory``: the category master item's FIRST Notes token,
+    only if it is 1-2 characters and an integer (same rule as
+    ``PDMService._index_article_prefix_lengths``). ``None`` when invalid."""
+    if not notes:
+        return None
+    token = notes.split(",", 1)[0]
+    if 0 < len(token) < 3 and token.isdigit():
+        return int(token)
+    return None
+
+
 @dataclass
 class ArticleIdentity:
     full_item: str
@@ -44,6 +60,8 @@ class ArticleIdentity:
     reason: str = ""
     # Filled by the pricing run (diagnostics only).
     stored_base: str = ""
+    source: str = SOURCE_UNRESOLVED
+    fallback_length: int | None = None
     base_price: float | None = None
     increments: list[tuple[str, float]] = field(default_factory=list)
     final_identity: tuple[str, str] | None = None
@@ -58,16 +76,45 @@ class ArticleIdentity:
 
 
 def resolve_article_identity(
-    full_item: str, notes_by_item: Mapping[str, str | None], stored_base: str = ""
+    full_item: str, notes_by_item: Mapping[str, str | None], stored_base: str = "",
+    fallback_by_item: Mapping[str, int | None] | None = None,
 ) -> ArticleIdentity:
     """Split one full PDM item into base article + variant condition from its Notes.
 
     Case and characters of ``full_item`` are preserved. Missing/empty/invalid Notes and a
     zero length are reported as unresolved with a reason; nothing is guessed."""
     ident = ArticleIdentity(full_item=full_item, stored_base=stored_base or "")
+    fb = (fallback_by_item or {}).get(full_item)
+    ident.fallback_length = fb
+    _from_notes(ident, full_item, notes_by_item)
+    if ident.resolved:
+        ident.source = SOURCE_NOTES
+        return ident
+    if fb is not None and fb > 0:
+        why = ident.reason
+        _apply_length(ident, full_item, fb)
+        ident.source = SOURCE_FALLBACK
+        ident.reason = f"fallback used: {why}" + (
+            f"; {NOTE_PREFIX_TOO_LONG}" if fb >= len(full_item) else "")
+        return ident
+    ident.source = SOURCE_UNRESOLVED
+    if fallback_by_item is not None and full_item in notes_by_item:
+        ident.reason += "; no valid category master-item fallback"
+    return ident
+
+
+def _apply_length(ident: ArticleIdentity, full_item: str, plen: int) -> None:
+    if plen >= len(full_item):
+        ident.base_article, ident.variant_condition = full_item, ""
+    else:
+        ident.base_article, ident.variant_condition = full_item[:plen], full_item[plen:]
+    ident.status = RESOLVED
+
+
+def _from_notes(ident: ArticleIdentity, full_item: str, notes_by_item) -> None:
     if full_item not in notes_by_item:
         ident.reason = REASON_NOT_IN_PDM
-        return ident
+        return
     notes = notes_by_item[full_item]
     ident.notes = notes
     if notes is None:
@@ -101,6 +148,7 @@ class ArticleIdentityReport:
     identities: dict[str, ArticleIdentity] = field(default_factory=dict)
     duplicates: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
+    source_conflicts: list[str] = field(default_factory=list)
 
     def summary(self) -> dict[str, int]:
         ids = list(self.identities.values())
@@ -115,8 +163,16 @@ class ArticleIdentityReport:
             "unresolved": sum(1 for i in ids if not i.resolved),
             "duplicates": len(self.duplicates),
             "identity_conflicts": len(self.conflicts),
+            "fallback_used": sum(1 for i in ids if i.source == SOURCE_FALLBACK),
+            "source_conflicts": len(self.source_conflicts),
             "mdb_disagreements": sum(1 for i in ids if i.disagrees_with_stored),
         }
+
+    def fallback_lines(self) -> list[str]:
+        return [
+            f"{i.full_item}: {i.reason} (Notes={i.notes!r}, master-item length={i.fallback_length})"
+            for i in self.identities.values() if i.source == SOURCE_FALLBACK
+        ]
 
     def unresolved_lines(self) -> list[str]:
         return [f"{i.full_item}: {i.reason}" for i in self.identities.values() if not i.resolved]
@@ -126,6 +182,7 @@ def build_report(
     items: Sequence[str],
     notes_by_item: Mapping[str, str | None],
     stored_bases: Mapping[str, str] | None = None,
+    fallback_by_item: Mapping[str, int | None] | None = None,
 ) -> ArticleIdentityReport:
     """Resolve every distinct full item once; duplicates are counted, not reprocessed."""
     report = ArticleIdentityReport()
@@ -134,10 +191,16 @@ def build_report(
         if item in report.identities:
             report.duplicates.append(item)
             continue
-        report.identities[item] = resolve_article_identity(item, notes_by_item, stored.get(item, ""))
+        report.identities[item] = resolve_article_identity(item, notes_by_item, stored.get(item, ""), fallback_by_item)
     # Conflict: one base article claimed by items whose prefix lengths differ in a way that
     # makes the same full item resolve to two bases is impossible; flag a stored-vs-PDM clash.
     for i in report.identities.values():
+        if (i.source == SOURCE_NOTES and i.fallback_length
+                and i.prefix_length != i.fallback_length):
+            report.source_conflicts.append(
+                f"{i.full_item}: Notes length {i.prefix_length} vs master-item "
+                f"fallback {i.fallback_length} (Notes used)"
+            )
         if i.disagrees_with_stored:
             report.conflicts.append(
                 f"{i.full_item}: MDB base {i.stored_base!r} vs PDM base {i.base_article!r}"

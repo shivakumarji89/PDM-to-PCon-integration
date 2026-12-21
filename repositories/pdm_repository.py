@@ -1180,6 +1180,24 @@ class PDMRepository(BaseRepository):
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
         return rows
 
+    def fetch_item_categories(self, codes: Sequence[Any], connection: Any = None) -> list[Any]:
+        """``(Item, ProductCategoryId)`` per item CODE - same joins as
+        :meth:`fetch_article_prefix_lengths`, keyed by code, for the category
+        master-item prefix-length fallback."""
+        vals = [str(c) for c in codes if c]
+        rows: list[Any] = []
+        for chunk in self._chunked(vals, self._IN_CHUNK):
+            ph = self._placeholders(len(chunk))
+            query = (
+                "SELECT i.Item, pr.ProductCategoryId "
+                "FROM Item i "
+                "INNER JOIN Product p ON i.ProductId = p.ProductId "
+                "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
+                f"WHERE i.Item IN ({ph})"
+            )
+            rows.extend(self._execute(query, tuple(chunk), connection=connection))
+        return rows
+
     def fetch_option_names(
         self, option_ids: Sequence[Any], connection: Any = None
     ) -> list[Any]:
