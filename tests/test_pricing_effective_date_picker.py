@@ -1,4 +1,4 @@
-"""Effective-date editor uses its integrated calendar popup."""
+"""Effective-date calendar uses the compact shared-toolbar dropdown pattern."""
 from __future__ import annotations
 
 import os
@@ -10,16 +10,19 @@ from PySide6.QtWidgets import QApplication
 from tests.test_pricing_page_text_blocks import _page
 
 
-def test_effective_date_editor_has_integrated_calendar():
+def test_effective_date_dropdown_is_compact_and_updates_date():
     app = QApplication.instance() or QApplication([])
     page = _page([])
     try:
-        assert page._date.calendarPopup() is True
-        assert page._date.width() == 180
+        button = page._date_calendar_button
+        assert button.menu() is page._date_calendar_menu
+        assert button.width() == 28
+        assert button.property("toolbarControlHeightExempt") is True
 
         selected = QDate(2027, 1, 15)
-        page._date.setDate(selected)
+        page._date_calendar.clicked.emit(selected)
         app.processEvents()
         assert page._date.date() == selected
+        assert page._date_calendar.selectedDate() == selected
     finally:
         page.close()
