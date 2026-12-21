@@ -1,7 +1,7 @@
 """C. Article / type assignment: OAP types, bindings, OAM classes, ownership conflicts and aliases."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QSplitter, QTabWidget, QVBoxLayout, QAbstractItemView, QMenu, QWidget)
 
@@ -60,6 +60,8 @@ class AssignDialog(QDialog):
 
 
 class TypesTab(StudioTab):
+    inventory_open_requested = Signal(str, str)
+
     def __init__(self, session, parent=None) -> None:
         super().__init__(session, parent)
         root = QVBoxLayout(self)
@@ -123,6 +125,7 @@ class TypesTab(StudioTab):
         il.addLayout(head)
         self.inventory_table = make_table(["ID"], inventory, stretch_col=0)
         self.inventory_table.setObjectName("designInventory")
+        self.inventory_table.cellDoubleClicked.connect(self._open_inventory_record)
         il.addWidget(self.inventory_table, 1)
         lower.addTab(inventory, "Design inventory")
 
@@ -512,6 +515,18 @@ class TypesTab(StudioTab):
         if inventory.missing:
             text += f". Missing standard records: {len(inventory.missing)}"
         self.inventory_summary.setText(text)
+
+    def _open_inventory_record(self, row: int, column: int) -> None:
+        """Open the existing canonical Design editor for a double-clicked inventory record."""
+        item = self.inventory_table.item(row, 0)
+        if item is None:
+            return
+        target = item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(target, tuple) or len(target) != 2:
+            return
+        table, record_id = target
+        if table and record_id:
+            self.inventory_open_requested.emit(str(table), str(record_id))
 
     def _fill_overlaps(self) -> None:
         if not self.session.is_open:
