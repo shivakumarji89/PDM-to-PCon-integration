@@ -287,14 +287,13 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         controls.addWidget(self._currency)
 
         controls.addWidget(QLabel("Effective date:", box))
+        # Keep the date value as the pricing input, but render it inside the
+        # same shared split-dropdown used by Reload.
         self._date = QDateEdit(box)
         self._date.setDisplayFormat("dd-MMM-yyyy")
-        # Match the Reload split-button pattern: a compact tool button with
-        # an attached popup menu. Exempt it from toolbar-wide minimum sizing.
         self._date.setCalendarPopup(False)
         self._date.setDate(QDate.currentDate())
-        self._date.setFixedWidth(145)
-        controls.addWidget(self._date)
+        self._date.hide()
 
         self._date_calendar = QCalendarWidget(box)
         self._date_calendar.setSelectedDate(self._date.date())
@@ -305,10 +304,21 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         calendar_action.setDefaultWidget(self._date_calendar)
         self._date_calendar_menu.addAction(calendar_action)
         self._date_calendar_button = SplitDropdownButton(
-            "", box, menu=self._date_calendar_menu,
-            tooltip="Choose effective date", object_name="pricingEffectiveDateDropdown",
+            self._date.date().toString("dd-MMM-yyyy"), box,
+            menu=self._date_calendar_menu, tooltip="Choose effective date",
+            object_name="pricingEffectiveDateDropdown",
         )
         self._date_calendar_button.adjustSize()
+        self._date.dateChanged.connect(
+            lambda date: self._date_calendar_button.setText(date.toString("dd-MMM-yyyy"))
+        )
+        self._date_calendar_button.clicked.connect(
+            lambda: self._date_calendar_menu.popup(
+                self._date_calendar_button.mapToGlobal(
+                    self._date_calendar_button.rect().bottomLeft()
+                )
+            )
+        )
         controls.addWidget(self._date_calendar_button)
 
         box.add_divider()
