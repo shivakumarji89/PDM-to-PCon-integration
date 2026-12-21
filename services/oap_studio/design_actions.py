@@ -186,3 +186,30 @@ def build_image_set(design: OapDesign, name: str, size_name: str, width: str, he
 
 IMAGE_SIZES = [("tile_small (50x50)", "tile_small"), ("tile_medium (100x100)", "tile_medium"),
                ("tile_large (200x200)", "tile_large"), ("list_default (50x18)", "list_default"), ("custom", "custom")]
+
+
+#: The standard interaction scaffold provisioned for every OAP type: (suffix, symbol, size).
+STANDARD_INTERACTORS = (
+    ("ADD", SymbolType.ADD, SymbolSize.LARGE),
+    ("DELETE", SymbolType.DELETE, SymbolSize.SMALL),
+    ("EDIT", SymbolType.EDIT, SymbolSize.SMALL),
+    ("MATERIAL", SymbolType.MATERIAL, SymbolSize.MEDIUM),
+)
+
+
+def type_suffix(type_name: str) -> str:
+    """The upper-case identifier segment the provisioner derives from an OAP type name."""
+    raw = type_name[4:] if type_name.upper().startswith("OAP_") else type_name
+    return normalize_suffix(raw).upper()
+
+
+def standard_type_ids(type_name: str) -> dict[str, tuple[str, str]]:
+    """``suffix -> (interactor id, action id)`` of the standard scaffold of ``type_name``.
+
+    Single source of the standard ID rules: the session provisioner and the Source inventory both use it,
+    so "missing standard record" can never disagree with what provisioning would create."""
+    suffix = type_suffix(type_name)
+    actions = {"ADD": f"AC_CO_{suffix}_ADD", "DELETE": f"AC_DL_{suffix}_DELETE",
+               "EDIT": f"AC_NA_{suffix}_EDIT", "MATERIAL": f"AC_choice_{suffix}_MATERIAL"}
+    return {key: ("IA_" + normalize_suffix(f"{suffix}_{key}", "IA_"), actions[key])
+            for key, _symbol, _size in STANDARD_INTERACTORS}

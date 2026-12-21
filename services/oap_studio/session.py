@@ -284,24 +284,20 @@ class StudioSession:
         Existing records are reused; custom interactor actions are preserved. The provisioner only
         appends its own standard action when it is not already assigned.
         """
-        type_suffix = type_name[4:] if type_name.upper().startswith("OAP_") else type_name
-        type_suffix = normalize_suffix(type_suffix).upper()
-        standard = (
-            ("ADD", SymbolType.ADD, SymbolSize.LARGE),
-            ("DELETE", SymbolType.DELETE, SymbolSize.SMALL),
-            ("EDIT", SymbolType.EDIT, SymbolSize.SMALL),
-            ("MATERIAL", SymbolType.MATERIAL, SymbolSize.MEDIUM),
-        )
+        type_suffix = design_actions.type_suffix(type_name)
+        standard = design_actions.STANDARD_INTERACTORS
+        standard_ids = design_actions.standard_type_ids(type_name)
         design = studio.design
         assigned = design.type_interactors.setdefault(type_name, [])
         interactors = {}
         for suffix, symbol, size in standard:
-            name = normalize_suffix(f"{type_suffix}_{suffix}", "IA_")
-            iid = "IA_" + name
+            iid = standard_ids[suffix][0]
+            name = iid[3:]
             interactor = design.interactors.get(iid)
             if interactor is None:
                 interactor = design_actions.build_interactor(design, name, symbol.value, size.value)
-            if interactor.id not in assigned:
+            # A customized type is user-owned: an interactor the user unassigned stays unassigned.
+            if interactor.id not in assigned and not design_edit.is_customized(design, "type", type_name):
                 design.assign_interactor(type_name, interactor)
             design_edit.mark_standard(design, "interactor", interactor.id)
             for display in interactor.symbol_displays:
@@ -310,10 +306,8 @@ class StudioSession:
             interactors[suffix] = interactor
 
         # Provision standardized action records once, then link each to its matching interactor.
-        add_action_id = f"AC_CO_{type_suffix}_ADD"
-        delete_action_id = f"AC_DL_{type_suffix}_DELETE"
-        edit_action_id = f"AC_NA_{type_suffix}_EDIT"
-        material_action_id = f"AC_choice_{type_suffix}_MATERIAL"
+        add_action_id, delete_action_id, edit_action_id, material_action_id = (
+            standard_ids[key][1] for key in ("ADD", "DELETE", "EDIT", "MATERIAL"))
         if add_action_id not in design.actions:
             design.add_create_obj(f"{type_suffix}_ADD", parent="parent", art_spec_mode="Self")
         if delete_action_id not in design.actions:

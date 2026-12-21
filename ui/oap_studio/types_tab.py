@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPlainTextEdit, QSplitter, QVBoxLayout, QAbstractItemView, QMenu)
+                               QListWidgetItem, QPlainTextEdit, QSplitter, QTabWidget, QVBoxLayout, QAbstractItemView, QMenu, QWidget)
 
 from models.oap_studio.model import AliasEntry, SourceKind, VarCodeType, key_fields
 from services.oap_studio.validator import ProjectValidator
@@ -101,24 +101,47 @@ class TypesTab(StudioTab):
         split.addWidget(right)
         split.setStretchFactor(1, 3)
 
-        lower = QSplitter(Qt.Orientation.Horizontal, self)
-        root.addWidget(lower, 2)
-        owner = QGroupBox("Ownership conflicts (OCD / Metatype)", self)
+        lower = QTabWidget(self)
+        lower.setObjectName("typesLowerTabs")
+        root.addWidget(lower, 3)
+        self.lower_tabs = lower
+
+        # Source-stage inventory: a read-only projection of the same model the Design tables serialize.
+        inventory = QWidget(self)
+        il = QVBoxLayout(inventory)
+        il.setContentsMargins(0, theme.SPACE_2, 0, 0)
+        il.setSpacing(theme.SPACE_2)
+        head = QHBoxLayout()
+        self.inventory_category = DropdownSelector(inventory)
+        self.inventory_category.setObjectName("inventoryCategory")
+        self.inventory_category.currentIndexChanged.connect(lambda *_: self._fill_inventory_table())
+        head.addWidget(QLabel("Category", inventory))
+        head.addWidget(self.inventory_category)
+        self.inventory_summary = caption("", inventory)
+        self.inventory_summary.setObjectName("inventorySummary")
+        head.addWidget(self.inventory_summary, 1)
+        il.addLayout(head)
+        self.inventory_table = make_table(["ID"], inventory, stretch_col=0)
+        self.inventory_table.setObjectName("designInventory")
+        il.addWidget(self.inventory_table, 1)
+        lower.addTab(inventory, "Design inventory")
+
+        owner = QWidget(self)
         ol = QVBoxLayout(owner)
         self.overlaps = make_table(["State", "OCD article", "Metatype article", "Owner"], self, stretch_col=2)
         self.overlaps.setObjectName("overlaps")
         self.overlaps.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.overlaps.customContextMenuRequested.connect(self._show_overlap_context_menu)
         ol.addWidget(self.overlaps, 1)
-        lower.addWidget(owner)
-        alias = QGroupBox("Manufacturer / series aliases (commercial <-> OFML)", self)
+        lower.addTab(owner, "Ownership conflicts (OCD / Metatype)")
+        alias = QWidget(self)
         al = QVBoxLayout(alias)
         self.aliases = make_table(["Commercial", "OFML", "Note"], self, stretch_col=2)
         self.aliases.setObjectName("aliases")
         self.aliases.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.aliases.customContextMenuRequested.connect(self._show_alias_context_menu)
         al.addWidget(self.aliases, 1)
-        lower.addWidget(alias)
+        lower.addTab(alias, "Manufacturer / series aliases")
 
     # -- types -----------------------------------------------------------------------------------
     def current_type(self) -> str:
@@ -443,6 +466,52 @@ class TypesTab(StudioTab):
         self._fill_assignments()
         self._fill_overlaps()
         self._fill_aliases()
+        self._fill_inventory()
+
+    # -- design inventory (read-only projection) -------------------------------------------------
+    def _fill_inventory(self) -> None:
+        """Rebuild the category list with live counts; keeps the selected category."""
+        keep = self.inventory_category.currentData()
+        self._inventory = None
+        if self.session.is_open:
+            from services.oap_studio.design_inventory import design_inventory
+            self._inventory = design_inventory(self.session.studio)
+        self.inventory_category.blockSignals(True)
+        self.inventory_category.clear()
+        if self._inventory is not None:
+            for category in self._inventory.categories:
+                self.inventory_category.addItem(f"{category.title} ({category.count})", category.key)
+            index = self.inventory_category.findData(keep) if keep else 0
+            self.inventory_category.setCurrentIndex(max(0, index))
+        self.inventory_category.blockSignals(False)
+        self._fill_inventory_table()
+
+    def _fill_inventory_table(self) -> None:
+        inventory = getattr(self, "_inventory", None)
+        key = self.inventory_category.currentData()
+        if inventory is None or not key:
+            self.inventory_table.setColumnCount(1)
+            self.inventory_table.setHorizontalHeaderLabels(["ID"])
+            fill_table(self.inventory_table, [])
+            self.inventory_summary.setText("Open a project to see its OAP design records.")
+            return
+        category = inventory.category(key)
+        self.inventory_table.setColumnCount(len(category.columns) + 1)
+        self.inventory_table.setHorizontalHeaderLabels(list(category.columns) + ["Relationships"])
+        fill_table(self.inventory_table,
+                   [row.cells + ("resolved" if row.resolved else "UNRESOLVED",) for row in category.rows],
+                   [(row.table, row.record_id) for row in category.rows])
+        counts = {"standard": 0, "project-specific": 0, "customized": 0}
+        for row in category.rows:
+            counts[row.lifecycle] = counts.get(row.lifecycle, 0) + 1
+        unresolved = sum(1 for row in category.rows if not row.resolved)
+        text = (f"{category.count} record(s): {counts['standard']} standard, "
+                f"{counts['project-specific']} project-specific, {counts['customized']} customized")
+        if unresolved:
+            text += f"; {unresolved} with unresolved relationships"
+        if inventory.missing:
+            text += f". Missing standard records: {len(inventory.missing)}"
+        self.inventory_summary.setText(text)
 
     def _fill_overlaps(self) -> None:
         if not self.session.is_open:
