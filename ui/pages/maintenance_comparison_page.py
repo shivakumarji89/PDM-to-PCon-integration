@@ -380,5 +380,6 @@ class MaintenanceComparisonPage(BasePage):
             tone, pill = "success", "Compared"
         else:
             tone, pill = "neutral", "Not ready"
-        self._banner.set_status(tone, message=None)
+        # Status is displayed inline in the comparison toolbar; this page no
+        # longer owns a separate StatusCard/banner.
         self.wf.header.set_status(pill, tone)
