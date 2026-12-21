@@ -208,17 +208,14 @@ def test_replaced_but_alive_view_gets_its_state_back_and_is_dropped():
     assert replacement in page._locked_widgets and replacement.editTriggers() == NO_EDIT
 
 
-def test_replaced_button_is_not_left_disabled_or_filtered():
+def test_base_length_input_lock_follows_article_source():
     page = _page(ArticlesPage, _context())
     page._source_tabs.set_source("mdb")
-    old = page._apply_len_btn
-    assert not old.isEnabled()
-    page._apply_len_btn = QPushButton("Apply", page)
+    assert not page._base_len_spin.isEnabled()
     page._apply_lock_state()
-    assert old.isEnabled()  # given back
-    assert not page._apply_len_btn.isEnabled()
+    assert not page._base_len_spin.isEnabled()
     page._source_tabs.set_source("pdm")
-    assert page._apply_len_btn.isEnabled()
+    assert page._base_len_spin.isEnabled()
 
 
 # -- navigation and repeated switching -------------------------------------------
