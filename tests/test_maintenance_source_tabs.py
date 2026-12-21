@@ -271,7 +271,7 @@ def test_mdb_articles_does_not_reduce(monkeypatch):
     _select(page, "mdb")
     page._on_apply_base_length()
     assert calls == []
-    assert not page._apply_len_btn.isEnabled()
+    assert not page._base_len_spin.isEnabled()
 
 
 def _capture_compute(monkeypatch, page):
