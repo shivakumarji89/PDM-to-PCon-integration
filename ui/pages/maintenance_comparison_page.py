@@ -96,13 +96,13 @@ class MaintenanceComparisonPage(BasePage):
         # integrated into the top border using the shared QGroupBox styling.
         self._table_card = QGroupBox("Price Comparison", self)
         self._table_card.setObjectName("priceComparisonGroup")
-        self._table_card.setFixedWidth(370)
+        self._table_card.setFixedWidth(350)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         card_layout = QVBoxLayout(self._table_card)
         card_layout.setContentsMargins(8, 8, 8, 8)
         card_layout.setSpacing(8)
         table_content = QWidget(self)
-        table_content.setFixedWidth(338)
+        table_content.setFixedWidth(318)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(10)
@@ -117,7 +117,7 @@ class MaintenanceComparisonPage(BasePage):
             tooltip="Select the MDB baseline price lists for comparison",
             object_name="maintenancePriceListDropdown",
         )
-        self._price_list_button.setFixedWidth(205)
+        self._price_list_button.setFixedWidth(190)
         self._price_list_button.clicked.connect(
             lambda: self._price_list_menu.popup(
                 self._price_list_button.mapToGlobal(
@@ -127,7 +127,7 @@ class MaintenanceComparisonPage(BasePage):
         )
         baseline_row.addWidget(self._price_list_button, 1)
         self._compare_button = QPushButton("Compare", table_content)
-        self._compare_button.setFixedWidth(112)
+        self._compare_button.setFixedWidth(100)
         self._compare_button.clicked.connect(self._run_comparison)
         baseline_row.addWidget(self._compare_button)
         table_toolbar.addLayout(baseline_row)
@@ -141,7 +141,7 @@ class MaintenanceComparisonPage(BasePage):
         # Native Workbench information-card layout with restrained status colours.
         self._summary_card = QWidget(table_content)
         self._summary_card.setObjectName("priceComparisonSummaryContent")
-        self._summary_card.setFixedWidth(338)
+        self._summary_card.setFixedWidth(318)
         summary_layout = QVBoxLayout(self._summary_card)
         summary_layout.setContentsMargins(2, 4, 2, 4)
         summary_layout.setSpacing(8)
@@ -164,7 +164,8 @@ class MaintenanceComparisonPage(BasePage):
         self._breakdown_label = QLabel("Total price lines: —", self._summary_card)
         self._breakdown_label.setWordWrap(True)
         self._breakdown_label.setStyleSheet("color: #465363; background: transparent; font-weight: 600;")
-        chart_row.addWidget(self._breakdown_label, 1)
+        chart_row.addWidget(self._breakdown_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        chart_row.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         summary_layout.addLayout(chart_row)
         self._price_result = QLabel("Run a comparison to see whether matched prices changed.", self._summary_card)
         self._price_result.setWordWrap(True)
@@ -486,7 +487,7 @@ class MaintenanceComparisonPage(BasePage):
             self._price_result.setText(
                 "Price movement: NOT ASSESSABLE · no matching MDB/PDM price-line identities."
             )
-        self._status.setText("Comparison complete.")
+        self._status.clear()
         self._table.setRowCount(0)
         self.refresh_readiness()
         self._fit_card_to_content()
