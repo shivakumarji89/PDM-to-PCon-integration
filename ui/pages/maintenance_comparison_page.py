@@ -4,7 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PySide6.QtCore import QTimer, QThreadPool, Qt
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
     QFrame, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
@@ -18,6 +18,36 @@ from ui.components.dropdown import SplitDropdownButton
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import BackgroundTask
 
+
+class _StatusDonut(QWidget):
+    SEGMENTS = (("New", "#E7A23B"), ("Missing", "#D95C5C"), ("Changed", "#3B82C4"), ("Unchanged", "#48A878"), ("Duplicates", "#9299A3"))
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._counts = {name: 0 for name, _ in self.SEGMENTS}
+        self.setFixedSize(116, 116)
+    def set_counts(self, counts):
+        self._counts = {"New": counts.get("New", 0), "Missing": counts.get("Missing in PDM", 0), "Changed": counts.get("Changed", 0), "Unchanged": counts.get("Unchanged", 0), "Duplicates": counts.get("Duplicate", 0)}
+        self.update()
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect().adjusted(9, 9, -9, -9)
+        total = sum(self._counts.values())
+        if total <= 0:
+            painter.setPen(QPen(QColor("#D8DDE3"), 12))
+            painter.drawArc(rect, 0, 360 * 16)
+        else:
+            start = 90 * 16
+            for name, colour in self.SEGMENTS:
+                value = self._counts[name]
+                if value:
+                    span = max(1, round(value / total * 360 * 16))
+                    painter.setPen(QPen(QColor(colour), 12, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+                    painter.drawArc(rect, start, -span)
+                    start -= span
+        painter.setPen(QColor("#263342"))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"{total:,}")
+        painter.end()
 
 class MaintenanceComparisonPage(BasePage):
     """Compare EUR and GBP computed PDM price records with MDB price lists."""
@@ -114,9 +144,14 @@ class MaintenanceComparisonPage(BasePage):
         metric_row.addWidget(self._total_metric)
         metric_row.addWidget(self._changed_metric)
         summary_layout.addLayout(metric_row)
+        chart_row = QHBoxLayout()
+        chart_row.setSpacing(12)
+        self._status_donut = _StatusDonut(self._summary_card)
+        chart_row.addWidget(self._status_donut, 0, Qt.AlignmentFlag.AlignVCenter)
         self._breakdown_label = QLabel("New · Missing · Changed · Unchanged · Duplicates", self._summary_card)
         self._breakdown_label.setWordWrap(True)
-        summary_layout.addWidget(self._breakdown_label)
+        chart_row.addWidget(self._breakdown_label, 1)
+        summary_layout.addLayout(chart_row)
         self._price_result = QLabel("Run a comparison to see whether matched prices changed.", self._summary_card)
         self._price_result.setWordWrap(True)
         summary_layout.addWidget(self._price_result)
@@ -403,6 +438,7 @@ class MaintenanceComparisonPage(BasePage):
         currencies = ", ".join(self._comparison_currencies)
         self._total_metric.value_label.setText(f"{len(rows):,}")
         self._changed_metric.value_label.setText(f"{counts['Changed']:,}")
+        self._status_donut.set_counts(counts)
         self._breakdown_label.setText(
             f"New: {counts['New']:,}   ·   Missing: {counts['Missing in PDM']:,}   ·   "
             f"Changed: {counts['Changed']:,}\\n"
