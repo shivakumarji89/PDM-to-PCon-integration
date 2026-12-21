@@ -31,10 +31,9 @@ def describe_plan(plan: ListTargetPlan) -> str:
     window = f"{_day(plan.date_from)} – {_day(plan.date_to)}"
     if plan.action == "reuse":
         return f"Using existing list · {window}"
-    warnings = [warning for warning in plan.warnings if "overlap" in warning.casefold()]
     text = f"New list · {window}"
-    if warnings:
-        text += "\nOverlapping lists: " + "; ".join(warnings)
+    if any("overlap" in warning.casefold() for warning in plan.warnings):
+        text += "\nExisting lists overlap; review the previous-list choice below."
     return text
 
 
@@ -168,18 +167,15 @@ class PriceListTargetDialog(QDialog):
                 continue
             earlier.append(row)
         if not earlier:
-            return f"No region-linked previous {ccy} price list was found. No existing validity date will be changed."
+            return "No previous linked list found. No date change."
         latest = max(earlier, key=lambda row: (
             normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MIN),
             normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN),
             str(row.get("com_PriceListID"))))
         end = self._list_end(latest)
         if end < self._previous_day():
-            return (f"No {ccy} predecessor needs closing: {latest.get('com_PriceListLabel')} "
-                    f"(ID {latest.get('com_PriceListID')}) already ends {_day(end)}, "
-                    f"before the new list starts {_day(self._comp)}.")
-        return (f"No unambiguous region-matched {ccy} predecessor is available. "
-                "Existing validity dates will remain unchanged.")
+            return f"No date change needed. Previous list already ends {_day(end)}."
+        return "No clear predecessor found. Existing dates will stay unchanged."
 
     def _suggested_predecessors(self, ccy: str) -> list[dict[str, Any]]:
         """Show linked same-currency lists covering the new-list start date."""
