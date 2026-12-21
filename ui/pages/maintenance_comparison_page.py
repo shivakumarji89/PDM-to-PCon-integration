@@ -421,8 +421,6 @@ class MaintenanceComparisonPage(BasePage):
         self._progress.show()
         self._compare_button.setEnabled(False)
         self._status.setText("Comparing selected currency article price lines...")
-        self._total_metric.setText("…")
-        self._changed_metric.setText("…")
         self._breakdown_label.setText("Comparing selected price lists…")
         self._price_result.setText("Checking matched price lines for increases and decreases.")
         self._table.setRowCount(0)
