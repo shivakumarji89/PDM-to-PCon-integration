@@ -90,7 +90,19 @@ class PriceListTargetDialog(QDialog):
             label = QLabel("", self)
             label.setWordWrap(True)
             grid.addWidget(label, row + len(self._currencies), 0, 1, 3)
+            predecessor_label = QLabel("Previous list to end:", self)
+            predecessor = QComboBox(self)
+            predecessor.addItem("Do not change an existing list", userData="")
+            candidates = self._suggested_predecessors(ccy)
+            for old in candidates:
+                pid = old.get("com_PriceListID")
+                predecessor.addItem(f"{old.get('com_PriceListLabel')} (ID {pid}) — ends {_day(self._list_end(old))}", userData=str(pid))
+            if len(candidates) == 1:
+                predecessor.setCurrentIndex(1)
+            grid.addWidget(predecessor_label, row + 2 * len(self._currencies), 0)
+            grid.addWidget(predecessor, row + 2 * len(self._currencies), 1, 1, 2)
             self.selectors[ccy], self.edits[ccy], self.status[ccy] = selector, edit, label
+            self.predecessors[ccy] = predecessor
 
             # Default to an existing list only when the proposed name resolves to it.
             target_key = str(names.get(ccy, "")).strip().casefold()
