@@ -14,7 +14,7 @@ from PySide6.QtCore import QDate, QSettings, Qt, QTimer, QSortFilterProxyModel
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QDateEdit,
+
     QDialog,
     QFileDialog,
     QGroupBox,
@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.date_picker import SharedDateEdit as QDateEdit
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
 from ui.components.dropdown import DropdownButton
