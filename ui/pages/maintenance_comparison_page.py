@@ -42,7 +42,7 @@ class MaintenanceComparisonPage(BasePage):
         self._price_list_menu = QMenu(self)
 
         self._banner = StatusCard(
-            "Price comparison", "Load the MDB and compute EUR and GBP prices in Workbench.",
+            "Price comparison", "Choose MDB baselines below; values are taken from the latest Workbench computation.",
             "neutral", parent=self,
         )
         self._status = self._banner.message_label
@@ -52,33 +52,6 @@ class MaintenanceComparisonPage(BasePage):
         self._progress.hide()
         self._banner.body.addWidget(self._progress)
         self.wf.add_summary(self._banner)
-
-        selectors = QWidget(self)
-        layout = QGridLayout(selectors)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setHorizontalSpacing(10)
-        layout.setVerticalSpacing(8)
-        layout.addWidget(QLabel("MDB baseline price lists", selectors), 0, 0)
-        self._price_list_button = QToolButton(selectors)
-        self._price_list_button.setText("Select EUR / GBP price lists")
-        self._price_list_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._price_list_button.setMenu(self._price_list_menu)
-        self._price_list_button.setMinimumWidth(420)
-        layout.addWidget(self._price_list_button, 0, 1)
-        controls = QHBoxLayout()
-        controls.addStretch(1)
-        self._compare_button = QPushButton("Compare selected currencies", selectors)
-        self._compare_button.clicked.connect(self._run_comparison)
-        controls.addWidget(self._compare_button)
-        layout.addLayout(controls, 1, 0, 1, 2)
-
-        self._selector_card = DataCard(
-            "Select price lists",
-            "Tick the MDB baseline price lists to compare. EUR and GBP results appear together in one table; computed values come from the latest Workbench Pricing run.",
-            parent=self,
-        )
-        self._selector_card.set_content(selectors)
-        self.add_content(self._selector_card)
 
         self._table = QTableWidget(0, 6, self)
         self._table.setObjectName("pdmMdbPriceLineComparison")
@@ -93,10 +66,29 @@ class MaintenanceComparisonPage(BasePage):
         self._table.setSortingEnabled(True)
         style_table(self._table)
         self._table_card = DataCard(
-            "Price line comparison", "Select EUR and GBP MDB lists, then compare computed PDM prices.",
+            "Price line comparison",
+            "Choose MDB baseline price lists and compare them with the latest Workbench computation.",
             parent=self,
         )
-        self._table_card.set_content(self._table)
+        table_content = QWidget(self)
+        table_layout = QVBoxLayout(table_content)
+        table_layout.setContentsMargins(0, 0, 0, 0)
+        table_layout.setSpacing(8)
+        table_toolbar = QHBoxLayout()
+        table_toolbar.addWidget(QLabel("MDB baseline:", table_content))
+        self._price_list_button = QToolButton(table_content)
+        self._price_list_button.setText("Select EUR / GBP price lists")
+        self._price_list_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._price_list_button.setMenu(self._price_list_menu)
+        self._price_list_button.setMinimumWidth(420)
+        table_toolbar.addWidget(self._price_list_button)
+        table_toolbar.addStretch(1)
+        self._compare_button = QPushButton("Compare selected", table_content)
+        self._compare_button.clicked.connect(self._run_comparison)
+        table_toolbar.addWidget(self._compare_button)
+        table_layout.addLayout(table_toolbar)
+        table_layout.addWidget(self._table)
+        self._table_card.set_content(table_content)
         self.add_content(self._table_card)
         self.refresh()
 
@@ -171,7 +163,7 @@ class MaintenanceComparisonPage(BasePage):
             self._status.setText("Waiting for " + ", ".join(missing) + ".")
             self._table.setRowCount(0)
         else:
-            self._status.setText("Select one or both currency price lists in the dropdown, then compare.")
+            self._status.setText("Select one or both currency baselines in the table toolbar, then compare.")
         self._sync_presentation()
 
     def _computed_groups_for_list(self, snapshot, price_list) -> list:
