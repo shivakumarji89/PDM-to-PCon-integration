@@ -786,10 +786,15 @@ class MainWindow(QMainWindow):
             "#leftPanel { background: transparent; border: none; }" if shell else "")
         self.centralWidget().findChild(QWidget, "centerPanel").setStyleSheet(
             "#centerPanel { background: transparent; border: none; }" if shell else "")
+        # Keep the application menu readable on both the dashboard and
+        # inside modules. Clearing this stylesheet on the dashboard lets the
+        # global palette render light text on a light surface.
         self.menuBar().setStyleSheet(
-            f"QMenuBar {{ background: {theme.WB_SURFACE}; color: {theme.WB_NAVY}; padding: 0 6px; }} "
-            f"QMenuBar::item {{ background: transparent; padding: 3px 10px; border-radius: 4px; }} "
-            f"QMenuBar::item:selected {{ background: {theme.WB_GREEN_SOFT}; }}" if shell else "")
+            f"QMenuBar {{ background: {theme.WB_NAVY}; color: #FFFFFF; padding: 0 6px; }}"
+            f"QMenuBar::item {{ background: transparent; color: #FFFFFF; "
+            f"padding: 3px 10px; border-radius: 4px; }}"
+            f"QMenuBar::item:selected {{ background: {theme.WB_GREEN}; color: #FFFFFF; }}"
+            f"QMenuBar::item:disabled {{ color: #AAB4C2; }}")
         if shell:
             items_by_step = {item.step: item for item in WORKFLOW_ITEMS}
             description = next(
