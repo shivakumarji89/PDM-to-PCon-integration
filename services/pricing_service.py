@@ -784,12 +784,17 @@ class PricingService(BaseService):
         }
         info = resolve_article_text_blocks(
             records, getattr(snapshot, "price_records", None) or [], price_texts,
-            getattr(snapshot, "price_text_names_by_id", None))
+            getattr(snapshot, "price_text_names_by_id", None) or None)
         result.text_summary = info
         if info["conflicts"]:
             result.warnings.append(
                 f"{info['conflicts']} article text-block conflict(s); the MDB link was kept: "
                 + "; ".join(info["conflict_details"][:3]))
+        if info.get("mislinked_baseline_rows"):
+            result.warnings.append(
+                f"{info['mislinked_baseline_rows']} existing MDB upcharge row(s) link a text block "
+                "named for a different option (left unchanged): "
+                + "; ".join(info["mislinked_details"][:3]))
         if info["unresolved"]:
             result.warnings.append(
                 f"{info['unresolved']} upcharge record(s) have no text block: "

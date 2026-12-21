@@ -280,7 +280,7 @@ class MdbReverseEngineeringService(BaseService):
             )
         snapshot.text_blocks = list(text_by_id.values())
         # id -> name of the MDB's price texts, so article upcharge links can be checked
-        # against the option-id naming rule (runtime only; not part of the snapshot schema).
+        # against the option-id naming rule. Persisted with the snapshot.
         snapshot.price_text_names_by_id = {
             tid: block.name for tid, block in text_by_id.items()
             if (block.type_code or "").lower() == "price"

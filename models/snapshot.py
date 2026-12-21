@@ -167,6 +167,10 @@ class Snapshot:
 
     # OCD text blocks (tCOMd_Text): authored by the Text workflow.
     text_blocks: list[TextBlock] = field(default_factory=list)
+    #: ``{tCOMd_Text.com_TextID: com_TextName}`` of an imported MDB's ``price`` texts. Lets
+    #: article upcharge links be validated against the option-id naming rule. Empty for
+    #: snapshots that were not imported from an MDB (and for older saved snapshots).
+    price_text_names_by_id: dict[str, str] = field(default_factory=dict)
 
     # OCD relation objects (tCOMd_RelObj/Relation): authored by the Relation workflow.
     relation_objects: list[RelationObject] = field(default_factory=list)

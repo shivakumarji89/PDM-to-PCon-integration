@@ -236,3 +236,114 @@ def test_verify_writes_checks_article_text_link():
     assert ok == []
     bad, _ = verify("m", MDB(None), [], [row], [], package_id=1)
     assert any("text link" in f for f in bad)
+
+
+# ---- persistence of the ID -> name map; fresh import; reload parity ------------------------------
+import json
+
+from services.mdb_reverse_engineering_service import (
+    MdbPackageData, MdbReverseEngineeringService, MdbTableData,
+)
+from services.snapshot_serialization import snapshot_from_dict, snapshot_to_dict
+
+
+def _mdb_data():
+    def table(name, rows):
+        return MdbTableData(name=name, rows=tuple(rows))
+
+    return MdbPackageData(path="x.mdb", package={"com_PackageID": 1, "reg_ProgramCode": "P"}, tables={
+        t.name: t for t in [
+            table("tCOMd_Article", [{"com_ArticleID": 1, "com_ArticleCode": "A1"}]),
+            table("tCOMd_Text", [
+                {"com_TextID": 168186, "com_TextTypeCode": "price", "com_TextName": "8",
+                 "com_Text_1_en": "Surcharge armpads"},
+                {"com_TextID": 168185, "com_TextTypeCode": "price", "com_TextName": "6436",
+                 "com_Text_1_en": "Surcharge base finish"},
+                {"com_TextID": 5, "com_TextTypeCode": "artlong", "com_TextName": "A1",
+                 "com_Text_1_en": "Article"},
+            ]),
+            table("tCOMd_PriceList2", [{"com_PriceListID": 7, "com_PriceListLabel": "EUR_1",
+                                        "sys_ISOCurrencyCode": "EUR"}]),
+            table("tCOMd_Price", [
+                {"com_ArticleID": 1, "com_VariantCondition": "AF", "com_PriceLevelCode": "B",
+                 "com_PriceValue": 10, "sys_ISOCurrencyCode": "EUR", "com_TextID": None},
+                {"com_ArticleID": 1, "com_VariantCondition": "AF 8=21", "com_PriceLevelCode": "X",
+                 "com_PriceValue": 2, "sys_ISOCurrencyCode": "EUR", "com_TextID": 168186},
+                # legacy defect: option 8 linked to option 6436's text
+                {"com_ArticleID": 1, "com_VariantCondition": "AF 8=22", "com_PriceLevelCode": "X",
+                 "com_PriceValue": 2, "sys_ISOCurrencyCode": "EUR", "com_TextID": 168185},
+            ]),
+        ]})
+
+
+def test_fresh_import_builds_and_keeps_the_text_maps():
+    snap = MdbReverseEngineeringService(None).import_snapshot(_mdb_data())
+    assert snap.price_text_names_by_id == {"168186": "8", "168185": "6436"}   # price texts only
+    art = {r.variant_condition: r for r in snap.price_records if not r.is_global}
+    assert art["AF"].text_id == "" and art["AF 8=21"].text_id == "168186"
+    assert art["AF 8=22"].text_id == "168185"
+
+
+def test_snapshot_roundtrip_persists_text_id_to_name_map():
+    snap = MdbReverseEngineeringService(None).import_snapshot(_mdb_data())
+    data = json.loads(json.dumps(snapshot_to_dict(snap)))
+    assert data["price_text_names_by_id"] == {"168186": "8", "168185": "6436"}
+    back = snapshot_from_dict(data)
+    assert back.price_text_names_by_id == snap.price_text_names_by_id
+    assert [r.text_id for r in back.price_records if not r.is_global] == \
+           [r.text_id for r in snap.price_records if not r.is_global]
+
+
+def test_old_saved_snapshot_without_the_map_still_loads():
+    data = json.loads(json.dumps(snapshot_to_dict(Snapshot())))
+    data.pop("price_text_names_by_id")
+    assert snapshot_from_dict(data).price_text_names_by_id == {}
+
+
+def test_reload_keeps_mislinked_detection_and_normal_streaming_parity(monkeypatch):
+    _install(monkeypatch)
+    names = {"168186": "8", "168182": "6431", "168185": "6436"}
+
+    def build():
+        from models.article import Article
+        snap = _snapshot()
+        snap.articles = [Article(id="1", code="A1", product_id="1")]
+        snap.price_text_names_by_id = dict(names)
+        # a legacy row linking option 8 to option 6436's text
+        snap.price_records.append(rec("A1", "AF 8=21", cur="EUR", text_id="168185"))
+        return snap
+
+    params = PriceParams(mydate="16-Oct-2026", site_id=1)
+    fresh = PricingService(None).compute(params, build())
+    reloaded_snap = snapshot_from_dict(json.loads(json.dumps(snapshot_to_dict(build()))))
+    assert reloaded_snap.price_text_names_by_id == names
+    again = PricingService(None).compute(params, reloaded_snap)
+    streamed = PricingService(None).compute_streaming(
+        params, snapshot_from_dict(json.loads(json.dumps(snapshot_to_dict(build())))), batch_size=1)
+    assert _sig(fresh) == _sig(again) == _sig(streamed)
+    mis = [r for r in again.records if r.currency == "EUR" and r.variant_condition == "AF 8=21"]
+    assert mis and mis[0].text_id == "168186"          # option 8's own text, not 6436's
+    assert again.text_summary["conflicts"] >= 1
+    assert any("not option 8's text" in d for d in again.text_summary["conflict_details"])
+
+
+def test_without_the_map_a_mislinked_option_is_ambiguous_not_guessed(monkeypatch):
+    _install(monkeypatch)
+    snap = _snapshot()
+    snap.price_records.append(rec("A1", "AF 8=21", cur="EUR", text_id="168185"))
+    res = PricingService(None).compute(PriceParams(mydate="16-Oct-2026", site_id=1), snap)
+    eur8 = [r for r in res.records if r.currency == "EUR" and " 8=" in r.variant_condition
+            and r.variant_condition != "AF 8=21"]
+    assert eur8 and all(r.text_id == "" and "ambiguous" in r.text_reason for r in eur8)
+
+
+def test_mislinked_row_in_one_of_two_lists_sharing_a_currency_is_still_reported():
+    """Same (article, variant, currency) in two price lists: one list correct, one mislinked."""
+    names = {"168186": "8", "168185": "6436"}
+    base = [rec("A9", "AF 8=21", text_id="168186", cur="EUR"),     # list 1: correct
+            rec("A9", "AF 8=21", text_id="168185", cur="EUR")]     # list 2: legacy defect
+    new = [rec("A9", "AF 8=21", cur="EUR")]
+    info = resolve_article_text_blocks(new, base, TEXTS, names)
+    assert new[0].text_id == "168186"
+    assert info["mislinked_baseline_rows"] == 1
+    assert "links text 168185 ('6436'), expected option 8's text" in info["mislinked_details"][0]

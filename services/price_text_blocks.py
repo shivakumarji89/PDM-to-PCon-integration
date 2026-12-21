@@ -229,18 +229,35 @@ def resolve_article_text_blocks(records, baseline, price_texts: dict[str, str] |
     option's own text is used. Without the map the option's imported ids are used as they are.
     """
     price_texts = price_texts or {}
-    by_key: dict[tuple, str] = {}
+    by_key: dict[tuple, set[str]] = {}
     by_option: dict[str, set[str]] = {}
     for rec in baseline or []:
         tid = str(getattr(rec, "text_id", "") or "")
         if rec.is_global or not tid:
             continue
-        by_key[(rec.article_code, rec.variant_condition, rec.level, (rec.currency or "").upper())] = tid
+        by_key.setdefault(
+            (rec.article_code, rec.variant_condition, rec.level, (rec.currency or "").upper()), set()
+        ).add(tid)
         oid = surcharge_option_id(rec.variant_condition)
         if oid and (rec.level or "").upper() == "X":
             by_option.setdefault(oid, set()).add(tid)
     out = {"records_processed": 0, "with_text": 0, "without_text": 0,
-           "unresolved": 0, "conflicts": 0, "reasons": {}, "conflict_details": []}
+           "unresolved": 0, "conflicts": 0, "reasons": {}, "conflict_details": [],
+           "mislinked_baseline_rows": 0, "mislinked_details": []}
+    if names_by_id:
+        # Audit of the MDB itself, independent of record keys (several price lists can share
+        # one currency, so a bad row in one list is invisible to a per-key check).
+        for rec in baseline or []:
+            tid = str(getattr(rec, "text_id", "") or "")
+            oid = surcharge_option_id(rec.variant_condition)
+            if (rec.is_global or not tid or not oid or (rec.level or "").upper() != "X"):
+                continue
+            if name_key(names_by_id.get(tid, "")) != name_key(oid):
+                out["mislinked_baseline_rows"] += 1
+                if len(out["mislinked_details"]) < 20:
+                    out["mislinked_details"].append(
+                        f"{rec.article_code} {rec.variant_condition} [{rec.currency}] links text {tid} "
+                        f"('{names_by_id.get(tid, '?')}'), expected option {oid}'s text")
 
     def reason(rec, text, unresolved=True):
         rec.text_id, rec.text_content, rec.text_reason = "", "", text
@@ -257,12 +274,17 @@ def resolve_article_text_blocks(records, baseline, price_texts: dict[str, str] |
             reason(rec, REASON_BASE_NO_TEXT, unresolved=False)
             continue
         key = (rec.article_code, rec.variant_condition, rec.level, (rec.currency or "").upper())
-        own = by_key.get(key)
         shared = by_option.get(oid, set())
         if names_by_id:
             correct = {t for t in shared if name_key(names_by_id.get(t, "")) == name_key(oid)}
         else:
             correct = shared
+        ids_here = by_key.get(key, set())
+        # Prefer a link whose text is named like the option; without the name map only an
+        # unambiguous single link is an "own" link.
+        good_here = ids_here & correct if names_by_id else set()
+        own = (sorted(good_here)[0] if good_here
+               else (sorted(ids_here)[0] if (ids_here and (names_by_id or len(ids_here) == 1)) else None))
         if own and (not names_by_id or own in correct):
             chosen = own
             if correct - {own}:

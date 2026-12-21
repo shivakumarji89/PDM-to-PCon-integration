@@ -978,6 +978,7 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "product_profile": product_profile_to_dict(snapshot.product_profile),
         "article_sets": [article_set_to_dict(s) for s in snapshot.article_sets],
         "text_blocks": [text_block_to_dict(b) for b in snapshot.text_blocks],
+        "price_text_names_by_id": dict(snapshot.price_text_names_by_id),
         "relation_objects": [
             relation_object_to_dict(r) for r in snapshot.relation_objects
         ],
@@ -1130,6 +1131,9 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         article_sets=[
             article_set_from_dict(s) for s in data.get("article_sets", [])
         ],
+        price_text_names_by_id={
+            str(k): str(v) for k, v in (data.get("price_text_names_by_id") or {}).items()
+        },
         text_blocks=[
             text_block_from_dict(b) for b in data.get("text_blocks", [])
         ],
