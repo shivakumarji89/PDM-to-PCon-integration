@@ -27,6 +27,8 @@ def test_shared_date_edit_uses_compact_calendar_and_preserves_value():
     month_button = calendar.findChild(QToolButton, "qt_calendar_monthbutton")
     assert month_button is not None
     assert not month_button.isEnabled()
+    assert month_button.menu() is None
+    assert "menu-indicator" in calendar.styleSheet()
     assert edit.displayFormat() == "yyyy-MM-dd"
     edit.close()
 
@@ -40,4 +42,5 @@ def test_shared_calendar_factory_applies_same_navigation_style():
     assert calendar.verticalHeaderFormat().name == "NoVerticalHeader"
     month_button = calendar.findChild(QToolButton, "qt_calendar_monthbutton")
     assert month_button is not None and not month_button.isEnabled()
+    assert month_button.menu() is None
     calendar.close()
