@@ -1008,31 +1008,30 @@ class PriceMdbExportService(BaseService):
                     ccy = str(created.get("sys_ISOCurrencyCode") or "").strip().upper()
                     new_id = created.get("com_PriceListID")
                     new_regions = new_links_by_list.get(str(new_id), set())
-                    if not new_regions:
-                        continue
                     candidates = []
+                    previous_day = (datetime.strptime(comp_date, "%Y%m%d") -
+                                    timedelta(days=1)).strftime("%Y%m%d")
                     for old in existing_lists:
                         if str(old.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
                             continue
-                        old_start = norm_date(old.get("com_PriceValidFrom"), _DATE_MIN)
-                        old_end = norm_date(old.get("com_PriceValidTo"), _DATE_MAX)
-                        previous_day = (datetime.strptime(comp_date, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
-                        if not (old_start < comp_date and old_end >= previous_day):
+                        if str(old.get("com_PriceListLabel") or "").strip().casefold() == "noprice":
                             continue
-                        old_regions = {
-                            str(link.get("com_DistributionRegionID"))
-                            for link in region_link_source_rows
-                            if str(link.get("com_PriceListID")) == str(old.get("com_PriceListID"))
-                        }
-                        if old_regions == new_regions:
-                            candidates.append((old, old_start, old_end))
+                        old_start = norm_date(old.get("com_PriceValidFrom"), _DATE_MIN)
+                        old_end = norm_date(old.get("com_PriceValidTo"), _DATE_MIN)
+                        # The target selector deliberately offers every open-ended
+                        # list in this currency. Validate the same rule here; do not
+                        # require a region link, because the operator explicitly
+                        # selects the predecessor to close.
+                        if old_end != _DATE_MAX or old_start >= comp_date:
+                            continue
+                        candidates.append((old, old_start, old_end))
                     requested = (validity_predecessors or {}).get(ccy)
                     if validity_predecessors is not None and not requested:
                         continue
                     if validity_predecessors is not None:
                         selected = [entry for entry in candidates if str(entry[0].get("com_PriceListID")) == str(requested)]
                         if len(selected) != 1:
-                            blocking_errors.append(f"{ccy}: selected predecessor id {requested} is not a valid same-currency, same-region predecessor ending on or after the day before {comp_date}. No dates were changed.")
+                            blocking_errors.append(f"{ccy}: selected predecessor id {requested} is not an open-ended same-currency predecessor that starts before the computation date {comp_date}. No dates were changed.")
                             continue
                         candidates = selected
                     if len(candidates) > 1:
