@@ -1423,14 +1423,23 @@ class MainWindow(QMainWindow):
             return False
         from PySide6.QtWidgets import QFileDialog
 
-        path, _ = QFileDialog.getOpenFileName(
+        dialog = QFileDialog(
             self,
             "Open Project",
             self._last_project_dir(),
             "MK Project (*.mkproj);;All Files (*)",
         )
-        if not path:
+        # Use a Qt-managed dialog so the project picker has a predictable,
+        # compact initial width instead of stretching across the desktop.
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+        dialog.setMinimumWidth(850)
+        dialog.resize(1050, 650)
+        if dialog.exec() != QFileDialog.DialogCode.Accepted:
             return False
+        selected_files = dialog.selectedFiles()
+        if not selected_files:
+            return False
+        path = selected_files[0]
         self._start_project_open(path)
         return True
 
