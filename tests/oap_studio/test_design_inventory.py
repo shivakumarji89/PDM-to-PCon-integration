@@ -175,6 +175,14 @@ def test_types_tab_shows_inventory_and_follows_model(tmp_path, monkeypatch, qapp
     assert {table.item(r, 6).text() for r in range(4)} == {"T_Chair"}
     assert "4 standard" in tab.inventory_summary.text()
 
+    # Double-click routing from Source inventory opens the existing Design editor.
+    first_id = table.item(0, 0).text()
+    tab._open_inventory_record(0, 0)
+    assert page.tabs.currentWidget() is page.design_tab
+    assert page.design_tab.sections.currentIndex() == 0
+    assert page.design_tab.ia_table.currentRow() >= 0
+    assert page.design_tab.ia_table.item(page.design_tab.ia_table.currentRow(), 0).text() == first_id
+
     # An edit through the canonical service plus the page refresh is visible without reopening.
     iid, aid = design_actions.standard_type_ids("T_Chair")["ADD"]
     de.set_action_condition(session.studio.design, aid, "x = 1")
