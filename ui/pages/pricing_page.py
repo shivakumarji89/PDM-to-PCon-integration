@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QDate
 
 from ui.components.dropdown import DropdownSelector as QComboBox, SplitDropdownButton
+from ui.components.date_picker import create_shared_calendar
 from core.engines.filtering import text_match
 from core.activity.models import ActivityType, LogLevel
 from core.progress import ProgressReporter
@@ -295,7 +296,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._date.setDate(QDate.currentDate())
         self._date.hide()
 
-        self._date_calendar = QCalendarWidget(box)
+        self._date_calendar = create_shared_calendar(box, self._date.date())
         self._date_calendar.setSelectedDate(self._date.date())
         self._date_calendar.clicked.connect(self._date.setDate)
         self._date.dateChanged.connect(self._date_calendar.setSelectedDate)
