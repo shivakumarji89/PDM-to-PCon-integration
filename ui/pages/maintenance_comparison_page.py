@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -222,8 +221,8 @@ class MaintenanceComparisonPage(BasePage):
                     color = (
                         theme.WB_GREEN_DARK if value == "Unchanged"
                         else theme.WB_RED if value in ("Missing in PDM", "Duplicate")
-                        else theme.WB_BLUE if value == "New"
-                        else theme.WB_ORANGE
+                        else theme.WB_AMBER if value == "New"
+                        else theme.WB_AMBER
                     )
                     item.setForeground(QBrush(QColor(color)))
                 self._table.setItem(row_index, column, item)
