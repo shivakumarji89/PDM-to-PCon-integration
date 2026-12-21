@@ -112,6 +112,9 @@ class PriceComputeResult:
     summary: dict[str, int] = field(default_factory=dict)
     #: Every imported/loaded article: how it ended ("priced ..." or the exclusion reason).
     article_status: dict[str, str] = field(default_factory=dict)
+    #: Article text-block diagnostics (records processed / with / without / unresolved /
+    #: conflicts) plus reasons and conflict details.
+    text_summary: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -304,6 +307,7 @@ class PricingService(BaseService):
 
         self._finish_summary(result, items, super_codes, article_of_item,
                              articles_received, unresolved, all_records)
+        self._resolve_text_blocks(result, snapshot, all_records)
         commit()
         snapshot.price_records = self._accumulate_currencies(
             snapshot.price_records, all_records, currencies
@@ -580,6 +584,7 @@ class PricingService(BaseService):
 
         self._finish_summary(result, items, super_codes, article_of_item,
                              articles_received, unresolved, all_records)
+        self._resolve_text_blocks(result, snapshot, all_records)
         commit()
         snapshot.price_records = self._accumulate_currencies(
             snapshot.price_records, all_records, currencies
@@ -762,6 +767,34 @@ class PricingService(BaseService):
                     out.append(full)
                     article_of_item[full] = code
         return out, article_of_item
+
+    @staticmethod
+    def _resolve_text_blocks(result, snapshot, records) -> None:
+        """Attach the MDB's ``price`` text blocks to article upcharge records.
+
+        Runs after pricing, on the finished records, with the snapshot's imported price
+        rows as the baseline (read before they are replaced), so ``compute`` and
+        ``compute_streaming`` share it. Does not touch values or identities."""
+        from services.price_text_blocks import name_key, resolve_article_text_blocks
+
+        price_texts = {
+            name_key(t.name): (t.en or "")
+            for t in (getattr(snapshot, "text_blocks", None) or [])
+            if (getattr(t, "type_code", "") or "").lower() == "price"
+        }
+        info = resolve_article_text_blocks(
+            records, getattr(snapshot, "price_records", None) or [], price_texts,
+            getattr(snapshot, "price_text_names_by_id", None))
+        result.text_summary = info
+        if info["conflicts"]:
+            result.warnings.append(
+                f"{info['conflicts']} article text-block conflict(s); the MDB link was kept: "
+                + "; ".join(info["conflict_details"][:3]))
+        if info["unresolved"]:
+            result.warnings.append(
+                f"{info['unresolved']} upcharge record(s) have no text block: "
+                + "; ".join(f"{n} x {r}" for r, n in sorted(info["reasons"].items())
+                            if r != "base price rows carry no text block"))
 
     def _finish_summary(self, result, items, super_codes, article_of_item,
                         articles_received, unresolved, records) -> None:

@@ -676,3 +676,20 @@ Scope: article items only. Global/super items (`super_codes`) skip this path ent
 ### Master-item fallback (21-Dec-2026)
 
 When `Item.Notes` gives no valid prefix length (missing, empty, invalid or zero), the article identity falls back to PDM's `getPConPrefixLengthByCategory`: the item's category `CADImage2D='master'` item, first Notes token, 1-2 chars, integer (same rule as `PDMService._index_article_prefix_lengths`; the original C# is not in the repo, so the port documented in BR-CFG-051 is the reference). Identity `source` is `pdm_notes`, `legacy_master_item_fallback` or `unresolved`; every fallback item is a result warning; a Notes-vs-master length difference is listed in `identity_report.source_conflicts` (Notes win). Note: legacy PDM accepts Notes `0` as a valid length; here zero is treated as invalid and falls back, per the task spec.
+
+## Article text blocks (21-Dec-2026)
+
+**Relationship found** (code: `OcdExportService._price_rows`; confirmed on real OCD MDBs - Aeron, Accessories, Ali):
+`tCOMd_Price` level `B` rows have `com_TextID` NULL; every level `X` (upcharge) row links to a `tCOMd_Text` row of type
+`price` whose `com_TextName` is the surcharge's **option id** (`AF 8=21` -> text `8`), shared by every value, variant
+and currency of that option. PDM's own `INSERT INTO tCOMd_Price` never sets it (see above); the link is a property of the
+MDB/OCD generator, so it is resolved from the MDB, never from PDM and never invented.
+
+**Pricing** (`resolve_article_text_blocks`, run by `compute` and `compute_streaming` after pricing): an upcharge record takes
+(1) its identical MDB row's own `com_TextID` (preserved), else (2) the single id the MDB's imported upcharge rows use for that
+option; several ids -> conflict, none -> unresolved, both with a reason. Content = the MDB `price` text with that name.
+Imported article rows now keep `text_id` (previously only global rows did). Diagnostics: `PriceComputeResult.text_summary`
+(processed / with / without / unresolved / conflicts + reasons), shown on the Pricing page summary.
+
+**Export**: a new article upcharge row links `com_TextID` only to an id already in the MDB's `price` texts; the read-back
+verifies the link and that the text exists. Existing rows' links are never rewritten. Global handling is unchanged.

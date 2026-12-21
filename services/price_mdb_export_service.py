@@ -530,6 +530,7 @@ class PriceMdbExportService(BaseService):
         value_updates: list[dict[str, Any]] = []
 
         text_name_by_id = {str(t.get("com_TextID")): str(t.get("com_TextName") or "") for t in price_texts}
+        known_text_ids = {str(t.get("com_TextID")): t.get("com_TextID") for t in price_texts}
         text_content_by_id = {str(t.get("com_TextID")): str(t.get(en_col) or "") for t in price_texts} if en_col else {}
 
         def text_entry(record, price_list, operation):
@@ -868,7 +869,16 @@ class PriceMdbExportService(BaseService):
                 }))
                 existing_global_keys.add(match_keys[0])
             else:
-                text_plan.append(text_entry(record, price_list, "insert"))
+                entry = text_entry(record, price_list, "insert")
+                # An upcharge computed against the MDB carries the id of a price text the
+                # MDB already holds; link it. Never write an id the MDB does not contain.
+                known_tid = known_text_ids.get(str(record.text_id or ""))
+                if known_tid is not None and (record.level or "").strip() == "X":
+                    common["com_TextID"] = known_tid
+                    entry.update(action=ACTION_REUSE, text_id=known_tid, text_status="existing",
+                                 text_name=text_name_by_id.get(str(known_tid), ""),
+                                 text_content=text_content_by_id.get(str(known_tid), ""))
+                text_plan.append(entry)
                 note_target(price_list, "inserts")
                 price_rows.append(OcdExportService._row(price_proto, {
                     "com_PriceID": f"new:price:{len(price_rows)}",
@@ -1119,14 +1129,18 @@ class PriceMdbExportService(BaseService):
                 for row_id in entry.get("row_ids") or []:
                     expected_text_link[row_id] = entry["text_id"]
         created = {r["com_TextID"]: r for r in text_rows_new}
-        referenced = {v for v in expected_text_link.values() if v is not None} | set(created)
+        article_links = {r["com_PriceID"]: r["com_TextID"] for r in price_rows
+                         if r.get("com_TextID") is not None}
+        referenced = ({v for v in expected_text_link.values() if v is not None} | set(created)
+                      | set(article_links.values()))
 
         queries: dict[str, str] = {}
         for table, wanted in expected.items():
             ids = sorted(wanted)
             for n in range(0, len(ids), 400):
                 chunk = ", ".join(str(i) for i in ids[n:n + 400])
-                extra = ", com_TextID" if table == "tCOMd_GlobalPrice" else ""
+                extra = ", com_TextID" if (
+                    table == "tCOMd_GlobalPrice" or (table == "tCOMd_Price" and article_links)) else ""
                 queries[f"{table}:{n}"] = (
                     f"SELECT {pk[table]} AS id, com_PriceValue, com_PriceListID, com_VariantCondition, "
                     f"sys_ISOCurrencyCode{extra} "
@@ -1197,6 +1211,18 @@ class PriceMdbExportService(BaseService):
                     failures.append(f"{table} {row_id}: variant {row['com_VariantCondition']} != {varcond}")
                 elif list_id is not None and str(row["com_PriceListID"]) != str(list_id):
                     failures.append(f"{table} {row_id}: list/variant differs from intended")
+
+        texts_read = {r["id"]: r for r in rows_of("texts")}
+        priced = {r["id"]: r for r in rows_of("tCOMd_Price")}
+        for row_id, want in article_links.items():
+            row = priced.get(row_id)
+            if row is None:
+                continue  # reported above as a missing price row
+            got = row.get("com_TextID")
+            if str(got if got is not None else "") != str(want):
+                text_failures.append(f"tCOMd_Price {row_id}: text link {got} != {want}")
+            elif want not in texts_read:
+                text_failures.append(f"tCOMd_Price {row_id}: text {want} does not exist (dangling)")
 
         lists_read = {r["id"]: r for r in rows_of("lists")}
         for list_id, currencies in row_currency_by_list.items():

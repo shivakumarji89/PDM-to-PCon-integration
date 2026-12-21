@@ -599,6 +599,14 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 f"-> price lookup {stages['sent_to_price_lookup']} -> priced {stages['with_price']}, "
                 f"no price {stages['without_price']} -> {stages['price_records']} record(s)"
             )
+        ts = getattr(result, "text_summary", None)
+        if ts:
+            self._summary.setText(
+                f"{self._summary.text()}\n"
+                f"Text blocks: {ts['with_text']} of {ts['records_processed']} article record(s) linked, "
+                f"{ts['without_text']} without (unresolved {ts['unresolved']}, "
+                f"conflicts {ts['conflicts']})"
+            )
         self._compute_btn.setEnabled(True)
         self._restore_export_buttons()
         if result.warnings:
