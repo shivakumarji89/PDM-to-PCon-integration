@@ -193,22 +193,31 @@ def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
     assert [r.name for r in page._all_relations] == ["PA_IMPORTED", "B_IMPORTED"]
 
 
-def test_mdb_pricing_cannot_compute_or_edit(monkeypatch):
+def test_mdb_pricing_computes_from_imported_mdb_without_pdm_snapshot(monkeypatch):
     ctx = _context()
+    # Deliberately remove the PDM snapshot: MDB pricing must remain self-contained.
+    ctx.register_pdm_snapshot(None)
     page = _page(PricingPage, ctx)
     _select(page, "mdb")
-    calls = []
-    monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
+    captured = {}
+    from services.pricing_service import PricingService
+    from ui.pages import pricing_page as pricing_page_module
+
+    monkeypatch.setattr(PricingService, "target_currencies", lambda *a, **k: ["GBP"])
+    monkeypatch.setattr(
+        pricing_page_module._PricingRun, "start",
+        lambda run, task: captured.update(run=run, task=task),
+    )
     before = copy.deepcopy(ctx.mdb_import_snapshot)
-    assert not page._compute_btn.isEnabled()
-    # Price-list selection lives in the Pricing export workflow (0b48c7e), which is
-    # never available for the read-only imported MDB view.
-    assert not hasattr(page, "_pricelists_btn") and not hasattr(page, "_on_manage_price_lists")
-    page._restore_export_buttons()
     page._on_compute()
-    page._on_pricing_finished(type("R", (), {"records": []})())
-    assert calls == [] and ctx.mdb_import_snapshot == before
-    assert len(page._records) == 1
+
+    assert "task" in captured
+    assert page._pricing_compute_snapshot is not ctx.mdb_import_snapshot
+    assert [a.code for a in page._pricing_compute_snapshot.articles] == [
+        a.code for a in ctx.mdb_import_snapshot.articles
+    ]
+    assert ctx.mdb_import_snapshot == before
+    assert len(page._records) == 0  # streamed worker has not run in this UI test
 
 
 def test_mdb_pricing_relation_never_generates(monkeypatch):
