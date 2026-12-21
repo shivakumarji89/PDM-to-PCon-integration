@@ -115,19 +115,6 @@ class MaintenanceComparisonPage(BasePage):
         return f"{label} ({details})" if details else label
 
     @staticmethod
-    def _fill_combo(combo: QComboBox, lists: list) -> None:
-        previous = combo.currentText()
-        combo.blockSignals(True)
-        combo.clear()
-        for index, price_list in enumerate(lists):
-            combo.addItem(MaintenanceComparisonPage._list_label(price_list), index)
-        if previous:
-            match = combo.findText(previous)
-            if match >= 0:
-                combo.setCurrentIndex(match)
-        combo.blockSignals(False)
-
-    @staticmethod
     def _computed_groups(snapshot, currency: str) -> list:
         groups = {}
         for record in getattr(snapshot, "price_records", []) or []:
@@ -301,9 +288,11 @@ class MaintenanceComparisonPage(BasePage):
         self._table.setRowCount(0)
         self._sync_presentation()
 
+        self._comparison_currencies = tuple(selections)
+
         def compare_both(_emit):
             rows = []
-            for ccy in self.CURRENCIES:
+            for ccy in selections:
                 mdb_list, pdm_list = selections[ccy]
                 for item in self._service.compare_selected_price_lists(comparison_state, mdb_list, pdm_list):
                     item["currency"] = ccy
@@ -319,7 +308,6 @@ class MaintenanceComparisonPage(BasePage):
     def _on_finished(self, rows: list[dict]) -> None:
         self._task = None
         self._progress.hide()
-        self._compare_button.setEnabled(True)
         self._table.setSortingEnabled(False)
         self._table.setRowCount(len(rows))
         for row_index, record in enumerate(rows):
@@ -354,16 +342,17 @@ class MaintenanceComparisonPage(BasePage):
             f"{counts['Changed']:,} changed · {counts['Unchanged']:,} unchanged"
         )
         self._table_card.set_subtitle(
-            f"{', '.join(sorted(selections))} · {len(rows):,} price-line identities · "
+            f"{', '.join(self._comparison_currencies)} · {len(rows):,} price-line identities · "
             f"{counts['New']:,} new PDM lines · net change {net_new:+,}"
         )
+        self.refresh_readiness()
         self._sync_presentation()
         self.auto_fit_tables()
 
     def _on_failed(self, message: str) -> None:
         self._task = None
         self._progress.hide()
-        self._compare_button.setEnabled(True)
+        self.refresh_readiness()
         self._status.setText(f"Price comparison failed: {message}")
         self._sync_presentation()
 
