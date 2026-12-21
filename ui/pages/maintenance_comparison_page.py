@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from PySide6.QtCore import QTimer, QThreadPool
+from PySide6.QtCore import QTimer, QThreadPool, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
-    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
+    QFrame, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -96,17 +96,45 @@ class MaintenanceComparisonPage(BasePage):
         self._compare_button.clicked.connect(self._run_comparison)
         table_toolbar.addWidget(self._compare_button)
         table_layout.addLayout(table_toolbar)
-        self._summary = QLabel(
-            "Run a comparison to see price-line counts and whether any prices changed.",
-            table_content,
-        )
-        self._summary.setObjectName("priceComparisonSummary")
-        self._summary.setWordWrap(True)
-        table_layout.addWidget(self._summary)
+        self._summary_card = QFrame(table_content)
+        self._summary_card.setObjectName("priceComparisonSummaryCard")
+        self._summary_card.setMaximumWidth(760)
+        summary_layout = QVBoxLayout(self._summary_card)
+        summary_layout.setContentsMargins(14, 12, 14, 12)
+        summary_layout.setSpacing(10)
+        metric_row = QHBoxLayout()
+        metric_row.setSpacing(10)
+        self._total_metric = self._make_metric("Total price lines", "—", self._summary_card)
+        self._changed_metric = self._make_metric("Changed prices", "—", self._summary_card)
+        metric_row.addWidget(self._total_metric)
+        metric_row.addWidget(self._changed_metric)
+        summary_layout.addLayout(metric_row)
+        self._breakdown_label = QLabel("New · Missing · Changed · Unchanged · Duplicates", self._summary_card)
+        self._breakdown_label.setWordWrap(True)
+        summary_layout.addWidget(self._breakdown_label)
+        self._price_result = QLabel("Run a comparison to see whether matched prices changed.", self._summary_card)
+        self._price_result.setWordWrap(True)
+        summary_layout.addWidget(self._price_result)
+        table_layout.addWidget(self._summary_card, 0, Qt.AlignmentFlag.AlignLeft)
         self._table_card.set_content(table_content)
         self.add_content(self._table_card)
         self.refresh()
 
+    @staticmethod
+    def _make_metric(label: str, value: str, parent: QWidget) -> QFrame:
+        card = QFrame(parent)
+        card.setObjectName("priceComparisonMetric")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(2)
+        caption = QLabel(label, card)
+        caption.setObjectName("priceComparisonMetricLabel")
+        number = QLabel(value, card)
+        number.setObjectName("priceComparisonMetricValue")
+        layout.addWidget(caption)
+        layout.addWidget(number)
+        card.value_label = number
+        return card
     @staticmethod
     def _date_label(value: str) -> str:
         value = str(value or "")
@@ -332,7 +360,10 @@ class MaintenanceComparisonPage(BasePage):
         self._progress.show()
         self._compare_button.setEnabled(False)
         self._status.setText("Comparing selected currency article price lines...")
-        self._summary.setText("Comparing selected price lists…")
+        self._total_metric.value_label.setText("…")
+        self._changed_metric.value_label.setText("…")
+        self._breakdown_label.setText("Comparing selected price lists…")
+        self._price_result.setText("Checking matched price lines for increases and decreases.")
         self._table.setRowCount(0)
         self._sync_presentation()
 
@@ -364,18 +395,24 @@ class MaintenanceComparisonPage(BasePage):
         has_price_changes = counts["Changed"] > 0
         change_label = "YES" if has_price_changes else "NO"
         currencies = ", ".join(self._comparison_currencies)
-        summary = (
-            f"{currencies} comparison complete\n"
-            f"Total price lines: {len(rows):,}    "
-            f"New: {counts['New']:,}    "
-            f"Missing: {counts['Missing in PDM']:,}    "
-            f"Net line change: {net_new:+,}\n"
-            f"Price changes available: {change_label}    "
-            f"Changed prices: {counts['Changed']:,}    "
-            f"Unchanged: {counts['Unchanged']:,}    "
-            f"Duplicate identities: {counts['Duplicate']:,}"
+        self._total_metric.value_label.setText(f"{len(rows):,}")
+        self._changed_metric.value_label.setText(f"{counts['Changed']:,}")
+        self._breakdown_label.setText(
+            f"New: {counts['New']:,}   ·   Missing: {counts['Missing in PDM']:,}   ·   "
+            f"Changed: {counts['Changed']:,}\\n"
+            f"Unchanged: {counts['Unchanged']:,}   ·   Duplicates: {counts['Duplicate']:,}   ·   "
+            f"Net line change: {net_new:+,}"
         )
-        self._summary.setText(summary)
+        matched = counts["Changed"] + counts["Unchanged"]
+        if matched:
+            self._price_result.setText(
+                f"Price changes: {'YES' if has_price_changes else 'NO'} · "
+                f"{counts['Changed']:,} changed across {matched:,} matched lines."
+            )
+        else:
+            self._price_result.setText(
+                "Price movement: NOT ASSESSABLE · no matching MDB/PDM price-line identities."
+            )
         self._status.setText(
             f"{len(rows):,} lines checked · price changes: {change_label} "
             f"({counts['Changed']:,})"
