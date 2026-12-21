@@ -31,7 +31,7 @@ from models.price_record import PriceRecord
 from models.snapshot import Snapshot
 from repositories.pdm_repository import GlobalOptionPriceRow, PDMRepository
 from services.article_identity import (
-    ArticleIdentityReport, build_report, parse_master_prefix_length,
+    ArticleIdentityReport, build_report, parse_master_prefix_length, parse_prefix_length,
 )
 from services.base_service import BaseService
 from services.pricing_program import validate_pricing_program
@@ -254,7 +254,8 @@ class PricingService(BaseService):
         conn = repo.get_connection()
         try:
             items, prefix_by_item, report = self._resolve_article_plan(
-                repo, conn, items, super_codes, prefix_by_item
+                repo, conn, items, super_codes, prefix_by_item,
+                known_notes=self._snapshot_item_notes(snapshot),
             )
             result.identity_report = report
             self._note_unresolved(result, unresolved, report)
@@ -363,7 +364,8 @@ class PricingService(BaseService):
             _id_conn = _id_repo.get_connection()
             try:
                 items, prefix_by_item, report = self._resolve_article_plan(
-                    _id_repo, _id_conn, items, super_codes, prefix_by_item
+                    _id_repo, _id_conn, items, super_codes, prefix_by_item,
+                    known_notes=self._snapshot_item_notes(snapshot),
                 )
             finally:
                 _id_conn.close()
@@ -601,9 +603,25 @@ class PricingService(BaseService):
 
     _NOTES_CHUNK = 100
 
+    @staticmethod
+    def _snapshot_item_notes(snapshot: Snapshot) -> dict[str, str]:
+        """``Item.Notes`` a PDM-loaded snapshot already holds, per full item code.
+
+        Only non-empty Notes that carry a valid prefix-length token are returned, so an
+        item whose Notes are missing/invalid is still looked up in PDM (and reported) as
+        before. MDB-sourced articles never qualify: their Notes are not PDM's.
+        """
+        out: dict[str, str] = {}
+        for article in getattr(snapshot, "articles", None) or []:
+            notes = getattr(article, "notes", "") or ""
+            if (getattr(article, "source", "") == "PDM" and article.code and notes.strip()
+                    and parse_prefix_length(notes) is not None):
+                out[str(article.code)] = notes
+        return out
+
     def _resolve_article_plan(
         self, repo, conn, items: list[str], super_codes: set[str],
-        prefix_by_item: dict[str, str],
+        prefix_by_item: dict[str, str], known_notes: dict[str, str] | None = None,
     ) -> tuple[list[str], dict[str, str], ArticleIdentityReport]:
         """Resolve every ARTICLE item's base article from PDM ``Item.Notes``.
 
@@ -613,9 +631,15 @@ class PricingService(BaseService):
         Shared by :meth:`compute` and :meth:`compute_streaming`."""
         article_items = list(dict.fromkeys(i for i in items if i not in super_codes))
         notes_by_item: dict[str, str | None] = {}
-        for start in range(0, len(article_items), self._NOTES_CHUNK):
+        # Notes the PDM snapshot already carries are not fetched a second time.
+        known = known_notes or {}
+        for item in article_items:
+            if item in known:
+                notes_by_item[item] = known[item]
+        to_fetch = [i for i in article_items if i not in notes_by_item]
+        for start in range(0, len(to_fetch), self._NOTES_CHUNK):
             checkpoint()
-            rows = repo.fetch_item_notes(article_items[start:start + self._NOTES_CHUNK], conn)
+            rows = repo.fetch_item_notes(to_fetch[start:start + self._NOTES_CHUNK], conn)
             checkpoint()
             for row in rows:
                 notes_by_item[str(row.Item)] = getattr(row, "Notes", None)

@@ -1167,6 +1167,49 @@ class PDMRepository(BaseRepository):
             rows.extend(self._execute(query, tuple(chunk), connection=connection))
         return rows
 
+    _PREFIX_CHUNK = 25
+
+    def fetch_items_by_code_prefixes(
+        self, prefixes: Sequence[Any], connection: Any = None
+    ) -> list[Any]:
+        """Active PDM items whose code starts with any of ``prefixes`` (read-only).
+
+        Used to find the full PDM items behind an MDB's base articles. Returns
+        ``ProductId, ProductCode, ItemId, Item, Status, Notes, ProductCategoryId``
+        for every ``Item.Status < 2`` row (the same status filter the normal PDM
+        product load applies). LIKE wildcards in a prefix are escaped.
+        """
+        vals = [str(p).strip() for p in prefixes if p and str(p).strip()]
+        rows: list[Any] = []
+        seen: set[Any] = set()
+        for start in range(0, len(vals), self._PREFIX_CHUNK):
+            checkpoint()
+            chunk = vals[start:start + self._PREFIX_CHUNK]
+            where = " OR ".join("i.Item LIKE ?" for _ in chunk)
+            query = (
+                "SELECT i.ProductId, p.Product AS ProductCode, i.ItemId, i.Item, "
+                "i.Status, i.Notes, pr.ProductCategoryId "
+                "FROM Item i WITH (NOLOCK) "
+                "INNER JOIN Product p ON i.ProductId = p.ProductId "
+                "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
+                f"WHERE i.Status < 2 AND ({where})"
+            )
+            params = tuple(self._prefix_pattern(v) for v in chunk)
+            for row in self._execute(query, params, connection=connection):
+                key = getattr(row, "ItemId", None)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append(row)
+        return rows
+
+    @staticmethod
+    def _prefix_pattern(text: str) -> str:
+        escaped = (
+            text.replace("[", "[[]").replace("%", "[%]").replace("_", "[_]")
+        )
+        return f"{escaped}%"
+
     def fetch_item_notes(self, codes: Sequence[Any], connection: Any = None) -> list[Any]:
         """Item ``Notes`` per item CODE - the CAD-maintenance field carrying the
         pCon article prefix length. (:meth:`fetch_article_prefix_lengths` keys by

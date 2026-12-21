@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThreadPool, Signal
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -37,6 +37,8 @@ from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.workers.background_task import ReportedTask
 from core.cancellation import checkpoint
+from core.modules import WorkbenchModule
+from models.mdb_pdm_reconciliation import STATE_FAILED, STATE_SKIPPED, MdbPdmReconciliation
 from services import mdb_odb_metadata, mdb_read_cache
 from services.maintenance_repository_link_service import MaintenanceRepositoryLinkService
 
@@ -88,6 +90,10 @@ class RepositoryWorkspace(QWidget):
 
     repository_loaded = Signal(object)  # (snapshot)
     repository_cleared = Signal()
+    #: The PDM snapshot was populated from the MDB's article inventory (payload: that snapshot).
+    pdm_populated = Signal(object)
+    #: An MDB -> PDM retrieval ended in any state (payload: MdbPdmReconciliation).
+    pdm_retrieval_finished = Signal(object)
 
     def __init__(self, context, parent=None, *, embedded: bool = False) -> None:
         super().__init__(parent)
@@ -97,6 +103,8 @@ class RepositoryWorkspace(QWidget):
         self._repository_path_value = ""
         self._repository_load_token = 0
         self._selected_is_template = False
+        self._pdm_token = 0
+        self._pdm_run = None
         self._build_ui()
 
     @property
@@ -150,6 +158,18 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.setEnabled(False)
         self._clear_repository_btn.clicked.connect(self.clear_repository)
         buttons.addWidget(self._clear_repository_btn)
+        self._refresh_pdm_btn = QPushButton("Refresh PDM", repository_section)
+        self._refresh_pdm_btn.setToolTip(
+            "Retrieve (or retry retrieving) the PDM records for the loaded MDB's articles")
+        self._refresh_pdm_btn.setEnabled(False)
+        self._refresh_pdm_btn.clicked.connect(lambda: self.refresh_pdm(force=True))
+        buttons.addWidget(self._refresh_pdm_btn)
+
+        self._pdm_report_btn = QPushButton("PDM Report...", repository_section)
+        self._pdm_report_btn.setToolTip("Article-level MDB \u2194 PDM reconciliation")
+        self._pdm_report_btn.setEnabled(False)
+        self._pdm_report_btn.clicked.connect(self.show_pdm_report)
+        buttons.addWidget(self._pdm_report_btn)
         repository_layout.addLayout(buttons)
         if not self._embedded:
             layout.addWidget(repository_section)
@@ -446,7 +466,11 @@ class RepositoryWorkspace(QWidget):
             True, f"{repository['name']} loaded into Workbench."
         )
         self._clear_repository_btn.setEnabled(True)
+        self._refresh_pdm_btn.setEnabled(True)
         self.repository_loaded.emit(snapshot)
+        # The MDB import is complete and usable; PDM enrichment is a separate, failure-isolated step.
+        if self._auto_populate_pdm():
+            QTimer.singleShot(0, lambda: self.refresh_pdm(force=False, mdb_snapshot=snapshot))
 
     def _on_repository_extraction_failed(self, token: int, message: str) -> None:
         if token != self._repository_load_token:
@@ -455,7 +479,115 @@ class RepositoryWorkspace(QWidget):
         self._repository_extract_reporter.finish(False, "Repository extraction failed.")
         QMessageBox.warning(self, "Open Workspace", message)
 
+    # -- MDB -> PDM retrieval -------------------------------------------------
+    def _active_module(self):
+        return getattr(self.window(), "_active_module", None)
+
+    def _auto_populate_pdm(self) -> bool:
+        """Maintenance (and the module-less home launcher) own the MDB/PDM source tabs."""
+        return self._active_module() in (None, WorkbenchModule.MAINTENANCE)
+
+    def _set_pdm_status(self, text: str) -> None:
+        self._repository_status.setText(text)
+        self._repository_status.setToolTip(text)
+
+    def refresh_pdm(self, force: bool = True, mdb_snapshot=None) -> None:
+        """Retrieve the PDM records for the loaded MDB and populate the PDM snapshot.
+
+        ``force=False`` (automatic, after an MDB import) never replaces a PDM product the
+        user loaded themselves; the explicit Refresh PDM button does (after confirmation).
+        Read-only against PDM; a failure leaves the imported MDB untouched.
+        """
+        context = self._context
+        mdb = mdb_snapshot or context.mdb_import_snapshot
+        if mdb is None or mdb is not context.mdb_import_snapshot:
+            return
+        if self._pdm_run is not None and self._pdm_run.active:
+            self._repository_progress_dialog.show()
+            return
+        service = context.mdb_pdm_enrichment_service
+        allowed, why = service.can_auto_populate()
+        if not allowed:
+            if not force:
+                recon = MdbPdmReconciliation(state=STATE_SKIPPED, message=why)
+                context.register_mdb_pdm_reconciliation(recon)
+                self._set_pdm_status(why)
+                self._pdm_report_btn.setEnabled(False)
+                self.pdm_retrieval_finished.emit(recon)
+                return
+            answer = QMessageBox.question(
+                self, "Refresh PDM",
+                "Replace the loaded PDM snapshot with the PDM records for this MDB's articles?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        self._pdm_token += 1
+        token = self._pdm_token
+        name = (context.maintenance_repository_info or {}).get("name", "") or Path(
+            self._repository_path_value).name
+        run = ReportedTask(self)
+        self._pdm_run = run
+        reporter = run.reporter
+        dialog = getattr(self, "_repository_progress_dialog", None)
+        if dialog is None:
+            dialog = ProgressDialog(self)
+            self._repository_progress_dialog = dialog
+        dialog.bind(reporter)
+        reporter.begin(12, title="Retrieve PDM Records", subject=name)
+        reporter.log("info", f"Retrieving PDM records for {name}")
+        dialog.show()
+        dialog.raise_()
+        self._set_pdm_status(f"{name}: retrieving PDM records...")
+        self._refresh_pdm_btn.setEnabled(False)
+        maintenance = self._active_module() == WorkbenchModule.MAINTENANCE
+
+        def work(emit):
+            return service.build(
+                mdb, reporter=reporter, family_name=name, maintenance_scope=maintenance)
+
+        run.start(
+            work,
+            finished=lambda outcome: self._on_pdm_retrieval_finished(token, mdb, outcome, reporter),
+            failed=lambda message: self._on_pdm_retrieval_failed(token, message),
+            cancelled=lambda message: self._on_pdm_retrieval_failed(token, message),
+        )
+
+    def _on_pdm_retrieval_finished(self, token: int, mdb, outcome, reporter) -> None:
+        if token != self._pdm_token or mdb is not self._context.mdb_import_snapshot:
+            return
+        service = self._context.mdb_pdm_enrichment_service
+        published = service.publish(outcome)
+        recon = outcome.reconciliation
+        reporter.log("success" if recon.complete else "warning", recon.status_line())
+        self._set_pdm_status(recon.status_line())
+        self._refresh_pdm_btn.setEnabled(True)
+        self._pdm_report_btn.setEnabled(bool(recon.articles))
+        self.pdm_retrieval_finished.emit(recon)
+        if published:
+            self.pdm_populated.emit(outcome.snapshot)
+
+    def _on_pdm_retrieval_failed(self, token: int, message: str) -> None:
+        if token != self._pdm_token:
+            return
+        recon = MdbPdmReconciliation(
+            state=STATE_FAILED, message=f"MDB loaded; PDM retrieval failed: {message}", error=message)
+        self._context.register_mdb_pdm_reconciliation(recon)
+        self._set_pdm_status(recon.message)
+        self._refresh_pdm_btn.setEnabled(self._context.mdb_import_snapshot is not None)
+        self._pdm_report_btn.setEnabled(False)
+        self.pdm_retrieval_finished.emit(recon)
+
+    def show_pdm_report(self) -> None:
+        recon = self._context.mdb_pdm_reconciliation
+        if recon is None:
+            return
+        from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
+        MdbPdmReconciliationDialog(recon, self).exec()
+
     def clear_repository(self) -> None:
+        self._pdm_token += 1  # drop a retrieval still running for the cleared MDB
+        self._refresh_pdm_btn.setEnabled(False)
+        self._pdm_report_btn.setEnabled(False)
         run = getattr(self, "_repository_run", None)
         if run is not None and run.active:
             run.reporter.request_cancel()
