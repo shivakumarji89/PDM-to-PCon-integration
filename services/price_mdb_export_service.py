@@ -979,14 +979,30 @@ class PriceMdbExportService(BaseService):
                 if source is None:
                     continue
                 source_id = source.get("com_PriceListID")
-                for link in region_link_source_rows:
-                    if str(link.get("com_PriceListID")) != str(source_id):
-                        continue
+                source_links = [
+                    link for link in region_link_source_rows
+                    if str(link.get("com_PriceListID")) == str(source_id)
+                ]
+
+                def _is_default_region(value: Any) -> bool:
+                    if isinstance(value, str):
+                        return value.strip().casefold() in {"1", "true", "yes", "y"}
+                    return bool(value)
+
+                # In this MDB, a default price-list selection applies to the
+                # complete distribution-region assignment. If the source list
+                # is marked default, preserve that state on every copied region
+                # (e.g. both ANY and EURO); if it is not default, keep all false.
+                source_is_default = any(
+                    _is_default_region(link.get("com_DefaultPriceList"))
+                    for link in source_links
+                )
+                for link in source_links:
                     row = {**link_proto,
                            "com_DistributionRegionPriceListID": next_region_link_id,
                            "com_DistributionRegionID": link.get("com_DistributionRegionID"),
                            "com_PriceListID": created_list["com_PriceListID"],
-                           "com_DefaultPriceList": bool(link.get("com_DefaultPriceList")),
+                           "com_DefaultPriceList": source_is_default,
                            "com_StatusInfoID": None}
                     region_link_rows.append(row)
                     next_region_link_id += 1
