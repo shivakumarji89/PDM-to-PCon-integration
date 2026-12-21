@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QSettings
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QSettings, QObject, QRunnable, QThreadPool
 from PySide6.QtGui import (
     QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
     QRadialGradient, QPixmap,
@@ -32,6 +32,49 @@ _RED_LIGHT = "#F0553A"
 _INK = "#1B2433"
 _MUTED = "#5E6B7D"
 _FONT_FAMILY = "Segoe UI"
+
+
+class _RepositoryScanSignals(QObject):
+    finished = Signal(int, object)
+
+
+class _RepositoryStatusWorker(QRunnable):
+    """Perform filesystem validation and Metatype discovery away from the GUI thread."""
+
+    def __init__(self, generation: int, workspaces: dict, metatype_roots: dict) -> None:
+        super().__init__()
+        self.generation = generation
+        self.workspaces = dict(workspaces)
+        self.metatype_roots = dict(metatype_roots)
+        self.signals = _RepositoryScanSignals()
+
+    def run(self) -> None:
+        from core.repository_workspace import check_location
+        from models.metatype_scan import ScanStatus
+        from services.metatype.repository_scanner import MetatypeRepositoryScanner
+
+        scanner = MetatypeRepositoryScanner()
+        results = {}
+        for label in ("HM", "Knoll"):
+            try:
+                status = check_location(self.workspaces.get(label, ""))
+                detail = ""
+                if status.connected:
+                    root = self.metatype_roots.get(label, "")
+                    try:
+                        result = scanner.scan(root) if root else None
+                        if result is not None and result.status is not ScanStatus.FAILED:
+                            detail = f"({result.summary.built}/{result.summary.series_count})"
+                        else:
+                            detail = "(—/—)"
+                    except Exception as exc:
+                        detail = "(—/—)"
+                        results[label] = (False, status.path, status.detail, detail, str(exc))
+                        continue
+                results[label] = (status.connected, status.path, status.detail, detail, "")
+            except Exception as exc:
+                results[label] = (False, self.workspaces.get(label, ""), str(exc), "(—/—)", str(exc))
+        self.signals.finished.emit(self.generation, results)
 
 # Numbering and clockwise placement follow the approved five-module sequence.
 _PRIMARY_MODULES = (
@@ -510,6 +553,10 @@ class ModuleHomePage(QWidget):
             parent, context = context, None
         super().__init__(parent)
         self._context = context
+        self._repository_scan_generation = 0
+        self._repository_scan_key = None
+        self._repository_scan_completed_key = None
+        self._repository_scan_workers = {}
         self.setObjectName("moduleHomePage")
 
         root = QVBoxLayout(self)
@@ -713,54 +760,73 @@ class ModuleHomePage(QWidget):
         self.refresh_status()
 
     def _refresh_manufacturer_repository_status(self, config) -> None:
-        """HM and Knoll are each checked on their own configured workspace; neither result affects the other."""
-        from core.repository_workspace import check_location
-
+        """Start a silent, deduplicated background scan for the configured HM and Knoll roots."""
         settings = QSettings()
-        repository_details = []
-        repository_tooltips = []
-        all_connected = True
         for key, attr in (("HM", "hm_repository_workspace"), ("Knoll", "knoll_repository_workspace")):
             custom = settings.value(f"manufacturer_repository/{key}", "", type=str)
             if custom:
                 setattr(config, attr, custom)
-        workspaces = getattr(config, "manufacturer_workspaces", {}) or {}
-        # The HM and Knoll Metatype roots are separate. Reuse the repository
-        # scanner's BUILT classification so the dashboard reports created
-        # Metatypes against the total discoverable product series.
-        from models.metatype_scan import ScanStatus
-        from services.metatype.repository_scanner import MetatypeRepositoryScanner
 
+        workspaces = dict(getattr(config, "manufacturer_workspaces", {}) or {})
         metatype_roots = {
             "HM": getattr(config, "metatype_repository_root", ""),
             "Knoll": getattr(config, "knoll_repository_workspace", ""),
         }
-        scanner = MetatypeRepositoryScanner()
+        scan_key = (
+            tuple((label, str(workspaces.get(label, "")), str(metatype_roots.get(label, "")))
+                  for label in ("HM", "Knoll")),
+        )
+        if scan_key == self._repository_scan_completed_key:
+            return
+        if scan_key == self._repository_scan_key:
+            return
+
+        self._repository_scan_generation += 1
+        generation = self._repository_scan_generation
+        self._repository_scan_key = scan_key
+        self._active_repository_group.set_value("Checking", "HM · Knoll checking…")
+        self._active_repository_group.setToolTip("Checking configured HM and Knoll repositories in the background.")
+
+        worker = _RepositoryStatusWorker(generation, workspaces, metatype_roots)
+        worker.signals.finished.connect(self._on_manufacturer_repository_scan_finished)
+        self._repository_scan_workers[generation] = worker
+        QThreadPool.globalInstance().start(worker)
+
+    def _on_manufacturer_repository_scan_finished(self, generation: int, results: dict) -> None:
+        """Apply only the latest scan; results from paths superseded by a refresh are ignored."""
+        self._repository_scan_workers.pop(generation, None)
+        if generation != self._repository_scan_generation:
+            return
+
+        details = []
+        tooltips = []
+        all_connected = True
         for label in ("HM", "Knoll"):
-            status = check_location(workspaces.get(label, ""))
-            if status.connected:
-                root = metatype_roots.get(label, "")
-                scan_error = ""
-                try:
-                    result = scanner.scan(root) if root else None
-                    if result is not None and result.status is not ScanStatus.FAILED:
-                        detail = f"({result.summary.built}/{result.summary.series_count})"
-                    else:
-                        detail = "(—/—)"
-                except (OSError, ValueError) as exc:
-                    detail = "(—/—)"
-                    scan_error = str(exc)
-                repository_details.append(f"{label} {detail}")
-                repository_tooltips.append(f"{label}: {status.path}\\nMetatypes built / total series: {detail}")
+            connected, path, reason, count_detail, scan_error = results.get(
+                label, (False, "", "Scan did not return a result.", "(—/—)", "")
+            )
+            if connected:
+                details.append(f"{label} {count_detail}")
+                tooltips.append(f"{label}: {path}\\nMetatypes built / total series: {count_detail}")
                 if scan_error:
-                    repository_tooltips.append(f"{label} scan unavailable: {scan_error}")
+                    tooltips.append(f"{label} scan unavailable: {scan_error}")
             else:
                 all_connected = False
-                repository_details.append(f"{label} unavailable")
-                repository_tooltips.append(f"{label}: {status.detail}")
+                details.append(f"{label} unavailable")
+                tooltips.append(f"{label}: {reason or path or 'Repository unavailable'}")
         state = "Connected" if all_connected else "Not connected"
-        self._active_repository_group.set_value(state, " · ".join(repository_details))
-        self._active_repository_group.setToolTip("\\n".join(repository_tooltips))
+        self._active_repository_group.set_value(state, " · ".join(details))
+        self._active_repository_group.setToolTip("\\n".join(tooltips))
+        self._repository_scan_key = None
+        self._repository_scan_completed_key = (
+            tuple((label, str(path), str(root))
+                  for label, path, root in (
+                      ("HM", getattr(self._context.config, "manufacturer_workspaces", {}).get("HM", ""),
+                       getattr(self._context.config, "metatype_repository_root", "")),
+                      ("Knoll", getattr(self._context.config, "manufacturer_workspaces", {}).get("Knoll", ""),
+                       getattr(self._context.config, "knoll_repository_workspace", "")),
+                  )),
+        )
 
     def _refresh_repository_status(self, config, context) -> None:
         """Connected only for locations that can be listed on this computer; otherwise say why not."""
