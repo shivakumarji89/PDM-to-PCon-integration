@@ -466,14 +466,15 @@ class MaintenanceComparisonPage(BasePage):
         change_label = "YES" if has_price_changes else "NO"
         currencies = ", ".join(self._comparison_currencies)
         self._status_donut.set_counts(counts)
+        # Distinct semantic colours make each comparison category scannable.
         self._breakdown_label.setText(
-            f"<b>Total price lines:</b> {len(rows):,}<br>"
-            f"<b>Changed prices:</b> {counts['Changed']:,}<br>"
-            f"<b>New:</b> {counts['New']:,}<br>"
-            f"<b>Missing:</b> {counts['Missing in PDM']:,}<br>"
-            f"<b>Unchanged:</b> {counts['Unchanged']:,}<br>"
-            f"<b>Duplicates:</b> {counts['Duplicate']:,}<br>"
-            f"<b>Net line change:</b> {net_new:+,}"
+            f"<span style='color:#334155'>● <b>Total price lines:</b> {len(rows):,}</span><br>"
+            f"<span style='color:#D97706'>● <b>Changed prices:</b> {counts['Changed']:,}</span><br>"
+            f"<span style='color:#2563EB'>● <b>New:</b> {counts['New']:,}</span><br>"
+            f"<span style='color:#DC2626'>● <b>Missing:</b> {counts['Missing in PDM']:,}</span><br>"
+            f"<span style='color:#16A34A'>● <b>Unchanged:</b> {counts['Unchanged']:,}</span><br>"
+            f"<span style='color:#7C3AED'>● <b>Duplicates:</b> {counts['Duplicate']:,}</span><br>"
+            f"<span style='color:#0F766E'>● <b>Net line change:</b> {net_new:+,}</span>"
         )
         matched = counts["Changed"] + counts["Unchanged"]
         if matched:
