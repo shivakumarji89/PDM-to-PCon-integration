@@ -988,6 +988,73 @@ class PriceMdbExportService(BaseService):
                     region_link_rows.append(row)
                     next_region_link_id += 1
 
+        # A new list starts on the computation date. Close an existing
+        # predecessor only when exactly one same-currency list has the exact
+        # same distribution-region set and is valid across that start date.
+        # Labels/suffixes are deliberately not used to infer chronology.
+        validity_updates: list[dict[str, Any]] = []
+        validity_adjustments: list[dict[str, Any]] = []
+        if strict and list_rows and comp_date:
+            try:
+                from datetime import datetime, timedelta
+                new_links_by_list: dict[str, set[str]] = {}
+                for link in region_link_rows:
+                    new_links_by_list.setdefault(str(link.get("com_PriceListID")), set()).add(
+                        str(link.get("com_DistributionRegionID")))
+                for created in list_rows:
+                    ccy = str(created.get("sys_ISOCurrencyCode") or "").strip().upper()
+                    new_id = created.get("com_PriceListID")
+                    new_regions = new_links_by_list.get(str(new_id), set())
+                    if not new_regions:
+                        continue
+                    candidates = []
+                    for old in existing_lists:
+                        if str(old.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
+                            continue
+                        old_start = norm_date(old.get("com_PriceValidFrom"), _DATE_MIN)
+                        old_end = norm_date(old.get("com_PriceValidTo"), _DATE_MAX)
+                        if not (old_start < comp_date <= old_end):
+                            continue
+                        old_regions = {
+                            str(link.get("com_DistributionRegionID"))
+                            for link in region_link_source_rows
+                            if str(link.get("com_PriceListID")) == str(old.get("com_PriceListID"))
+                        }
+                        if old_regions == new_regions:
+                            candidates.append((old, old_start, old_end))
+                    if len(candidates) > 1:
+                        ids = ", ".join(str(row.get("com_PriceListID")) for row, _, _ in candidates)
+                        blocking_errors.append(
+                            f"{ccy}: cannot determine a unique predecessor for the new list "
+                            f"'{created.get('com_PriceListLabel')}'; same-region lists {ids} "
+                            f"overlap its start date {comp_date}. No dates were changed.")
+                        continue
+                    if len(candidates) == 1:
+                        old, old_start, old_end = candidates[0]
+                        if old_start >= comp_date:
+                            blocking_errors.append(
+                                f"{ccy}: predecessor list '{old.get('com_PriceListLabel')}' "
+                                f"does not start before the new list.")
+                            continue
+                        previous_day = (datetime.strptime(comp_date, "%Y%m%d") -
+                                        timedelta(days=1)).strftime("%Y%m%d")
+                        old_id = old.get("com_PriceListID")
+                        validity_updates.append({
+                            "op": "update", "table": "tCOMd_PriceList2",
+                            "set": {"com_PriceValidTo": _mdb_date_literal(previous_day)},
+                            "where": {"com_PriceListID": old_id},
+                        })
+                        validity_adjustments.append({
+                            "currency": ccy, "list_id": old_id,
+                            "label": str(old.get("com_PriceListLabel") or ""),
+                            "old_date_to": old_end, "new_date_to": previous_day,
+                            "new_list": str(created.get("com_PriceListLabel") or ""),
+                            "new_date_from": comp_date,
+                            "distribution_region_ids": sorted(new_regions),
+                        })
+            except (TypeError, ValueError) as exc:
+                blocking_errors.append(f"Could not safely plan price-list validity changes: {exc}")
+
         if list_rows:
             # New tCOMd_PriceList2 rows require com_ManufacturerID. The prototype cannot
             # supply it (empty table) and must not (it would copy an unrelated row's
@@ -1009,6 +1076,7 @@ class PriceMdbExportService(BaseService):
             ops.append({"op": "insert", "table": "tCOMd_Text", "rows": text_rows_new})
         ops.extend(text_updates.values())
         ops.extend(value_updates)
+        ops.extend(validity_updates)
         if list_rows:
             ops.append({"op": "insert", "table": "tCOMd_PriceList2", "rows": list_rows})
         if region_link_rows:
@@ -1056,12 +1124,14 @@ class PriceMdbExportService(BaseService):
         report["strict_lists"] = strict
         report["list_plan"] = [{**p.as_dict(), "label": getattr(p, "label", p.name)}
                                for p in list_plans.values()]
+        report["validity_adjustments"] = validity_adjustments
         report["blocking_errors"] = blocking_errors
         report["blocked_reasons"] = block_reasons
         report["blocked_rows"] = blocked_detail
         report["export_allowed"] = not blocking_errors
         report["plan_digest"] = hashlib.sha256(json.dumps(
-            {"ops": ops, "lists": report["list_plan"], "texts": text_plan},
+            {"ops": ops, "lists": report["list_plan"], "validity_adjustments": validity_adjustments,
+             "texts": text_plan},
             sort_keys=True, default=str).encode()).hexdigest()
 
         def count_action(*actions):
@@ -1181,6 +1251,9 @@ class PriceMdbExportService(BaseService):
                         "tCOMd_Price": "inserted_prices",
                         "tCOMd_GlobalPrice": "inserted_global_prices"}[op["table"]]
             else:
+                if op["table"] == "tCOMd_PriceList2":
+                    report["updated_price_list_validities"] = report.get("updated_price_list_validities", 0) + done
+                    continue
                 name = "updated_global_prices" if op["table"] == "tCOMd_GlobalPrice" else "updated_prices"
             report[name] += done
         report["failed"] = failed
