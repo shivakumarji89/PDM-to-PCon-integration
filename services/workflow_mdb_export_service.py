@@ -162,9 +162,17 @@ class WorkflowMdbExportService(BaseService):
         if workflow not in self.WORKFLOWS:
             return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
                     "mdb_path": str(mdb_path), "error": f"Unknown MDB export workflow '{workflow}'."}
-        if snapshot is None or snapshot.product is None:
+        # Pricing is a path-scoped operation: it updates only price-list and
+        # price rows in the explicitly selected existing MDB. An imported MDB
+        # snapshot may intentionally have no PDM Product object, because its
+        # article inventory is the destination's source of truth. Keep the
+        # Product identity requirement for all other workflows.
+        if workflow != "pricing" and (snapshot is None or snapshot.product is None):
             return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
                     "mdb_path": str(mdb_path), "error": "Load a product before exporting to MDB."}
+        if snapshot is None:
+            return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
+                    "mdb_path": str(mdb_path), "error": "Load a pricing snapshot before exporting to MDB."}
         if not Path(mdb_path).is_file():
             return {"ok": False, "workflow": workflow, "dry_run": bool(dry_run),
                     "mdb_path": str(mdb_path), "error": f"The MDB does not exist: {mdb_path}"}
