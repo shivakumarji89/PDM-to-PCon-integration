@@ -938,10 +938,10 @@ class PriceMdbExportService(BaseService):
             # A new price list must inherit the distribution-region routing of the
             # newest existing list for the same currency. Preserve each default flag
             # exactly; do not promote a region merely because this is a new list.
-            from services.ocd_export_service import _PK
             link_proto_rows = mdb_service.read_table(
                 mdb, "SELECT TOP 1 * FROM [tCOMd_DistributionRegionPriceList]")
             link_proto = self._clean_prototype(link_proto_rows, "tCOMd_DistributionRegionPriceList")
+            link_proto.pop("com_DistributionRegionPriceListID", None)
             source_by_currency: dict[str, dict[str, Any]] = {}
             for source in existing_lists:
                 ccy = str(source.get("sys_ISOCurrencyCode") or "").strip().upper()
@@ -1165,11 +1165,12 @@ class PriceMdbExportService(BaseService):
         if failed:
             report["warnings"].append(
                 f"{failed} planned write(s) did not change any row; verify the MDB.")
+        linked_created_ids = {str(r.get("com_PriceListID")) for r in region_link_rows}
         for row in list_rows:
-            report["warnings"].append(
-                f"Price list '{row.get('com_PriceListLabel')}' was created but is not linked to a "
-                "distribution region (tCOMd_DistributionRegionPriceList); pCon will not read it "
-                "until it is linked.")
+            if str(row.get("com_PriceListID")) not in linked_created_ids:
+                report["warnings"].append(
+                    f"Price list '{row.get('com_PriceListLabel')}' was created without a matching "
+                    "currency source distribution-region assignment; pCon may not read its prices.")
 
         stats = None
         if optimized_reads:
