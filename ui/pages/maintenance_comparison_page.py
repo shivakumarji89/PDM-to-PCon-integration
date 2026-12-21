@@ -97,8 +97,12 @@ class MaintenanceComparisonPage(BasePage):
             "Choose MDB baseline price lists and compare them with the latest Workbench computation.",
             parent=self,
         )
-        self._table_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        # Keep the comparison workspace intentionally compact instead of
+        # stretching a dashboard card across the full application width.
+        self._table_card.setMaximumWidth(1040)
+        self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         table_content = QWidget(self)
+        table_content.setMaximumWidth(1000)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(8)
@@ -443,7 +447,7 @@ class MaintenanceComparisonPage(BasePage):
         self._status_donut.set_counts(counts)
         self._breakdown_label.setText(
             f"New: {counts['New']:,}   ·   Missing: {counts['Missing in PDM']:,}   ·   "
-            f"Changed: {counts['Changed']:,}\\n"
+            f"Changed: {counts['Changed']:,}\n"
             f"Unchanged: {counts['Unchanged']:,}   ·   Duplicates: {counts['Duplicate']:,}   ·   "
             f"Net line change: {net_new:+,}"
         )
