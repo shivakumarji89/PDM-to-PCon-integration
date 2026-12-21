@@ -138,7 +138,7 @@ class MaintenanceComparisonPage(BasePage):
         self._fill_combo(self._mdb_combo, self._mdb_lists)
         self._fill_combo(self._pdm_combo, self._pdm_lists)
         ready = bool(
-            pdm_snapshot and mdb_snapshot
+            state and state.pdm_snapshot and state.mdb_import_snapshot
             and self._pdm_lists and self._mdb_lists
         )
         self._compare_button.setEnabled(ready and self._task is None)
