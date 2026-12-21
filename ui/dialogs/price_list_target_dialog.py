@@ -96,13 +96,19 @@ class PriceListTargetDialog(QDialog):
             predecessor_label = QLabel(f"{ccy} list to end:", self)
             predecessor = QComboBox(self)
             predecessor.addItem("Do not change an existing list", userData="")
-            candidates = self._suggested_predecessors(ccy)
+            candidates, unavailable = self._predecessor_choices(ccy)
             for old in candidates:
                 pid = old.get("com_PriceListID")
                 proposed_end = self._previous_day()
                 predecessor.addItem(
                     f"{old.get('com_PriceListLabel')} · ends {_day(proposed_end)}",
                     userData=str(pid))
+            for old, reason in unavailable:
+                pid = old.get("com_PriceListID")
+                predecessor.addItem(
+                    f"{old.get('com_PriceListLabel')} · {reason}",
+                    userData="")
+                predecessor.model().item(predecessor.count() - 1).setEnabled(False)
             if len(candidates) == 1:
                 predecessor.setCurrentIndex(1)
             # Explain an empty predecessor list rather than making it look as if
@@ -187,10 +193,12 @@ class PriceListTargetDialog(QDialog):
             return f"No date change needed. Previous list already ends {_day(end)}."
         return "No clear predecessor found. Existing dates will stay unchanged."
 
-    def _suggested_predecessors(self, ccy: str) -> list[dict[str, Any]]:
-        """Show linked same-currency lists covering the new-list start date."""
+    def _predecessor_choices(self, ccy: str) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+        """Return valid predecessors and visible, disabled same-currency alternatives."""
         from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
-        result = []
+        eligible = []
+        unavailable = []
+        previous_day = self._previous_day()
         for row in self._lists:
             if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
                 continue
@@ -199,12 +207,18 @@ class PriceListTargetDialog(QDialog):
                 continue
             start = normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN)
             end = normalize_mdb_date(row.get("com_PriceValidTo"), DATE_MAX)
-            previous_day = self._previous_day()
-            if start < self._comp and end >= previous_day:
-                result.append(row)
-        return sorted(result, key=lambda r: (
-            normalize_mdb_date(r.get("com_PriceValidFrom"), DATE_MIN),
-            str(r.get("com_PriceListID"))))
+            if start == self._comp:
+                unavailable.append((row, f"starts {_day(start)}; cannot end"))
+            elif start > self._comp:
+                unavailable.append((row, f"starts after {_day(self._comp)}"))
+            elif end < previous_day:
+                unavailable.append((row, f"already ended {_day(end)}"))
+            else:
+                eligible.append(row)
+        key = lambda row: (
+            normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN),
+            str(row.get("com_PriceListID")))
+        return sorted(eligible, key=key), sorted(unavailable, key=lambda item: key(item[0]))
 
     def names(self) -> dict[str, str]:
         result: dict[str, str] = {}
