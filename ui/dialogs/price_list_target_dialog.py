@@ -155,6 +155,16 @@ class PriceListTargetDialog(QDialog):
     def _no_predecessor_message(self, ccy: str) -> str:
         """Explain why no prior list is eligible for automatic closure."""
         from services.price_list_targets import normalize_mdb_date, DATE_MIN, DATE_MAX
+        same_start = [
+            row for row in self._lists
+            if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() == ccy
+            and str(row.get("com_PriceListID")) in self._linked
+            and normalize_mdb_date(row.get("com_PriceValidFrom"), DATE_MIN) == self._comp
+        ]
+        if same_start:
+            labels = ", ".join(str(row.get("com_PriceListLabel")) for row in same_start)
+            return (f"{labels} already starts on {_day(self._comp)}. "
+                    "Reuse that list; it cannot end the day before its own start.")
         earlier = []
         for row in self._lists:
             if str(row.get("sys_ISOCurrencyCode") or "").strip().upper() != ccy:
