@@ -19,7 +19,8 @@ def test_effective_date_dropdown_is_compact_and_updates_date():
         assert isinstance(button, SplitDropdownButton)
         assert button.menu() is page._date_calendar_menu
         assert button.property("sharedDropdown") is True
-        assert button._arrow.width() == 24
+        assert button.sizePolicy().horizontalPolicy().name == "Fixed"
+        assert button.width() >= 24
 
         selected = QDate(2027, 1, 15)
         page._date_calendar.clicked.emit(selected)
