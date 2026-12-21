@@ -8,7 +8,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QMenu,
     QFrame, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QVBoxLayout, QWidget, QSizePolicy,
 )
 
 from services.maintenance_parity_service import MaintenanceParityService
@@ -69,6 +69,8 @@ class MaintenanceComparisonPage(BasePage):
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(8)
+        table_content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        table_content.setMaximumHeight(220)
         table_toolbar = QHBoxLayout()
         table_toolbar.addWidget(QLabel("MDB baseline:", table_content))
         self._price_list_button = SplitDropdownButton(
@@ -99,6 +101,7 @@ class MaintenanceComparisonPage(BasePage):
         self._summary_card = QFrame(table_content)
         self._summary_card.setObjectName("priceComparisonSummaryCard")
         self._summary_card.setMaximumWidth(760)
+        self._summary_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         summary_layout = QVBoxLayout(self._summary_card)
         summary_layout.setContentsMargins(14, 12, 14, 12)
         summary_layout.setSpacing(10)
@@ -106,6 +109,8 @@ class MaintenanceComparisonPage(BasePage):
         metric_row.setSpacing(10)
         self._total_metric = self._make_metric("Total price lines", "—", self._summary_card)
         self._changed_metric = self._make_metric("Changed prices", "—", self._summary_card)
+        self._total_metric.setMinimumWidth(150)
+        self._changed_metric.setMinimumWidth(150)
         metric_row.addWidget(self._total_metric)
         metric_row.addWidget(self._changed_metric)
         summary_layout.addLayout(metric_row)
@@ -134,6 +139,7 @@ class MaintenanceComparisonPage(BasePage):
         layout.addWidget(caption)
         layout.addWidget(number)
         card.value_label = number
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         return card
     @staticmethod
     def _date_label(value: str) -> str:
