@@ -186,10 +186,6 @@ class MaintenanceParityService:
                     # PDM price-list definition.
                     if _norm(record.currency) != _norm(selected_list.currency):
                         continue
-                    if selected_list.date_from and _norm(record.valid_from) != _norm(selected_list.date_from):
-                        continue
-                    if selected_list.date_to and _norm(record.valid_to) != _norm(selected_list.date_to):
-                        continue
                 else:
                     resolved = _resolve_price_list(record, snapshot.price_lists)
                     if resolved is None:
