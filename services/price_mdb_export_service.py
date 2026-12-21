@@ -44,6 +44,17 @@ _IDENTITY_COLUMNS = {
 }
 
 
+def _identity_tokens(ops: list[dict[str, Any]]) -> set[str]:
+    """Return only symbolic AutoNumber tokens, never explicit numeric keys."""
+    return {
+        value
+        for op in ops if op.get("op") == "insert" and op.get("table") in _IDENTITY_COLUMNS
+        for row in op.get("rows", [])
+        for value in [row.get(_IDENTITY_COLUMNS[op["table"]])]
+        if isinstance(value, str) and value.startswith("new:")
+    }
+
+
 def _label_key(label: Any) -> str:
     """Label identity that ignores case and space/underscore/hyphen differences
     (``EURO 2026_2`` and ``EURO_2026_2`` are the same price list)."""
@@ -1006,16 +1017,9 @@ class PriceMdbExportService(BaseService):
             ops.append({"op": "insert", "table": "tCOMd_Price", "rows": price_rows})
         if global_rows:
             ops.append({"op": "insert", "table": "tCOMd_GlobalPrice", "rows": global_rows})
-        # Only symbolic values are bridge-generated AutoNumber tokens. Some
-        # tables (notably DistributionRegionPriceList) use an explicitly allocated
-        # numeric key; those values must never be treated as generated tokens.
-        tokens = {
-            value
-            for op in ops if op["op"] == "insert"
-            for row in op["rows"]
-            for value in [row.get(_IDENTITY_COLUMNS[op["table"]])]
-            if isinstance(value, str) and value.startswith("new:")
-        }
+        # Only symbolic values are bridge-generated AutoNumber tokens. Explicit
+        # numeric keys (such as distribution-region link IDs) are not generated.
+        tokens = _identity_tokens(ops)
         ops = [
             {**op, "identity": _IDENTITY_COLUMNS[op["table"]], "rows": [
                 {col: ({"$ref": value} if isinstance(value, str) and value in tokens
