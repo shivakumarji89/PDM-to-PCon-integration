@@ -1021,12 +1021,23 @@ class PriceMdbExportService(BaseService):
         # numeric keys (such as distribution-region link IDs) are not generated.
         tokens = _identity_tokens(ops)
         ops = [
-            {**op, "identity": _IDENTITY_COLUMNS[op["table"]], "rows": [
-                {col: ({"$ref": value} if isinstance(value, str) and value in tokens
-                       and col in _IDENTITY_COLUMNS.values()
-                       and col != _IDENTITY_COLUMNS[op["table"]] else value) for col, value in row.items()}
-                for row in op["rows"]]}
-            if op["op"] == "insert" and op["table"] in _IDENTITY_COLUMNS else op for op in ops
+            ({
+                **op,
+                **({"identity": _IDENTITY_COLUMNS[op["table"]]}
+                   if op["table"] in _IDENTITY_COLUMNS else {}),
+                "rows": [
+                    {
+                        col: ({"$ref": value}
+                              if isinstance(value, str) and value in tokens
+                              and col in _IDENTITY_COLUMNS.values()
+                              and col != _IDENTITY_COLUMNS.get(op["table"])
+                              else value)
+                        for col, value in row.items()
+                    }
+                    for row in op["rows"]
+                ],
+            } if op["op"] == "insert" else op)
+            for op in ops
         ]
         t_mark = stage_done("plan", t_mark)
         report = {
