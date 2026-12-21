@@ -1118,6 +1118,7 @@ class PriceMdbExportService(BaseService):
             "failed": 0, "verified": None, "verification_failures": [], "warnings": [],
         }
         report["target_lists"] = sorted(target_lists.values(), key=lambda e: str(e["id"]))
+        report["updated_price_list_validities"] = 0
         report["duplicate_matches"] = duplicate_matches
         report["text_rows"] = text_plan
         report["computation_date"] = comp_date
@@ -1154,6 +1155,10 @@ class PriceMdbExportService(BaseService):
                 report["warnings"].append(
                     f"Target price list '{entry['label']}' (id {entry['id']}) is not linked to a "
                     "distribution region; pCon will not read prices written to it.")
+        if validity_adjustments:
+            for plan in list_plans.values():
+                plan.warnings = [w for w in plan.warnings
+                                 if "Existing lists are not changed." not in w]
         if blocked_rows:
             reasons = sorted({e["reason"] for e in text_plan if e["action"] == ACTION_SKIP})
             report["warnings"].append(
@@ -1273,7 +1278,8 @@ class PriceMdbExportService(BaseService):
             t_mark = time.perf_counter()
             failures, stats = self._verify_writes(
                 mdb, mdb_service, value_updates, price_rows, global_rows,
-                text_rows_new, text_plan, text_lang_cols, package_id, list_rows, region_link_rows)
+                text_rows_new, text_plan, text_lang_cols, package_id, list_rows, region_link_rows,
+                validity_updates)
             stage_done("verify", t_mark)
             bridge["processes"] += 1
             report["verified"] = not failures
@@ -1318,7 +1324,7 @@ class PriceMdbExportService(BaseService):
     @staticmethod
     def _verify_writes(mdb, mdb_service, value_updates, price_rows, global_rows,
                        text_rows_new=(), text_plan=(), text_lang_cols=(), package_id=None, list_rows=(),
-                       region_link_rows=()):
+                       region_link_rows=(), validity_updates=()):
         """Read the written rows back and compare them with what was intended.
 
         Returns ``(failures, stats)``: ``failures`` lists every mismatch (price
@@ -1407,6 +1413,11 @@ class PriceMdbExportService(BaseService):
                 + link_ids + ")")
         else:
             wanted_links = []
+        validity_ids = [op["where"]["com_PriceListID"] for op in validity_updates]
+        if validity_ids:
+            queries["validity:0"] = (
+                "SELECT com_PriceListID AS id, com_PriceValidTo FROM tCOMd_PriceList2 "
+                "WHERE com_PriceListID IN (" + ", ".join(str(i) for i in validity_ids) + ")")
         stats = {"texts_ok": set(), "reused_ok": 0, "rows_linked_ok": 0, "preserved_ok": 0, "failures": []}
         if not queries:
             return [], stats
@@ -1420,6 +1431,15 @@ class PriceMdbExportService(BaseService):
             return [r for chunk, rows in read.items() if chunk.startswith(prefix + ":") for r in rows]
 
         failures: list[str] = []
+        actual_validity = {r["id"]: r for r in rows_of("validity")}
+        for op in validity_updates:
+            wanted_id = op["where"]["com_PriceListID"]
+            expected_end = op["set"]["com_PriceValidTo"]
+            expected_day = normalize_mdb_date(expected_end, "")
+            actual = actual_validity.get(wanted_id)
+            if actual is None or normalize_mdb_date(actual.get("com_PriceValidTo"), "") != expected_day:
+                failures.append(
+                    f"tCOMd_PriceList2 {wanted_id}: validity end does not match planned {expected_day}")
         text_failures: list[str] = []
         for table, wanted in expected.items():
             found = {r["id"]: r for r in rows_of(table)}
