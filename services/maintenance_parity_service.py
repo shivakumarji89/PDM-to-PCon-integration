@@ -175,22 +175,33 @@ class MaintenanceParityService:
         pdm_snapshot = maintenance_snapshot.pdm_snapshot
         mdb_snapshot = maintenance_snapshot.mdb_import_snapshot
 
-        def selected_records(snapshot, selected_list):
+        def selected_records(snapshot, selected_list, *, computed=False):
             rows = {}
             for record in snapshot.price_records:
                 if record.is_global:
                     continue
-                resolved = _resolve_price_list(record, snapshot.price_lists)
-                if resolved is None:
-                    continue
-                if (
-                    _norm(resolved.label or resolved.id)
-                    != _norm(selected_list.label or selected_list.id)
-                    or _norm(resolved.currency) != _norm(selected_list.currency)
-                    or _norm(resolved.date_from) != _norm(selected_list.date_from)
-                    or _norm(resolved.date_to) != _norm(selected_list.date_to)
-                ):
-                    continue
+                if computed:
+                    # Pricing computes EUR and GBP records directly; these records
+                    # are the computed comparison side and do not need a persisted
+                    # PDM price-list definition.
+                    if _norm(record.currency) != _norm(selected_list.currency):
+                        continue
+                    if selected_list.date_from and _norm(record.valid_from) != _norm(selected_list.date_from):
+                        continue
+                    if selected_list.date_to and _norm(record.valid_to) != _norm(selected_list.date_to):
+                        continue
+                else:
+                    resolved = _resolve_price_list(record, snapshot.price_lists)
+                    if resolved is None:
+                        continue
+                    if (
+                        _norm(resolved.label or resolved.id)
+                        != _norm(selected_list.label or selected_list.id)
+                        or _norm(resolved.currency) != _norm(selected_list.currency)
+                        or _norm(resolved.date_from) != _norm(selected_list.date_from)
+                        or _norm(resolved.date_to) != _norm(selected_list.date_to)
+                    ):
+                        continue
                 key = (
                     _norm(record.article_code),
                     _norm(record.variant_condition),
@@ -200,7 +211,7 @@ class MaintenanceParityService:
             return rows
 
         mdb_rows = selected_records(mdb_snapshot, mdb_price_list)
-        pdm_rows = selected_records(pdm_snapshot, pdm_price_list)
+        pdm_rows = selected_records(pdm_snapshot, pdm_price_list, computed=True)
         result = []
         for key in sorted(mdb_rows.keys() | pdm_rows.keys()):
             left = mdb_rows.get(key, [])
