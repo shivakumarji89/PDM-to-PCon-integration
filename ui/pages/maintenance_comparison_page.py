@@ -182,6 +182,12 @@ class MaintenanceComparisonPage(BasePage):
         table_layout.addStretch(1)
         self._table_card.set_content(table_content, 0)
         self.add_content(self._table_card)
+        # Keep this compact card anchored to the top-left of the workflow area;
+        # do not let the expanding main workspace vertically centre it.
+        self._content.setAlignment(
+            self._table_card,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+        )
         self.refresh()
 
     @staticmethod
