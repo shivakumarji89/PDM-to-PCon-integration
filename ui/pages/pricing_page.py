@@ -293,6 +293,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         # be swallowed by the shared toolbar styling on some Windows themes.
         self._date.setCalendarPopup(False)
         self._date.setDate(QDate.currentDate())
+        self._date.setFixedWidth(145)
         controls.addWidget(self._date)
 
         self._date_calendar = QCalendarWidget(box)
@@ -306,9 +307,14 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._date_calendar_button = QToolButton(box)
         self._date_calendar_button.setText("▾")
         self._date_calendar_button.setToolTip("Choose effective date")
-        self._date_calendar_button.setFixedHeight(self._date.height())
-        self._date_calendar_button.setMenu(self._date_calendar_menu)
-        self._date_calendar_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._date_calendar_button.setFixedSize(28, self._date.sizeHint().height())
+        self._date_calendar_button.clicked.connect(
+            lambda: self._date_calendar_menu.popup(
+                self._date_calendar_button.mapToGlobal(
+                    self._date_calendar_button.rect().bottomLeft()
+                )
+            )
+        )
         controls.addWidget(self._date_calendar_button)
 
         box.add_divider()
