@@ -289,33 +289,17 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         controls.addWidget(QLabel("Effective date:", box))
         self._date = QDateEdit(box)
         self._date.setDisplayFormat("dd-MMM-yyyy")
-        # Use an explicit calendar button. The native QDateEdit popup arrow can
-        # be swallowed by the shared toolbar styling on some Windows themes.
-        self._date.setCalendarPopup(False)
+        # Keep the calendar affordance inside the date editor. A separate
+        # QToolButton was stretched by the shared toolbar layout on Windows.
+        self._date.setCalendarPopup(True)
         self._date.setDate(QDate.currentDate())
-        self._date.setFixedWidth(145)
-        controls.addWidget(self._date)
-
-        self._date_calendar = QCalendarWidget(box)
-        self._date_calendar.setSelectedDate(self._date.date())
-        self._date_calendar.clicked.connect(self._date.setDate)
-        self._date.dateChanged.connect(self._date_calendar.setSelectedDate)
-        self._date_calendar_menu = QMenu(self)
-        calendar_action = QWidgetAction(self._date_calendar_menu)
-        calendar_action.setDefaultWidget(self._date_calendar)
-        self._date_calendar_menu.addAction(calendar_action)
-        self._date_calendar_button = QToolButton(box)
-        self._date_calendar_button.setText("▾")
-        self._date_calendar_button.setToolTip("Choose effective date")
-        self._date_calendar_button.setFixedSize(28, self._date.sizeHint().height())
-        self._date_calendar_button.clicked.connect(
-            lambda: self._date_calendar_menu.popup(
-                self._date_calendar_button.mapToGlobal(
-                    self._date_calendar_button.rect().bottomLeft()
-                )
-            )
+        self._date.setFixedWidth(180)
+        self._date.setStyleSheet(
+            "QDateEdit { min-width: 180px; }"
+            "QDateEdit::drop-down { subcontrol-origin: padding; "
+            "subcontrol-position: top right; width: 24px; }"
         )
-        controls.addWidget(self._date_calendar_button)
+        controls.addWidget(self._date)
 
         box.add_divider()
 
