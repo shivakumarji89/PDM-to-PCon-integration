@@ -96,13 +96,13 @@ class MaintenanceComparisonPage(BasePage):
         # integrated into the top border using the shared QGroupBox styling.
         self._table_card = QGroupBox("Price Comparison", self)
         self._table_card.setObjectName("priceComparisonGroup")
-        self._table_card.setFixedWidth(400)
+        self._table_card.setFixedWidth(370)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         card_layout = QVBoxLayout(self._table_card)
         card_layout.setContentsMargins(8, 8, 8, 8)
         card_layout.setSpacing(8)
         table_content = QWidget(self)
-        table_content.setFixedWidth(368)
+        table_content.setFixedWidth(338)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(10)
@@ -141,7 +141,7 @@ class MaintenanceComparisonPage(BasePage):
         # Native Workbench information-card layout with restrained status colours.
         self._summary_card = QWidget(table_content)
         self._summary_card.setObjectName("priceComparisonSummaryContent")
-        self._summary_card.setFixedWidth(368)
+        self._summary_card.setFixedWidth(338)
         summary_layout = QVBoxLayout(self._summary_card)
         summary_layout.setContentsMargins(2, 4, 2, 4)
         summary_layout.setSpacing(8)
@@ -183,7 +183,7 @@ class MaintenanceComparisonPage(BasePage):
         self.refresh()
 
     def _fit_card_to_content(self) -> None:
-        """Resize the outer group box to its current content, retaining 400 px width."""
+        """Resize the outer group box to its current content, retaining 370 px width."""
         self._summary_card.adjustSize()
         self._summary_card.updateGeometry()
         self._summary_card.parentWidget().adjustSize()
