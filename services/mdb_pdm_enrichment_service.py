@@ -342,6 +342,21 @@ class MdbPdmEnrichmentService(BaseService):
             # always takes the one-query bulk path.
             rows = []
             for pid in wanted:
+                product_codes = {
+                    str(getattr(item_row, "ProductCode", "") or "").strip()
+                    for item_row in item_info.values()
+                    if str(getattr(item_row, "ProductId", "") or "") == pid
+                    and str(getattr(item_row, "ProductCode", "") or "").strip()
+                }
+                for product_code in product_codes:
+                    try:
+                        rows.extend(pdm.search_products_by_code(product_code, limit=50))
+                    except OperationCancelled:
+                        raise
+                    except Exception:  # noqa: BLE001
+                        pass
+                if any(str(getattr(p, "id", "")) == pid for p in rows):
+                    continue
                 for item_code, item_row in item_info.items():
                     if str(getattr(item_row, "ProductId", "") or "") != pid:
                         continue
@@ -351,7 +366,6 @@ class MdbPdmEnrichmentService(BaseService):
                         raise
                     except Exception:  # noqa: BLE001
                         pass
-            products = rows
         else:
             products = bulk_lookup(wanted)
 
