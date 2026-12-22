@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTableWidget,
@@ -456,6 +457,13 @@ class ProductPage(BasePage):
         self._search_status = QLabel("", box)
         self._search_status.setObjectName("pageSubtitle")
         self._search_status.setWordWrap(True)
+        # Keep long workflow/status messages inside the available explorer
+        # width and let the label grow vertically instead of forcing a
+        # horizontal overflow or clipping a single-line status.
+        self._search_status.setMinimumWidth(0)
+        self._search_status.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        )
         outer.addWidget(self._search_status)
 
         return box
