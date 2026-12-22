@@ -23,7 +23,7 @@ from typing import Callable, Sequence
 
 DEFAULT_AUTOMATION_ROOT = Path(r"C:\pcon_automation")
 SCRIPT_NAME = "step18_batch_obx.py"
-ENV_ROOT, ENV_PYTHON, ENV_RUNS = "MK_BASKET_AUTOMATION_ROOT", "MK_BASKET_AUTOMATION_PYTHON", "MK_BASKET_RUNS_DIR"
+ENV_ROOT, ENV_PYTHON, ENV_RUNS, ENV_HEADED = ("MK_BASKET_AUTOMATION_ROOT", "MK_BASKET_AUTOMATION_PYTHON", "MK_BASKET_RUNS_DIR", "MK_BASKET_HEADED")
 
 # The 11 checks of step18 (order as in the script), with readable labels. Unknown keys are still shown.
 CHECK_LABELS = {
@@ -59,13 +59,15 @@ class AutomationConfig:
     python_exe: Path | None = None            # default: <automation_root>\.venv\Scripts\python.exe
     runs_dir: Path | None = None              # default: %LOCALAPPDATA%\MK Product Workbench\basket_validation
     update_date: str | None = None            # MM/DD/YYYY; default: today
+    headed: bool = False                      # show the pCon.basket Chromium window when explicitly enabled
 
     @classmethod
     def from_environment(cls) -> "AutomationConfig":
         env = os.environ
         return cls(automation_root=Path(env.get(ENV_ROOT) or DEFAULT_AUTOMATION_ROOT),
                    python_exe=Path(env[ENV_PYTHON]) if env.get(ENV_PYTHON) else None,
-                   runs_dir=Path(env[ENV_RUNS]) if env.get(ENV_RUNS) else None)
+                   runs_dir=Path(env[ENV_RUNS]) if env.get(ENV_RUNS) else None,
+                   headed=(env.get(ENV_HEADED) or "").strip().lower() in ("1", "true", "yes", "on"))
 
     @property
     def script(self) -> Path:
@@ -215,6 +217,8 @@ def run_validation(obx_paths: Sequence[Path | str], config: AutomationConfig | N
     emit(f"Staged {len(paths)} OBX file(s) in {staging}", None)
 
     command = [str(config.python), str(config.script), str(staging), config.date_text, "--run-root", str(out_root)]
+    if config.headed:
+        command.append("--headed")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     console: list[str] = []
     cancelled = False
