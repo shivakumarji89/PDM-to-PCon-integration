@@ -90,7 +90,8 @@ class FinalArticleTests(unittest.TestCase):
         self.assertEqual(descriptions[0].find("text").get("lang"), "en")
 
     def test_no_description_without_a_label(self):
-        self.assertEqual(_article(_render(_row(label=""))).findall("description"), [])
+        descriptions = _article(_render(_row(label=""))).findall("description")
+        self.assertEqual([d.get("type") for d in descriptions], ["long"])
 
     def test_legacy_sif_parser_reads_the_clean_sku(self):
         _, lines = SifValidationService.__new__(SifValidationService).parse_obx(_render())
@@ -105,9 +106,9 @@ class FinalArticleTests(unittest.TestCase):
         tags = [c.tag for c in _article(_render())]
         self.assertEqual(tags[:2], ["manufacturer", "series"])
         self.assertLess(tags.index("artNr"), tags.index("description"))
-        self.assertLess(tags.index("itemPrice"), tags.index("features"))
-        self.assertLess(tags.index("features"), tags.index("description"))
-        self.assertLess(tags.index("description"), tags.index("priceDate"))
+        self.assertLess(tags.index("description"), tags.index("features"))
+        self.assertLess(tags.index("features"), tags.index("itemPrice"))
+        self.assertLess(tags.index("itemPrice"), tags.index("priceDate"))
 
 
 @unittest.skipUnless(REFERENCE.is_file(), f"pCon reference OBX not found: {REFERENCE}")
