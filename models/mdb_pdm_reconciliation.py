@@ -59,6 +59,7 @@ class ArticleReconciliation:
     product_ids: list[str] = field(default_factory=list)
     via_notes: int = 0
     via_master_fallback: int = 0
+    via_mdb_prefix: int = 0
     unresolved_items: list[str] = field(default_factory=list)
     #: Distinct PDM-derived base lengths of the resolved items.
     pdm_base_lengths: list[int] = field(default_factory=list)
@@ -95,6 +96,7 @@ class MdbPdmReconciliation:
             "full_pdm_items": sum(len(a.items) for a in arts),
             "items_via_pdm_notes": sum(a.via_notes for a in arts),
             "items_via_master_fallback": sum(a.via_master_fallback for a in arts),
+            "items_via_mdb_prefix": sum(a.via_mdb_prefix for a in arts),
             "items_unresolved": sum(len(a.unresolved_items) for a in arts),
             "base_lengths_matching": sum(
                 1 for a in found if a.pdm_base_lengths and
