@@ -75,9 +75,6 @@ class MaintenancePage(BasePage):
             "Establish the persistent link between the currently loaded published series and PDM product.",
             self._on_repository_link)
         row.addWidget(repository_link_card)
-        self._repository_link_button = repository_link_card.findChild(QPushButton)
-        if self._repository_link_button is not None:
-            self._repository_link_button.setEnabled(False)
         layout.addLayout(row)
         return container
 
@@ -131,13 +128,12 @@ class MaintenancePage(BasePage):
         return container
 
     def refresh(self) -> None:
-        """Refresh Maintenance tool availability from the loaded Workbench state."""
-        if getattr(self, "_repository_link_button", None) is None:
-            return
-        self._repository_link_button.setEnabled(
-            self._context.mdb_import_snapshot is not None
-            and self._context.pdm_snapshot is not None
-        )
+        """Keep all three independent Bulk Update tools available.
+
+        Repository Link validates its loaded-product requirement when linking;
+        that requirement must not lock its entry point.
+        """
+        return
 
     # -- helpers --------------------------------------------------------
 
