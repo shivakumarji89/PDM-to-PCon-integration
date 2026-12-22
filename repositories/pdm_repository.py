@@ -453,7 +453,17 @@ class PDMRepository(BaseRepository):
         pyodbc = self._driver()
         connection_string = self.context.config.pdm_connection_string()
         try:
-            return pyodbc.connect(connection_string)
+            # PDM family enrichment performs several large, set-based reads.
+            # Use a longer login/query window so slower catalogue servers are
+            # not treated as failed after the driver's short defaults.
+            connection = pyodbc.connect(connection_string, timeout=30)
+            try:
+                connection.timeout = 180
+            except (AttributeError, TypeError):
+                # Lightweight test doubles and alternate ODBC drivers may not
+                # expose a mutable query-timeout property.
+                pass
+            return connection
         except pyodbc.Error as error:
             raise PDMConnectionError(
                 f"Could not connect to PDM database "
