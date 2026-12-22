@@ -225,6 +225,29 @@ def test_mdb_only_populates_only_values_actually_mapped_from_mdb():
     assert page._status_labels["Articles"].text() == "Loaded (2)"
 
 
+
+def test_mdb_identity_is_shown_even_when_imported_snapshot_has_no_product_root():
+    page = _page()
+    snapshot = Snapshot()
+    snapshot.export_manufacturer_override = "kno"
+    snapshot.generation_program_label = "Knoll Program"
+    snapshot.material_manufacturer_code = "kno"
+    snapshot.material_package_code = "os_basics"
+    snapshot.articles = [object()]
+    page._context.register_mdb_import_snapshot(snapshot)
+
+    page._refresh_engineering_context_from_available_source()
+
+    assert page._info_manufacturer.text() == "kno"
+    assert page._engineering_context_sources["manufacturer"].text() == "MDB"
+    assert page._info_program_label.text() == "Knoll Program"
+    assert page._engineering_context_sources["program_label"].text() == "MDB"
+    assert page._info_material.text() == "kno/os_basics"
+    assert page._engineering_context_sources["material"].text() == "MDB"
+    assert page._product_context_form.isVisible() is False  # parent page is not shown
+
+
+
 def test_mdb_values_take_precedence_and_missing_values_use_marked_pdm_fallback():
     page = _page()
     pdm_product = Product(
