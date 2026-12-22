@@ -426,7 +426,7 @@ class PDMService(BaseService):
             self.repository.fetch_products_by_ids_with_lead_time(product_ids)
         )
         self._connected = True
-        return list(best.values())
+        return candidates
 
     @staticmethod
     def _lead_time_rank(value: object) -> float:
