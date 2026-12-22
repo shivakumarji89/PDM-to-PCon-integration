@@ -164,6 +164,7 @@ class PDMService(BaseService):
                         else None
                     ),
                     lead_time=getattr(row, "LeadTime", 0) or 0,
+                    lead_time=getattr(row, "LeadTime", 0) or 0,
                 )
             )
         self._connected = True
