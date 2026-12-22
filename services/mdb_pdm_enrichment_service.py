@@ -1,7 +1,7 @@
 """Populate the normal PDM snapshot from an imported MDB's article inventory.
 
 Flow: MDB inventory -> matching PDM items (read-only) -> article identity
-(``Item.Notes`` first, category master-item fallback, never guessed) ->
+(``Item.Notes`` first, category master-item fallback, then exact MDB article prefix) ->
 reconciliation -> the EXISTING family snapshot builder
 (``PDMService.load_family_articles`` + ``load_family_details``) -> the
 EXISTING engineering initialisation -> published through
@@ -14,7 +14,6 @@ reported as partial and is never published as a PDM snapshot.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import time
 
 from core.cancellation import OperationCancelled, current_token
 from models.mdb_pdm_reconciliation import (
