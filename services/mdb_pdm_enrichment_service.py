@@ -14,6 +14,7 @@ reported as partial and is never published as a PDM snapshot.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import time
 
 from core.cancellation import OperationCancelled, current_token
 from models.mdb_pdm_reconciliation import (
@@ -29,6 +30,12 @@ from services.article_identity import (
 from services.base_service import BaseService
 
 _MISMATCH_NOTE = "PDM base length {pdm} differs from MDB base length {mdb} ({items})"
+
+# Product IDs can become visible in the item-prefix query before the product
+# registry/search endpoint is ready to return their catalogue metadata. Give
+# those IDs a short, bounded settling window before reporting them as failed.
+_PRODUCT_LOOKUP_ATTEMPTS = 4
+_PRODUCT_LOOKUP_RETRY_DELAY_SECONDS = 2.0
 
 
 @dataclass
@@ -295,33 +302,51 @@ class MdbPdmEnrichmentService(BaseService):
         return EnrichmentOutcome(recon, snapshot, products)
 
     def _resolve_products(self, pdm, product_ids, item_info) -> tuple[list[Product], list[str]]:
-        """Product objects for ``product_ids`` via the existing registry, then search."""
+        """Resolve product metadata, allowing delayed PDM catalogue reads to settle.
+
+        The prefix query can discover an Item/ProductId before the product
+        registry/search query can return its catalogue metadata. Retry only the
+        unresolved IDs, with a bounded wait, so transient PDM latency is not
+        immediately reported as a permanent article retrieval failure.
+        """
+        wanted = list(dict.fromkeys(str(pid) for pid in product_ids if pid))
         found: dict[str, Product] = {}
         try:
             for p in pdm.get_cached_products():
-                if str(p.id) in product_ids:
+                if str(p.id) in wanted:
                     found[str(p.id)] = p
         except OperationCancelled:
             raise
         except Exception:  # noqa: BLE001 - fall back to per-product search
             found = {}
-        code_of = {str(getattr(r, "ProductId", "")): str(getattr(r, "ProductCode", "") or "")
-                   for r in item_info.values()}
-        for pid in product_ids:
-            if pid in found:
-                continue
-            code = code_of.get(pid, "")
-            try:
-                for p in (pdm.search_products_by_code(code, limit=50) if code else []):
-                    if str(p.id) == pid:
-                        found[pid] = p
-                        break
-            except OperationCancelled:
-                raise
-            except Exception:  # noqa: BLE001
-                continue
-        products = [found[p] for p in product_ids if p in found]
-        return products, [p for p in product_ids if p not in found]
+
+        code_of = {
+            str(getattr(row, "ProductId", "")): str(getattr(row, "ProductCode", "") or "")
+            for row in item_info.values()
+        }
+        for attempt in range(_PRODUCT_LOOKUP_ATTEMPTS):
+            unresolved = [pid for pid in wanted if pid not in found]
+            if not unresolved:
+                break
+            if attempt:
+                time.sleep(_PRODUCT_LOOKUP_RETRY_DELAY_SECONDS)
+            for pid in unresolved:
+                code = code_of.get(pid, "")
+                if not code:
+                    continue
+                try:
+                    matches = pdm.search_products_by_code(code, limit=50)
+                    for product in matches:
+                        if str(product.id) == pid:
+                            found[pid] = product
+                            break
+                except OperationCancelled:
+                    raise
+                except Exception:  # noqa: BLE001 - retry transient PDM read failures
+                    continue
+
+        products = [found[pid] for pid in wanted if pid in found]
+        return products, [pid for pid in wanted if pid not in found]
 
     # -- publish (GUI thread) --------------------------------------------------
     def publish(self, outcome: EnrichmentOutcome) -> bool:
