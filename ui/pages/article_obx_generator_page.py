@@ -185,6 +185,7 @@ class ArticleObxGeneratorPage(BasePage):
         self._status.setText(message)
         self._build_reporter = None
         self._build_signals = None
+        self._build_run = None
         self._sync_build_button_state()
 
     def _context_window_progress_monitor(self) -> ProgressDialog:
