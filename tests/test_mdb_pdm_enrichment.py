@@ -144,6 +144,38 @@ def test_product_resolution_retries_delayed_pdm_search_results(monkeypatch):
     assert len(calls) == 3
 
 
+
+def test_product_resolution_falls_back_to_exact_pdm_item_code(monkeypatch):
+    import services.mdb_pdm_enrichment_service as enrichment
+
+    monkeypatch.setattr(enrichment.time, "sleep", lambda _seconds: None)
+    product = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="1")
+    article_calls = []
+
+    class ArticleLookupPdm:
+        def get_cached_products(self):
+            return []
+
+        def search_products_by_code(self, code, limit=50):
+            return []
+
+        def search_products_by_article(self, article, limit=50):
+            article_calls.append(article)
+            return [product] if article == "AER1B23AF" else []
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        ArticleLookupPdm(),
+        ["53868"],
+        {"AER1B23AF": SimpleNamespace(ProductId="53868", ProductCode="")},
+    )
+
+    assert resolved == [product]
+    assert missing == []
+    assert article_calls == ["AER1B23AF"]
+
+
+
 def test_product_resolution_marks_missing_only_after_all_retries(monkeypatch):
     import services.mdb_pdm_enrichment_service as enrichment
 
