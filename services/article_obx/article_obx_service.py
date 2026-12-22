@@ -118,57 +118,70 @@ class ArticleObxService(BaseService):
             # Basket rejects a paste whose articles lack a unique basketId; every article gets a fresh one.
             basket_id = new_basket_id()
             basket_ids.append(basket_id)
+            # This is an input catalog article intended for pCon Basket Update.
             bsk = ET.SubElement(items, "bskArticle", {
-                "basketId": basket_id, "itemType": "BasketAggregate", "updateState": "Migratable"})
+                "basketId": basket_id, "itemType": "BasketArticle", "updateState": "Outdated"})
             ET.SubElement(bsk, "manufacturer", {"id": manufacturer_id})
             ET.SubElement(bsk, "series", {"id": series_id})
 
             base = ET.SubElement(bsk, "artNr", {"type": "base"})
             base.text = p.base_code
             if final_mode != FINAL_OMIT:
-                final = ET.SubElement(bsk, "artNr", {"type": "final"})
+                final = ET.SubElement(bsk, "artNr", {"type": "final", "default": "1"})
                 final.text = OBX_SENTINEL if final_mode == FINAL_SENTINEL else p.final_article
 
             varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
             varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
-            # pCon keeps article numbers as plain text and the label in sibling
-            # <description> elements; a child inside <artNr> corrupts the final
-            # number for parsers that read up to the next closing tag.
-            label = p.description or p.name
-            if label:
-                for kind, default in (("short", "0"), ("long", "1")):
-                    description = ET.SubElement(bsk, "description", {"type": kind, "default": default})
-                    ET.SubElement(description, "text", {"lang": "en"}).text = label
+            # Raw input OBX price signature: purchase, sale/pd=1, and sale.
+            # Basket Update recalculates the catalog pricing.
+            amount = f"{price.total_price:.1f}"
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "purchase", "currency": price.currency, "value": amount,
+            })
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "sale", "pd": "1", "currency": price.currency, "value": amount,
+            })
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "sale", "currency": price.currency, "value": amount,
+            })
 
-            # pCon exports purchase and sale, each with and without pd="1"; the
-            # Validator reads only the sale/pd="1" row. The engine prices one
-            # sale amount (purchase equals sale in every reference observed).
-            amount = f"{price.total_price:.2f}"
-            for kind, pd in (("purchase", True), ("purchase", False), ("sale", True), ("sale", False)):
-                attributes = {"type": kind}
-                if pd:
-                    attributes["pd"] = "1"
-                ET.SubElement(bsk, "itemPrice", {**attributes, "value": amount, "currency": price.currency})
-            ET.SubElement(bsk, "priceDate", {"value": price.effective_date})
-            ET.SubElement(bsk, "quantity", {"count": str(p.quantity)})
-
-            for value in p.all_values:
+            # Raw OBX stores selected values below one <features> container.
+            # Snapshot currently provides one name/value/code per selection;
+            # do not fabricate unavailable translations or catalog descriptions.
+            selected = []
+            features = ET.SubElement(bsk, "features")
+            for index, value in enumerate(p.all_values):
                 feature_name = self._pcon_name(value.name)
                 if feature_name in exclusions:
                     continue
-                feature = ET.SubElement(bsk, "feature", {
-                    "name": feature_name, "value": value.code or value.value, "flags": "1",
+                feature_code = value.code or value.value
+                selected.append(f"{feature_name}={feature_code}")
+                feature = ET.SubElement(features, "feature", {
+                    "name": feature_name, "value": feature_code,
+                    "flags": "1", "id": f"feature.{index}",
                 })
-                ET.SubElement(feature, "descrField0").text = value.name
-                ET.SubElement(feature, "descrField1").text = value.value
+                ET.SubElement(feature, "nameText", {"lang": "en"}).text = value.name
+                ET.SubElement(feature, "valueText", {"lang": "en"}).text = value.value
+
+            label = p.description or p.name
+            if label:
+                short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
+                ET.SubElement(short, "text", {"lang": "en"}).text = label
+            if selected:
+                long = ET.SubElement(bsk, "description", {"type": "long"})
+                ET.SubElement(long, "text", {"lang": "en"}).text = " | ".join(selected)
 
             ET.SubElement(bsk, "itemPriceComponents", {"type": "purchase"})
             ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
-            ET.SubElement(bsk, "pdInfo", {
-                "pdbType": "undef", "pkgName": "", "manufacturerId": manufacturer_id,
-                "seriesId": series_id, "progId": "",
+            ET.SubElement(bsk, "taxInfos")
+            pd_info = ET.SubElement(bsk, "pdInfo", {
+                "pdbType": "ocd", "manufacturerId": manufacturer_id,
+                "seriesId": series_id,
             })
+            ET.SubElement(pd_info, "ocd")
+            ET.SubElement(bsk, "packInfos")
+            ET.SubElement(bsk, "priceDate", {"value": price.effective_date})
 
         add_calculation_changes(root, basket_ids)
         ET.indent(root, space="  ")
