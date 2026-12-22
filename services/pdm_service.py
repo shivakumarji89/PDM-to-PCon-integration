@@ -469,6 +469,7 @@ class PDMService(BaseService):
                         if getattr(row, "ProductRangeId", None) is not None
                         else None
                     ),
+                    lead_time=getattr(row, "LeadTime", 0) or 0,
                 )
             )
         self._connected = True
