@@ -436,7 +436,7 @@ class PDMService(BaseService):
             return float(value)
         except (TypeError, ValueError):
             import re
-            match = re.search(r"\\d+(?:\\.\\d+)?", str(value or ""))
+            match = re.search(r"\d+(?:\.\d+)?", str(value or ""))
             return float(match.group(0)) if match else 0.0
 
     def search_products_by_name(self, text: str, limit: int = 50) -> list[Product]:
