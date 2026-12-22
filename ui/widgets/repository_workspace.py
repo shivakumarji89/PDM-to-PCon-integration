@@ -487,8 +487,13 @@ class RepositoryWorkspace(QWidget):
         return getattr(self.window(), "_active_module", None)
 
     def _auto_populate_pdm(self) -> bool:
-        """Maintenance (and the module-less home launcher) own the MDB/PDM source tabs."""
-        return self._active_module() in (None, WorkbenchModule.MAINTENANCE)
+        """Populate PDM for every module that opens an MDB workspace.
+
+        The PDM and MDB source tabs must describe the same currently opened
+        workspace. Module-specific scope preparation remains in ``refresh_pdm``;
+        the retrieval/publishing lifecycle itself is shared.
+        """
+        return True
 
     def _set_pdm_status(self, text: str) -> None:
         self._repository_status.setText(text)
