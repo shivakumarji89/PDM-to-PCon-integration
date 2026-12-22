@@ -168,6 +168,7 @@ class GenerationTab(StudioTab):
                 self.generate(True)
                 return
         self.session.last_generation = report
+        self._sync_generation_controls()
         self.progress.setValue(100 if report.success else self.progress.value())
         head = "SUCCESS" if report.success else "FAILED"
         self.result.setText(f"{head} ({report.stage}): {report.message}"
