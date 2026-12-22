@@ -213,8 +213,9 @@ def test_article_statuses_and_counts(monkeypatch):
         assert arts[code].status == MATCHED, (code, arts[code].reason)
         assert arts[code].via_master_fallback == 1 and arts[code].via_notes == 0
     assert arts["CONFL1"].status == MATCHED
-    assert arts["NOFALL"].status == IDENTITY_UNRESOLVED        # neither Notes nor master usable
-    assert "no valid category master-item fallback" in arts["NOFALL"].reason
+    assert arts["NOFALL"].status == MATCHED                      # exact MDB prefix is authoritative
+    assert arts["NOFALL"].via_mdb_prefix == 1
+    assert "MDB article prefix used" in arts["NOFALL"].reason
     assert arts["LEN7XX"].status == BASE_LENGTH_MISMATCH       # PDM 7 vs MDB 6, not overwritten
     assert arts["LEN7XX"].pdm_base_lengths == [7] and arts["LEN7XX"].mdb_base_length == 6
     assert arts["ABSENT"].status == MISSING_IN_PDM
@@ -223,7 +224,8 @@ def test_article_statuses_and_counts(monkeypatch):
     assert s["pdm_articles_missing"] == 1 and s["full_pdm_items"] == 8
     assert s["items_via_pdm_notes"] == 4                       # VALID1 x2, CONFL1, LEN7XX
     assert s["items_via_master_fallback"] == 3
-    assert s["items_unresolved"] == 1 and s["base_length_mismatches"] == 1
+    assert s["items_via_mdb_prefix"] == 1
+    assert s["items_unresolved"] == 0 and s["base_length_mismatches"] == 1
     assert out.reconciliation.state == STATE_COMPLETE
     assert {a.status for a in arts.values()} <= {
         MATCHED, BASE_LENGTH_MISMATCH, MISSING_IN_PDM, IDENTITY_UNRESOLVED}
