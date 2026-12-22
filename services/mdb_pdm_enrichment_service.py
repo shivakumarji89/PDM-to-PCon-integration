@@ -247,39 +247,44 @@ class MdbPdmEnrichmentService(BaseService):
         self._advance(reporter, "Selecting highest-lead-time PDM products...")
         candidate_ids = sorted({p for a in recon.articles.values() for p in a.product_ids})
         products_by_id, missing = self._resolve_products(pdm, candidate_ids, item_info)
-        selected_ids: set[str] = set()
+        selected_products: dict[tuple[str, str], Product] = {}
         for article in recon.articles.values():
             candidates = [
-                products_by_id[pid] for pid in article.product_ids
-                if pid in products_by_id
+                placement
+                for pid in article.product_ids
+                for placement in products_by_id.get(pid, [])
             ]
             if not candidates:
                 continue
 
-            # Lead time belongs to a catalogue, not to an individual article
-            # item. Choose the highest-lead-time catalogue for this MDB base
-            # article, then retain EVERY ProductId represented in that catalogue.
-            # The family snapshot builder needs all of them to load all PDM items.
-            selected = max(
-                candidates,
-                key=lambda p: self._lead_time_rank(getattr(p, "lead_time", 0))
+            # Keep catalogue placements intact until the article-level decision.
+            # A ProductId can be present in multiple catalogues; collapsing it
+            # earlier can hide the article's true highest-lead-time catalogue.
+            highest_rank = max(
+                self._lead_time_rank(getattr(p, "lead_time", 0))
+                for p in candidates
             )
-            selected_catalogue = str(getattr(selected, "catalogue_id", "") or "")
             article_products = [
                 p for p in candidates
-                if str(getattr(p, "catalogue_id", "") or "") == selected_catalogue
+                if self._lead_time_rank(getattr(p, "lead_time", 0)) == highest_rank
             ]
-            if not article_products:
-                article_products = [selected]
-            article.selected_product_id = str(selected.id)
-            selected_ids.update(str(p.id) for p in article_products if p.id)
+            for product in article_products:
+                pid = str(product.id)
+                catalogue_id = str(getattr(product, "catalogue_id", "") or "")
+                selected_products[(pid, catalogue_id)] = product
+
+            selected_catalogues = sorted({
+                str(getattr(p, "catalogue_id", "") or "")
+                for p in article_products
+            })
+            article.selected_product_id = str(article_products[0].id)
             article.reason += (
-                f"; selected {len(article_products)} ProductId(s) from "
-                f"highest lead-time catalogue {selected_catalogue} "
-                f"({getattr(selected, 'lead_time', 0)} days)"
+                f"; selected {len(article_products)} ProductId/catalogue placement(s) "
+                f"at highest lead time {getattr(article_products[0], 'lead_time', 0)} days "
+                f"(catalogue(s): {', '.join(selected_catalogues)})"
             )
-        products = [products_by_id[pid] for pid in sorted(selected_ids)]
-        recon.product_ids = sorted(selected_ids)
+        products = list(selected_products.values())
+        recon.product_ids = sorted({str(p.id) for p in products if p.id})
         if missing:
             for article in recon.articles.values():
                 if article.product_ids and not any(pid in products_by_id for pid in article.product_ids):
@@ -341,15 +346,18 @@ class MdbPdmEnrichmentService(BaseService):
         recon.message = recon.status_line()
         return EnrichmentOutcome(recon, snapshot, products)
 
-    def _resolve_products(self, pdm, product_ids, item_info) -> tuple[dict[str, Product], list[str]]:
-        """Bulk-resolve candidate IDs; never wait/retry the same product searches."""
+    def _resolve_products(self, pdm, product_ids, item_info) -> tuple[dict[str, list[Product]], list[str]]:
+        """Resolve all catalogue placements for each candidate ProductId.
+
+        Do not collapse to one catalogue per ProductId here: the correct
+        highest-lead-time catalogue is chosen later, per MDB base article.
+        """
         wanted = list(dict.fromkeys(str(pid) for pid in product_ids if pid))
         if not wanted:
             return {}, []
         bulk_lookup = getattr(pdm, "get_products_by_ids_highest_lead_time", None)
         if bulk_lookup is None:
-            # Compatibility for lightweight test doubles; production PDMService
-            # always takes the one-query bulk path.
+            # Compatibility for lightweight test doubles.
             rows = []
             for pid in wanted:
                 product_codes = {
@@ -380,15 +388,19 @@ class MdbPdmEnrichmentService(BaseService):
         else:
             products = bulk_lookup(wanted)
 
-        best: dict[str, Product] = {}
+        by_id: dict[str, list[Product]] = {}
+        seen: set[tuple[str, str]] = set()
         for product in products:
             pid = str(getattr(product, "id", "") or "")
             if not pid or pid not in wanted:
                 continue
-            current = best.get(pid)
-            if current is None or self._lead_time_rank(getattr(product, "lead_time", 0)) > self._lead_time_rank(getattr(current, "lead_time", 0)):
-                best[pid] = product
-        return best, [pid for pid in wanted if pid not in best]
+            catalogue_id = str(getattr(product, "catalogue_id", "") or "")
+            key = (pid, catalogue_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            by_id.setdefault(pid, []).append(product)
+        return by_id, [pid for pid in wanted if pid not in by_id]
 
     @staticmethod
     def _lead_time_rank(value: object) -> float:
