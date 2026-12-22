@@ -408,12 +408,42 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         } if snapshot else {}
         self._populate()
         self._update_summary(unresolved=0)
-        self._restore_export_buttons()
+        self._sync_pricing_button_states()
         if self.is_mdb_view() and snapshot is not None:
             self._summary.setText(
                 f"Imported MDB: {len(self._records):,} price record(s), "
                 f"{len(snapshot.price_lists):,} price list(s)."
             )
+
+    def _sync_export_mdb_button(self) -> None:
+        """Keep the shared Maintenance header in sync with Pricing's own state.
+
+        The generic source mixin only knows whether a snapshot exists. Pricing
+        has stricter readiness rules (computed records and an idle worker), so
+        allowing the generic implementation to write the shared button after a
+        pricing refresh can leave Export enabled/disabled incorrectly.
+        """
+        self._sync_pricing_button_states()
+
+    def _sync_pricing_button_states(self) -> None:
+        """Single authority for Pricing's Compute and shared Export actions."""
+        running = self._pricing_in_progress() or bool(
+            getattr(self, "_pricing_running", False)
+        )
+        snapshot = self._context.active_snapshot
+        if self.is_mdb_view():
+            compute_ready = bool(snapshot is not None and getattr(snapshot, "articles", None))
+        else:
+            compute_ready = bool(snapshot is not None and getattr(snapshot, "product", None))
+        compute_button = getattr(self, "_compute_btn", None)
+        if compute_button is not None:
+            compute_button.setEnabled(not running and compute_ready)
+        export_ready = (
+            bool(self._records)
+            and not running
+            and not pricing_requires_recompute(snapshot)
+        )
+        self._set_header_export_enabled(export_ready)
 
     def _lockable_widgets(self) -> list:
         # Unlike the other Maintenance source pages, Pricing is intentionally
@@ -552,8 +582,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(False)
         self._table.clearContents()
         self._table.setRowCount(0)
-        self._compute_btn.setEnabled(False)
-        self._set_header_export_enabled(False)
+        self._sync_pricing_button_states()
 
         self._price_params = params
         self._pricing_snapshot = display_snapshot
@@ -634,8 +663,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 f"{ts['without_text']} without (unresolved {ts['unresolved']}, "
                 f"conflicts {ts['conflicts']})"
             )
-        self._compute_btn.setEnabled(True)
-        self._restore_export_buttons()
+        self._sync_pricing_button_states()
         if result.warnings:
             QMessageBox.information(
                 self, "Compute Prices", "\n".join(result.warnings)
@@ -645,8 +673,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._pricing_running = False
         self._pricing_currencies = set()
         self._pricing_baseline = []
-        self._compute_btn.setEnabled(True)
         self.refresh()
+        self._sync_pricing_button_states()
         QMessageBox.critical(
             self, "Compute Prices", f"Price computation failed:\n\n{message}"
         )
@@ -670,15 +698,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._start_export_workflow(write=False)
 
     def _restore_export_buttons(self) -> None:
-        # Pricing is writable in both source views: PDM computes against the
-        # selected snapshot, while MDB mode exports only price tables back to
-        # the exact imported MDB. The article inventory remains untouched.
-        enabled = (
-            bool(self._records)
-            and not getattr(self, "_pricing_running", False)
-            and not pricing_requires_recompute(self._context.active_snapshot)
-        )
-        self._set_header_export_enabled(enabled)
+        # Backward-compatible entry point used by export workflow callbacks.
+        self._sync_pricing_button_states()
 
     def _set_header_export_enabled(self, enabled: bool) -> None:
         """Enable the shared workflow-header export action for Pricing."""
