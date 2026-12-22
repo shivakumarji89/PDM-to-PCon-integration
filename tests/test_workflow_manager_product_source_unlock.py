@@ -39,3 +39,19 @@ def test_workflow_unlocks_all_steps_when_repository_mdb_product_loaded():
 def test_workflow_remains_locked_without_either_product_source():
     manager = WorkflowManager(_ctx(), _Host(), STEPS)
     assert manager.enabled_steps() == {WorkflowStep.PRODUCT}
+
+
+
+def test_bulk_update_tools_are_independently_enabled_without_loaded_product():
+    steps = [
+        WorkflowStep.PRODUCT,
+        WorkflowStep.MAINTENANCE,
+        WorkflowStep.BULK_PRICE_UPDATE,
+        WorkflowStep.BULK_VERSION_UPDATE,
+        WorkflowStep.BULK_REPOSITORY_LINK,
+    ]
+    manager = WorkflowManager(_ctx(), _Host(), steps)
+    enabled = manager.enabled_steps()
+    assert WorkflowStep.BULK_PRICE_UPDATE in enabled
+    assert WorkflowStep.BULK_VERSION_UPDATE in enabled
+    assert WorkflowStep.BULK_REPOSITORY_LINK in enabled
