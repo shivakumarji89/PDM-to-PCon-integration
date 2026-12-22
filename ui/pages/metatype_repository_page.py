@@ -220,7 +220,7 @@ class MetatypeRepositoryPage(BasePage):
 
     # -- rendering -------------------------------------------------------------
     def _show(self, result: MetatypeScanResult) -> None:
-        self.export_button.setEnabled(True)
+        self.export_button.setEnabled(result.status is not ScanStatus.FAILED)
         self.summary_label.setText(self._service.summary_text(result))
         self.table.setRowCount(0)
         if result.status is ScanStatus.FAILED:
