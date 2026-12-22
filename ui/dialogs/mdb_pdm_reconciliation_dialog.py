@@ -15,6 +15,7 @@ _LABELS = (
     ("full_pdm_items", "Full PDM items discovered"),
     ("items_via_pdm_notes", "Items resolved via PDM Notes"),
     ("items_via_master_fallback", "Items resolved via category master item"),
+    ("items_via_mdb_prefix", "Items resolved via matched MDB article prefix"),
     ("items_unresolved", "Unresolved items"),
     ("base_lengths_matching", "Matching base lengths"),
     ("base_length_mismatches", "Base-length mismatches"),
