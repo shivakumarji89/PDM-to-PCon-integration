@@ -54,6 +54,7 @@ class MaintenanceParityDialog(QDialog):
         action = QHBoxLayout()
         self._run = QPushButton("Run Parity", self)
         self._run.clicked.connect(self._run_parity)
+        self._sync_run_button()
         self._status = QLabel("Select an MDB and run parity.", self)
         action.addWidget(self._run)
         action.addWidget(self._status, 1)
