@@ -603,6 +603,44 @@ class PDMRepository(BaseRepository):
         for start in range(0, len(ids), size):
             yield ids[start:start + size]
 
+    def fetch_products_by_ids_with_lead_time(
+        self, product_ids: Sequence[Any], connection: Any = None
+    ) -> list[Any]:
+        """Return active catalogue placements for requested products in one query."""
+        ids = [str(pid).strip() for pid in product_ids if pid is not None and str(pid).strip()]
+        rows: list[Any] = []
+        for chunk in self._chunked(ids, self._IN_CHUNK):
+            ph = self._placeholders(len(chunk))
+            query = (
+                "WITH ItemCatalogues AS ("
+                " SELECT ItemId, CatalogueId, 1 AS Released FROM CatalogueItems"
+                " UNION ALL"
+                " SELECT ItemId, CatalogueId, 0 AS Released FROM CatalogueItemsUnreleased"
+                ") "
+                "SELECT DISTINCT p.ProductId, p.Name AS ProductName, "
+                "p.Product AS ProductCode, p.Status AS ProductStatus, "
+                "p.ProductRangeId, pr.Name AS ProductRangeName, "
+                "c.CatalogueId, c.Name AS CatalogueName, c.LeadTime, "
+                "cpc.Name AS ProductCategoryName "
+                "FROM Product p "
+                "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
+                "INNER JOIN Item i ON i.ProductId = p.ProductId "
+                "INNER JOIN ItemCatalogues ic ON ic.ItemId = i.ItemId "
+                "INNER JOIN Catalogue c ON c.CatalogueId = ic.CatalogueId "
+                "INNER JOIN Site st ON st.SiteId = c.PrimarySiteId "
+                "INNER JOIN CatalogueProductCategories cpc "
+                " ON cpc.CatalogueId = c.CatalogueId "
+                " AND cpc.ProductCategoryId = pr.ProductCategoryId "
+                f"WHERE p.ProductId IN ({ph}) AND p.Status <> 2 AND c.Status <> 2 "
+                "AND st.Site = ? AND ((ic.Released = 1 AND i.Status = 1) "
+                "OR (ic.Released = 0 AND i.Status < 2))"
+            )
+            rows.extend(self._execute(
+                query, tuple(chunk) + (self.context.config.catalogue_region,),
+                connection=connection
+            ))
+        return rows
+
     def fetch_products_info(
         self, product_ids: Sequence[Any], connection: Any = None
     ) -> list[Any]:
