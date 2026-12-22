@@ -102,6 +102,11 @@ class WorkflowManager(QObject):
         # product) stay reachable; the rest unlock once a product is loaded.
         standalone = {
             WorkflowStep.MAINTENANCE,
+            # Bulk Update tools operate on published repository packages and
+            # must be independently reachable without a loaded product.
+            WorkflowStep.BULK_PRICE_UPDATE,
+            WorkflowStep.BULK_VERSION_UPDATE,
+            WorkflowStep.BULK_REPOSITORY_LINK,
             WorkflowStep.CET_SIF_VALIDATION,
             WorkflowStep.OBX_VALIDATION,
             # Reads the OCD repository folder directly, not a PDM product.
