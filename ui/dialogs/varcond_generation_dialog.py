@@ -274,6 +274,18 @@ class VarCondGenerationPanel(QWidget):
         self._current_parent_codes = [row[0] for row in self._article_rows]
         self._summary.setText("Ready. Click Compute Relation to generate the selected relation.")
 
+    def _sync_workflow_action_states(self) -> None:
+        """Keep relation controls in one consistent state across worker lifecycles."""
+        busy = (
+            getattr(self, "_maintenance_load_task", None) is not None
+            or getattr(self, "_live_task", None) is not None
+        )
+        for widget in (
+            self._relations, self._filter, self._relation_length,
+            self._actions_combo, self._compute_combo,
+        ):
+            widget.setEnabled(not busy)
+
     def refresh_from_snapshot(self) -> None:
         """Refresh the article-code scope after a product snapshot is loaded."""
         self._snapshot = self._context.active_snapshot
@@ -565,10 +577,7 @@ class VarCondGenerationPanel(QWidget):
         monitor.show()
         monitor.raise_()
         self._maintenance_reporter = reporter
-        self._relations.setEnabled(False)
-        self._filter.setEnabled(False)
-        self._relation_length.setEnabled(False)
-        self._actions_combo.setEnabled(False)       # exclusion/substitution/base-to-dot wait for the load
+        self._sync_workflow_action_states()
         stream_prefix_length = self._relation_length.value()
         stream_filter_text = self._filter.text().strip().casefold()
         stream_exclusions = self._exclusions.text()
@@ -639,6 +648,7 @@ class VarCondGenerationPanel(QWidget):
             load_sources, cancellation_token=reporter.cancellation_token
         )
         self._maintenance_load_task = task
+        self._sync_workflow_action_states()
         task.signals.progress.connect(self._on_maintenance_source_progress)
         task.signals.finished.connect(self._on_maintenance_sources_loaded)
         task.signals.failed.connect(self._on_maintenance_sources_failed)
@@ -664,10 +674,7 @@ class VarCondGenerationPanel(QWidget):
 
     def _finish_maintenance_load(self) -> None:
         self._maintenance_load_task = None
-        self._relations.setEnabled(True)
-        self._filter.setEnabled(True)
-        self._relation_length.setEnabled(True)
-        self._actions_combo.setEnabled(True)
+        self._sync_workflow_action_states()
 
     def _on_maintenance_source_progress(self, payload) -> None:
         """Cache completed relation rules and display only the selected relation."""
@@ -838,7 +845,6 @@ class VarCondGenerationPanel(QWidget):
         if not groups:
             self._summary.setText("No parent articles match the listed price relations.")
             return
-        self._compute_combo.setEnabled(False)
         self._summary.setText(f"Computing {len(groups):,} listed price relations from PDM...")
 
         def work(_progress):
@@ -853,6 +859,7 @@ class VarCondGenerationPanel(QWidget):
 
         task = BackgroundTask(work)
         self._live_task = task
+        self._sync_workflow_action_states()
         self.destroyed.connect(lambda *_args, running=task: running.cancel())
         task.signals.finished.connect(lambda result, current_seq=seq, current_name=selected_name:
             self._on_live_all_generated(current_seq, current_name, result))
@@ -864,7 +871,7 @@ class VarCondGenerationPanel(QWidget):
         if not shiboken6.isValid(self) or seq != self._live_seq:
             return
         self._live_task = None
-        self._compute_combo.setEnabled(True)
+        self._sync_workflow_action_states()
         computed, warnings = payload
         self._rules_by_relation.update(computed)
         self._summary.setToolTip("\\n".join(warnings))
@@ -876,7 +883,7 @@ class VarCondGenerationPanel(QWidget):
         if not shiboken6.isValid(self) or seq != self._live_seq:
             return
         self._live_task = None
-        self._compute_combo.setEnabled(True)
+        self._sync_workflow_action_states()
         self._summary.setText(f"Could not compute all price relations: {message}")
 
     def _request_live_generation(self) -> None:
@@ -916,6 +923,7 @@ class VarCondGenerationPanel(QWidget):
 
         task = BackgroundTask(work)
         self._live_task = task
+        self._sync_workflow_action_states()
         # The worker and its signals are host-owned, so they can outlive this
         # panel. Cancel when the panel is destroyed and make the Python-lambda
         # callbacks harmless if completion races with QObject teardown.
@@ -930,6 +938,7 @@ class VarCondGenerationPanel(QWidget):
         if not shiboken6.isValid(self) or seq != self._live_seq:
             return                          # superseded by a newer generation
         self._live_task = None
+        self._sync_workflow_action_states()
         self._rules_by_relation[relation_name] = [rule.rule for rule in result.rules]
         self._summary.setToolTip("\\n".join(result.warnings))
         selected = self._relations.currentItem()
@@ -940,6 +949,7 @@ class VarCondGenerationPanel(QWidget):
         if not shiboken6.isValid(self) or seq != self._live_seq:
             return
         self._live_task = None
+        self._sync_workflow_action_states()
         selected = self._relations.currentItem()
         if selected is not None and selected.text() == relation_name:
             self._output.setRowCount(0)
