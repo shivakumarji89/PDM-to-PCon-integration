@@ -144,7 +144,7 @@ def test_product_resolution_uses_one_bulk_lookup_and_highest_lead_time():
         {"AER1B23AF": SimpleNamespace(ProductId="53868", ProductCode="AER1B23")},
     )
 
-    assert resolved["53868"] is high
+    assert resolved["53868"] == [low, high]
     assert missing == []
     assert calls == [["53868"]]
 
@@ -166,6 +166,27 @@ def test_product_resolution_does_not_retry_or_sleep_for_missing_ids():
     assert resolved == {}
     assert missing == ["57568"]
     assert calls == [["57568"]]
+
+
+def test_product_resolution_preserves_all_catalogue_placements_for_article_level_choice():
+    low_a = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="A", lead_time=120)
+    high_b = Product(id="57568", code="AER1B23", name="Aeron Chair", catalogue_id="B", lead_time=150)
+    high_a = Product(id="57568", code="AER1B23", name="Aeron Chair", catalogue_id="A", lead_time=120)
+
+    class BulkPdm:
+        def get_products_by_ids_highest_lead_time(self, product_ids):
+            return [low_a, high_b, high_a]
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        BulkPdm(), ["53868", "57568"], {}
+    )
+
+    # Both placements for 57568 must survive resolution; article-level
+    # selection, not per-ID resolution, decides which catalogue wins.
+    assert resolved["53868"] == [low_a]
+    assert resolved["57568"] == [high_b, high_a]
+    assert missing == []
 
 
 def test_article_statuses_and_counts(monkeypatch):
