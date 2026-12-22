@@ -63,12 +63,19 @@ if ($LASTEXITCODE -ne 0) {
     throw "Nuitka build failed with exit code $LASTEXITCODE."
 }
 
-$Exe = Join-Path $OutputDir "MK_Product_Workbench.exe"
-if (-not (Test-Path $Exe)) {
+# Nuitka places standalone executables inside the generated .dist directory.
+# Onefile executables are written directly into the configured output directory.
+if ($Mode -eq "standalone") {
+    $Exe = Join-Path (Join-Path $OutputDir "main.dist") "MK_Product_Workbench.exe"
+} else {
+    $Exe = Join-Path $OutputDir "MK_Product_Workbench.exe"
+}
+
+if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) {
     throw "Build completed without the expected executable: $Exe"
 }
-if ((Get-Item $Exe).Length -le 0) {
-    throw "The generated executable is empty."
+if ((Get-Item -LiteralPath $Exe).Length -le 0) {
+    throw "The generated executable is empty: $Exe"
 }
 
 Write-Host "Build verified: $Exe" -ForegroundColor Green
