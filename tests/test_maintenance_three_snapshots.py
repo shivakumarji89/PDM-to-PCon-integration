@@ -325,7 +325,7 @@ def test_replacing_mdb_clears_only_the_pdm_snapshot_published_for_previous_mdb()
     assert context.active_snapshot is None
 
 
-def test_replacing_mdb_preserves_independently_loaded_pdm_snapshot():
+def test_replacing_mdb_clears_independently_loaded_pdm_snapshot_too():
     context = ApplicationContext()
     independent_pdm = _pdm()
     context.register_pdm_snapshot(independent_pdm)
@@ -333,5 +333,5 @@ def test_replacing_mdb_preserves_independently_loaded_pdm_snapshot():
 
     context.register_mdb_import_snapshot(_mdb("AER2B22"))
 
-    assert context.pdm_snapshot is independent_pdm
-    assert context.active_snapshot is independent_pdm
+    assert context.pdm_snapshot is None
+    assert context.active_snapshot is None
