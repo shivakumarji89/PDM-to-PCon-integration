@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QTreeWidget,
@@ -172,6 +173,22 @@ class RepositoryWorkspace(QWidget):
         self._pdm_report_btn.setEnabled(False)
         self._pdm_report_btn.clicked.connect(self.show_pdm_report)
         buttons.addWidget(self._pdm_report_btn)
+
+        # These are compact action buttons, not equal-width toolbar segments.
+        # The shared stylesheet can give QPushButton a broad minimum width;
+        # pin each button to its style-aware size hint so its width follows
+        # its label while retaining normal platform padding and height.
+        for button in (
+            self._open_repository_btn,
+            self._clear_repository_btn,
+            self._refresh_pdm_btn,
+            self._pdm_report_btn,
+        ):
+            button.ensurePolished()
+            button.setMinimumWidth(0)
+            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            button.setFixedWidth(button.sizeHint().width())
+
         repository_layout.addLayout(buttons)
         if not self._embedded:
             layout.addWidget(repository_section)
