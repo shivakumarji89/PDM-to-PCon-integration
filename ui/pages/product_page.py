@@ -2317,7 +2317,7 @@ class ProductPage(BasePage):
     def _set_actions_enabled(self, enabled: bool) -> None:
         refresh_button = getattr(self, "_maintenance_refresh_pdm_button", None)
         if refresh_button is not None:
-            refresh_button.setEnabled(enabled)
+            refresh_button.setEnabled(enabled and not self._navigator_loading)
 
     def _on_clear_snapshot(self) -> None:
         run = getattr(self, "_family_run", None)
