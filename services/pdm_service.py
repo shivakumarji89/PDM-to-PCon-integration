@@ -163,6 +163,7 @@ class PDMService(BaseService):
                         if getattr(row, "ProductRangeId", None) is not None
                         else None
                     ),
+                    lead_time=getattr(row, "LeadTime", 0) or 0,
                 )
             )
         self._connected = True
@@ -411,6 +412,32 @@ class PDMService(BaseService):
         return self._map_search_rows(
             self.repository.search_products_by_code(text, limit)
         )
+
+    def get_products_by_ids_highest_lead_time(
+        self, product_ids: list[str]
+    ) -> list[Product]:
+        """Resolve IDs in one query and retain each ID's highest-lead-time catalogue."""
+        candidates = self._map_search_rows(
+            self.repository.fetch_products_by_ids_with_lead_time(product_ids)
+        )
+        best: dict[str, Product] = {}
+        for product in candidates:
+            if not product.id:
+                continue
+            current = best.get(product.id)
+            if current is None or self._lead_time_rank(product.lead_time) > self._lead_time_rank(current.lead_time):
+                best[product.id] = product
+        self._connected = True
+        return list(best.values())
+
+    @staticmethod
+    def _lead_time_rank(value: object) -> float:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            import re
+            match = re.search(r"\\d+(?:\\.\\d+)?", str(value or ""))
+            return float(match.group(0)) if match else 0.0
 
     def search_products_by_name(self, text: str, limit: int = 50) -> list[Product]:
         """Search PDM for products whose name matches ``text``."""
