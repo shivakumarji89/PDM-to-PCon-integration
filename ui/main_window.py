@@ -814,10 +814,12 @@ class MainWindow(QMainWindow):
         maintenance_steps = tuple(module_workflows(WorkbenchModule.MAINTENANCE))
         for step in steps:
             page = self._pages.get(step)
-            header = getattr(page, "header", None) if page is not None else None
-            if header is None and page is not None:
-                # Articles may create its shell header lazily on first activation.
-                header = getattr(page, "_shell_header", None)
+            # Articles keeps BasePage.header for its legacy layout but displays
+            # a separate, lazily-created _shell_header in Maintenance. Prefer
+            # the visible shell header so shared actions are not attached to
+            # the hidden legacy header.
+            shell_header = getattr(page, "_shell_header", None) if page is not None else None
+            header = shell_header or (getattr(page, "header", None) if page is not None else None)
             if header is None or not hasattr(header, "add_action"):
                 continue
 
