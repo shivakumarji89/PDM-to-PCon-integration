@@ -290,10 +290,12 @@ class ApplicationContext:
         enrichment result is invalidated here.
         """
         if snapshot is not self._mdb_import_snapshot:
-            previous_enrichment = self.mdb_pdm_snapshot
-            self._mdb_pdm_reconciliation = None  # describes the previous MDB
+            # Both source tabs belong to the currently opened workspace. Clear
+            # the previous PDM source as well as its reconciliation so an older
+            # product/article set cannot remain visible while this MDB is loaded.
+            self._mdb_pdm_reconciliation = None
             self._mdb_pdm_snapshot = None
-            if previous_enrichment is not None and self._pdm_snapshot is previous_enrichment:
+            if self._pdm_snapshot is not None:
                 self.register_pdm_snapshot(None)
         self._mdb_import_snapshot = snapshot
         if self._snapshot_source == "mdb_import":
