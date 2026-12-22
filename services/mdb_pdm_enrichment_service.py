@@ -25,7 +25,8 @@ from models.mdb_pdm_reconciliation import (
 from models.product import Product
 from models.snapshot import Snapshot
 from services.article_identity import (
-    SOURCE_FALLBACK, SOURCE_NOTES, parse_master_prefix_length, resolve_article_identity,
+    SOURCE_FALLBACK, SOURCE_MDB_PREFIX, SOURCE_NOTES, parse_master_prefix_length,
+    resolve_article_identity,
 )
 from services.base_service import BaseService
 
@@ -198,7 +199,10 @@ class MdbPdmEnrichmentService(BaseService):
             if pid and pid not in art.product_ids:
                 art.product_ids.append(pid)
             product_ids_of.setdefault(owner, set()).add(pid)
-            ident = resolve_article_identity(item, notes, owner, fallback)
+            ident = resolve_article_identity(
+                item, notes, owner, fallback,
+                mdb_prefix_by_item={item: len(owner)},
+            )
             if not ident.resolved:
                 art.unresolved_items.append(f"{item}: {ident.reason}")
                 continue
@@ -206,6 +210,8 @@ class MdbPdmEnrichmentService(BaseService):
                 art.via_notes += 1
             elif ident.source == SOURCE_FALLBACK:
                 art.via_master_fallback += 1
+            elif ident.source == SOURCE_MDB_PREFIX:
+                art.via_mdb_prefix += 1
             length = len(ident.base_article)
             if length not in art.pdm_base_lengths:
                 art.pdm_base_lengths.append(length)
@@ -226,8 +232,11 @@ class MdbPdmEnrichmentService(BaseService):
                 art.reason = "; ".join(art.unresolved_items[:3])
             else:
                 art.status = MATCHED
-                art.reason = (f"{len(art.items)} full item(s); identity from PDM Notes "
-                              f"({art.via_notes}) / master-item fallback ({art.via_master_fallback})")
+                art.reason = (
+                    f"{len(art.items)} full item(s); identity from PDM Notes "
+                    f"({art.via_notes}) / master-item fallback ({art.via_master_fallback}) "
+                    f"/ MDB article prefix ({art.via_mdb_prefix})"
+                )
 
         wanted_pids = sorted({p for a in recon.articles.values() for p in a.product_ids})
         recon.product_ids = wanted_pids
