@@ -320,10 +320,21 @@ class MdbPdmEnrichmentService(BaseService):
         except Exception:  # noqa: BLE001 - fall back to per-product search
             found = {}
 
-        code_of = {
-            str(getattr(row, "ProductId", "")): str(getattr(row, "ProductCode", "") or "")
-            for row in item_info.values()
-        }
+        # ProductCode on an item row is not always a reliable way to find
+        # its owning Product record. The item/article code itself is the
+        # authoritative relationship already established by the prefix query.
+        # Keep every item code per ProductId (not just the last row encountered).
+        item_codes_of: dict[str, list[str]] = {}
+        product_codes_of: dict[str, set[str]] = {}
+        for item_code, row in item_info.items():
+            pid = str(getattr(row, "ProductId", "") or "").strip()
+            if not pid:
+                continue
+            item_codes_of.setdefault(pid, []).append(str(item_code).strip())
+            product_code = str(getattr(row, "ProductCode", "") or "").strip()
+            if product_code:
+                product_codes_of.setdefault(pid, set()).add(product_code)
+
         for attempt in range(_PRODUCT_LOOKUP_ATTEMPTS):
             unresolved = [pid for pid in wanted if pid not in found]
             if not unresolved:
@@ -331,19 +342,38 @@ class MdbPdmEnrichmentService(BaseService):
             if attempt:
                 time.sleep(_PRODUCT_LOOKUP_RETRY_DELAY_SECONDS)
             for pid in unresolved:
-                code = code_of.get(pid, "")
-                if not code:
-                    continue
-                try:
-                    matches = pdm.search_products_by_code(code, limit=50)
-                    for product in matches:
-                        if str(product.id) == pid:
-                            found[pid] = product
+                # First try the owning product code, preserving the existing path.
+                for code in sorted(product_codes_of.get(pid, set())):
+                    try:
+                        matches = pdm.search_products_by_code(code, limit=50)
+                        match = next((p for p in matches if str(p.id) == pid), None)
+                        if match is not None:
+                            found[pid] = match
                             break
-                except OperationCancelled:
-                    raise
-                except Exception:  # noqa: BLE001 - retry transient PDM read failures
+                    except OperationCancelled:
+                        raise
+                    except Exception:  # noqa: BLE001 - continue with article lookup/retry
+                        continue
+                if pid in found:
                     continue
+
+                # Fallback to the exact item/article codes returned by the
+                # PDM prefix query. This resolves products even when their
+                # ProductCode search token is absent, stale, or non-unique.
+                search_by_article = getattr(pdm, "search_products_by_article", None)
+                if search_by_article is None:
+                    continue
+                for item_code in item_codes_of.get(pid, []):
+                    try:
+                        matches = search_by_article(item_code, limit=50)
+                        match = next((p for p in matches if str(p.id) == pid), None)
+                        if match is not None:
+                            found[pid] = match
+                            break
+                    except OperationCancelled:
+                        raise
+                    except Exception:  # noqa: BLE001 - retry transient PDM read failures
+                        continue
 
         products = [found[pid] for pid in wanted if pid in found]
         return products, [pid for pid in wanted if pid not in found]
