@@ -255,15 +255,28 @@ class MdbPdmEnrichmentService(BaseService):
             ]
             if not candidates:
                 continue
+
+            # Lead time belongs to a catalogue, not to an individual article
+            # item. Choose the highest-lead-time catalogue for this MDB base
+            # article, then retain EVERY ProductId represented in that catalogue.
+            # The family snapshot builder needs all of them to load all PDM items.
             selected = max(
                 candidates,
                 key=lambda p: self._lead_time_rank(getattr(p, "lead_time", 0))
             )
+            selected_catalogue = str(getattr(selected, "catalogue_id", "") or "")
+            article_products = [
+                p for p in candidates
+                if str(getattr(p, "catalogue_id", "") or "") == selected_catalogue
+            ]
+            if not article_products:
+                article_products = [selected]
             article.selected_product_id = str(selected.id)
-            selected_ids.add(str(selected.id))
+            selected_ids.update(str(p.id) for p in article_products if p.id)
             article.reason += (
-                f"; selected ProductId {selected.id} "
-                f"({getattr(selected, 'lead_time', 0)} lead-time)"
+                f"; selected {len(article_products)} ProductId(s) from "
+                f"highest lead-time catalogue {selected_catalogue} "
+                f"({getattr(selected, 'lead_time', 0)} days)"
             )
         products = [products_by_id[pid] for pid in sorted(selected_ids)]
         recon.product_ids = sorted(selected_ids)
