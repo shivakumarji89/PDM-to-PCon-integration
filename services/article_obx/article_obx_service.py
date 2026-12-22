@@ -175,9 +175,16 @@ class ArticleObxService(BaseService):
             ET.SubElement(bsk, "itemPriceComponents", {"type": "purchase"})
             ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
             ET.SubElement(bsk, "taxInfos")
+            # Match the OCD package identity present in pCon's Raw Basket
+            # input. The abbreviated metadata caused Dalby update failures.
             pd_info = ET.SubElement(bsk, "pdInfo", {
-                "pdbType": "ocd", "manufacturerId": manufacturer_id,
+                "pdbType": "ocd",
+                "pkgName": "::ofml::oi",
+                "manufacturerId": manufacturer_id,
                 "seriesId": series_id,
+                "progId": f"@hmx_{series_id.lower()}",
+                "region": "EURO",
+                "salesOnly": "false",
             })
             ET.SubElement(pd_info, "ocd")
             ET.SubElement(bsk, "packInfos")
