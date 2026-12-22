@@ -628,7 +628,61 @@ class RepositoryWorkspace(QWidget):
         if recon is None:
             return
         from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
-        MdbPdmReconciliationDialog(recon, self).exec()
+        MdbPdmReconciliationDialog(recon, self, recover=self.recover_pdm_article).exec()
+
+    def recover_pdm_article(self, code: str, dialog) -> None:
+        """PDM Report -> Load from PDM: retrieve ONE failed article and merge it.
+
+        Only this article is read from PDM; the PDM snapshot and the other articles are
+        kept. Progress and any error are shown in the report dialog; a failed article can
+        simply be retried.
+        """
+        context = self._context
+        recon, mdb = context.mdb_pdm_reconciliation, context.mdb_import_snapshot
+        if recon is None or mdb is None:
+            dialog.recovery_finished(False, "No MDB workspace is loaded.")
+            return
+        if self._pdm_run is not None and self._pdm_run.active:
+            dialog.recovery_finished(False, "A PDM retrieval is already running.")
+            return
+        service = context.mdb_pdm_enrichment_service
+        token = self._pdm_token
+        name = (context.maintenance_repository_info or {}).get("name", "") or Path(
+            self._repository_path_value).name
+        maintenance = self._active_module() == WorkbenchModule.MAINTENANCE
+        run = ReportedTask(self)
+        self._pdm_run = run
+        reporter = run.reporter
+        dialog.bind_progress(reporter)
+        reporter.begin(14, title="Load from PDM", subject=code)
+        reporter.log("info", f"Loading {code} from PDM")
+
+        def work(emit):
+            return service.recover_article(
+                recon, code, mdb, reporter=reporter, family_name=name,
+                maintenance_scope=maintenance)
+
+        def done(outcome) -> None:
+            stale = token != self._pdm_token or recon is not context.mdb_pdm_reconciliation
+            if not stale:
+                published = service.publish_recovery(outcome)
+                self._set_pdm_status(recon.status_line())
+                reporter.log("success" if outcome.ok else "warning", outcome.message)
+                self._pdm_report_btn.setEnabled(bool(recon.articles))
+                self.pdm_retrieval_finished.emit(recon)
+                if published:
+                    self.pdm_populated.emit(outcome.snapshot)
+            if shiboken6.isValid(dialog):
+                dialog.recovery_finished(
+                    outcome.ok and not stale,
+                    "The MDB workspace changed; the result was discarded." if stale
+                    else outcome.message)
+
+        def failed(message: str) -> None:
+            if shiboken6.isValid(dialog):
+                dialog.recovery_finished(False, f"{code}: PDM retrieval failed: {message}")
+
+        run.start(work, finished=done, failed=failed, cancelled=failed)
 
     def clear_repository(self) -> None:
         self._pdm_token += 1  # drop a retrieval still running for the cleared MDB

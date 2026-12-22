@@ -82,6 +82,17 @@ class MdbPdmReconciliation:
     #: Whether the PDM snapshot was published to the PDM tab for this run.
     published: bool = False
     snapshot_id: str = ""
+    #: Runtime only: the PDM snapshot (and its products) built so far, published or not.
+    #: Manual per-article recovery merges into a copy of this; never serialized.
+    working_snapshot: object = field(default=None, repr=False, compare=False)
+    working_products: list = field(default_factory=list, repr=False, compare=False)
+
+    @staticmethod
+    def needs_recovery(art: ArticleReconciliation) -> bool:
+        """Whether the report offers *Load from PDM* for this article."""
+        if art.status in (FETCH_FAILED, IDENTITY_UNRESOLVED, NOT_CHECKED):
+            return True
+        return bool(art.items) and art.retrieved_items < len(art.items)
 
     def count_status(self, status: str) -> int:
         return sum(1 for a in self.articles.values() if a.status == status)

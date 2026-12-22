@@ -515,3 +515,160 @@ def test_opening_another_mdb_mid_retrieval_retrieves_for_the_new_mdb(monkeypatch
     assert _wait(qapp, populated)
     assert built[-1] is second and built.count(second) == 1
     assert ctx.pdm_snapshot is populated[0] and {a.code for a in ctx.pdm_snapshot.articles} >= {"MISSN1AF"}
+
+
+# -- manual recovery of one failed article (PDM Report -> Load from PDM) ---------------
+class RecoveryRepo(FakeRepo):
+    """Product 20's catalogue placement can be made unavailable, then restored."""
+
+    def __init__(self):
+        super().__init__()
+        self.unavailable: set[str] = set()
+        self.prefix_queries: list[list[str]] = []
+        self.item_loads: list[list[str]] = []
+
+    def fetch_items_by_code_prefixes(self, prefixes, connection=None):
+        self.prefix_queries.append(list(prefixes))
+        return super().fetch_items_by_code_prefixes(prefixes, connection)
+
+    def fetch_products_by_ids_with_lead_time(self, pids, connection=None):
+        return super().fetch_products_by_ids_with_lead_time(
+            [p for p in pids if str(p) not in self.unavailable], connection)
+
+    def fetch_products_items(self, pids, connection=None):
+        self.item_loads.append([str(p) for p in pids])
+        return super().fetch_products_items(pids, connection)
+
+
+def _partial(monkeypatch):
+    """A built run where NOFALL (product 20) failed and VALID1 (product 10) loaded."""
+    repo = RecoveryRepo()
+    repo.unavailable = {"20"}
+    ctx = _ctx(monkeypatch, repo)
+    mdb = _mdb(["VALID1", "NOFALL"])
+    out = _build(ctx, mdb)
+    return ctx, repo, mdb, out.reconciliation
+
+
+def _recover(ctx, recon, mdb, code="NOFALL"):
+    return ctx.mdb_pdm_enrichment_service.recover_article(
+        recon, code, mdb, family_name="Series")
+
+
+def test_manual_recovery_retrieves_only_the_failed_article(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    assert recon.state == STATE_PARTIAL
+    assert recon.articles["NOFALL"].status == FETCH_FAILED
+    assert recon.articles["NOFALL"].retrieved_items == 0
+    assert recon.working_snapshot is not None                 # held, never published
+    assert ctx.pdm_snapshot is None
+    repo.unavailable.clear()
+    repo.prefix_queries.clear()
+    repo.item_loads.clear()
+
+    outcome = _recover(ctx, recon, mdb)
+
+    assert outcome.ok, outcome.message
+    assert repo.prefix_queries == [["NOFALL"]]                # one article, not the whole MDB
+    assert repo.item_loads == [["20"]]                        # only its product is read
+    art = recon.articles["NOFALL"]
+    assert art.status == MATCHED and art.retrieved_items == len(art.items) == 1
+    assert "NOFALL1AF" in {a.code for a in outcome.snapshot.articles}
+    assert outcome.snapshot.article_prefix_length             # builder output came along
+    assert outcome.snapshot.engineering.families[0].members   # engineering initialised
+
+
+def test_recovered_records_merge_without_losing_loaded_articles(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    before = recon.working_snapshot
+    loaded = {a.code: a for a in before.articles}
+    prefix_ids = dict(before.article_prefix_length)
+    assert "VALID1AF" in loaded and "NOFALL1AF" not in loaded
+    repo.unavailable.clear()
+
+    merged = _recover(ctx, recon, mdb).snapshot
+
+    assert merged is not before and recon.working_snapshot is merged
+    merged_by_code = {a.code: a for a in merged.articles}
+    for code, article in loaded.items():
+        assert merged_by_code[code] is article                # same objects, nothing replaced
+    assert "NOFALL1AF" in merged_by_code
+    assert {a.code for a in before.articles} == set(loaded)   # the original was not mutated
+    for aid, length in prefix_ids.items():
+        assert merged.article_prefix_length[aid] == length
+    member_ids = [m.article_id for f in merged.engineering.families for m in f.members]
+    assert len(member_ids) == len(set(member_ids)) == len(merged.articles)
+
+
+def test_recovery_updates_the_report_and_publishes_when_complete(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    ctx.register_mdb_import_snapshot(mdb)
+    ctx.register_mdb_pdm_reconciliation(recon)
+    assert recon.summary["failed_or_incomplete"] == 1 and "INCOMPLETE" in recon.status_line()
+    assert recon.needs_recovery(recon.articles["NOFALL"])
+    assert not recon.needs_recovery(recon.articles["VALID1"])
+    repo.unavailable.clear()
+
+    outcome = _recover(ctx, recon, mdb)
+
+    assert recon.state == STATE_COMPLETE and recon.summary["failed_or_incomplete"] == 0
+    assert "PDM populated" in recon.status_line() and recon.articles["NOFALL"].reason
+    assert not recon.needs_recovery(recon.articles["NOFALL"])
+    assert ctx.pdm_snapshot is None                           # building publishes nothing
+    assert ctx.mdb_pdm_enrichment_service.publish_recovery(outcome) is True
+    assert ctx.pdm_snapshot is outcome.snapshot and recon.published
+    assert ctx.mdb_pdm_snapshot is outcome.snapshot and ctx.mdb_pdm_reconciliation is recon
+
+
+def test_failed_manual_retry_keeps_the_snapshot_and_can_be_retried(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    before = recon.working_snapshot
+    n_before = len(before.articles)
+
+    first = _recover(ctx, recon, mdb)                         # product 20 still unavailable
+
+    assert not first.ok and first.snapshot is None
+    art = recon.articles["NOFALL"]
+    assert art.status == FETCH_FAILED and "None of the PDM products" in art.reason
+    assert first.message == art.reason                        # the explanation reaches the UI
+    assert recon.state == STATE_PARTIAL
+    assert recon.working_snapshot is before and len(before.articles) == n_before
+    assert ctx.mdb_pdm_enrichment_service.publish_recovery(first) is False
+    assert recon.needs_recovery(art)                          # still offered: retry allowed
+
+    repo.unavailable.clear()                                  # PDM recovered
+    second = _recover(ctx, recon, mdb)
+    assert second.ok and art.status == MATCHED and recon.state == STATE_COMPLETE
+
+
+def test_manual_recovery_query_failure_is_reported_not_raised(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    before = recon.working_snapshot
+    monkeypatch.setattr(repo, "get_connection",
+                        lambda: (_ for _ in ()).throw(RuntimeError("PDM unreachable")))
+    outcome = _recover(ctx, recon, mdb)
+    assert not outcome.ok and "PDM unreachable" in outcome.message
+    assert recon.articles["NOFALL"].status == FETCH_FAILED and recon.working_snapshot is before
+
+
+def test_report_dialog_offers_load_from_pdm_only_for_recoverable_rows(monkeypatch, qapp):
+    from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    requested = []
+    dlg = MdbPdmReconciliationDialog(recon, recover=lambda code, d: requested.append(code))
+    rows = {dlg.table.item(r, 0).text(): r for r in range(dlg.table.rowCount())}
+    dlg.table.setCurrentCell(rows["VALID1"], 0)
+    assert not dlg.load_btn.isEnabled()
+    dlg.table.setCurrentCell(rows["NOFALL"], 0)
+    assert dlg.load_btn.isEnabled()
+    dlg.load_btn.click()
+    assert requested == ["NOFALL"] and not dlg.load_btn.isEnabled()   # busy until it finishes
+
+    repo.unavailable.clear()
+    _recover(ctx, recon, mdb)
+    dlg.recovery_finished(True, "NOFALL: retrieved 1 item(s).")
+    row = rows["NOFALL"]
+    assert dlg.table.item(row, 3).text() == MATCHED
+    assert dlg.table.item(row, 5).text() == "1" and dlg.table.item(row, 6).text() == "0"
+    assert "PDM populated" in dlg.headline.text()
+    assert not dlg.load_btn.isEnabled()                       # recovered: nothing left to load
