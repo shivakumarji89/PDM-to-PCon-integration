@@ -453,6 +453,11 @@ class RepositoryWorkspace(QWidget):
         repository, _data, snapshot, total_rows = payload
         repository["is_template"] = self._selected_is_template
         self._context.register_maintenance_repository_info(repository)
+        # Opening a different MDB starts a new paired workspace. Clear the
+        # previous PDM source here (rather than in ApplicationContext's generic
+        # snapshot registration, which is also used when restoring saved projects).
+        if self._context.pdm_snapshot is not None:
+            self._context.register_pdm_snapshot(None)
         self._context.register_mdb_import_snapshot(snapshot)
         if self._context.snapshot_source == "pdm" and self._context.pdm_snapshot is not None:
             from services.maintenance_alignment_service import MaintenanceAlignmentService
