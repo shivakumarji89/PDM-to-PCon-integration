@@ -57,6 +57,7 @@ class ArticleReconciliation:
     #: Full PDM items assigned to this base article (longest MDB base prefix wins).
     items: list[str] = field(default_factory=list)
     product_ids: list[str] = field(default_factory=list)
+    selected_product_id: str = ""
     via_notes: int = 0
     via_master_fallback: int = 0
     via_mdb_prefix: int = 0
