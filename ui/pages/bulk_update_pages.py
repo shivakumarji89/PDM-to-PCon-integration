@@ -82,8 +82,28 @@ class _BulkPage(BasePage):
         self._task = None
         self._monitor = None
 
+    def _sync_workflow_actions(self, busy: bool) -> None:
+        """Single owner for action availability while this workflow has a task."""
+        if busy:
+            if getattr(self, "_workflow_action_states", None) is None:
+                self._workflow_action_states = [
+                    (widget, widget.isEnabled())
+                    for widget in self.findChildren((QPushButton, QComboBox))
+                ]
+            for widget, _was_enabled in self._workflow_action_states:
+                widget.setEnabled(False)
+            return
+        states = getattr(self, "_workflow_action_states", None)
+        self._workflow_action_states = None
+        if states is not None:
+            for widget, was_enabled in states:
+                try:
+                    widget.setEnabled(was_enabled)
+                except RuntimeError:
+                    pass
+
     def _start(self, work, finished, title):
-        if self._task is not None and self._task.active:
+        if self._busy():
             return
         from ui.dialogs.progress_dialog import ProgressDialog
         self._task = ReportedTask(self)
@@ -93,9 +113,32 @@ class _BulkPage(BasePage):
         self._monitor.bind(reporter)
         self._monitor.show()
         self._monitor.raise_()
-        self._task.start(lambda _emit: work(reporter), finished=finished,
-                         failed=lambda msg: QMessageBox.warning(self, title, msg),
-                         cancelled=lambda msg: QMessageBox.information(self, title, msg))
+        self._sync_workflow_actions(True)
+
+        def restore():
+            self._task = None
+            self._sync_workflow_actions(False)
+
+        def on_finished(result):
+            try:
+                finished(result)
+            finally:
+                restore()
+
+        def on_failed(message):
+            try:
+                QMessageBox.warning(self, title, message)
+            finally:
+                restore()
+
+        def on_cancelled(message):
+            try:
+                QMessageBox.information(self, title, message)
+            finally:
+                restore()
+
+        self._task.start(lambda _emit: work(reporter), finished=on_finished,
+                         failed=on_failed, cancelled=on_cancelled)
 
     def _busy(self):
         return self._task is not None and self._task.active
