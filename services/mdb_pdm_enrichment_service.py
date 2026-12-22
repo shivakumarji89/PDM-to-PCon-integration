@@ -245,15 +245,36 @@ class MdbPdmEnrichmentService(BaseService):
             recon.message = "PDM holds none of the MDB's articles; no PDM snapshot was built."
             return EnrichmentOutcome(recon)
 
-        # 3. Products to load (existing registry / search; nothing invented).
-        self._advance(reporter, "Locating PDM products...")
-        products, missing = self._resolve_products(pdm, wanted_pids, item_info)
+        # 3. Resolve candidate Product IDs once, then select the highest
+        # lead-time product independently for each MDB base article.
+        self._advance(reporter, "Selecting highest-lead-time PDM products...")
+        candidate_ids = sorted({p for a in recon.articles.values() for p in a.product_ids})
+        products_by_id, missing = self._resolve_products(pdm, candidate_ids, item_info)
+        selected_ids: set[str] = set()
+        for article in recon.articles.values():
+            candidates = [
+                products_by_id[pid] for pid in article.product_ids
+                if pid in products_by_id
+            ]
+            if not candidates:
+                continue
+            selected = max(
+                candidates,
+                key=lambda p: self._lead_time_rank(getattr(p, "lead_time", 0))
+            )
+            article.selected_product_id = str(selected.id)
+            selected_ids.add(str(selected.id))
+            article.reason += (
+                f"; selected ProductId {selected.id} "
+                f"({getattr(selected, 'lead_time', 0)} lead-time)"
+            )
+        products = [products_by_id[pid] for pid in sorted(selected_ids)]
+        recon.product_ids = sorted(selected_ids)
         if missing:
-            failed = {c for c, a in recon.articles.items() if set(a.product_ids) & set(missing)}
-            for c in failed:
-                a = recon.articles[c]
-                a.status = FETCH_FAILED
-                a.reason = f"PDM product(s) {sorted(set(a.product_ids) & set(missing))} could not be loaded"
+            for article in recon.articles.values():
+                if article.product_ids and not any(pid in products_by_id for pid in article.product_ids):
+                    article.status = FETCH_FAILED
+                    article.reason = f"None of the PDM products {article.product_ids} could be loaded"
         if not products:
             return EnrichmentOutcome(self._fail(
                 recon, STATE_FAILED, "No PDM product could be located for the MDB articles.",
@@ -310,82 +331,48 @@ class MdbPdmEnrichmentService(BaseService):
         recon.message = recon.status_line()
         return EnrichmentOutcome(recon, snapshot, products)
 
-    def _resolve_products(self, pdm, product_ids, item_info) -> tuple[list[Product], list[str]]:
-        """Resolve product metadata, allowing delayed PDM catalogue reads to settle.
-
-        The prefix query can discover an Item/ProductId before the product
-        registry/search query can return its catalogue metadata. Retry only the
-        unresolved IDs, with a bounded wait, so transient PDM latency is not
-        immediately reported as a permanent article retrieval failure.
-        """
+    def _resolve_products(self, pdm, product_ids, item_info) -> tuple[dict[str, Product], list[str]]:
+        """Bulk-resolve candidate IDs; never wait/retry the same product searches."""
         wanted = list(dict.fromkeys(str(pid) for pid in product_ids if pid))
-        found: dict[str, Product] = {}
-        try:
-            for p in pdm.get_cached_products():
-                if str(p.id) in wanted:
-                    found[str(p.id)] = p
-        except OperationCancelled:
-            raise
-        except Exception:  # noqa: BLE001 - fall back to per-product search
-            found = {}
+        if not wanted:
+            return {}, []
+        bulk_lookup = getattr(pdm, "get_products_by_ids_highest_lead_time", None)
+        if bulk_lookup is None:
+            # Compatibility for lightweight test doubles; production PDMService
+            # always takes the one-query bulk path.
+            rows = []
+            for pid in wanted:
+                for item_code, item_row in item_info.items():
+                    if str(getattr(item_row, "ProductId", "") or "") != pid:
+                        continue
+                    try:
+                        rows.extend(pdm.search_products_by_article(item_code, limit=50))
+                    except OperationCancelled:
+                        raise
+                    except Exception:  # noqa: BLE001
+                        pass
+            products = rows
+        else:
+            products = bulk_lookup(wanted)
 
-        # ProductCode on an item row is not always a reliable way to find
-        # its owning Product record. The item/article code itself is the
-        # authoritative relationship already established by the prefix query.
-        # Keep every item code per ProductId (not just the last row encountered).
-        item_codes_of: dict[str, list[str]] = {}
-        product_codes_of: dict[str, set[str]] = {}
-        for item_code, row in item_info.items():
-            pid = str(getattr(row, "ProductId", "") or "").strip()
-            if not pid:
+        best: dict[str, Product] = {}
+        for product in products:
+            pid = str(getattr(product, "id", "") or "")
+            if not pid or pid not in wanted:
                 continue
-            item_codes_of.setdefault(pid, []).append(str(item_code).strip())
-            product_code = str(getattr(row, "ProductCode", "") or "").strip()
-            if product_code:
-                product_codes_of.setdefault(pid, set()).add(product_code)
+            current = best.get(pid)
+            if current is None or self._lead_time_rank(getattr(product, "lead_time", 0)) > self._lead_time_rank(getattr(current, "lead_time", 0)):
+                best[pid] = product
+        return best, [pid for pid in wanted if pid not in best]
 
-        for attempt in range(_PRODUCT_LOOKUP_ATTEMPTS):
-            unresolved = [pid for pid in wanted if pid not in found]
-            if not unresolved:
-                break
-            if attempt:
-                time.sleep(_PRODUCT_LOOKUP_RETRY_DELAY_SECONDS)
-            for pid in unresolved:
-                # First try the owning product code, preserving the existing path.
-                for code in sorted(product_codes_of.get(pid, set())):
-                    try:
-                        matches = pdm.search_products_by_code(code, limit=50)
-                        match = next((p for p in matches if str(p.id) == pid), None)
-                        if match is not None:
-                            found[pid] = match
-                            break
-                    except OperationCancelled:
-                        raise
-                    except Exception:  # noqa: BLE001 - continue with article lookup/retry
-                        continue
-                if pid in found:
-                    continue
-
-                # Fallback to the exact item/article codes returned by the
-                # PDM prefix query. This resolves products even when their
-                # ProductCode search token is absent, stale, or non-unique.
-                search_by_article = getattr(pdm, "search_products_by_article", None)
-                if search_by_article is None:
-                    continue
-                for item_code in item_codes_of.get(pid, []):
-                    try:
-                        matches = search_by_article(item_code, limit=50)
-                        match = next((p for p in matches if str(p.id) == pid), None)
-                        if match is not None:
-                            found[pid] = match
-                            break
-                    except OperationCancelled:
-                        raise
-                    except Exception:  # noqa: BLE001 - retry transient PDM read failures
-                        continue
-
-        products = [found[pid] for pid in wanted if pid in found]
-        return products, [pid for pid in wanted if pid not in found]
+    @staticmethod
+    def _lead_time_rank(value: object) -> float:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            import re
+            match = re.search(r"\\d+(?:\\.\\d+)?", str(value or ""))
+            return float(match.group(0)) if match else 0.0
 
     # -- publish (GUI thread) --------------------------------------------------
     def publish(self, outcome: EnrichmentOutcome) -> bool:
