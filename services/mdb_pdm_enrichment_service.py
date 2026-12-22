@@ -365,6 +365,7 @@ class MdbPdmEnrichmentService(BaseService):
                         raise
                     except Exception:  # noqa: BLE001
                         pass
+            products = rows
         else:
             products = bulk_lookup(wanted)
 
