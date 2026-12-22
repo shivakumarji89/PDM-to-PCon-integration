@@ -117,89 +117,44 @@ def _build(ctx, mdb, **kw):
 
 
 
-def test_product_resolution_retries_delayed_pdm_search_results(monkeypatch):
-    import services.mdb_pdm_enrichment_service as enrichment
-
-    monkeypatch.setattr(enrichment.time, "sleep", lambda _seconds: None)
-    product = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="1")
+def test_product_resolution_uses_one_bulk_lookup_and_highest_lead_time():
+    low = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="2", lead_time=80)
+    high = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="1", lead_time=120)
     calls = []
 
-    class DelayedPdm:
-        def get_cached_products(self):
-            return []
-
-        def search_products_by_code(self, code, limit=50):
-            calls.append((code, limit))
-            return [product] if len(calls) == 3 else []
+    class BulkPdm:
+        def get_products_by_ids_highest_lead_time(self, product_ids):
+            calls.append(list(product_ids))
+            return [low, high]
 
     service = MdbPdmEnrichmentService(SimpleNamespace())
     resolved, missing = service._resolve_products(
-        DelayedPdm(),
-        ["53868"],
+        BulkPdm(), ["53868"],
         {"AER1B23AF": SimpleNamespace(ProductId="53868", ProductCode="AER1B23")},
     )
 
-    assert resolved == [product]
+    assert resolved["53868"] is high
     assert missing == []
-    assert len(calls) == 3
+    assert calls == [["53868"]]
 
 
-
-def test_product_resolution_falls_back_to_exact_pdm_item_code(monkeypatch):
-    import services.mdb_pdm_enrichment_service as enrichment
-
-    monkeypatch.setattr(enrichment.time, "sleep", lambda _seconds: None)
-    product = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="1")
-    article_calls = []
-
-    class ArticleLookupPdm:
-        def get_cached_products(self):
-            return []
-
-        def search_products_by_code(self, code, limit=50):
-            return []
-
-        def search_products_by_article(self, article, limit=50):
-            article_calls.append(article)
-            return [product] if article == "AER1B23AF" else []
-
-    service = MdbPdmEnrichmentService(SimpleNamespace())
-    resolved, missing = service._resolve_products(
-        ArticleLookupPdm(),
-        ["53868"],
-        {"AER1B23AF": SimpleNamespace(ProductId="53868", ProductCode="")},
-    )
-
-    assert resolved == [product]
-    assert missing == []
-    assert article_calls == ["AER1B23AF"]
-
-
-
-def test_product_resolution_marks_missing_only_after_all_retries(monkeypatch):
-    import services.mdb_pdm_enrichment_service as enrichment
-
-    monkeypatch.setattr(enrichment.time, "sleep", lambda _seconds: None)
+def test_product_resolution_does_not_retry_or_sleep_for_missing_ids():
     calls = []
 
     class MissingPdm:
-        def get_cached_products(self):
-            return []
-
-        def search_products_by_code(self, code, limit=50):
-            calls.append(code)
+        def get_products_by_ids_highest_lead_time(self, product_ids):
+            calls.append(list(product_ids))
             return []
 
     service = MdbPdmEnrichmentService(SimpleNamespace())
     resolved, missing = service._resolve_products(
-        MissingPdm(),
-        ["57568"],
+        MissingPdm(), ["57568"],
         {"AER1B23AF": SimpleNamespace(ProductId="57568", ProductCode="AER1B23")},
     )
 
-    assert resolved == []
+    assert resolved == {}
     assert missing == ["57568"]
-    assert len(calls) == enrichment._PRODUCT_LOOKUP_ATTEMPTS
+    assert calls == [["57568"]]
 
 
 def test_article_statuses_and_counts(monkeypatch):
