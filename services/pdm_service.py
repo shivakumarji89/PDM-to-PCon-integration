@@ -416,17 +416,15 @@ class PDMService(BaseService):
     def get_products_by_ids_highest_lead_time(
         self, product_ids: list[str]
     ) -> list[Product]:
-        """Resolve IDs in one query and retain each ID's highest-lead-time catalogue."""
+        """Return every active catalogue placement for the requested Product IDs.
+
+        Catalogue selection must happen per MDB base article, because a single
+        ProductId may occur in multiple catalogues and another ProductId in the
+        same article family may have a different set of placements.
+        """
         candidates = self._map_search_rows(
             self.repository.fetch_products_by_ids_with_lead_time(product_ids)
         )
-        best: dict[str, Product] = {}
-        for product in candidates:
-            if not product.id:
-                continue
-            current = best.get(product.id)
-            if current is None or self._lead_time_rank(product.lead_time) > self._lead_time_rank(current.lead_time):
-                best[product.id] = product
         self._connected = True
         return list(best.values())
 
