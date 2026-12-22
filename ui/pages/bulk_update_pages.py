@@ -137,8 +137,12 @@ class _BulkPage(BasePage):
             finally:
                 restore()
 
-        self._task.start(lambda _emit: work(reporter), finished=on_finished,
-                         failed=on_failed, cancelled=on_cancelled)
+        try:
+            self._task.start(lambda _emit: work(reporter), finished=on_finished,
+                             failed=on_failed, cancelled=on_cancelled)
+        except Exception:
+            restore()
+            raise
 
     def _busy(self):
         return self._task is not None and self._task.active
