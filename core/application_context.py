@@ -281,9 +281,17 @@ class ApplicationContext:
         self._mdb_pdm_snapshot = published_snapshot
 
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
-        """Store imported MDB state without replacing the PDM source."""
+        """Store imported MDB state and invalidate PDM data enriched for an older MDB.
+
+        A PDM snapshot published by MDB enrichment belongs to that exact MDB
+        inventory. Keeping it after a different MDB is opened makes the PDM
+        source tab show stale articles. Independently loaded PDM snapshots are
+        not discarded; only the snapshot tracked as the previous MDB
+        enrichment result is invalidated here.
+        """
         if snapshot is not self._mdb_import_snapshot:
             self._mdb_pdm_reconciliation = None  # describes the previous MDB
+            self._mdb_pdm_snapshot = None
         self._mdb_import_snapshot = snapshot
         if self._snapshot_source == "mdb_import":
             if snapshot is None:

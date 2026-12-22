@@ -16,6 +16,7 @@ UNRESOLVED = "unresolved"
 
 SOURCE_NOTES = "pdm_notes"
 SOURCE_FALLBACK = "legacy_master_item_fallback"
+SOURCE_MDB_PREFIX = "mdb_article_prefix"
 SOURCE_UNRESOLVED = "unresolved"
 
 REASON_NOT_IN_PDM = "item not found in PDM"
@@ -78,6 +79,7 @@ class ArticleIdentity:
 def resolve_article_identity(
     full_item: str, notes_by_item: Mapping[str, str | None], stored_base: str = "",
     fallback_by_item: Mapping[str, int | None] | None = None,
+    mdb_prefix_by_item: Mapping[str, int | None] | None = None,
 ) -> ArticleIdentity:
     """Split one full PDM item into base article + variant condition from its Notes.
 
@@ -96,6 +98,15 @@ def resolve_article_identity(
         ident.source = SOURCE_FALLBACK
         ident.reason = f"fallback used: {why}" + (
             f"; {NOTE_PREFIX_TOO_LONG}" if fb >= len(full_item) else "")
+        return ident
+    # The item was selected by an exact starts-with match against a known MDB
+    # base article. That source provides an evidence-backed prefix length.
+    mdb_prefix = (mdb_prefix_by_item or {}).get(full_item)
+    if mdb_prefix is not None and mdb_prefix > 0:
+        why = ident.reason
+        _apply_length(ident, full_item, mdb_prefix)
+        ident.source = SOURCE_MDB_PREFIX
+        ident.reason = f"MDB article prefix used: {why}"
         return ident
     ident.source = SOURCE_UNRESOLVED
     if fallback_by_item is not None and full_item in notes_by_item:

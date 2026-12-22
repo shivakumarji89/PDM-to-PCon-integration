@@ -128,6 +128,7 @@ class MDBService(BaseService):
             proc = subprocess.run(
                 [_PS32, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _PROBE_SCRIPT],
                 capture_output=True, text=True, timeout=_PROBE_TIMEOUT_SECONDS,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
         except (OSError, subprocess.SubprocessError) as error:
             return False, f"Provider probe could not run: {error}"
@@ -202,6 +203,7 @@ class MDBService(BaseService):
                         "-OutputPath", str(out_path),
                     ],
                     capture_output=True, text=True, timeout=timeout,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                 )
             except subprocess.TimeoutExpired:
                 return MDBBatchResult(

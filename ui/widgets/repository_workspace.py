@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QTreeWidget,
@@ -173,6 +174,22 @@ class RepositoryWorkspace(QWidget):
         self._pdm_report_btn.setEnabled(False)
         self._pdm_report_btn.clicked.connect(self.show_pdm_report)
         buttons.addWidget(self._pdm_report_btn)
+
+        # These are compact action buttons, not equal-width toolbar segments.
+        # The shared stylesheet can give QPushButton a broad minimum width;
+        # pin each button to its style-aware size hint so its width follows
+        # its label while retaining normal platform padding and height.
+        for button in (
+            self._open_repository_btn,
+            self._clear_repository_btn,
+            self._refresh_pdm_btn,
+            self._pdm_report_btn,
+        ):
+            button.ensurePolished()
+            button.setMinimumWidth(0)
+            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            button.setFixedWidth(button.sizeHint().width())
+
         repository_layout.addLayout(buttons)
         if not self._embedded:
             layout.addWidget(repository_section)
@@ -454,6 +471,11 @@ class RepositoryWorkspace(QWidget):
         repository, _data, snapshot, total_rows = payload
         repository["is_template"] = self._selected_is_template
         self._context.register_maintenance_repository_info(repository)
+        # Opening a different MDB starts a new paired workspace. Clear the
+        # previous PDM source here (rather than in ApplicationContext's generic
+        # snapshot registration, which is also used when restoring saved projects).
+        if self._context.pdm_snapshot is not None:
+            self._context.register_pdm_snapshot(None)
         self._context.register_mdb_import_snapshot(snapshot)
         if self._context.snapshot_source == "pdm" and self._context.pdm_snapshot is not None:
             from services.maintenance_alignment_service import MaintenanceAlignmentService
@@ -488,8 +510,13 @@ class RepositoryWorkspace(QWidget):
         return getattr(self.window(), "_active_module", None)
 
     def _auto_populate_pdm(self) -> bool:
-        """Maintenance (and the module-less home launcher) own the MDB/PDM source tabs."""
-        return self._active_module() in (None, WorkbenchModule.MAINTENANCE)
+        """Populate PDM for every module that opens an MDB workspace.
+
+        The PDM and MDB source tabs must describe the same currently opened
+        workspace. Module-specific scope preparation remains in ``refresh_pdm``;
+        the retrieval/publishing lifecycle itself is shared.
+        """
+        return True
 
     def _set_pdm_status(self, text: str) -> None:
         self._repository_status.setText(text)
@@ -602,7 +629,61 @@ class RepositoryWorkspace(QWidget):
         if recon is None:
             return
         from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
-        MdbPdmReconciliationDialog(recon, self).exec()
+        MdbPdmReconciliationDialog(recon, self, recover=self.recover_pdm_article).exec()
+
+    def recover_pdm_article(self, code: str, dialog) -> None:
+        """PDM Report -> Load from PDM: retrieve ONE failed article and merge it.
+
+        Only this article is read from PDM; the PDM snapshot and the other articles are
+        kept. Progress and any error are shown in the report dialog; a failed article can
+        simply be retried.
+        """
+        context = self._context
+        recon, mdb = context.mdb_pdm_reconciliation, context.mdb_import_snapshot
+        if recon is None or mdb is None:
+            dialog.recovery_finished(False, "No MDB workspace is loaded.")
+            return
+        if self._pdm_run is not None and self._pdm_run.active:
+            dialog.recovery_finished(False, "A PDM retrieval is already running.")
+            return
+        service = context.mdb_pdm_enrichment_service
+        token = self._pdm_token
+        name = (context.maintenance_repository_info or {}).get("name", "") or Path(
+            self._repository_path_value).name
+        maintenance = self._active_module() == WorkbenchModule.MAINTENANCE
+        run = ReportedTask(self)
+        self._pdm_run = run
+        reporter = run.reporter
+        dialog.bind_progress(reporter)
+        reporter.begin(14, title="Load from PDM", subject=code)
+        reporter.log("info", f"Loading {code} from PDM")
+
+        def work(emit):
+            return service.recover_article(
+                recon, code, mdb, reporter=reporter, family_name=name,
+                maintenance_scope=maintenance)
+
+        def done(outcome) -> None:
+            stale = token != self._pdm_token or recon is not context.mdb_pdm_reconciliation
+            if not stale:
+                published = service.publish_recovery(outcome)
+                self._set_pdm_status(recon.status_line())
+                reporter.log("success" if outcome.ok else "warning", outcome.message)
+                self._pdm_report_btn.setEnabled(bool(recon.articles))
+                self.pdm_retrieval_finished.emit(recon)
+                if published:
+                    self.pdm_populated.emit(outcome.snapshot)
+            if shiboken6.isValid(dialog):
+                dialog.recovery_finished(
+                    outcome.ok and not stale,
+                    "The MDB workspace changed; the result was discarded." if stale
+                    else outcome.message)
+
+        def failed(message: str) -> None:
+            if shiboken6.isValid(dialog):
+                dialog.recovery_finished(False, f"{code}: PDM retrieval failed: {message}")
+
+        run.start(work, finished=done, failed=failed, cancelled=failed)
 
     def clear_repository(self) -> None:
         self._pdm_token += 1  # drop a retrieval still running for the cleared MDB

@@ -302,3 +302,37 @@ def test_development_engine_unaffected_by_loaded_mdb():
     # Development keeps PDM's own prefix; the released MDB is never applied.
     assert pdm.base_length_overrides == {}
     assert {s.base_length for s in pdm.article_sets} == {3}
+
+
+def test_replacing_mdb_invalidates_previous_enrichment_tracking_without_changing_generic_pdm_ownership():
+    context = ApplicationContext()
+    first_mdb = _mdb("AER1A11")
+    enriched_pdm = _pdm()
+    context.register_mdb_import_snapshot(first_mdb)
+    context.register_pdm_snapshot(enriched_pdm)
+    context.register_mdb_pdm_reconciliation(
+        object(), published_snapshot=enriched_pdm
+    )
+
+    second_mdb = _mdb("AER2B22")
+    context.register_mdb_import_snapshot(second_mdb)
+
+    assert context.mdb_import_snapshot is second_mdb
+    assert context.pdm_snapshot is enriched_pdm
+    assert context.mdb_pdm_snapshot is None
+    assert context.mdb_pdm_reconciliation is None
+
+
+def test_new_workspace_can_clear_pdm_without_coupling_project_restore_to_mdb_registration():
+    context = ApplicationContext()
+    old_pdm = _pdm()
+    context.register_pdm_snapshot(old_pdm)
+    context.register_mdb_import_snapshot(_mdb("AER1A11"))
+
+    # RepositoryWorkspace performs this explicit reset when the user opens
+    # another MDB; project restoration continues to register snapshots independently.
+    context.register_pdm_snapshot(None)
+    context.register_mdb_import_snapshot(_mdb("AER2B22"))
+
+    assert context.pdm_snapshot is None
+    assert context.active_snapshot is None

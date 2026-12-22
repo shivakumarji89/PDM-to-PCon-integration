@@ -453,7 +453,17 @@ class PDMRepository(BaseRepository):
         pyodbc = self._driver()
         connection_string = self.context.config.pdm_connection_string()
         try:
-            return pyodbc.connect(connection_string)
+            # PDM family enrichment performs several large, set-based reads.
+            # Use a longer login/query window so slower catalogue servers are
+            # not treated as failed after the driver's short defaults.
+            connection = pyodbc.connect(connection_string, timeout=30)
+            try:
+                connection.timeout = 180
+            except (AttributeError, TypeError):
+                # Lightweight test doubles and alternate ODBC drivers may not
+                # expose a mutable query-timeout property.
+                pass
+            return connection
         except pyodbc.Error as error:
             raise PDMConnectionError(
                 f"Could not connect to PDM database "
@@ -592,6 +602,84 @@ class PDMRepository(BaseRepository):
     def _chunked(ids: Sequence[Any], size: int):
         for start in range(0, len(ids), size):
             yield ids[start:start + size]
+
+    def fetch_products_by_ids_with_lead_time(
+        self, product_ids: Sequence[Any], connection: Any = None
+    ) -> list[Any]:
+        """Return active catalogue placements for requested products in one query."""
+        ids = [str(pid).strip() for pid in product_ids if pid is not None and str(pid).strip()]
+        rows: list[Any] = []
+        for chunk in self._chunked(ids, self._IN_CHUNK):
+            ph = self._placeholders(len(chunk))
+            query = (
+                "WITH ItemCatalogues AS ("
+                " SELECT ItemId, CatalogueId, 1 AS Released FROM CatalogueItems"
+                " UNION ALL"
+                " SELECT ItemId, CatalogueId, 0 AS Released FROM CatalogueItemsUnreleased"
+                ") "
+                "SELECT DISTINCT p.ProductId, p.Name AS ProductName, "
+                "p.Product AS ProductCode, p.Status AS ProductStatus, "
+                "p.ProductRangeId, pr.Name AS ProductRangeName, "
+                "c.CatalogueId, c.Name AS CatalogueName, c.LeadTime, "
+                "cpc.Name AS ProductCategoryName "
+                "FROM Product p "
+                "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
+                "INNER JOIN Item i ON i.ProductId = p.ProductId "
+                "INNER JOIN ItemCatalogues ic ON ic.ItemId = i.ItemId "
+                "INNER JOIN Catalogue c ON c.CatalogueId = ic.CatalogueId "
+                "INNER JOIN Site st ON st.SiteId = c.PrimarySiteId "
+                "INNER JOIN CatalogueProductCategories cpc "
+                " ON cpc.CatalogueId = c.CatalogueId "
+                " AND cpc.ProductCategoryId = pr.ProductCategoryId "
+                f"WHERE p.ProductId IN ({ph}) AND p.Status <> 2 AND c.Status <> 2 "
+                "AND st.Site = ? AND ((ic.Released = 1 AND i.Status = 1) "
+                "OR (ic.Released = 0 AND i.Status < 2))"
+            )
+            rows.extend(self._execute(
+                query, tuple(chunk) + (self.context.config.catalogue_region,),
+                connection=connection
+            ))
+        return rows
+
+    def fetch_catalogue_item_coverage(
+        self, product_ids: Sequence[Any], connection: Any = None
+    ) -> list[Any]:
+        """``(ItemId, CatalogueId)`` for the products' items, per active catalogue.
+
+        Same catalogue / region / status filters as
+        :meth:`fetch_products_by_ids_with_lead_time`, but at ITEM level: a catalogue
+        may hold only some of a product's items, so a catalogue is a valid home for
+        an article only if it lists that article's items. Read-only.
+        """
+        ids = [str(pid).strip() for pid in product_ids if pid is not None and str(pid).strip()]
+        rows: list[Any] = []
+        for chunk in self._chunked(ids, self._IN_CHUNK):
+            ph = self._placeholders(len(chunk))
+            query = (
+                "WITH ItemCatalogues AS ("
+                " SELECT ItemId, CatalogueId, 1 AS Released FROM CatalogueItems"
+                " UNION ALL"
+                " SELECT ItemId, CatalogueId, 0 AS Released FROM CatalogueItemsUnreleased"
+                ") "
+                "SELECT DISTINCT i.ItemId, c.CatalogueId "
+                "FROM Item i "
+                "INNER JOIN Product p ON p.ProductId = i.ProductId "
+                "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "
+                "INNER JOIN ItemCatalogues ic ON ic.ItemId = i.ItemId "
+                "INNER JOIN Catalogue c ON c.CatalogueId = ic.CatalogueId "
+                "INNER JOIN Site st ON st.SiteId = c.PrimarySiteId "
+                "INNER JOIN CatalogueProductCategories cpc "
+                " ON cpc.CatalogueId = c.CatalogueId "
+                " AND cpc.ProductCategoryId = pr.ProductCategoryId "
+                f"WHERE p.ProductId IN ({ph}) AND p.Status <> 2 AND c.Status <> 2 "
+                "AND st.Site = ? AND ((ic.Released = 1 AND i.Status = 1) "
+                "OR (ic.Released = 0 AND i.Status < 2))"
+            )
+            rows.extend(self._execute(
+                query, tuple(chunk) + (self.context.config.catalogue_region,),
+                connection=connection
+            ))
+        return rows
 
     def fetch_products_info(
         self, product_ids: Sequence[Any], connection: Any = None
@@ -1187,8 +1275,8 @@ class PDMRepository(BaseRepository):
             chunk = vals[start:start + self._PREFIX_CHUNK]
             where = " OR ".join("i.Item LIKE ?" for _ in chunk)
             query = (
-                "SELECT i.ProductId, p.Product AS ProductCode, i.ItemId, i.Item, "
-                "i.Status, i.Notes, pr.ProductCategoryId "
+                "SELECT i.ProductId, p.Product AS ProductCode, p.Status AS ProductStatus, "
+                "i.ItemId, i.Item, i.Status, i.Notes, pr.ProductCategoryId "
                 "FROM Item i WITH (NOLOCK) "
                 "INNER JOIN Product p ON i.ProductId = p.ProductId "
                 "INNER JOIN ProductRange pr ON p.ProductRangeId = pr.ProductRangeId "

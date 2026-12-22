@@ -682,7 +682,20 @@ class ProductPage(BasePage):
         )
         mdb_product = mdb_snapshot.product if mdb_snapshot is not None else None
 
-        if pdm_product is None and mdb_product is None:
+        # An imported MDB can contain manufacturer/program/material identity
+        # even when it has no single Product root (for example, an article-only
+        # MDB). Do not hide those mapped fields merely because snapshot.product
+        # is None; they remain the primary source ahead of any PDM fallback.
+        has_mdb_identity = mdb_snapshot is not None and any(
+            self._has_context_value(getattr(mdb_snapshot, field, ""))
+            for field in (
+                "generation_program_label",
+                "export_manufacturer_override",
+                "material_manufacturer_code",
+                "material_package_code",
+            )
+        )
+        if pdm_product is None and mdb_product is None and not has_mdb_identity:
             self._loaded_product = None
             self._product_context_empty.show()
             self._product_context_form.hide()

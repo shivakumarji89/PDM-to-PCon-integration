@@ -68,6 +68,17 @@ class FakeRepo:
         return [SimpleNamespace(ProductCategoryId=i, Notes=MASTER[int(i)])
                 for i in ids if int(i) in MASTER]
 
+    def fetch_products_by_ids_with_lead_time(self, pids, connection=None):
+        return [
+            SimpleNamespace(
+                ProductId=int(pid), ProductName=f"Product {pid}", ProductCode=f"P{pid}",
+                ProductCategoryName="Category", CatalogueName="120-day catalogue",
+                CatalogueId="120", ProductRangeId="1", ProductRangeName="R",
+                LeadTime=120,
+            )
+            for pid in pids
+        ]
+
     def fetch_products_items(self, pids, connection=None):
         if self.fail_snapshot:
             raise RuntimeError("connection dropped")
@@ -116,6 +127,68 @@ def _build(ctx, mdb, **kw):
     return ctx.mdb_pdm_enrichment_service.build(mdb, family_name="Series", **kw)
 
 
+
+def test_product_resolution_uses_one_bulk_lookup_and_highest_lead_time():
+    low = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="2", lead_time=80)
+    high = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="1", lead_time=120)
+    calls = []
+
+    class BulkPdm:
+        def get_products_by_ids_highest_lead_time(self, product_ids):
+            calls.append(list(product_ids))
+            return [low, high]
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        BulkPdm(), ["53868"],
+        {"AER1B23AF": SimpleNamespace(ProductId="53868", ProductCode="AER1B23")},
+    )
+
+    assert resolved["53868"] == [low, high]
+    assert missing == []
+    assert calls == [["53868"]]
+
+
+def test_product_resolution_does_not_retry_or_sleep_for_missing_ids():
+    calls = []
+
+    class MissingPdm:
+        def get_products_by_ids_highest_lead_time(self, product_ids):
+            calls.append(list(product_ids))
+            return []
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        MissingPdm(), ["57568"],
+        {"AER1B23AF": SimpleNamespace(ProductId="57568", ProductCode="AER1B23")},
+    )
+
+    assert resolved == {}
+    assert missing == ["57568"]
+    assert calls == [["57568"]]
+
+
+def test_product_resolution_preserves_all_catalogue_placements_for_article_level_choice():
+    low_a = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="A", lead_time=120)
+    high_b = Product(id="57568", code="AER1B23", name="Aeron Chair", catalogue_id="B", lead_time=150)
+    high_a = Product(id="57568", code="AER1B23", name="Aeron Chair", catalogue_id="A", lead_time=120)
+
+    class BulkPdm:
+        def get_products_by_ids_highest_lead_time(self, product_ids):
+            return [low_a, high_b, high_a]
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        BulkPdm(), ["53868", "57568"], {}
+    )
+
+    # Both placements for 57568 must survive resolution; article-level
+    # selection, not per-ID resolution, decides which catalogue wins.
+    assert resolved["53868"] == [low_a]
+    assert resolved["57568"] == [high_b, high_a]
+    assert missing == []
+
+
 def test_article_statuses_and_counts(monkeypatch):
     ctx = _ctx(monkeypatch)
     mdb = _mdb(CODES)
@@ -127,8 +200,9 @@ def test_article_statuses_and_counts(monkeypatch):
         assert arts[code].status == MATCHED, (code, arts[code].reason)
         assert arts[code].via_master_fallback == 1 and arts[code].via_notes == 0
     assert arts["CONFL1"].status == MATCHED
-    assert arts["NOFALL"].status == IDENTITY_UNRESOLVED        # neither Notes nor master usable
-    assert "no valid category master-item fallback" in arts["NOFALL"].reason
+    assert arts["NOFALL"].status == MATCHED                      # exact MDB prefix is authoritative
+    assert arts["NOFALL"].via_mdb_prefix == 1
+    assert "MDB article prefix used" in arts["NOFALL"].reason
     assert arts["LEN7XX"].status == BASE_LENGTH_MISMATCH       # PDM 7 vs MDB 6, not overwritten
     assert arts["LEN7XX"].pdm_base_lengths == [7] and arts["LEN7XX"].mdb_base_length == 6
     assert arts["ABSENT"].status == MISSING_IN_PDM
@@ -137,7 +211,8 @@ def test_article_statuses_and_counts(monkeypatch):
     assert s["pdm_articles_missing"] == 1 and s["full_pdm_items"] == 8
     assert s["items_via_pdm_notes"] == 4                       # VALID1 x2, CONFL1, LEN7XX
     assert s["items_via_master_fallback"] == 3
-    assert s["items_unresolved"] == 1 and s["base_length_mismatches"] == 1
+    assert s["items_via_mdb_prefix"] == 1
+    assert s["items_unresolved"] == 0 and s["base_length_mismatches"] == 1
     assert out.reconciliation.state == STATE_COMPLETE
     assert {a.status for a in arts.values()} <= {
         MATCHED, BASE_LENGTH_MISMATCH, MISSING_IN_PDM, IDENTITY_UNRESOLVED}
@@ -184,18 +259,19 @@ def test_snapshot_is_the_normal_pdm_snapshot_and_is_published(monkeypatch):
     assert ctx.mdb_pdm_reconciliation is out.reconciliation
 
 
-def test_partial_retrieval_is_not_published_as_a_pdm_snapshot(monkeypatch):
-    ctx = _ctx(monkeypatch)
-    monkeypatch.setattr(ctx.pdm_service, "get_cached_products", lambda *a, **k: [
-        Product(id="10", code="P10", name="Ten", catalogue_id="1")])
-    monkeypatch.setattr(ctx.pdm_service, "search_products_by_code", lambda *a, **k: [])
-    out = _build(ctx, _mdb(CODES))
+def test_partial_retrieval_publishes_what_was_retrieved(monkeypatch):
+    repo = RecoveryRepo()
+    repo.unavailable = {"20"}                                  # NOFALL's items do not load
+    ctx = _ctx(monkeypatch, repo)
+    mdb = _mdb(["VALID1", "NOFALL"])
+    ctx.register_mdb_import_snapshot(mdb)
+    out = _build(ctx, mdb)
     rec = out.reconciliation
     assert rec.state == STATE_PARTIAL and rec.summary["failed_or_incomplete"] == 1
-    assert rec.articles["NOFALL"].status == FETCH_FAILED       # its product (20) was unavailable
-    assert out.snapshot is None and not out.publishable
-    assert ctx.mdb_pdm_enrichment_service.publish(out) is False
-    assert ctx.pdm_snapshot is None and ctx.mdb_pdm_snapshot is None
+    assert rec.articles["NOFALL"].status == FETCH_FAILED
+    assert out.publishable and ctx.mdb_pdm_enrichment_service.publish(out) is True
+    assert {"VALID1AF", "VALID1AW"} <= {a.code for a in ctx.pdm_snapshot.articles}
+    assert ctx.mdb_pdm_snapshot is out.snapshot and rec.published
     assert ctx.mdb_pdm_reconciliation is rec and "INCOMPLETE" in rec.status_line()
 
 
@@ -440,3 +516,318 @@ def test_opening_another_mdb_mid_retrieval_retrieves_for_the_new_mdb(monkeypatch
     assert _wait(qapp, populated)
     assert built[-1] is second and built.count(second) == 1
     assert ctx.pdm_snapshot is populated[0] and {a.code for a in ctx.pdm_snapshot.articles} >= {"MISSN1AF"}
+
+
+# -- manual recovery of one failed article (PDM Report -> Load from PDM) ---------------
+class RecoveryRepo(FakeRepo):
+    """Product 20's items can fail to load (placement is fine), then be restored."""
+
+    def __init__(self):
+        super().__init__()
+        self.unavailable: set[str] = set()
+        self.prefix_queries: list[list[str]] = []
+        self.item_loads: list[list[str]] = []
+
+    def fetch_items_by_code_prefixes(self, prefixes, connection=None):
+        self.prefix_queries.append(list(prefixes))
+        return super().fetch_items_by_code_prefixes(prefixes, connection)
+
+    def fetch_products_items(self, pids, connection=None):
+        self.item_loads.append([str(p) for p in pids])
+        return super().fetch_products_items(
+            [p for p in pids if str(p) not in self.unavailable], connection)
+
+
+def _partial(monkeypatch):
+    """A built run where NOFALL (product 20) failed and VALID1 (product 10) loaded."""
+    repo = RecoveryRepo()
+    repo.unavailable = {"20"}
+    ctx = _ctx(monkeypatch, repo)
+    mdb = _mdb(["VALID1", "NOFALL"])
+    out = _build(ctx, mdb)
+    return ctx, repo, mdb, out.reconciliation
+
+
+def _recover(ctx, recon, mdb, code="NOFALL"):
+    return ctx.mdb_pdm_enrichment_service.recover_article(
+        recon, code, mdb, family_name="Series")
+
+
+def test_manual_recovery_retrieves_only_the_failed_article(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    assert recon.state == STATE_PARTIAL
+    assert recon.articles["NOFALL"].status == FETCH_FAILED
+    assert recon.articles["NOFALL"].retrieved_items == 0
+    assert recon.working_snapshot is not None                 # kept for per-article recovery
+    assert ctx.pdm_snapshot is None
+    repo.unavailable.clear()
+    repo.prefix_queries.clear()
+    repo.item_loads.clear()
+
+    outcome = _recover(ctx, recon, mdb)
+
+    assert outcome.ok, outcome.message
+    assert repo.prefix_queries == [["NOFALL"]]                # one article, not the whole MDB
+    assert repo.item_loads[-1] == ["20"]                      # only its product is read
+    art = recon.articles["NOFALL"]
+    assert art.status == MATCHED and art.retrieved_items == len(art.items) == 1
+    assert "NOFALL1AF" in {a.code for a in outcome.snapshot.articles}
+    assert outcome.snapshot.article_prefix_length             # builder output came along
+    assert outcome.snapshot.engineering.families[0].members   # engineering initialised
+
+
+def test_recovered_records_merge_without_losing_loaded_articles(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    before = recon.working_snapshot
+    loaded = {a.code: a for a in before.articles}
+    prefix_ids = dict(before.article_prefix_length)
+    assert "VALID1AF" in loaded and "NOFALL1AF" not in loaded
+    repo.unavailable.clear()
+
+    merged = _recover(ctx, recon, mdb).snapshot
+
+    assert merged is not before and recon.working_snapshot is merged
+    merged_by_code = {a.code: a for a in merged.articles}
+    for code, article in loaded.items():
+        assert merged_by_code[code] is article                # same objects, nothing replaced
+    assert "NOFALL1AF" in merged_by_code
+    assert {a.code for a in before.articles} == set(loaded)   # the original was not mutated
+    for aid, length in prefix_ids.items():
+        assert merged.article_prefix_length[aid] == length
+    member_ids = [m.article_id for f in merged.engineering.families for m in f.members]
+    assert len(member_ids) == len(set(member_ids)) == len(merged.articles)
+
+
+def test_recovery_updates_the_report_and_publishes_when_complete(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    ctx.register_mdb_import_snapshot(mdb)
+    ctx.register_mdb_pdm_reconciliation(recon)
+    assert recon.summary["failed_or_incomplete"] == 1 and "INCOMPLETE" in recon.status_line()
+    assert recon.needs_recovery(recon.articles["NOFALL"])
+    assert not recon.needs_recovery(recon.articles["VALID1"])
+    repo.unavailable.clear()
+
+    outcome = _recover(ctx, recon, mdb)
+
+    assert recon.state == STATE_COMPLETE and recon.summary["failed_or_incomplete"] == 0
+    assert "PDM populated" in recon.status_line() and recon.articles["NOFALL"].reason
+    assert not recon.needs_recovery(recon.articles["NOFALL"])
+    assert ctx.pdm_snapshot is None                           # building publishes nothing
+    assert ctx.mdb_pdm_enrichment_service.publish_recovery(outcome) is True
+    assert ctx.pdm_snapshot is outcome.snapshot and recon.published
+    assert ctx.mdb_pdm_snapshot is outcome.snapshot and ctx.mdb_pdm_reconciliation is recon
+
+
+def test_failed_manual_retry_keeps_the_snapshot_and_can_be_retried(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    before = recon.working_snapshot
+    n_before = len(before.articles)
+
+    first = _recover(ctx, recon, mdb)                         # product 20 still unavailable
+
+    assert not first.ok and first.snapshot is None
+    art = recon.articles["NOFALL"]
+    assert art.status == FETCH_FAILED and "not retrieved" in art.reason
+    assert first.message == art.reason                        # the explanation reaches the UI
+    assert recon.state == STATE_PARTIAL
+    assert recon.working_snapshot is before and len(before.articles) == n_before
+    assert ctx.mdb_pdm_enrichment_service.publish_recovery(first) is False
+    assert recon.needs_recovery(art)                          # still offered: retry allowed
+
+    repo.unavailable.clear()                                  # PDM recovered
+    second = _recover(ctx, recon, mdb)
+    assert second.ok and art.status == MATCHED and recon.state == STATE_COMPLETE
+
+
+def test_manual_recovery_query_failure_is_reported_not_raised(monkeypatch):
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    before = recon.working_snapshot
+    monkeypatch.setattr(repo, "get_connection",
+                        lambda: (_ for _ in ()).throw(RuntimeError("PDM unreachable")))
+    outcome = _recover(ctx, recon, mdb)
+    assert not outcome.ok and "PDM unreachable" in outcome.message
+    assert recon.articles["NOFALL"].status == FETCH_FAILED and recon.working_snapshot is before
+
+
+def test_report_dialog_offers_load_from_pdm_only_for_recoverable_rows(monkeypatch, qapp):
+    from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
+    ctx, repo, mdb, recon = _partial(monkeypatch)
+    requested = []
+    dlg = MdbPdmReconciliationDialog(recon, recover=lambda code, d: requested.append(code))
+    rows = {dlg.table.item(r, 0).text(): r for r in range(dlg.table.rowCount())}
+    dlg.table.setCurrentCell(rows["VALID1"], 0)
+    assert not dlg.load_btn.isEnabled()
+    dlg.table.setCurrentCell(rows["NOFALL"], 0)
+    assert dlg.load_btn.isEnabled()
+    dlg.load_btn.click()
+    assert requested == ["NOFALL"] and not dlg.load_btn.isEnabled()   # busy until it finishes
+
+    repo.unavailable.clear()
+    _recover(ctx, recon, mdb)
+    dlg.recovery_finished(True, "NOFALL: retrieved 1 item(s).")
+    row = rows["NOFALL"]
+    assert dlg.table.item(row, 3).text() == MATCHED
+    assert dlg.table.item(row, 5).text() == "1" and dlg.table.item(row, 6).text() == "0"
+    assert "PDM populated" in dlg.headline.text()
+    assert not dlg.load_btn.isEnabled()                       # recovered: nothing left to load
+
+
+# -- automatic retrieval: family-level catalogue choice and complete item retrieval --------
+def _placement(pid, cat, lead):
+    return Product(id=str(pid), code=f"P{pid}", name=f"Product {pid}",
+                   catalogue_id=str(cat), lead_time=lead)
+
+
+def _article(pids, items=None):
+    from models.mdb_pdm_reconciliation import ArticleReconciliation
+    art = ArticleReconciliation(code="ART", mdb_base_length=3, product_ids=[str(p) for p in pids])
+    for item, (pid, iid) in (items or {}).items():
+        art.items.append(item)
+        art.item_products[item] = str(pid)
+        art.item_ids[item] = str(iid)
+    return art
+
+
+def _select(articles, by_id, coverage=None):
+    return MdbPdmEnrichmentService(SimpleNamespace())._select_products(articles, by_id, coverage)
+
+
+def test_family_catalogue_keeps_a_sibling_product_with_a_lower_lead_time():
+    # Product 1 is also in a 65-day catalogue; product 2 only in the 45-day one. The old
+    # per-article "max lead time only" filter dropped product 2 and its items.
+    by_id = {"1": [_placement(1, "A", 65), _placement(1, "B", 45)], "2": [_placement(2, "B", 45)]}
+    chosen = _select([_article([1, 2])], by_id)
+    assert set(chosen) == {"1", "2"}
+    assert {p.catalogue_id for p in chosen.values()} == {"B"}  # the one catalogue placing both
+
+
+def test_family_catalogue_prefers_highest_lead_time_among_valid_catalogues():
+    by_id = {"1": [_placement(1, "A", 65), _placement(1, "B", 45)],
+             "2": [_placement(2, "A", 65), _placement(2, "B", 45)]}
+    chosen = _select([_article([1, 2])], by_id)
+    assert {p.catalogue_id for p in chosen.values()} == {"A"} and set(chosen) == {"1", "2"}
+
+
+def test_product_without_a_shared_catalogue_is_still_loaded_from_its_own():
+    by_id = {"1": [_placement(1, "A", 65)], "2": [_placement(2, "B", 45)]}
+    chosen = _select([_article([1, 2])], by_id)
+    assert set(chosen) == {"1", "2"}                          # nothing is left behind
+
+
+def test_catalogue_must_list_the_articles_items_to_be_valid():
+    # The 65-day catalogue lists only one of the two items; the 55-day one lists both.
+    by_id = {"1": [_placement(1, "A", 65), _placement(1, "B", 55)]}
+    art = _article([1], {"X1": (1, 101), "X2": (1, 102)})
+    chosen = _select([art], by_id, {"A": {"101"}, "B": {"101", "102"}})
+    assert chosen["1"].catalogue_id == "B"
+    uncatalogued = _article([1], {"X1": (1, 101), "X2": (1, 999)})   # 999 is in no catalogue
+    chosen = _select([uncatalogued], by_id, {"A": {"101"}, "B": {"101"}})
+    assert chosen["1"].catalogue_id == "A"                    # uncatalogued items don't count
+
+
+class MultiRepo(FakeRepo):
+    """MULTI1 spans products 10 and 20 (20 only in the lower-lead catalogue) plus a deleted
+    product 30; SHARE1 and SHARE2 are two MDB articles on the same product 10."""
+
+    ITEMS = [("MULTI1AF", 10, 1), ("MULTI1BF", 20, 1), ("MULTI1CF", 30, 2),
+             ("SHARE1AF", 10, 1), ("SHARE2AF", 10, 1)]
+
+    def _rows(self):
+        for n, (item, pid, pstatus) in enumerate(self.ITEMS, 1):
+            yield SimpleNamespace(
+                ProductId=pid, ProductCode=f"P{pid}", ProductStatus=pstatus, ItemId=n, Item=item,
+                Status=1, Notes="6", ProductCategoryId=1, IsSuperItem=False, WeightKilos=None,
+                VolumeLitres=None, Height=None, Width=None, Depth=None, Description="")
+
+    def fetch_products_by_ids_with_lead_time(self, pids, connection=None):
+        placements = {10: [("65", 65), ("45", 45)], 20: [("45", 45)]}
+        return [SimpleNamespace(
+            ProductId=int(pid), ProductName=f"Product {pid}", ProductCode=f"P{pid}",
+            ProductCategoryName="Category", CatalogueName=f"{lead}-day", CatalogueId=cat,
+            ProductRangeId="1", ProductRangeName="R", LeadTime=lead)
+            for pid in pids for cat, lead in placements.get(int(pid), [])]
+
+
+def test_automatic_retrieval_loads_every_product_of_a_family_and_reports_unavailable(monkeypatch):
+    ctx = _ctx(monkeypatch, MultiRepo())
+    out = _build(ctx, _mdb(["MULTI1", "SHARE1", "SHARE2"]))
+    rec = out.reconciliation
+    assert rec.state == STATE_COMPLETE and out.publishable, rec.message
+    codes = {a.code for a in out.snapshot.articles}
+    assert {"MULTI1AF", "MULTI1BF", "SHARE1AF", "SHARE2AF"} <= codes   # product 20 not dropped
+    multi = rec.articles["MULTI1"]
+    assert multi.status == MATCHED and multi.items == ["MULTI1AF", "MULTI1BF"]
+    assert multi.retrieved_items == 2 and "catalogue 45" in multi.reason
+    assert multi.unavailable_items == ["MULTI1CF: Product 30 is deleted in PDM"]
+    assert "unavailable and not expected" in multi.reason
+    assert rec.summary["items_unavailable"] == 1 and not rec.incomplete_articles()
+    # two MDB articles share product 10: it is loaded once and serves both
+    assert sorted(rec.product_ids) == ["10", "20"]
+    assert rec.articles["SHARE1"].retrieved_items == rec.articles["SHARE2"].retrieved_items == 1
+
+
+def test_an_article_whose_products_are_all_unavailable_is_reported_not_failed(monkeypatch):
+    repo = MultiRepo()
+    repo.ITEMS = [("ONLY1AF", 30, 2)]
+    out = _build(_ctx(monkeypatch, repo), _mdb(["ONLY1"]))
+    art = out.reconciliation.articles["ONLY1"]
+    assert art.status == MISSING_IN_PDM and "deleted" in art.reason and not art.items
+    assert out.reconciliation.state == STATE_EMPTY and out.snapshot is None
+
+
+class TwelveRepo(RecoveryRepo):
+    """One MDB article, TWELVE: 9 items on product 10, 3 on product 20, plus a deleted item."""
+
+    def _rows(self):
+        items = [(f"TWELVE{n:02d}", 10 if n <= 9 else 20, 1) for n in range(1, 13)]
+        items.append(("TWELVE13", 30, 2))                     # product deleted in PDM
+        for n, (item, pid, pstatus) in enumerate(items, 1):
+            yield SimpleNamespace(
+                ProductId=pid, ProductCode=f"P{pid}", ProductStatus=pstatus, ItemId=n, Item=item,
+                Status=1, Notes="6", ProductCategoryId=1, IsSuperItem=False, WeightKilos=None,
+                VolumeLitres=None, Height=None, Width=None, Depth=None, Description="")
+
+
+def test_nine_of_twelve_items_are_published_then_recovery_completes_the_family(monkeypatch):
+    repo = TwelveRepo()
+    repo.unavailable = {"20"}                                  # 3 of the 12 items fail to load
+    ctx = _ctx(monkeypatch, repo)
+    mdb = _mdb(["TWELVE"])
+    ctx.register_mdb_import_snapshot(mdb)
+    svc = ctx.mdb_pdm_enrichment_service
+
+    out = _build(ctx, mdb)
+    rec = out.reconciliation
+    art = rec.articles["TWELVE"]
+    assert rec.state == STATE_PARTIAL and art.status == FETCH_FAILED
+    assert len(art.items) == 12 and art.retrieved_items == 9
+    assert [u.split(":")[0] for u in art.unavailable_items] == ["TWELVE13"]   # not a failure
+    assert "deleted" in art.unavailable_items[0]
+    assert rec.summary["items_retrieved"] == 9 and rec.summary["items_missing"] == 3
+    assert "9 of 12 items retrieved" in rec.status_line()
+
+    assert svc.publish(out) is True                           # partial result is published
+    published = ctx.pdm_snapshot
+    first_nine = {a.code: a for a in published.articles}
+    assert len(first_nine) == 9 and ctx.mdb_pdm_snapshot is published
+
+    repo.unavailable.clear()                                  # the missing items can now load
+    outcome = _recover(ctx, rec, mdb, "TWELVE")
+    assert outcome.ok, outcome.message
+    assert svc.publish_recovery(outcome) is True
+    merged = ctx.pdm_snapshot
+    assert merged is outcome.snapshot and len(merged.articles) == 12
+    by_code = {a.code: a for a in merged.articles}
+    for code, article in first_nine.items():
+        assert by_code[code] is article                       # earlier records preserved
+    assert rec.state == STATE_COMPLETE and art.status == MATCHED
+    assert art.retrieved_items == 12 and rec.summary["items_missing"] == 0
+    assert len(art.unavailable_items) == 1                    # still reported, still not expected
+    assert not rec.incomplete_articles()
+
+
+def test_bom_component_items_kept_out_of_the_article_list_count_as_retrieved():
+    art = _article([1], {"SUB1": (1, 1), "GONE1": (1, 2)})
+    MdbPdmEnrichmentService._verify_article(art, set(), {"SUB1"}, {"1"})
+    assert art.retrieved_items == 1 and art.status == FETCH_FAILED
+    assert "GONE1" in art.reason and "SUB1" not in art.reason

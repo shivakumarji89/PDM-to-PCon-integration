@@ -163,6 +163,7 @@ class PDMService(BaseService):
                         if getattr(row, "ProductRangeId", None) is not None
                         else None
                     ),
+                    lead_time=getattr(row, "LeadTime", 0) or 0,
                 )
             )
         self._connected = True
@@ -412,6 +413,37 @@ class PDMService(BaseService):
             self.repository.search_products_by_code(text, limit)
         )
 
+    def get_products_by_ids_highest_lead_time(
+        self, product_ids: list[str]
+    ) -> list[Product]:
+        """Return every active catalogue placement for the requested Product IDs.
+
+        Catalogue selection must happen per MDB base article, because a single
+        ProductId may occur in multiple catalogues and another ProductId in the
+        same article family may have a different set of placements.
+        """
+        candidates = self._map_search_rows(
+            self.repository.fetch_products_by_ids_with_lead_time(product_ids)
+        )
+        self._connected = True
+        return candidates
+
+    def get_catalogue_item_coverage(self, product_ids: list[str]) -> dict[str, set[str]]:
+        """``{CatalogueId: {ItemId, ...}}`` of the products' items in each active catalogue."""
+        coverage: dict[str, set[str]] = {}
+        for row in self.repository.fetch_catalogue_item_coverage(product_ids):
+            coverage.setdefault(str(row.CatalogueId), set()).add(str(row.ItemId))
+        return coverage
+
+    @staticmethod
+    def _lead_time_rank(value: object) -> float:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            import re
+            match = re.search(r"\d+(?:\.\d+)?", str(value or ""))
+            return float(match.group(0)) if match else 0.0
+
     def search_products_by_name(self, text: str, limit: int = 50) -> list[Product]:
         """Search PDM for products whose name matches ``text``."""
         return self._map_search_rows(
@@ -441,6 +473,7 @@ class PDMService(BaseService):
                         if getattr(row, "ProductRangeId", None) is not None
                         else None
                     ),
+                    lead_time=getattr(row, "LeadTime", 0) or 0,
                 )
             )
         self._connected = True
