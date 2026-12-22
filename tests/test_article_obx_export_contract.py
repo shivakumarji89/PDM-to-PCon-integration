@@ -54,8 +54,8 @@ class PriceRowTests(unittest.TestCase):
     def test_price_rows_match_the_pcon_set_with_one_amount(self):
         prices = _article(_render()).findall("itemPrice")
         self.assertEqual([(p.get("type"), p.get("pd")) for p in prices],
-                         [("purchase", "1"), ("purchase", None), ("sale", "1"), ("sale", None)])
-        self.assertEqual({(p.get("value"), p.get("currency")) for p in prices}, {("6300.00", "EUR")})
+                         [("purchase", None), ("sale", "1"), ("sale", None)])
+        self.assertEqual({(p.get("value"), p.get("currency")) for p in prices}, {("6300.0", "EUR")})
 
     def test_validator_reads_price_currency_and_date(self):
         currency, lines = ObxValidationService(None).parse_obx(_render())
@@ -65,6 +65,20 @@ class PriceRowTests(unittest.TestCase):
 
 
 class FinalArticleTests(unittest.TestCase):
+    def test_raw_basket_input_state(self):
+        article = _article(_render())
+        self.assertEqual((article.get("itemType"), article.get("updateState")),
+                         ("BasketArticle", "Outdated"))
+
+    def test_features_use_raw_container_and_text_nodes(self):
+        article = _article(_render())
+        features = article.find("features")
+        self.assertIsNotNone(features)
+        self.assertEqual([f.get("name") for f in features.findall("feature")],
+                         ["Frame_Finish", "Top_Finish"])
+        self.assertEqual(features.findtext("feature/nameText"), "Frame_Finish")
+        self.assertEqual(features.findtext("feature/valueText"), "OAK")
+
     def test_final_article_is_plain_text(self):
         final = _article(_render()).find("artNr[@type='final']")
         self.assertEqual((final.text, len(final)), (FINAL, 0))
@@ -72,7 +86,7 @@ class FinalArticleTests(unittest.TestCase):
     def test_label_moves_to_description_elements(self):
         descriptions = _article(_render()).findall("description")
         self.assertEqual([(d.get("type"), d.get("default"), d.findtext("text")) for d in descriptions],
-                         [("short", "0", LABEL), ("long", "1", LABEL)])
+                         [("short", "0", LABEL), ("long", None, "Frame_Finish=OAK | Top_Finish=BRC")])
         self.assertEqual(descriptions[0].find("text").get("lang"), "en")
 
     def test_no_description_without_a_label(self):
@@ -91,8 +105,9 @@ class FinalArticleTests(unittest.TestCase):
         tags = [c.tag for c in _article(_render())]
         self.assertEqual(tags[:2], ["manufacturer", "series"])
         self.assertLess(tags.index("artNr"), tags.index("description"))
-        self.assertLess(tags.index("description"), tags.index("itemPrice"))
-        self.assertLess(tags.index("itemPrice"), tags.index("priceDate"))
+        self.assertLess(tags.index("itemPrice"), tags.index("features"))
+        self.assertLess(tags.index("features"), tags.index("description"))
+        self.assertLess(tags.index("description"), tags.index("priceDate"))
 
 
 @unittest.skipUnless(REFERENCE.is_file(), f"pCon reference OBX not found: {REFERENCE}")
