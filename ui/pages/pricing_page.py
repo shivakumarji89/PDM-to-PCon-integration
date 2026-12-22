@@ -427,9 +427,11 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
     def _sync_pricing_button_states(self) -> None:
         """Single authority for Pricing's Compute and shared Export actions."""
-        running = self._pricing_in_progress() or bool(
-            getattr(self, "_pricing_running", False)
-        )
+        # The page-level flag is set before the worker starts and cleared in
+        # every terminal callback. _PricingRun.active can remain true until its
+        # reporter teardown, so it must not be used to gate the UI after the
+        # finished/failed/cancelled callback has restored the page.
+        running = bool(getattr(self, "_pricing_running", False))
         snapshot = self._context.active_snapshot
         if self.is_mdb_view():
             compute_ready = bool(snapshot is not None and getattr(snapshot, "articles", None))
