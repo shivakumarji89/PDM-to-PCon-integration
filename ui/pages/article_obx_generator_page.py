@@ -185,6 +185,7 @@ class ArticleObxGeneratorPage(BasePage):
         self._status.setText(message)
         self._build_reporter = None
         self._build_signals = None
+        self._sync_build_button_state()
 
     def _context_window_progress_monitor(self) -> ProgressDialog:
         main = self.window()
@@ -221,6 +222,7 @@ class ArticleObxGeneratorPage(BasePage):
             reporter.finish(True, f"Generated {len(self._permutations)} permutation(s)")
         self._build_reporter = None
         self._build_signals = None
+        self._sync_build_button_state()
 
     def _generation_issues(self) -> list[str]:
         """Warnings/errors the engine recorded (e.g. a truncated, incomplete article)."""
@@ -240,6 +242,7 @@ class ArticleObxGeneratorPage(BasePage):
         self._status.setText(f"Permutation build failed: {message}")
         self._build_reporter = None
         self._build_signals = None
+        self._sync_build_button_state()
         QMessageBox.critical(
             self, "Build Permutations", f"Permutation build failed:\n\n{message}"
         )
