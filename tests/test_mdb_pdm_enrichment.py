@@ -68,6 +68,17 @@ class FakeRepo:
         return [SimpleNamespace(ProductCategoryId=i, Notes=MASTER[int(i)])
                 for i in ids if int(i) in MASTER]
 
+    def fetch_products_by_ids_with_lead_time(self, pids, connection=None):
+        return [
+            SimpleNamespace(
+                ProductId=int(pid), ProductName=f"Product {pid}", ProductCode=f"P{pid}",
+                ProductCategoryName="Category", CatalogueName="120-day catalogue",
+                CatalogueId="120", ProductRangeId="1", ProductRangeName="R",
+                LeadTime=120,
+            )
+            for pid in pids
+        ]
+
     def fetch_products_items(self, pids, connection=None):
         if self.fail_snapshot:
             raise RuntimeError("connection dropped")
