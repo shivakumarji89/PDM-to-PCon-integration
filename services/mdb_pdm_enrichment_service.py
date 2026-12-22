@@ -34,8 +34,6 @@ _MISMATCH_NOTE = "PDM base length {pdm} differs from MDB base length {mdb} ({ite
 # Product IDs can become visible in the item-prefix query before the product
 # registry/search endpoint is ready to return their catalogue metadata. Give
 # those IDs a short, bounded settling window before reporting them as failed.
-_PRODUCT_LOOKUP_ATTEMPTS = 4
-_PRODUCT_LOOKUP_RETRY_DELAY_SECONDS = 2.0
 
 
 @dataclass
