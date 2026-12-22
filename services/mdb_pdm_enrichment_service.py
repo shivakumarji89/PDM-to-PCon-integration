@@ -182,6 +182,13 @@ class MdbPdmEnrichmentService(BaseService):
                           if n <= len(item) and item[:n].casefold() in by_fold), None)
             if owner is None or (only is not None and owner not in only):
                 continue
+            if str(getattr(row, "ProductStatus", "") or "") == "2":
+                # An active item of a deleted product can never be loaded (the product is
+                # not in any catalogue): report it as unavailable instead of expecting it.
+                recon.articles[owner].unavailable_items.append(
+                    f"{item}: Product {getattr(row, 'ProductId', '')} is deleted in PDM")
+                owner_of.setdefault(item, "")
+                continue
             owner_of[item] = owner
             item_info[item] = row
         notes = {i: getattr(r, "Notes", None) for i, r in item_info.items()}
@@ -192,9 +199,13 @@ class MdbPdmEnrichmentService(BaseService):
 
         product_ids_of: dict[str, set[str]] = {}
         for item, owner in owner_of.items():
+            if not owner:
+                continue
             art = recon.articles[owner]
             art.items.append(item)
             pid = str(getattr(item_info[item], "ProductId", ""))
+            art.item_products[item] = pid
+            art.item_ids[item] = str(getattr(item_info[item], "ItemId", ""))
             if pid and pid not in art.product_ids:
                 art.product_ids.append(pid)
             product_ids_of.setdefault(owner, set()).add(pid)
@@ -221,7 +232,10 @@ class MdbPdmEnrichmentService(BaseService):
             art.items.sort()
             if not art.items:
                 art.status = MISSING_IN_PDM
-                art.reason = "No active PDM item (Status < 2) starts with this base article code."
+                art.reason = (
+                    "No available PDM item: " + "; ".join(art.unavailable_items[:3])
+                    if art.unavailable_items else
+                    "No active PDM item (Status < 2) starts with this base article code.")
             elif any(n != art.mdb_base_length for n in art.pdm_base_lengths):
                 bad = [i for i in art.items if i not in {u.split(":", 1)[0] for u in art.unresolved_items}]
                 art.status = BASE_LENGTH_MISMATCH
@@ -239,53 +253,133 @@ class MdbPdmEnrichmentService(BaseService):
                     f"/ MDB article prefix ({art.via_mdb_prefix})"
                 )
 
+            if art.items and art.unavailable_items:
+                art.reason += self._unavailable_note(art)
         return item_info
 
-    def _select_products(self, articles, products_by_id) -> dict[str, Product]:
-        """Per article, keep the catalogue placement(s) with the highest lead time."""
-        selected_products: dict[str, Product] = {}
+    @staticmethod
+    def _unavailable_note(art) -> str:
+        return (f"; {len(art.unavailable_items)} item(s) unavailable and not expected: "
+                + "; ".join(art.unavailable_items[:3])
+                + (" ..." if len(art.unavailable_items) > 3 else ""))
+
+    def _select_products(self, articles, products_by_id, coverage=None) -> dict[str, Product]:
+        """Choose ONE catalogue per article family, then take every Product ID from it.
+
+        A family's catalogue is *valid* when it places all of the article's Product IDs
+        and (when item coverage is known) lists all of its catalogued items. The valid
+        catalogue with the highest lead time wins; if none is valid, the best-covering
+        one does. A Product ID the chosen catalogue does not place keeps its own
+        highest-lead placement so that none of the family's items are left behind.
+        """
+        selected: dict[str, Product] = {}
+
+        def cat_of(p) -> str:
+            return str(getattr(p, "catalogue_id", "") or "")
+
+        def lead_of(p) -> float:
+            return self._lead_time_rank(getattr(p, "lead_time", 0))
+
         for article in articles:
-            candidates = [
-                placement
-                for pid in article.product_ids
-                for placement in products_by_id.get(pid, [])
-            ]
-            if not candidates:
+            placed = {pid: products_by_id[pid] for pid in article.product_ids
+                      if products_by_id.get(pid)}
+            if not placed:
                 continue
+            by_cat: dict[str, dict[str, Product]] = {}
+            for pid, placements in placed.items():
+                for placement in placements:
+                    by_cat.setdefault(cat_of(placement), {})[pid] = placement
+            expected: set[str] = set()
+            if coverage:
+                known = set().union(*(coverage.get(c, set()) for c in by_cat))
+                expected = {iid for item, iid in article.item_ids.items()
+                            if article.item_products.get(item) in placed and iid in known}
 
-            # Keep catalogue placements intact until the article-level decision.
-            # A ProductId can be present in multiple catalogues; collapsing it
-            # earlier can hide the article's true highest-lead-time catalogue.
-            highest_rank = max(
-                self._lead_time_rank(getattr(p, "lead_time", 0))
-                for p in candidates
-            )
-            article_products = [
-                p for p in candidates
-                if self._lead_time_rank(getattr(p, "lead_time", 0)) == highest_rank
-            ]
-            for product in article_products:
-                pid = str(product.id)
-                catalogue_id = str(getattr(product, "catalogue_id", "") or "")
-                current = selected_products.get(pid)
-                if (
-                    current is None
-                    or self._lead_time_rank(getattr(product, "lead_time", 0))
-                    > self._lead_time_rank(getattr(current, "lead_time", 0))
-                ):
-                    selected_products[pid] = product
+            def rank(cat: str):
+                prods = by_cat[cat]
+                lead = max(lead_of(p) for p in prods.values())
+                items = len(expected & coverage.get(cat, set())) if coverage else 0
+                valid = len(prods) == len(placed) and items == len(expected)
+                return (valid, lead if valid else 0, items, len(prods), lead, cat)
 
-            selected_catalogues = sorted({
-                str(getattr(p, "catalogue_id", "") or "")
-                for p in article_products
-            })
-            article.selected_product_id = str(article_products[0].id)
+            chosen = max(by_cat, key=rank)
+            family = dict(by_cat[chosen])
+            fallback = []
+            for pid, placements in placed.items():
+                if pid not in family:
+                    family[pid] = max(placements, key=lead_of)
+                    fallback.append(pid)
+            for pid, product in family.items():
+                current = selected.get(pid)
+                if current is None or lead_of(product) > lead_of(current):
+                    selected[pid] = product
+            lead = max(lead_of(p) for p in by_cat[chosen].values())
+            article.selected_product_id = str(next(iter(by_cat[chosen].values())).id)
             article.reason += (
-                f"; selected {len(article_products)} ProductId/catalogue placement(s) "
-                f"at highest lead time {getattr(article_products[0], 'lead_time', 0)} days "
-                f"(catalogue(s): {', '.join(selected_catalogues)})"
-            )
-        return selected_products
+                f"; catalogue {chosen} selected for the article family at lead time "
+                f"{lead:g} days ({len(by_cat[chosen])} of {len(placed)} Product ID(s) placed there)"
+                + (f"; Product ID(s) {', '.join(fallback)} loaded from their own catalogue"
+                   if fallback else ""))
+        return selected
+
+    def _drop_unplaced(self, art, products_by_id) -> None:
+        """Items of Product IDs with no active placement in the region are unavailable."""
+        for pid in [p for p in art.product_ids if p not in products_by_id]:
+            for item in [i for i in art.items if art.item_products.get(i) == pid]:
+                art.items.remove(item)
+                art.unavailable_items.append(
+                    f"{item}: Product {pid} has no active catalogue placement in the configured region")
+            art.product_ids.remove(pid)
+        if not art.items:
+            art.status = MISSING_IN_PDM
+            art.reason = "No available PDM item: " + "; ".join(art.unavailable_items[:3])
+        elif art.unavailable_items and "unavailable and not expected" not in art.reason:
+            art.reason += self._unavailable_note(art)
+
+    def _plan_products(self, pdm, articles, item_info) -> dict[str, Product]:
+        """Resolve every catalogue placement first, then pick each family's catalogue."""
+        articles = list(articles)
+        wanted = sorted({p for a in articles for p in a.product_ids})
+        products_by_id, _missing = self._resolve_products(pdm, wanted, item_info)
+        for art in articles:
+            self._drop_unplaced(art, products_by_id)
+        coverage = None
+        lookup = getattr(pdm, "get_catalogue_item_coverage", None)
+        if lookup is not None and products_by_id:
+            try:
+                coverage = lookup(sorted(products_by_id)) or None
+            except OperationCancelled:
+                raise
+            except Exception:  # noqa: BLE001 - item coverage only refines the choice
+                coverage = None
+        return self._select_products(articles, products_by_id, coverage)
+
+    @staticmethod
+    def _verify_article(art, built: set[str], bom_subs: set[str], loaded_pids: set[str]) -> None:
+        """Count the article's expected items that the snapshot really holds."""
+        missing = []
+        present = 0
+        for item in art.items:
+            if item.casefold() in built:
+                present += 1
+            elif art.item_products.get(item) in loaded_pids and item.strip() in bom_subs:
+                present += 1  # loaded, then kept out of the article list as a BOM component
+            else:
+                missing.append(item)
+        art.retrieved_items = present
+        if missing:
+            art.status = FETCH_FAILED
+            art.reason = (
+                f"{len(missing)} of {len(art.items)} PDM item(s) were not retrieved: "
+                + ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else ""))
+
+    @staticmethod
+    def _bom_sub_items(snapshot) -> set[str]:
+        return {
+            str(c.get("sub_item") or "").strip()
+            for comps in (getattr(snapshot, "article_components", None) or {}).values()
+            for c in comps or () if c.get("sub_item")
+        }
 
     def _build(self, recon, mdb, reporter, family_name, maintenance_scope):
         pdm = self.context.pdm_service
@@ -326,23 +420,17 @@ class MdbPdmEnrichmentService(BaseService):
             recon.message = "PDM holds none of the MDB's articles; no PDM snapshot was built."
             return EnrichmentOutcome(recon)
 
-        # 3. Resolve candidate Product IDs once, then select the highest
-        # lead-time product independently for each MDB base article.
-        self._advance(reporter, "Selecting highest-lead-time PDM products...")
-        candidate_ids = sorted({p for a in recon.articles.values() for p in a.product_ids})
-        products_by_id, missing = self._resolve_products(pdm, candidate_ids, item_info)
-        selected_products = self._select_products(recon.articles.values(), products_by_id)
+        # 3. Resolve every catalogue placement first, then choose one catalogue per
+        # article family (valid + highest lead time) and take all its Product IDs.
+        self._advance(reporter, "Selecting highest-lead-time PDM catalogues...")
+        selected_products = self._plan_products(pdm, recon.articles.values(), item_info)
         products = list(selected_products.values())
         recon.product_ids = sorted({str(p.id) for p in products if p.id})
-        if missing:
-            for article in recon.articles.values():
-                if article.product_ids and not any(pid in products_by_id for pid in article.product_ids):
-                    article.status = FETCH_FAILED
-                    article.reason = f"None of the PDM products {article.product_ids} could be loaded"
         if not products:
-            return EnrichmentOutcome(self._fail(
-                recon, STATE_FAILED, "No PDM product could be located for the MDB articles.",
-                status=FETCH_FAILED))
+            recon.state = STATE_EMPTY
+            recon.message = ("No MDB article has an available PDM product (deleted, or no active "
+                             "catalogue placement in the configured region); no PDM snapshot was built.")
+            return EnrichmentOutcome(recon)
 
         # 4. The normal PDM snapshot builder.
         name = f"MDB {family_name or 'workspace'}".strip()
@@ -376,15 +464,13 @@ class MdbPdmEnrichmentService(BaseService):
                 recon, STATE_FAILED, f"PDM snapshot post-processing failed: {error}",
                 status=FETCH_FAILED, only={c for c, a in recon.articles.items() if a.items}))
 
-        # 6. Verify the snapshot really holds what was retrieved.
+        # 6. Verify the snapshot really holds every expected item of every family.
         built = {str(a.code).strip().casefold() for a in snapshot.articles if a.code}
+        bom_subs, loaded = self._bom_sub_items(snapshot), {str(p.id) for p in products}
         for art in recon.articles.values():
-            art.retrieved_items = sum(1 for i in art.items if i.casefold() in built)
-            if art.items and art.retrieved_items < len(art.items) and art.status != FETCH_FAILED:
-                art.status = FETCH_FAILED
-                art.reason = (f"{len(art.items) - art.retrieved_items} of {len(art.items)} PDM item(s) "
-                              "are not in the built snapshot")
-        incomplete = recon.count_status(FETCH_FAILED) + recon.count_status(NOT_CHECKED)
+            if art.items:
+                self._verify_article(art, built, bom_subs, loaded)
+        incomplete = len(recon.incomplete_articles())
         recon.snapshot_id = str(snapshot.id or "")
         # Held (never published while incomplete) so a failed article can be recovered
         # individually from the PDM Report without reloading the others.
@@ -516,6 +602,7 @@ class MdbPdmEnrichmentService(BaseService):
                 except Exception:  # noqa: BLE001
                     pass
         art.items, art.product_ids, art.unresolved_items = [], [], []
+        art.unavailable_items, art.item_products, art.item_ids = [], {}, {}
         art.pdm_base_lengths, art.retrieved_items = [], 0
         art.via_notes = art.via_master_fallback = art.via_mdb_prefix = 0
         art.selected_product_id = ""
@@ -525,10 +612,11 @@ class MdbPdmEnrichmentService(BaseService):
         if not art.items:
             return RecoveryOutcome(code, recon, False, art.reason)
 
-        # 2. Every catalogue placement of the expected Product IDs; keep the highest lead time.
+        # 2. Every catalogue placement first; then the family's valid highest-lead catalogue.
         self._advance(reporter, "Selecting highest-lead-time catalogue...")
-        products_by_id, _missing = self._resolve_products(pdm, art.product_ids, item_info)
-        products = list(self._select_products([art], products_by_id).values())
+        products = list(self._plan_products(pdm, [art], item_info).values())
+        if not art.items:
+            return RecoveryOutcome(code, recon, False, art.reason)
         if not products:
             return self._recovery_failed(
                 recon, art, f"None of the PDM products {art.product_ids} could be loaded")
@@ -567,17 +655,21 @@ class MdbPdmEnrichmentService(BaseService):
 
         # 5. Report from what the merged snapshot really holds.
         built = {str(a.code).strip().casefold() for a in merged.articles if a.code}
+        bom_subs, loaded = self._bom_sub_items(merged), {str(p.id) for p in merged_products}
         for other in recon.articles.values():
-            other.retrieved_items = sum(1 for i in other.items if i.casefold() in built)
+            if other is art:
+                continue
+            other.retrieved_items = sum(
+                1 for i in other.items if i.casefold() in built or (
+                    other.item_products.get(i) in loaded and i.strip() in bom_subs))
+        self._verify_article(art, built, bom_subs, loaded)
         missing = len(art.items) - art.retrieved_items
-        if missing:
-            art.status = FETCH_FAILED
-            art.reason = (f"{missing} of {len(art.items)} PDM item(s) are still missing after "
-                          "manual retrieval; they are not in the selected catalogue.")
+        if missing and base is not None and len(merged.articles) == len(base.articles):
+            return RecoveryOutcome(code, recon, False, art.reason)  # nothing new: snapshot untouched
         recon.working_snapshot, recon.working_products = merged, merged_products
         recon.product_ids = sorted({str(p.id) for p in merged_products if p.id})
         recon.snapshot_id = str(merged.id or "")
-        incomplete = recon.count_status(FETCH_FAILED) + recon.count_status(NOT_CHECKED)
+        incomplete = len(recon.incomplete_articles())
         if incomplete:
             recon.state = STATE_PARTIAL
             recon.message = (f"PDM retrieval incomplete: {incomplete} article(s) failed; "

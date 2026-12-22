@@ -17,6 +17,7 @@ _LABELS = (
     ("items_via_master_fallback", "Items resolved via category master item"),
     ("items_via_mdb_prefix", "Items resolved via matched MDB article prefix"),
     ("items_unresolved", "Unresolved items"),
+    ("items_unavailable", "Unavailable items (deleted / not in region)"),
     ("base_lengths_matching", "Matching base lengths"),
     ("base_length_mismatches", "Base-length mismatches"),
     ("records_retrieved", "Articles fully retrieved"),

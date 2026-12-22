@@ -428,6 +428,13 @@ class PDMService(BaseService):
         self._connected = True
         return candidates
 
+    def get_catalogue_item_coverage(self, product_ids: list[str]) -> dict[str, set[str]]:
+        """``{CatalogueId: {ItemId, ...}}`` of the products' items in each active catalogue."""
+        coverage: dict[str, set[str]] = {}
+        for row in self.repository.fetch_catalogue_item_coverage(product_ids):
+            coverage.setdefault(str(row.CatalogueId), set()).add(str(row.ItemId))
+        return coverage
+
     @staticmethod
     def _lead_time_rank(value: object) -> float:
         try:
