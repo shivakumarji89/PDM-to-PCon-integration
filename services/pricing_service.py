@@ -259,6 +259,7 @@ class PricingService(BaseService):
             items, prefix_by_item, report = self._resolve_article_plan(
                 repo, conn, items, super_codes, prefix_by_item,
                 known_notes=self._snapshot_item_notes(snapshot),
+                mdb_prefix_by_item=self._mdb_prefix_lengths(snapshot, article_of_item, super_codes),
             )
             result.identity_report = report
             self._note_unresolved(result, unresolved, report)
@@ -370,6 +371,7 @@ class PricingService(BaseService):
                 items, prefix_by_item, report = self._resolve_article_plan(
                     _id_repo, _id_conn, items, super_codes, prefix_by_item,
                     known_notes=self._snapshot_item_notes(snapshot),
+                    mdb_prefix_by_item=self._mdb_prefix_lengths(snapshot, article_of_item, super_codes),
                 )
             finally:
                 _id_conn.close()
@@ -627,6 +629,7 @@ class PricingService(BaseService):
     def _resolve_article_plan(
         self, repo, conn, items: list[str], super_codes: set[str],
         prefix_by_item: dict[str, str], known_notes: dict[str, str] | None = None,
+        mdb_prefix_by_item: dict[str, int] | None = None,
     ) -> tuple[list[str], dict[str, str], ArticleIdentityReport]:
         """Resolve every ARTICLE item's base article from PDM ``Item.Notes``.
 
@@ -649,7 +652,8 @@ class PricingService(BaseService):
             for row in rows:
                 notes_by_item[str(row.Item)] = getattr(row, "Notes", None)
         fallback_by_item = self._master_fallbacks(repo, conn, article_items, notes_by_item)
-        report = build_report(article_items, notes_by_item, prefix_by_item, fallback_by_item)
+        report = build_report(article_items, notes_by_item, prefix_by_item, fallback_by_item,
+                              mdb_prefix_by_item)
         new_prefix = dict(prefix_by_item)
         priced: list[str] = []
         for item in items:
@@ -661,6 +665,17 @@ class PricingService(BaseService):
                 new_prefix[item] = ident.base_article
                 priced.append(item)
         return priced, new_prefix, report
+
+    @staticmethod
+    def _mdb_prefix_lengths(snapshot, article_of_item, super_codes) -> dict[str, int]:
+        """Last-resort prefix length of an MDB-sourced item: the length of its MDB base article.
+
+        Used only when PDM ``Item.Notes`` and the category master item give no length (a new
+        series whose items carry no Notes); PDM-derived lengths always win. Empty for non-MDB."""
+        if getattr(getattr(snapshot, "metadata", None), "source", "") != "MDB":
+            return {}
+        return {full: len(art) for full, art in article_of_item.items()
+                if full not in super_codes and art and full.startswith(art)}
 
     def _master_fallbacks(self, repo, conn, article_items, notes_by_item) -> dict[str, int | None]:
         """Legacy ``getPConPrefixLengthByCategory`` per item found in PDM: the category's
