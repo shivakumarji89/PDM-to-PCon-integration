@@ -116,6 +116,60 @@ def _build(ctx, mdb, **kw):
     return ctx.mdb_pdm_enrichment_service.build(mdb, family_name="Series", **kw)
 
 
+
+def test_product_resolution_retries_delayed_pdm_search_results(monkeypatch):
+    import services.mdb_pdm_enrichment_service as enrichment
+
+    monkeypatch.setattr(enrichment.time, "sleep", lambda _seconds: None)
+    product = Product(id="53868", code="AER1B23", name="Aeron Chair", catalogue_id="1")
+    calls = []
+
+    class DelayedPdm:
+        def get_cached_products(self):
+            return []
+
+        def search_products_by_code(self, code, limit=50):
+            calls.append((code, limit))
+            return [product] if len(calls) == 3 else []
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        DelayedPdm(),
+        ["53868"],
+        {"AER1B23AF": SimpleNamespace(ProductId="53868", ProductCode="AER1B23")},
+    )
+
+    assert resolved == [product]
+    assert missing == []
+    assert len(calls) == 3
+
+
+def test_product_resolution_marks_missing_only_after_all_retries(monkeypatch):
+    import services.mdb_pdm_enrichment_service as enrichment
+
+    monkeypatch.setattr(enrichment.time, "sleep", lambda _seconds: None)
+    calls = []
+
+    class MissingPdm:
+        def get_cached_products(self):
+            return []
+
+        def search_products_by_code(self, code, limit=50):
+            calls.append(code)
+            return []
+
+    service = MdbPdmEnrichmentService(SimpleNamespace())
+    resolved, missing = service._resolve_products(
+        MissingPdm(),
+        ["57568"],
+        {"AER1B23AF": SimpleNamespace(ProductId="57568", ProductCode="AER1B23")},
+    )
+
+    assert resolved == []
+    assert missing == ["57568"]
+    assert len(calls) == enrichment._PRODUCT_LOOKUP_ATTEMPTS
+
+
 def test_article_statuses_and_counts(monkeypatch):
     ctx = _ctx(monkeypatch)
     mdb = _mdb(CODES)
