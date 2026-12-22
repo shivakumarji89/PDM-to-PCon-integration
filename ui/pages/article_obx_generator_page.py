@@ -51,6 +51,7 @@ class ArticleObxGeneratorPage(BasePage):
         self._build_signals = None
         self._build_reporter = None
         self._build_dialog = None
+        self._build_run = None
         self._currency = QComboBox(self)
         self._date = QDateEdit(self)
         self._date.setCalendarPopup(True)
@@ -155,9 +156,9 @@ class ArticleObxGeneratorPage(BasePage):
             )
             return
 
-        self._build_button.setEnabled(False)
         run = ReportedTask(self)
         self._build_run = run
+        self._sync_build_button_state()
         reporter = run.reporter
         dialog = self._context_window_progress_monitor()
         dialog.bind(reporter)
@@ -182,7 +183,6 @@ class ArticleObxGeneratorPage(BasePage):
 
     def _on_permutations_cancelled(self, message: str) -> None:
         self._status.setText(message)
-        self._build_button.setEnabled(True)
         self._build_reporter = None
         self._build_signals = None
 
@@ -219,7 +219,6 @@ class ArticleObxGeneratorPage(BasePage):
             )
         if reporter is not None:
             reporter.finish(True, f"Generated {len(self._permutations)} permutation(s)")
-        self._build_button.setEnabled(True)
         self._build_reporter = None
         self._build_signals = None
 
@@ -239,7 +238,6 @@ class ArticleObxGeneratorPage(BasePage):
         if reporter is not None:
             reporter.finish(False, message)
         self._status.setText(f"Permutation build failed: {message}")
-        self._build_button.setEnabled(True)
         self._build_reporter = None
         self._build_signals = None
         QMessageBox.critical(
@@ -266,6 +264,11 @@ class ArticleObxGeneratorPage(BasePage):
                 item.setToolTip(value)
                 self._table.setItem(row - 1, column, item)
 
+    def _sync_build_button_state(self) -> None:
+        snapshot = self._context.qa_snapshot
+        running = bool(getattr(self, "_build_run", None) and self._build_run.active)
+        self._build_button.setEnabled(bool(snapshot and snapshot.articles) and not running)
+
     def refresh(self) -> None:
         snapshot = self._context.ensure_qa_snapshot()
         self._currency.clear()
@@ -275,7 +278,7 @@ class ArticleObxGeneratorPage(BasePage):
                 "No QA snapshot is available. Load/select the published repository "
                 "through the existing repository workflow, then return here."
             )
-            self._build_button.setEnabled(False)
+            self._sync_build_button_state()
             self._table.setRowCount(0)
             return
 
@@ -285,7 +288,7 @@ class ArticleObxGeneratorPage(BasePage):
             if str(price.currency or "").strip()
         })
         self._currency.addItems(currencies)
-        self._build_button.setEnabled(bool(snapshot.articles))
+        self._sync_build_button_state()
 
     def is_ready(self) -> bool:
         return self._context.ensure_qa_snapshot() is not None
