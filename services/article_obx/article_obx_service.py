@@ -133,24 +133,14 @@ class ArticleObxService(BaseService):
             varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
             varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
-            # Raw OBX stores selected values below one <features> container.
-            # Snapshot currently provides one name/value/code per selection;
-            # do not fabricate unavailable translations or catalog descriptions.
-            selected = []
-            features = ET.SubElement(bsk, "features")
-            for index, value in enumerate(p.all_values):
-                feature_name = self._pcon_name(value.name)
-                if feature_name in exclusions:
-                    continue
-                feature_code = value.code or value.value
-                selected.append(f"{feature_name}={feature_code}")
-                feature = ET.SubElement(features, "feature", {
-                    "name": feature_name, "value": feature_code,
-                    "flags": "1", "id": f"feature.{index}",
-                })
-                ET.SubElement(feature, "nameText", {"lang": "en"}).text = value.name
-                ET.SubElement(feature, "valueText", {"lang": "en"}).text = value.value
-
+            # Snapshot currently provides one display name/value/code per
+            # selection; do not fabricate unavailable translations or catalog text.
+            visible_values = [
+                (self._pcon_name(value.name), value)
+                for value in p.all_values
+                if self._pcon_name(value.name) not in exclusions
+            ]
+            selected = [f"{name}={value.code or value.value}" for name, value in visible_values]
             label = p.description or p.name
             if label:
                 short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
@@ -158,6 +148,16 @@ class ArticleObxService(BaseService):
             if selected:
                 long = ET.SubElement(bsk, "description", {"type": "long"})
                 ET.SubElement(long, "text", {"lang": "en"}).text = " | ".join(selected)
+
+            features = ET.SubElement(bsk, "features")
+            for index, (feature_name, value) in enumerate(visible_values):
+                feature_code = value.code or value.value
+                feature = ET.SubElement(features, "feature", {
+                    "name": feature_name, "value": feature_code,
+                    "flags": "1", "id": f"feature.{index}",
+                })
+                ET.SubElement(feature, "nameText", {"lang": "en"}).text = value.name
+                ET.SubElement(feature, "valueText", {"lang": "en"}).text = value.value
 
             # Raw input OBX price signature: purchase, sale/pd=1, and sale.
             # Basket Update recalculates the catalog pricing.
