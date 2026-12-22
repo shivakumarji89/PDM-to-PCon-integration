@@ -133,19 +133,6 @@ class ArticleObxService(BaseService):
             varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
             varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
-            # Raw input OBX price signature: purchase, sale/pd=1, and sale.
-            # Basket Update recalculates the catalog pricing.
-            amount = f"{price.total_price:.1f}"
-            ET.SubElement(bsk, "itemPrice", {
-                "type": "purchase", "currency": price.currency, "value": amount,
-            })
-            ET.SubElement(bsk, "itemPrice", {
-                "type": "sale", "pd": "1", "currency": price.currency, "value": amount,
-            })
-            ET.SubElement(bsk, "itemPrice", {
-                "type": "sale", "currency": price.currency, "value": amount,
-            })
-
             # Raw OBX stores selected values below one <features> container.
             # Snapshot currently provides one name/value/code per selection;
             # do not fabricate unavailable translations or catalog descriptions.
@@ -171,6 +158,19 @@ class ArticleObxService(BaseService):
             if selected:
                 long = ET.SubElement(bsk, "description", {"type": "long"})
                 ET.SubElement(long, "text", {"lang": "en"}).text = " | ".join(selected)
+
+            # Raw input OBX price signature: purchase, sale/pd=1, and sale.
+            # Basket Update recalculates the catalog pricing.
+            amount = f"{price.total_price:.1f}"
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "purchase", "currency": price.currency, "value": amount,
+            })
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "sale", "pd": "1", "currency": price.currency, "value": amount,
+            })
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "sale", "currency": price.currency, "value": amount,
+            })
 
             ET.SubElement(bsk, "itemPriceComponents", {"type": "purchase"})
             ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
