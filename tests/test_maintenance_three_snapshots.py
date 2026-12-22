@@ -302,3 +302,36 @@ def test_development_engine_unaffected_by_loaded_mdb():
     # Development keeps PDM's own prefix; the released MDB is never applied.
     assert pdm.base_length_overrides == {}
     assert {s.base_length for s in pdm.article_sets} == {3}
+
+
+def test_replacing_mdb_clears_only_the_pdm_snapshot_published_for_previous_mdb():
+    context = ApplicationContext()
+    first_mdb = _mdb("AER1A11")
+    enriched_pdm = _pdm()
+    context.register_mdb_import_snapshot(first_mdb)
+    context.register_pdm_snapshot(enriched_pdm)
+    context.register_mdb_pdm_reconciliation(
+        object(), published_snapshot=enriched_pdm
+    )
+    context.activate_snapshot_source("pdm")
+
+    second_mdb = _mdb("AER2B22")
+    context.register_mdb_import_snapshot(second_mdb)
+
+    assert context.mdb_import_snapshot is second_mdb
+    assert context.pdm_snapshot is None
+    assert context.mdb_pdm_snapshot is None
+    assert context.mdb_pdm_reconciliation is None
+    assert context.active_snapshot is None
+
+
+def test_replacing_mdb_preserves_independently_loaded_pdm_snapshot():
+    context = ApplicationContext()
+    independent_pdm = _pdm()
+    context.register_pdm_snapshot(independent_pdm)
+    context.register_mdb_import_snapshot(_mdb("AER1A11"))
+
+    context.register_mdb_import_snapshot(_mdb("AER2B22"))
+
+    assert context.pdm_snapshot is independent_pdm
+    assert context.active_snapshot is independent_pdm
