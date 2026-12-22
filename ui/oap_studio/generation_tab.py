@@ -76,6 +76,7 @@ class GenerationTab(StudioTab):
         split.setStretchFactor(1, 2)
         root.addWidget(split, 1)
         self._confirm_overwrite = self._ask_overwrite
+        self._generation_running = False
 
     # -- destination -----------------------------------------------------------------------------
     def _browse(self) -> None:
@@ -110,8 +111,11 @@ class GenerationTab(StudioTab):
         if not self.session.studio.settings.destination.strip():
             show_error(self, "Choose a destination folder first.")
             return
+        if self._generation_running:
+            return
         session = self.session
-        self.generate_button.setEnabled(False)
+        self._generation_running = True
+        self._sync_generation_controls()
         self.progress.setValue(0)
         self.result.setText("Generating…")
 
@@ -122,8 +126,14 @@ class GenerationTab(StudioTab):
         else:
             from ui.workers.background_task import ReportedTask
             self.busy.emit("Generating…")
-            ReportedTask(self).start(work, finished=lambda r: self._generated(r, overwrite),
-                                     failed=self._failed, progress=self._progress)
+            try:
+                ReportedTask(self).start(work, finished=lambda r: self._generated(r, overwrite),
+                                         failed=self._failed, progress=self._progress)
+            except Exception:
+                self._generation_running = False
+                self._sync_generation_controls()
+                self.busy.emit("")
+                raise
 
     @staticmethod
     def _sync() -> bool:
@@ -135,15 +145,24 @@ class GenerationTab(StudioTab):
         self.progress.setValue(int(100 * i / max(1, n)))
         self.result.setText(message + "…")
 
+    def _sync_generation_controls(self) -> None:
+        open_ = self.session.is_open
+        self.destination.setEnabled(open_ and not self._generation_running)
+        self.package.setEnabled(open_ and not self._generation_running)
+        self.generate_button.setEnabled(open_ and not self._generation_running)
+        self.open_button.setEnabled(bool(self.session.last_generation and self.session.last_generation.package_dir))
+
     def _failed(self, message: str) -> None:
         self.busy.emit("")
-        self.generate_button.setEnabled(True)
+        self._generation_running = False
+        self._sync_generation_controls()
         self.result.setText(f"Generation failed unexpectedly: {message}")
         show_error(self, message)
 
     def _generated(self, report, was_overwrite: bool) -> None:
         self.busy.emit("")
-        self.generate_button.setEnabled(True)
+        self._generation_running = False
+        self._sync_generation_controls()
         if report.needs_overwrite_confirmation and not was_overwrite:
             if self._confirm_overwrite(report.package_dir):
                 self.generate(True)
@@ -168,8 +187,7 @@ class GenerationTab(StudioTab):
 
     def refresh(self) -> None:
         open_ = self.session.is_open
-        for w in (self.destination, self.package, self.generate_button):
-            w.setEnabled(open_)
+        self._sync_generation_controls()
         if not open_:
             self.pre_status.setText("No project is open.")
             return
