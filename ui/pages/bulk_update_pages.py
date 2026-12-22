@@ -86,9 +86,9 @@ class _BulkPage(BasePage):
         """Single owner for action availability while this workflow has a task."""
         if busy:
             if getattr(self, "_workflow_action_states", None) is None:
+                widgets = self.findChildren(QPushButton) + self.findChildren(QComboBox)
                 self._workflow_action_states = [
-                    (widget, widget.isEnabled())
-                    for widget in self.findChildren((QPushButton, QComboBox))
+                    (widget, widget.isEnabled()) for widget in widgets
                 ]
             for widget, _was_enabled in self._workflow_action_states:
                 widget.setEnabled(False)
