@@ -24,7 +24,7 @@ ARTICLE_STATUSES = (
 # Run states.
 STATE_PENDING = "pending"
 STATE_COMPLETE = "complete"      # every retrievable record was retrieved; snapshot published
-STATE_PARTIAL = "partial"        # some retrievals failed; nothing published
+STATE_PARTIAL = "partial"        # some retrievals failed; the retrieved records are still published
 STATE_FAILED = "failed"          # PDM unreachable / snapshot build failed
 STATE_EMPTY = "empty"            # PDM holds none of the MDB's articles
 STATE_SKIPPED = "skipped"        # deliberately not run (see message)
@@ -129,6 +129,8 @@ class MdbPdmReconciliation:
                 1 for a in found if a.pdm_base_lengths and
                 all(n == a.mdb_base_length for n in a.pdm_base_lengths)),
             "base_length_mismatches": self.count_status(BASE_LENGTH_MISMATCH),
+            "items_retrieved": sum(a.retrieved_items for a in arts),
+            "items_missing": sum(max(0, len(a.items) - a.retrieved_items) for a in arts),
             "records_retrieved": sum(
                 1 for a in found if a.retrieved_items == len(a.items)),
             "failed_or_incomplete": (
@@ -148,7 +150,8 @@ class MdbPdmReconciliation:
         label = "PDM populated" if self.state == STATE_COMPLETE else "PDM retrieval INCOMPLETE"
         return (
             f"{label}: {s['pdm_articles_found']}/{s['mdb_base_articles']} MDB articles found, "
-            f"{s['full_pdm_items']} items, {s['pdm_articles_missing']} missing, "
+            f"{s['items_retrieved']} of {s['full_pdm_items']} items retrieved "
+            f"({s['items_missing']} missing), {s['pdm_articles_missing']} articles missing, "
             f"{s['base_length_mismatches']} base-length mismatch, "
             f"{s['items_unresolved']} unresolved, {s['failed_or_incomplete']} failed"
         )

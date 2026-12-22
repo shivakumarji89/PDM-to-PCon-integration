@@ -71,7 +71,9 @@ class EnrichmentOutcome:
 
     @property
     def publishable(self) -> bool:
-        return self.snapshot is not None and self.reconciliation.state == STATE_COMPLETE
+        # Snapshot availability is separate from completeness: every retrieved record is
+        # shown in the PDM tab even while some articles are still incomplete.
+        return self.snapshot is not None and bool(self.snapshot.articles)
 
 
 class MdbPdmEnrichmentService(BaseService):
@@ -472,15 +474,15 @@ class MdbPdmEnrichmentService(BaseService):
                 self._verify_article(art, built, bom_subs, loaded)
         incomplete = len(recon.incomplete_articles())
         recon.snapshot_id = str(snapshot.id or "")
-        # Held (never published while incomplete) so a failed article can be recovered
-        # individually from the PDM Report without reloading the others.
+        # Kept so a failed article can be recovered individually from the PDM Report
+        # (merged into this snapshot) without reloading the others.
         recon.working_snapshot, recon.working_products = snapshot, list(products)
         if incomplete:
             recon.state = STATE_PARTIAL
-            recon.message = (f"PDM retrieval incomplete: {incomplete} article(s) failed; "
-                             "no PDM snapshot was published. Use Load from PDM in the PDM Report "
-                             "to recover an article, or Refresh PDM to retry all.")
-            return EnrichmentOutcome(recon, None, products)
+            recon.message = recon.status_line() + (
+                ". The retrieved records are in the PDM tab; use Load from PDM in the PDM "
+                "Report to recover the rest, or Refresh PDM to retry all.")
+            return EnrichmentOutcome(recon, snapshot, products)
         recon.state = STATE_COMPLETE
         recon.message = recon.status_line()
         return EnrichmentOutcome(recon, snapshot, products)
@@ -672,9 +674,9 @@ class MdbPdmEnrichmentService(BaseService):
         incomplete = len(recon.incomplete_articles())
         if incomplete:
             recon.state = STATE_PARTIAL
-            recon.message = (f"PDM retrieval incomplete: {incomplete} article(s) failed; "
-                             "no PDM snapshot was published. Use Load from PDM in the PDM Report "
-                             "to recover an article, or Refresh PDM to retry all.")
+            recon.message = recon.status_line() + (
+                ". The retrieved records are in the PDM tab; use Load from PDM in the PDM "
+                "Report to recover the rest, or Refresh PDM to retry all.")
         else:
             recon.state = STATE_COMPLETE
             recon.message = recon.status_line()
@@ -781,7 +783,10 @@ class MdbPdmEnrichmentService(BaseService):
         return recon.published
 
     def publish_recovery(self, outcome: RecoveryOutcome) -> bool:
-        """Register the updated reconciliation; publish the merged snapshot once complete.
+        """Register the updated reconciliation and publish the merged snapshot.
+
+        The merged snapshot keeps every record already published and adds the recovered
+        ones, whether or not the run is complete yet.
 
         Never replaces a PDM snapshot the user loaded themselves. Returns whether the
         merged snapshot became the PDM snapshot.
@@ -791,7 +796,7 @@ class MdbPdmEnrichmentService(BaseService):
         if outcome.snapshot is None:
             return False
         ours = ctx.mdb_pdm_snapshot
-        if recon.state == STATE_COMPLETE and (ctx.pdm_snapshot is None or ours is not None):
+        if ctx.pdm_snapshot is None or ours is not None:
             ctx.register_pdm_snapshot(outcome.snapshot)
             ctx.set_product_registry(outcome.products)
             recon.published = True

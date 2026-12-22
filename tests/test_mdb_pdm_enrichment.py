@@ -259,18 +259,19 @@ def test_snapshot_is_the_normal_pdm_snapshot_and_is_published(monkeypatch):
     assert ctx.mdb_pdm_reconciliation is out.reconciliation
 
 
-def test_partial_retrieval_is_not_published_as_a_pdm_snapshot(monkeypatch):
-    ctx = _ctx(monkeypatch)
-    monkeypatch.setattr(ctx.pdm_service, "get_cached_products", lambda *a, **k: [
-        Product(id="10", code="P10", name="Ten", catalogue_id="1")])
-    monkeypatch.setattr(ctx.pdm_service, "search_products_by_code", lambda *a, **k: [])
-    out = _build(ctx, _mdb(CODES))
+def test_partial_retrieval_publishes_what_was_retrieved(monkeypatch):
+    repo = RecoveryRepo()
+    repo.unavailable = {"20"}                                  # NOFALL's items do not load
+    ctx = _ctx(monkeypatch, repo)
+    mdb = _mdb(["VALID1", "NOFALL"])
+    ctx.register_mdb_import_snapshot(mdb)
+    out = _build(ctx, mdb)
     rec = out.reconciliation
     assert rec.state == STATE_PARTIAL and rec.summary["failed_or_incomplete"] == 1
-    assert rec.articles["NOFALL"].status == FETCH_FAILED       # its product (20) was unavailable
-    assert out.snapshot is None and not out.publishable
-    assert ctx.mdb_pdm_enrichment_service.publish(out) is False
-    assert ctx.pdm_snapshot is None and ctx.mdb_pdm_snapshot is None
+    assert rec.articles["NOFALL"].status == FETCH_FAILED
+    assert out.publishable and ctx.mdb_pdm_enrichment_service.publish(out) is True
+    assert {"VALID1AF", "VALID1AW"} <= {a.code for a in ctx.pdm_snapshot.articles}
+    assert ctx.mdb_pdm_snapshot is out.snapshot and rec.published
     assert ctx.mdb_pdm_reconciliation is rec and "INCOMPLETE" in rec.status_line()
 
 
@@ -557,7 +558,7 @@ def test_manual_recovery_retrieves_only_the_failed_article(monkeypatch):
     assert recon.state == STATE_PARTIAL
     assert recon.articles["NOFALL"].status == FETCH_FAILED
     assert recon.articles["NOFALL"].retrieved_items == 0
-    assert recon.working_snapshot is not None                 # held, never published
+    assert recon.working_snapshot is not None                 # kept for per-article recovery
     assert ctx.pdm_snapshot is None
     repo.unavailable.clear()
     repo.prefix_queries.clear()
@@ -774,15 +775,55 @@ def test_an_article_whose_products_are_all_unavailable_is_reported_not_failed(mo
     assert out.reconciliation.state == STATE_EMPTY and out.snapshot is None
 
 
-def test_incomplete_family_is_never_published(monkeypatch):
-    repo = RecoveryRepo()
-    repo.unavailable = {"20"}                                  # placed, but its items do not load
+class TwelveRepo(RecoveryRepo):
+    """One MDB article, TWELVE: 9 items on product 10, 3 on product 20, plus a deleted item."""
+
+    def _rows(self):
+        items = [(f"TWELVE{n:02d}", 10 if n <= 9 else 20, 1) for n in range(1, 13)]
+        items.append(("TWELVE13", 30, 2))                     # product deleted in PDM
+        for n, (item, pid, pstatus) in enumerate(items, 1):
+            yield SimpleNamespace(
+                ProductId=pid, ProductCode=f"P{pid}", ProductStatus=pstatus, ItemId=n, Item=item,
+                Status=1, Notes="6", ProductCategoryId=1, IsSuperItem=False, WeightKilos=None,
+                VolumeLitres=None, Height=None, Width=None, Depth=None, Description="")
+
+
+def test_nine_of_twelve_items_are_published_then_recovery_completes_the_family(monkeypatch):
+    repo = TwelveRepo()
+    repo.unavailable = {"20"}                                  # 3 of the 12 items fail to load
     ctx = _ctx(monkeypatch, repo)
-    out = _build(ctx, _mdb(["VALID1", "NOFALL"]))
-    assert out.reconciliation.state == STATE_PARTIAL and not out.publishable
-    assert out.reconciliation.articles["NOFALL"].status == FETCH_FAILED
-    assert "NOFALL1AF" in out.reconciliation.articles["NOFALL"].reason
-    assert out.reconciliation.articles["VALID1"].retrieved_items == 2   # loaded ones are kept
+    mdb = _mdb(["TWELVE"])
+    ctx.register_mdb_import_snapshot(mdb)
+    svc = ctx.mdb_pdm_enrichment_service
+
+    out = _build(ctx, mdb)
+    rec = out.reconciliation
+    art = rec.articles["TWELVE"]
+    assert rec.state == STATE_PARTIAL and art.status == FETCH_FAILED
+    assert len(art.items) == 12 and art.retrieved_items == 9
+    assert [u.split(":")[0] for u in art.unavailable_items] == ["TWELVE13"]   # not a failure
+    assert "deleted" in art.unavailable_items[0]
+    assert rec.summary["items_retrieved"] == 9 and rec.summary["items_missing"] == 3
+    assert "9 of 12 items retrieved" in rec.status_line()
+
+    assert svc.publish(out) is True                           # partial result is published
+    published = ctx.pdm_snapshot
+    first_nine = {a.code: a for a in published.articles}
+    assert len(first_nine) == 9 and ctx.mdb_pdm_snapshot is published
+
+    repo.unavailable.clear()                                  # the missing items can now load
+    outcome = _recover(ctx, rec, mdb, "TWELVE")
+    assert outcome.ok, outcome.message
+    assert svc.publish_recovery(outcome) is True
+    merged = ctx.pdm_snapshot
+    assert merged is outcome.snapshot and len(merged.articles) == 12
+    by_code = {a.code: a for a in merged.articles}
+    for code, article in first_nine.items():
+        assert by_code[code] is article                       # earlier records preserved
+    assert rec.state == STATE_COMPLETE and art.status == MATCHED
+    assert art.retrieved_items == 12 and rec.summary["items_missing"] == 0
+    assert len(art.unavailable_items) == 1                    # still reported, still not expected
+    assert not rec.incomplete_articles()
 
 
 def test_bom_component_items_kept_out_of_the_article_list_count_as_retrieved():
