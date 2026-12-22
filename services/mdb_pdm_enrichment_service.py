@@ -247,7 +247,7 @@ class MdbPdmEnrichmentService(BaseService):
         self._advance(reporter, "Selecting highest-lead-time PDM products...")
         candidate_ids = sorted({p for a in recon.articles.values() for p in a.product_ids})
         products_by_id, missing = self._resolve_products(pdm, candidate_ids, item_info)
-        selected_products: dict[tuple[str, str], Product] = {}
+        selected_products: dict[str, Product] = {}
         for article in recon.articles.values():
             candidates = [
                 placement
@@ -271,7 +271,13 @@ class MdbPdmEnrichmentService(BaseService):
             for product in article_products:
                 pid = str(product.id)
                 catalogue_id = str(getattr(product, "catalogue_id", "") or "")
-                selected_products[(pid, catalogue_id)] = product
+                current = selected_products.get(pid)
+                if (
+                    current is None
+                    or self._lead_time_rank(getattr(product, "lead_time", 0))
+                    > self._lead_time_rank(getattr(current, "lead_time", 0))
+                ):
+                    selected_products[pid] = product
 
             selected_catalogues = sorted({
                 str(getattr(p, "catalogue_id", "") or "")
