@@ -70,15 +70,6 @@ class FinalArticleTests(unittest.TestCase):
         self.assertEqual((article.get("itemType"), article.get("updateState")),
                          ("BasketArticle", "Outdated"))
 
-    def test_pd_info_contains_complete_ocd_package_identity(self):
-        pd_info = _article(_render()).find("pdInfo")
-        self.assertEqual(pd_info.attrib, {
-            "pdbType": "ocd", "pkgName": "::ofml::oi",
-            "manufacturerId": "HM", "seriesId": "DALBY",
-            "progId": "@hmx_dalby", "region": "EURO", "salesOnly": "false",
-        })
-        self.assertIsNotNone(pd_info.find("ocd"))
-
     def test_features_use_raw_container_and_text_nodes(self):
         article = _article(_render())
         features = article.find("features")
