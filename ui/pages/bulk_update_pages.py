@@ -87,6 +87,10 @@ class _BulkPage(BasePage):
         if busy:
             if getattr(self, "_workflow_action_states", None) is None:
                 widgets = self.findChildren(QPushButton) + self.findChildren(QComboBox)
+                widgets = [
+                    widget for widget in widgets
+                    if self._monitor is None or not self._monitor.isAncestorOf(widget)
+                ]
                 self._workflow_action_states = [
                     (widget, widget.isEnabled()) for widget in widgets
                 ]
