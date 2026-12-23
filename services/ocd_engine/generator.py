@@ -145,6 +145,7 @@ class GeneratedSku:
     configuration_text: str
     label: str = ""
     values: tuple[tuple[str, str, str, str], ...] = ()      # (class, property, value, code)
+    variant_text: str = ""                                  # translated property/value labels for OBX Variant Text
     varconds: tuple[str, ...] = ()
     pricing_factors: tuple[tuple[str, float], ...] = ()
     scheme_id: str = ""
@@ -802,15 +803,23 @@ class OcdArticleGenerator:
             reasons = [d.message for d in priced.diagnostics if d.severity is dg.Severity.ERROR]
             message = reasons[0] if reasons else "price could not be resolved"
         by_key = {a.prop.key: a for a in config.assignments}
-        values = tuple(
-            (a.prop.class_name, a.prop.name, a.value.value, a.value.encoded)
-            for a in (by_key.get(p.key) for p in model.properties)
+        selected = [
+            a for a in (by_key.get(p.key) for p in model.properties)
             if a is not None and a.value is not None and not a.hidden and a.prop.scope.upper() == "C"
+        ]
+        values = tuple((a.prop.class_name, a.prop.name, a.value.value, a.value.encoded) for a in selected)
+        def english(labels, fallback):
+            return next((text.strip() for language, text in labels
+                         if str(language).casefold() in {"en", "en-us", "en-gb"} and str(text).strip()),
+                        fallback)
+        variant_text = " | ".join(
+            f"{english(a.prop.labels, a.prop.name)}={english(a.value.labels, a.value.value)}"
+            for a in selected
         )
         return GeneratedSku(
             index=index, base_article=article_number, series_id=series, final_article=final,
             variant_code=variant, ofml_varcode=ofml_varcode(config.assignments, model),
-            configuration_text=configuration_text(config.assignments), label=label, values=values,
+            configuration_text=configuration_text(config.assignments), label=label, values=values, variant_text=variant_text,
             varconds=tuple(dict.fromkeys(x for x in result.varconds if x)),
             pricing_factors=tuple(result.pricing_factors.items()), scheme_id=model.scheme_id,
             price=priced.total if priced is not None else None,
