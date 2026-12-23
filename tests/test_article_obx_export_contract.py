@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from services.article_obx.article_obx_models import (
-    ArticleConfigurationValue, ArticleObxRow, ArticlePermutation, ArticlePrice,
+    ArticleConfigurationValue, ArticleFeatureText, ArticleObxRow, ArticlePermutation, ArticlePrice,
 )
 from services.article_obx.article_obx_service import FINAL_OMIT, ArticleObxService
 from models.text_block import TextBlock
@@ -87,8 +87,8 @@ class FinalArticleTests(unittest.TestCase):
     def test_label_moves_to_description_elements(self):
         descriptions = _article(_render()).findall("description")
         self.assertEqual([(d.get("type"), d.get("default"), d.findtext("text")) for d in descriptions],
-                         [("short", "0", LABEL), ("long", None, LABEL),
-                          ("features", None, "Frame_Finish=OAK | Top_Finish=BRC")])
+                         [("short", "0", LABEL), ("long", "1", LABEL),
+                          ("features", "0", "Frame_Finish: OAK\nTop_Finish: BRC")])
         self.assertEqual(descriptions[0].find("text").get("lang"), "en")
 
     def test_variant_text_is_serialized_without_changing_feature_identifiers(self):
@@ -96,12 +96,17 @@ class FinalArticleTests(unittest.TestCase):
         original = _row()
         row = replace(original, permutation=replace(
             original.permutation,
-            variant_text="Frame Finish=Natural Oak | Table Top Finish=Brushed Chrome",
+            feature_texts=(
+                ArticleFeatureText("Frame_Finish", "OAK", "OAK", 1,
+                                   (("en", "Frame Finish"),), (("en", "Natural Oak"),)),
+                ArticleFeatureText("Top_Finish", "BRC", "BRC", 1,
+                                   (("en", "Top Finish"),), (("en", "Brushed Chrome"),)),
+            ),
         ))
         article = _article(_render(row))
         self.assertEqual(
             article.findtext("description[@type='features']/text"),
-            "Frame Finish=Natural Oak | Table Top Finish=Brushed Chrome",
+            "Frame Finish: Natural Oak\nTop Finish: Brushed Chrome",
         )
         self.assertEqual(
             [f.get("name") for f in article.findall("features/feature")],
@@ -130,12 +135,17 @@ class FinalArticleTests(unittest.TestCase):
         original = _row()
         row = replace(original, permutation=replace(
             original.permutation,
-            variant_text="Table Top Shape=100 | Frame Finish=R00 | Top Finish=BRC",
+            feature_texts=(
+                ArticleFeatureText("Frame_Finish", "R00", "R00", 1,
+                                   (("en", "Frame Finish"),), (("en", "Jet black"),)),
+                ArticleFeatureText("Top_Finish", "BRC", "BRC", 1,
+                                   (("en", "Top Finish"),), (("en", "Brushed Chrome"),)),
+            ),
         ))
         article = _article(_render(row))
         self.assertEqual(
             article.findtext("description[@type='features']/text"),
-            "Table Top Shape=100 | Frame Finish=R00 | Top Finish=BRC",
+            "Frame Finish: Jet black\nTop Finish: Brushed Chrome",
         )
         self.assertEqual(
             [f.get("name") for f in article.findall("features/feature")],
@@ -153,7 +163,8 @@ class FinalArticleTests(unittest.TestCase):
     def test_omit_mode_keeps_description_and_drops_final(self):
         article = _article(_render(final_article_mode=FINAL_OMIT))
         self.assertEqual([a.get("type") for a in article.findall("artNr")], ["base", "ofmlvarcode"])
-        self.assertEqual(len(article.findall("description")), 2)
+        self.assertEqual([item.get("type") for item in article.findall("description")],
+                         ["short", "long", "features"])
 
     def test_element_order_follows_pcon(self):
         tags = [c.tag for c in _article(_render())]
