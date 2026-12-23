@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent
-PROFILE_DEFAULT = ROOT / "chrome_profile"
+PROFILE_DEFAULT = Path(r"C:\pcon_automation\chrome_profile")
 REPORT_DEFAULT = Path.home() / "pcon_import_only_runs"
 MENU_ICON = 'i[data-icon-name="mdi-menu"]'
 CLOSE_ICON = "\U000f0156"
