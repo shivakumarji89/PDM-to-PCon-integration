@@ -158,12 +158,14 @@ class ArticleObxService(BaseService):
             # Use property and selected-value translations resolved from the OCD repository.
             if p.variant_text:
                 selected = [p.variant_text]
-            label = p.description or p.name
-            if label:
+            short_label = p.short_description or p.description or p.name
+            long_label = p.long_description or p.description or p.name
+            if short_label:
                 short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
-                ET.SubElement(short, "text", {"lang": "en"}).text = label
+                ET.SubElement(short, "text", {"lang": "en"}).text = short_label
+            if long_label:
                 long = ET.SubElement(bsk, "description", {"type": "long"})
-                ET.SubElement(long, "text", {"lang": "en"}).text = label
+                ET.SubElement(long, "text", {"lang": "en"}).text = long_label
             if selected:
                 # Keep the encoded option/property summary in Variant Text.
                 # pCon maps description type="features" to that field; it must
