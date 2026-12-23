@@ -28,6 +28,7 @@ from services.ocd_engine import diagnostics as dg
 from services.ocd_engine import model as ocd_model
 from services.ocd_engine.codescheme_engine import CodeSchemeEncoder
 from services.ocd_engine.configuration_engine import ConfigurationEngine, EnumerationLimits
+from services.engineering.engineering_text_service import text_block_name
 
 
 @dataclass(frozen=True)
@@ -214,7 +215,7 @@ class ArticlePermutationService(BaseService):
                         self._make_permutation(
                             article, base_code, properties, options, varconds,
                             encoded.final_article, encoded.variant_code, scheme_id,
-                            tuple(final.pricing_factors.items()),
+                            tuple(final.pricing_factors.items()), snapshot=snapshot,
                         )
                     )
                     count += 1
@@ -638,7 +639,29 @@ class ArticlePermutationService(BaseService):
         variant_code: str,
         scheme_id: str,
         pricing_factors: tuple[tuple[str, float], ...] = (),
+        *,
+        snapshot: Snapshot | None = None,
     ) -> ArticlePermutation:
+        text_index = {
+            ((block.type_code or '').strip().casefold(), (block.name or '').strip().casefold()):
+                (block.get_language('en') if callable(getattr(block, 'get_language', None))
+                 else getattr(block, 'en', '')) or ''
+            for block in (getattr(snapshot, 'text_blocks', ()) or ())
+        }
+        translated = []
+        for value in (*properties, *options):
+            source = next((p for p in (getattr(snapshot, 'properties', ()) or ())
+                           if str(getattr(p, 'id', '')) == value.entity_id), None)
+            if value.kind == 'option':
+                source = next((o for o in (getattr(snapshot, 'options', ()) or ())
+                               if str(getattr(o, 'id', '')) == value.entity_id), source)
+            base_name = text_block_name(getattr(source, 'name', '') or value.name)
+            property_type = 'option' if value.kind == 'option' else 'property'
+            value_type = 'optionvalue' if value.kind == 'option' else 'propvalue'
+            display_name = str(text_index.get((property_type, base_name.casefold()), '')).strip()
+            display_value = str(text_index.get((value_type, f'{base_name}_{value.code or value.value}'.casefold()), '')).strip()
+            translated.append(f'{display_name or value.name}={display_value or value.value}')
+        variant_text = ' | '.join(translated)
         return ArticlePermutation(
             article_id=str(article.id or ""),
             product_id=str(article.product_id or ""),
@@ -655,4 +678,5 @@ class ArticlePermutationService(BaseService):
             is_super_item=bool(getattr(article, "is_super_item", False)),
             properties=properties,
             options=options,
+            variant_text=variant_text,
         )
