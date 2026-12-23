@@ -215,6 +215,7 @@ def main(argv=None):
     LOG.info("Preflight passed: %d OBX files, %d unique articles", len(records), total)
     effective_date = choose_effective_date(args.date, inferred)
     report["effective_date"] = effective_date
+    (run_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"\nEffective date confirmed: {effective_date}")
     print(f"Files: {len(records)} | Articles: {total}")
     print("The script will import all files into one new quote, verify cumulative order, then request one Update confirmation.")
@@ -244,6 +245,8 @@ def main(argv=None):
             answer = input("Type UPDATE to run Update Article ONCE for all imported articles, or anything else to stop safely: ").strip()
             if answer != "UPDATE":
                 report["status"] = "STOPPED_BEFORE_UPDATE_BY_USER"
+                (run_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+                print(f"Stopped before Update. Report: {run_dir / 'report.json'}")
                 return
             dlg, button, display, checkbox_state = set_update_date(page, effective_date)
             report["update_options"] = {"display_date": display, "checkboxes": checkbox_state}
