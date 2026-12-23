@@ -18,6 +18,18 @@ class ArticleConfigurationValue:
 
 
 @dataclass(frozen=True)
+class ArticleFeatureText:
+    """Localized display text for one OBX feature record."""
+
+    name: str
+    value: str
+    code: str
+    flags: int
+    name_texts: tuple[tuple[str, str], ...] = ()
+    value_texts: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class ArticlePermutation:
     """One valid generated configuration for a Snapshot base Article.
 
@@ -53,6 +65,11 @@ class ArticlePermutation:
     #: Independent article short/long text-block translations, when present.
     short_description: str = ""
     long_description: str = ""
+    #: Full localized feature records and their text-block translations.
+    feature_texts: tuple[ArticleFeatureText, ...] = ()
+    #: Localized article descriptions, preserving every available source language.
+    short_texts: tuple[tuple[str, str], ...] = ()
+    long_texts: tuple[tuple[str, str], ...] = ()
 
     @property
     def all_values(self) -> tuple[ArticleConfigurationValue, ...]:
