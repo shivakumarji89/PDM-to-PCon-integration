@@ -80,6 +80,7 @@ def build_rows(skus: Sequence[GeneratedSku], price_date: str) -> list[ArticleObx
             variant_condition=" ".join(sku.varconds), variant_conditions=sku.varconds,
             pricing_factors=sku.pricing_factors, code_scheme_id=sku.scheme_id, name=sku.label,
             description=sku.label, properties=values, ofml_varcode=sku.ofml_varcode, series_id=sku.series_id,
+            variant_text=sku.variant_text,
         )
         price = ArticlePrice(
             article_id=sku.base_article, article_code=sku.final_article, currency=sku.currency,
