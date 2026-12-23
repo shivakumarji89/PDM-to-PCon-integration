@@ -403,6 +403,10 @@ class MdbReverseEngineeringService(BaseService):
             article_by_mdb[aid] = article
             snapshot.articles.append(article)
             product.articles.append(article)
+            if short is not None:
+                snapshot.article_short_texts[article.id] = dict(short.translations or {})
+            if long is not None:
+                snapshot.article_long_texts[article.id] = dict(long.translations or {})
             scheme_id = str(row.get("com_CodeSchemeID") or "").strip()
             if scheme_id:
                 snapshot.article_code_scheme_ids[article.id] = scheme_id
