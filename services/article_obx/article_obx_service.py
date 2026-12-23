@@ -155,6 +155,9 @@ class ArticleObxService(BaseService):
                 translated_name = property_labels.get((text_type, value.name.casefold()))
                 display_name = str(translated_name or "").strip() or value.name
                 selected.append(f"{display_name}={value.code or value.value}")
+            # Use property and selected-value translations resolved from the OCD repository.
+            if p.variant_text:
+                selected = [p.variant_text]
             label = p.description or p.name
             if label:
                 short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
