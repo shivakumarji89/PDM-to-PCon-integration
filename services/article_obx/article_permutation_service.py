@@ -666,33 +666,47 @@ class ArticlePermutationService(BaseService):
                 result.append((language, str(value_text or (fallback if language == "en" else ""))))
             return tuple(result)
 
-        assignments_by_property = {}
         class_service = getattr(self.context, "engineering_class_service", None)
         all_classes = (
             class_service.get_classes(snapshot)
             if class_service is not None and callable(getattr(class_service, "get_classes", None))
             else list(getattr(getattr(snapshot, "engineering", None), "classes", ()) or ())
         )
-        # Resolve text-block assignments only from the classes actually linked
-        # to this article. A global first-match by property ID can select a
-        # different class/range's text-block key for the same property.
-        classes = classes_for_article(snapshot, all_classes, str(article.id or ""))
-        for engineering_class in classes or ():
-            kind = class_kind(getattr(engineering_class, "name", ""))
-            text_kind = "option" if kind == OPTION else "property"
-            for assignment in (getattr(engineering_class, "properties", ()) or ()):
-                property_id = str(getattr(assignment, "property_id", "") or "")
-                if property_id:
-                    assignments_by_property.setdefault(property_id, []).append((assignment, text_kind))
+        article_classes = classes_for_article(snapshot, all_classes, str(article.id or ""))
+
+        def assignment_candidates(source_classes, value):
+            expected_kind = "option" if value.kind == "option" else "property"
+            candidates = []
+            for engineering_class in source_classes or ():
+                class_kind_value = class_kind(getattr(engineering_class, "name", ""))
+                actual_kind = "option" if class_kind_value == OPTION else "property"
+                if actual_kind != expected_kind:
+                    continue
+                for assignment in (getattr(engineering_class, "properties", ()) or ()):
+                    if str(getattr(assignment, "property_id", "") or "") == str(value.entity_id):
+                        candidates.append(assignment)
+            return candidates
+
+        def choose_assignment(value):
+            candidates = assignment_candidates(article_classes, value)
+            if not candidates:
+                # Some saved projects have class names that predate article
+                # grouping. Only use a global assignment when all candidates
+                # agree on the authored text-block key; never take the first.
+                candidates = assignment_candidates(all_classes, value)
+            keyed = {
+                str(getattr(item, "text_block", "") or "").strip()
+                for item in candidates
+                if str(getattr(item, "text_block", "") or "").strip()
+            }
+            if len(keyed) == 1:
+                key = next(iter(keyed))
+                return next(item for item in candidates if str(getattr(item, "text_block", "") or "").strip() == key)
+            return None
 
         feature_texts = []
         for value in (*properties, *options):
-            expected_kind = "option" if value.kind == "option" else "property"
-            matches = assignments_by_property.get(str(value.entity_id), ())
-            assignment, text_kind = next(
-                ((item, kind) for item, kind in matches if kind == expected_kind),
-                matches[0] if matches else (None, expected_kind),
-            )
+            assignment = choose_assignment(value)
             parent_name = str(
                 getattr(assignment, "text_block", "") or text_block_name(value.name)
             ).strip()
@@ -704,8 +718,8 @@ class ArticlePermutationService(BaseService):
             value_name = str(getattr(class_value, "text_block", "") or "").strip()
             if not value_name and parent_name:
                 value_name = f"{parent_name}_{value.code or value.value}"
-            parent_type = "option" if text_kind == "option" else "property"
-            value_type = "optionvalue" if text_kind == "option" else "propvalue"
+            parent_type = "option" if value.kind == "option" else "property"
+            value_type = "optionvalue" if value.kind == "option" else "propvalue"
             name_texts = localized(parent_type, parent_name, value.name)
             value_texts = localized(value_type, value_name, value.value)
             feature_texts.append(ArticleFeatureText(
