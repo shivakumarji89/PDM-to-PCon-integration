@@ -1,10 +1,9 @@
 """MDB (Microsoft Access) read/write service.
 
-Writing an ``.mdb`` requires the ACE OLEDB provider, which on this machine is
-installed for 32-bit only. The application runs under 64-bit Python (no ACE
-provider), so all database work is delegated to a 32-bit PowerShell bridge
-(``resources/mdb_bridge.ps1``) that opens the file via ADODB and applies a JSON
-batch of operations in a single session.
+Writing an ``.mdb`` requires the ACE OLEDB provider. The application runs under
+64-bit Python, so database work is delegated to a Windows PowerShell bridge
+(``resources/mdb_bridge.ps1``). The service probes both 32-bit and 64-bit
+PowerShell and runs the bridge in the first host where ACE initializes.
 """
 from __future__ import annotations
 
@@ -23,16 +22,17 @@ from services.base_service import BaseService
 
 _log = logging.getLogger(__name__)
 
-#: 32-bit Windows PowerShell - the only host with a working ACE OLEDB provider.
+#: Windows PowerShell hosts. Keep _PS32 for existing diagnostics/integration callers.
 _PS32 = r"C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe"
+_PS64 = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+_PS_HOSTS = (_PS32, _PS64)
 
 #: Bridge script, resolved relative to the repository root.
 _BRIDGE = Path(__file__).resolve().parent.parent / "resources" / "mdb_bridge.ps1"
 
 
-#: Lightweight provider probe, run in the same 32-bit host as the bridge. It
-#: instantiates the ACE OLEDB data-source COM object (no MDB file is opened), which
-#: fails when the provider is missing, mis-registered or of the wrong bitness.
+#: Lightweight provider probe. It instantiates the ACE OLEDB data-source COM
+#: object (no MDB file is opened) in each host, detecting provider bitness.
 _PROVIDER_PROGID = "Microsoft.ACE.OLEDB.16.0"
 _PROBE_SCRIPT = (
     "$t=[Type]::GetTypeFromProgID('" + _PROVIDER_PROGID + "');"
@@ -50,10 +50,10 @@ _WRITE_TIMEOUT_SECONDS = 3600
 PROVIDER_MISSING_TITLE = "MDB Reader Dependency Missing"
 PROVIDER_MISSING_MESSAGE = (
     f"{PROVIDER_MISSING_TITLE}\n\n"
-    "Microsoft Access Database Engine (ACE OLEDB 16.0, 32-bit) is required to read "
+    "Microsoft Access Database Engine (ACE OLEDB 16.0) is required to read "
     "MDB files using this application.\n\n"
-    "The required provider was not detected or could not be initialized in the "
-    "32-bit PowerShell environment.\n\n"
+    "The provider was not detected or could not be initialized in either the "
+    "32-bit or 64-bit PowerShell environment.\n\n"
     "Please contact your IT support to install or configure the compatible database engine."
 )
 
@@ -99,18 +99,19 @@ class MDBBatchResult:
 
 
 class MDBService(BaseService):
-    """Interface to MDB (Access) operations via the 32-bit ADODB bridge."""
+    """Interface to MDB (Access) operations via a bitness-matched ADODB bridge."""
 
     # -- Environment -----------------------------------------------------
 
     @staticmethod
     def is_available() -> bool:
-        """True when the 32-bit PowerShell host and bridge script both exist."""
-        return os.path.isfile(_PS32) and _BRIDGE.is_file()
+        """True when either PowerShell host and the bridge script exist."""
+        return any(os.path.isfile(host) for host in _PS_HOSTS) and _BRIDGE.is_file()
 
     #: Successful probe result, cached for the process (a failure is re-probed
     #: so installing the provider takes effect without restarting the app).
     _provider_ok: bool = False
+    _provider_host: str | None = None
 
     def check_provider(self) -> tuple[bool, str]:
         """Return ``(usable, reason)`` for the ACE provider in the bridge's host.
@@ -118,27 +119,40 @@ class MDBService(BaseService):
         Verifies that the provider COM class can actually be created by the same
         32-bit PowerShell used for MDB reads. No MDB file is opened.
         """
-        if MDBService._provider_ok:
+        if MDBService._provider_ok and MDBService._provider_host:
             return True, ""
-        if not os.path.isfile(_PS32):
-            return False, "32-bit Windows PowerShell was not found."
         if not _BRIDGE.is_file():
             return False, "MDB bridge script was not found."
-        try:
-            proc = subprocess.run(
-                [_PS32, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _PROBE_SCRIPT],
-                capture_output=True, text=True, timeout=_PROBE_TIMEOUT_SECONDS,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            return False, f"Provider probe could not run: {error}"
-        if proc.returncode == 0:
-            MDBService._provider_ok = True
-            return True, ""
-        detail = {3: "provider is not registered", 4: "provider could not be initialized"}.get(
-            proc.returncode, f"probe exited with code {proc.returncode}"
-        )
-        return False, f"{_PROVIDER_PROGID}: {detail}."
+
+        failures: list[str] = []
+        found_host = False
+        for host in _PS_HOSTS:
+            if not os.path.isfile(host):
+                continue
+            found_host = True
+            try:
+                proc = subprocess.run(
+                    [host, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _PROBE_SCRIPT],
+                    capture_output=True, text=True, timeout=_PROBE_TIMEOUT_SECONDS,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
+            except (OSError, subprocess.SubprocessError) as error:
+                failures.append(f"{'32-bit' if host == _PS32 else '64-bit'} probe could not run: {error}")
+                continue
+            if proc.returncode == 0:
+                MDBService._provider_host = host
+                MDBService._provider_ok = True
+                _log.info("MDB ACE provider initialized using %s PowerShell.", "32-bit" if host == _PS32 else "64-bit")
+                return True, ""
+            detail = {
+                3: "provider is not registered",
+                4: "provider could not be initialized",
+            }.get(proc.returncode, f"probe exited with code {proc.returncode}")
+            failures.append(f"{'32-bit' if host == _PS32 else '64-bit'}: {detail}")
+
+        if not found_host:
+            return False, "Neither 32-bit nor 64-bit Windows PowerShell was found."
+        return False, f"{_PROVIDER_PROGID}: " + "; ".join(failures) + "."
 
     def require_provider(self) -> None:
         """Raise :class:`MDBProviderUnavailableError` when the provider is unusable."""
@@ -198,7 +212,7 @@ class MDBService(BaseService):
             try:
                 proc = subprocess.run(
                     [
-                        _PS32, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        MDBService._provider_host or _PS32, "-NoProfile", "-ExecutionPolicy", "Bypass",
                         "-File", str(_BRIDGE), "-InputPath", str(in_path),
                         "-OutputPath", str(out_path),
                     ],
