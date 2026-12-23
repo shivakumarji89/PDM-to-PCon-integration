@@ -1,4 +1,4 @@
-# OCD/MDB write bridge (must run under 32-bit PowerShell: ACE OLEDB provider is 32-bit only).
+# OCD/MDB write bridge (run under the PowerShell architecture selected by MDBService after ACE provider preflight).
 # Reads a JSON batch of operations, applies them to an .mdb via ADODB, writes a JSON result.
 #
 # Input JSON shape:
