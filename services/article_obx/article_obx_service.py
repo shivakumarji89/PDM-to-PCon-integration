@@ -145,9 +145,14 @@ class ArticleObxService(BaseService):
             if label:
                 short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
                 ET.SubElement(short, "text", {"lang": "en"}).text = label
-            if selected:
                 long = ET.SubElement(bsk, "description", {"type": "long"})
-                ET.SubElement(long, "text", {"lang": "en"}).text = " | ".join(selected)
+                ET.SubElement(long, "text", {"lang": "en"}).text = label
+            if selected:
+                # Keep the encoded option/property summary in Variant Text.
+                # pCon maps description type="features" to that field; it must
+                # not occupy description type="long".
+                variant = ET.SubElement(bsk, "description", {"type": "features"})
+                ET.SubElement(variant, "text", {"lang": "en"}).text = " | ".join(selected)
 
             features = ET.SubElement(bsk, "features")
             for index, (feature_name, value) in enumerate(visible_values):
