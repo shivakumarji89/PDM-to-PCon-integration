@@ -107,10 +107,12 @@ class FinalArticleTests(unittest.TestCase):
         )
 
     def test_variant_text_uses_resolved_repository_labels(self):
-        row = _row()
-        row.permutation = __import__("dataclasses").replace(
-            row.permutation, variant_text="Table Top Shape=100 | Frame Finish=R00 | Top Finish=BRC"
-        )
+        from dataclasses import replace
+        original = _row()
+        row = replace(original, permutation=replace(
+            original.permutation,
+            variant_text="Table Top Shape=100 | Frame Finish=R00 | Top Finish=BRC",
+        ))
         article = _article(_render(row))
         self.assertEqual(
             article.findtext("description[@type='features']/text"),
