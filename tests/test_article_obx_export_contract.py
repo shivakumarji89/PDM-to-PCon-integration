@@ -120,14 +120,17 @@ class FinalArticleTests(unittest.TestCase):
             original.permutation,
             short_description="Short article label",
             long_description="Actual detailed long description",
-            variant_text="Frame Finish=Natural Oak",
+            feature_texts=(
+                ArticleFeatureText("Frame_Finish", "OAK", "OAK", 1,
+                                   (("en", "Frame Finish"),), (("en", "Natural Oak"),)),
+            ),
         ))
         descriptions = _article(_render(row)).findall("description")
         self.assertEqual(
             [(item.get("type"), item.findtext("text")) for item in descriptions],
             [("short", "Short article label"),
              ("long", "Actual detailed long description"),
-             ("features", "Frame Finish=Natural Oak")],
+             ("features", "Frame Finish: Natural Oak")],
         )
 
     def test_variant_text_uses_resolved_repository_labels(self):
