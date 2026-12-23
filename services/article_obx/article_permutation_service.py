@@ -774,8 +774,25 @@ class ArticlePermutationService(BaseService):
                         value_texts=localized(value_type, value_key, str(getattr(class_value, "value", "") or "")),
                     ))
 
-        short_texts = localized("artshort", base_code, article.description or article.name or "")
-        long_texts = localized("artlong", base_code, article.description or article.name or "")
+        # Prefer the exact tCOMd_Article -> Short/LongTextID references
+        # captured by the MDB importer. Name-based lookup remains the fallback
+        # for older snapshots and non-MDB sources.
+        short_by_article = (getattr(snapshot, "article_short_texts", {}) or {}).get(
+            str(article.id or ""), {}
+        )
+        long_by_article = (getattr(snapshot, "article_long_texts", {}) or {}).get(
+            str(article.id or ""), {}
+        )
+        short_texts = (
+            tuple((language, str(text or "")) for language, text in short_by_article.items())
+            if short_by_article else
+            localized("artshort", base_code, article.description or article.name or "")
+        )
+        long_texts = (
+            tuple((language, str(text or "")) for language, text in long_by_article.items())
+            if long_by_article else
+            localized("artlong", base_code, article.description or article.name or "")
+        )
         short_description = dict(short_texts).get("en", "")
         long_description = dict(long_texts).get("en", "")
         translated = [
