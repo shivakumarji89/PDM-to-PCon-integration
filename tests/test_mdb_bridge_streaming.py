@@ -14,8 +14,10 @@ from services.mdb_service import MDBService, _BRIDGE, _PS32
 
 @pytest.fixture
 def mdb(tmp_path):
-    if not Path(_PS32).is_file():
-        pytest.skip("32-bit Windows PowerShell / ACE integration unavailable")
+    svc = MDBService(SimpleNamespace())
+    if not svc.check_provider()[0]:
+        pytest.skip("ACE OLEDB 16.0 is unavailable in both PowerShell architectures")
+    host = MDBService._provider_host or _PS32
     path = tmp_path / "stream.mdb"
     script = (
         "$ErrorActionPreference = 'Stop'; "
@@ -23,12 +25,11 @@ def mdb(tmp_path):
         f"$catalog.Create(\"Provider=Microsoft.ACE.OLEDB.16.0;Data Source={path};\"); "
         "$catalog.ActiveConnection.Close()"
     )
-    created = subprocess.run([_PS32, "-NoProfile", "-Command", script], capture_output=True, text=True)
+    created = subprocess.run([host, "-NoProfile", "-Command", script], capture_output=True, text=True)
     if created.returncode:
         if any(m in created.stderr.lower() for m in ("provider cannot be found", "class not registered", "80040154")):
             pytest.skip("32-bit ACE provider is not installed")
         pytest.fail(f"Could not create disposable ACE MDB: {created.stderr}")
-    svc = MDBService(SimpleNamespace())
     return svc, path
 
 
@@ -89,7 +90,7 @@ def test_raw_json_shape(populated, tmp_path):
         {"op": "query", "sql": "SELECT * FROM e"},
         {"op": "query", "sql": "SELECT * FROM nonexistent_table"},
     ]}), encoding="utf-8")
-    subprocess.run([_PS32, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_BRIDGE),
+    subprocess.run([MDBService._provider_host or _PS32, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_BRIDGE),
                     "-InputPath", str(in_p), "-OutputPath", str(out_p)], capture_output=True, text=True)
     data = json.loads(out_p.read_text(encoding="utf-8-sig"))
     assert data["ok"] is False
