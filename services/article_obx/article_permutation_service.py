@@ -731,8 +731,19 @@ class ArticlePermutationService(BaseService):
             selected_keys.add((value.kind, str(value.entity_id)))
 
         # Clean retains class assignments which are not part of the selected
-        # permutation as inactive feature records. Preserve their authored
-        # property text-block key and every configured value text-block key.
+        # permutation as inactive feature records. The class definition can
+        # contain values that do not belong to this base article, so use the
+        # article's PDM value links as the membership filter whenever available.
+        # This prevents unrelated class values from leaking into every article.
+        article_value_ids = {
+            str(value_id)
+            for value_id in (
+                (getattr(snapshot, "article_property_value_ids", {}) or {}).get(
+                    str(article.id or ""), []
+                )
+            )
+            if str(value_id or "")
+        }
         for engineering_class in article_classes or ():
             kind = "option" if class_kind(getattr(engineering_class, "name", "")) == OPTION else "property"
             for assignment in (getattr(engineering_class, "properties", ()) or ()):
@@ -745,6 +756,12 @@ class ArticlePermutationService(BaseService):
                 parent_type = "option" if kind == "option" else "property"
                 value_type = "optionvalue" if kind == "option" else "propvalue"
                 for class_value in (getattr(assignment, "values", ()) or ()):
+                    class_value_id = str(getattr(class_value, "value_id", "") or "")
+                    # An empty link map is possible in older saved projects. Keep
+                    # their legacy authored values; otherwise require an exact
+                    # article-to-value link before emitting an inactive record.
+                    if article_value_ids and class_value_id not in article_value_ids:
+                        continue
                     value_key = str(getattr(class_value, "text_block", "") or "").strip()
                     if not value_key:
                         continue
