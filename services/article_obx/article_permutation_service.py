@@ -29,6 +29,7 @@ from services.ocd_engine import model as ocd_model
 from services.ocd_engine.codescheme_engine import CodeSchemeEncoder
 from services.ocd_engine.configuration_engine import ConfigurationEngine, EnumerationLimits
 from services.engineering.engineering_text_service import text_block_name
+from services.engineering.class_naming import OPTION, class_kind
 
 
 @dataclass(frozen=True)
@@ -628,8 +629,8 @@ class ArticlePermutationService(BaseService):
                 return False
         return True
 
-    @staticmethod
     def _make_permutation(
+        self,
         article,
         base_code: str,
         properties: tuple[ArticleConfigurationValue, ...],
@@ -654,16 +655,20 @@ class ArticlePermutationService(BaseService):
         # reconstruct text-block keys from the visible property name when the
         # assignment has an explicit text_block override.
         assignments_by_property = {}
-        for engineering_class in (
-            getattr(getattr(snapshot, "engineering", None), "classes", ()) or ()
-        ):
-            class_kind = str(getattr(engineering_class, "name", "") or "").casefold()
-            is_option = "option" in class_kind
+        class_service = getattr(self.context, "engineering_class_service", None)
+        classes = (
+            class_service.get_classes(snapshot)
+            if class_service is not None and callable(getattr(class_service, "get_classes", None))
+            else list(getattr(getattr(snapshot, "engineering", None), "classes", ()) or ())
+        )
+        for engineering_class in classes or ():
+            kind = class_kind(getattr(engineering_class, "name", ""))
+            text_kind = "option" if kind == OPTION else "property"
             for assignment in (getattr(engineering_class, "properties", ()) or ()):
                 property_id = str(getattr(assignment, "property_id", "") or "")
                 if property_id:
                     assignments_by_property.setdefault(property_id, []).append(
-                        (assignment, "option" if is_option else "property")
+                        (assignment, text_kind)
                     )
 
         translated = []
