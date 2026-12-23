@@ -116,8 +116,8 @@ class MDBService(BaseService):
     def check_provider(self) -> tuple[bool, str]:
         """Return ``(usable, reason)`` for the ACE provider in the bridge's host.
 
-        Verifies that the provider COM class can actually be created by the same
-        32-bit PowerShell used for MDB reads. No MDB file is opened.
+        Verifies that the provider COM class can be created by one of the supported
+        PowerShell hosts. No MDB file is opened.
         """
         if MDBService._provider_ok and MDBService._provider_host:
             return True, ""
@@ -187,7 +187,7 @@ class MDBService(BaseService):
         if not self.is_available():
             return MDBBatchResult(
                 ok=False,
-                results=[MDBOpResult(op="env", ok=False, error="32-bit PowerShell/ACE bridge unavailable")],
+                results=[MDBOpResult(op="env", ok=False, error="Windows PowerShell/ACE bridge unavailable")],
             )
         # Same preflight as read_tables, but as a failed result (callers already
         # handle ``batch.ok``), so no bridge operation runs without a usable provider.
@@ -275,7 +275,7 @@ class MDBService(BaseService):
         """Run multiple SELECTs in one MDB/ADODB session.
 
         This is substantially faster than calling ``read_table`` repeatedly,
-        because the 32-bit PowerShell/ACE bridge is started only once.
+        because the PowerShell/ACE bridge is started only once.
         """
         if not sql_by_name:
             return {}
@@ -314,7 +314,7 @@ class MDBService(BaseService):
     def read_schema(self, mdb_path: str | Path) -> dict[str, list[dict[str, Any]]]:
         """Read Access table, column, index, primary-key and foreign-key metadata.
 
-        Uses ADO OpenSchema through the same 32-bit bridge as normal MDB reads.
+        Uses ADO OpenSchema through the same selected bridge as normal MDB reads.
         The returned rowsets preserve provider column names so callers can inspect
         the exact constraints instead of inferring relationships from column names.
         """
