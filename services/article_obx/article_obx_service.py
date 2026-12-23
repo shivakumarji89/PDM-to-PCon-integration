@@ -75,13 +75,13 @@ class ArticleObxService(BaseService):
         result.xml = self._render_xml(
             result.rows, manufacturer_id=manufacturer_id, series_id=sid,
             ofml_class_suffix=ofml_class_suffix, exclusions=exclusions,
-            final_mode=final_article_mode,
+            final_mode=final_article_mode, text_blocks=getattr(snapshot, "text_blocks", ()) or (),
         )
         return result
 
     def render(self, rows, *, manufacturer_id: str, series_id: str = "", ofml_class_suffix: str = "_OPT",
                exclude_features: set[str] | None = None,
-               final_article_mode: str = FINAL_PREDICTED) -> str:
+               final_article_mode: str = FINAL_PREDICTED, text_blocks=()) -> str:
         """Serialize already generated and priced rows (no snapshot, no PDM)."""
         if final_article_mode not in {FINAL_PREDICTED, FINAL_OMIT, FINAL_SENTINEL}:
             raise ValueError(f"unknown final_article_mode {final_article_mode!r}")
@@ -89,6 +89,7 @@ class ArticleObxService(BaseService):
         return self._render_xml(
             rows, manufacturer_id=manufacturer_id, series_id=series_id,
             ofml_class_suffix=ofml_class_suffix, exclusions=exclusions, final_mode=final_article_mode,
+            text_blocks=text_blocks,
         )
 
     @staticmethod
@@ -99,7 +100,7 @@ class ArticleObxService(BaseService):
         return name.replace(" ", "_")
 
     def _render_xml(self, rows, *, manufacturer_id, series_id, ofml_class_suffix, exclusions,
-                    final_mode: str = FINAL_PREDICTED) -> str:
+                    final_mode: str = FINAL_PREDICTED, text_blocks=()) -> str:
         root = ET.Element("cutBuffer")
         add_session_state(root)
         version = ET.SubElement(root, "versionInfo")
@@ -111,6 +112,14 @@ class ArticleObxService(BaseService):
 
         default_series = series_id
         basket_ids: list[str] = []
+        # OCD text blocks are keyed by (type_code, name); use their actual
+        # English translations for Variant Text, without changing feature IDs.
+        property_labels = {
+            (str(block.type_code or "").casefold(), str(block.name or "").casefold()):
+                (block.get_language("en") if callable(getattr(block, "get_language", None)) else getattr(block, "en", ""))
+            for block in text_blocks
+            if str(getattr(block, "type_code", "") or "").casefold() in {"property", "option"}
+        }
         for row in rows:
             p = row.permutation
             price = row.price
@@ -140,7 +149,12 @@ class ArticleObxService(BaseService):
                 for value in p.all_values
                 if self._pcon_name(value.name) not in exclusions
             ]
-            selected = [f"{name}={value.code or value.value}" for name, value in visible_values]
+            selected = []
+            for name, value in visible_values:
+                text_type = "property" if value.kind == "property" else "option"
+                translated_name = property_labels.get((text_type, value.name.casefold()))
+                display_name = str(translated_name or "").strip() or value.name
+                selected.append(f"{display_name}={value.code or value.value}")
             label = p.description or p.name
             if label:
                 short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
