@@ -1,0 +1,1007 @@
+<?xml version='1.0'?>
+<cutBuffer>
+  <state sessionId='efdb7655-af7b-4641-a3ed-d5f6d62c741b'/>
+  <versionInfo vendorKey='EasternGraphics' appKey='EAI-Server' appVersion='4.20.1' bskXmlVersion='1.8.11'/>
+  <items>
+    <bskArticle basketId='af911549-3421-477c-a1ae-de0f71f6e289' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'>
+	<name>Knoll International Spa</name>
+	<name lang='de'>Knoll International Spa</name>
+	<name lang='en'>Knoll International Spa</name>
+	<name lang='fr'>Knoll International Spa</name>
+	<name lang='it'>Knoll International Spa</name>
+      </manufacturer>
+      <series id='MU'>
+	<name>Muecke</name>
+	<name lang='de'>Muecke</name>
+	<name lang='en'>Muecke</name>
+	<name lang='fr'>Muecke</name>
+	<name lang='it'>Muecke</name>
+      </series>
+      <artNr type='base'>MW780</artNr>
+      <artNr type='final' default='1'>MW78 070D</artNr>
+      <artNr type='varcode'>MW78 070D@ebony</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=ebony</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Esstisch 198 cm</text>
+	<text lang='en'>Dining table 198 cm</text>
+	<text lang='fr'>Grande table 198 cm</text>
+	<text lang='it'>Tavolo 198 cm</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Esstisch</text>
+	<text lang='en'>Muecke Wood Collection Dining table</text>
+	<text lang='fr'>La Collection Muecke Wood Grande table</text>
+	<text lang='it'>Collezione Muecke Wood Tavolo</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 070D - Ebenholz</text>
+	<text lang='en'>Base finish: 070D - Ebony</text>
+	<text lang='fr'>Finition de base: 070D - Ebène</text>
+	<text lang='it'>Finitura della base: 070D - Ebano</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='ebony' flags='1' id='feature.0'>
+	  <nameText lang='de'>Gestellfarbe</nameText>
+	  <nameText lang='en'>Base finish</nameText>
+	  <nameText lang='fr'>Finition de base</nameText>
+	  <nameText lang='it'>Finitura della base</nameText>
+	  <valueText lang='de'>070D - Ebenholz</valueText>
+	  <valueText lang='en'>070D - Ebony</valueText>
+	  <valueText lang='fr'>070D - Ebène</valueText>
+	  <valueText lang='it'>070D - Ebano</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Gestellfarbe</descrField0>
+	      <descrField1>070D - Ebenholz</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Base finish</descrField0>
+	      <descrField1>070D - Ebony</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Finition de base</descrField0>
+	      <descrField1>070D - Ebène</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Finitura della base</descrField0>
+	      <descrField1>070D - Ebano</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iStrFinish' value='070D' flags='0' id='feature.1'>
+	  <nameText lang='de'>iStrFinish</nameText>
+	  <nameText lang='en'>iStrFinish</nameText>
+	  <nameText lang='fr'>iStrFinish</nameText>
+	  <nameText lang='it'>iStrFinish</nameText>
+	  <valueText lang='de'>070D</valueText>
+	  <valueText lang='en'>070D</valueText>
+	  <valueText lang='fr'>070D</valueText>
+	  <valueText lang='it'>070D</valueText>
+	</feature>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='4491.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='4491.0'/>
+      <itemPrice type='sale' currency='EUR' value='4491.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'/>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_DiningTable\")',GMU_Size='Symbol(\"MU_Size_198\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_DiningTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_198")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_198;StrFinish=@ebony</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_198;StrFinish=@ebony</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='XxkIXbzmtKY2QnVN5u0Ccg'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MW780' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='9FD5'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='f8a13319-c0f8-4502-b677-2cfee8089daa' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MW780</artNr>
+      <artNr type='final' default='1'>MW78 009D</artNr>
+      <artNr type='varcode'>MW78 009D@whiteoak</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=whiteoak</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Esstisch 198 cm</text>
+	<text lang='en'>Dining table 198 cm</text>
+	<text lang='fr'>Grande table 198 cm</text>
+	<text lang='it'>Tavolo 198 cm</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Esstisch</text>
+	<text lang='en'>Muecke Wood Collection Dining table</text>
+	<text lang='fr'>La Collection Muecke Wood Grande table</text>
+	<text lang='it'>Collezione Muecke Wood Tavolo</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 009D - Weißeiche</text>
+	<text lang='en'>Base finish: 009D - White oak</text>
+	<text lang='fr'>Finition de base: 009D - Chêne blanc</text>
+	<text lang='it'>Finitura della base: 009D - Rovere bianco</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='whiteoak' flags='1' id='feature.2' nameText='feature.0'>
+	  <valueText lang='de'>009D - Weißeiche</valueText>
+	  <valueText lang='en'>009D - White oak</valueText>
+	  <valueText lang='fr'>009D - Chêne blanc</valueText>
+	  <valueText lang='it'>009D - Rovere bianco</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Gestellfarbe</descrField0>
+	      <descrField1>009D - Weißeiche</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Base finish</descrField0>
+	      <descrField1>009D - White oak</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Finition de base</descrField0>
+	      <descrField1>009D - Chêne blanc</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Finitura della base</descrField0>
+	      <descrField1>009D - Rovere bianco</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iStrFinish' value='009D' flags='0' id='feature.3' nameText='feature.1'>
+	  <valueText lang='de'>009D</valueText>
+	  <valueText lang='en'>009D</valueText>
+	  <valueText lang='fr'>009D</valueText>
+	  <valueText lang='it'>009D</valueText>
+	</feature>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='4914.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='4914.0'/>
+      <itemPrice type='sale' currency='EUR' value='4914.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='4491.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='423.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='91.39194139194139194139194139194139'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='8.608058608058608058608058608058608'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_DiningTable\")',GMU_Size='Symbol(\"MU_Size_198\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_DiningTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_198")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_198;StrFinish=@whiteoak</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_198;StrFinish=@whiteoak</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='5G29qazNoioC/GmIDogVjQ'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MW780' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='9FFE'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='63474201-43ae-4c34-b2ce-2102be7f9c17' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MW780</artNr>
+      <artNr type='final' default='1'>MW78 012D</artNr>
+      <artNr type='varcode'>MW78 012D@oxfordwalnut</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=oxfordwalnut</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Esstisch 198 cm</text>
+	<text lang='en'>Dining table 198 cm</text>
+	<text lang='fr'>Grande table 198 cm</text>
+	<text lang='it'>Tavolo 198 cm</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Esstisch</text>
+	<text lang='en'>Muecke Wood Collection Dining table</text>
+	<text lang='fr'>La Collection Muecke Wood Grande table</text>
+	<text lang='it'>Collezione Muecke Wood Tavolo</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 012D - Oxford-Nussbaum</text>
+	<text lang='en'>Base finish: 012D - Oxford walnut</text>
+	<text lang='fr'>Finition de base: 012D - Noyer Oxford</text>
+	<text lang='it'>Finitura della base: 012D - Noce Oxford</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='oxfordwalnut' flags='1' id='feature.4' nameText='feature.0'>
+	  <valueText lang='de'>012D - Oxford-Nussbaum</valueText>
+	  <valueText lang='en'>012D - Oxford walnut</valueText>
+	  <valueText lang='fr'>012D - Noyer Oxford</valueText>
+	  <valueText lang='it'>012D - Noce Oxford</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Gestellfarbe</descrField0>
+	      <descrField1>012D - Oxford-Nussbaum</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Base finish</descrField0>
+	      <descrField1>012D - Oxford walnut</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Finition de base</descrField0>
+	      <descrField1>012D - Noyer Oxford</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Finitura della base</descrField0>
+	      <descrField1>012D - Noce Oxford</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iStrFinish' value='012D' flags='0' id='feature.5' nameText='feature.1'>
+	  <valueText lang='de'>012D</valueText>
+	  <valueText lang='en'>012D</valueText>
+	  <valueText lang='fr'>012D</valueText>
+	  <valueText lang='it'>012D</valueText>
+	</feature>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='5573.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='5573.0'/>
+      <itemPrice type='sale' currency='EUR' value='5573.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='4491.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1082.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='80.58496321550331957652969675219810'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='19.41503678449668042347030324780190'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_DiningTable\")',GMU_Size='Symbol(\"MU_Size_198\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_DiningTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_198")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_198;StrFinish=@oxfordwalnut</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_198;StrFinish=@oxfordwalnut</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='9NVUNbKtziWkqGue2D5jSA'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MW780' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A027'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='06abbef0-ba48-456f-8f11-edfd7795a0e2' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MW1020</artNr>
+      <artNr type='final' default='1'>MW102 070D</artNr>
+      <artNr type='varcode'>MW102 070D@ebony</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=ebony</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Esstisch 259 cm</text>
+	<text lang='en'>Dining table 259 cm</text>
+	<text lang='fr'>Grande table 259 cm</text>
+	<text lang='it'>Tavolo 259 cm</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Esstisch</text>
+	<text lang='en'>Muecke Wood Collection Dining table</text>
+	<text lang='fr'>La Collection Muecke Wood Grande table</text>
+	<text lang='it'>Collezione Muecke Wood Tavolo</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 070D - Ebenholz</text>
+	<text lang='en'>Base finish: 070D - Ebony</text>
+	<text lang='fr'>Finition de base: 070D - Ebène</text>
+	<text lang='it'>Finitura della base: 070D - Ebano</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='ebony' flags='1' nameText='feature.0' valueText='feature.0' descrText='feature.0'/>
+	<feature name='iStrFinish' value='070D' flags='0' nameText='feature.1' valueText='feature.1'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='4893.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='4893.0'/>
+      <itemPrice type='sale' currency='EUR' value='4893.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'/>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_DiningTable\")',GMU_Size='Symbol(\"MU_Size_259\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_DiningTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_259")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_259;StrFinish=@ebony</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_259;StrFinish=@ebony</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='gKFEascJ48tuohsoCKoHzA'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MW1020' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A338'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='9ed96557-dfcb-4572-8e29-dcde0cb4ddf2' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MW1020</artNr>
+      <artNr type='final' default='1'>MW102 009D</artNr>
+      <artNr type='varcode'>MW102 009D@whiteoak</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=whiteoak</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Esstisch 259 cm</text>
+	<text lang='en'>Dining table 259 cm</text>
+	<text lang='fr'>Grande table 259 cm</text>
+	<text lang='it'>Tavolo 259 cm</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Esstisch</text>
+	<text lang='en'>Muecke Wood Collection Dining table</text>
+	<text lang='fr'>La Collection Muecke Wood Grande table</text>
+	<text lang='it'>Collezione Muecke Wood Tavolo</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 009D - Weißeiche</text>
+	<text lang='en'>Base finish: 009D - White oak</text>
+	<text lang='fr'>Finition de base: 009D - Chêne blanc</text>
+	<text lang='it'>Finitura della base: 009D - Rovere bianco</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='whiteoak' flags='1' nameText='feature.0' valueText='feature.2' descrText='feature.2'/>
+	<feature name='iStrFinish' value='009D' flags='0' nameText='feature.1' valueText='feature.3'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='5429.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='5429.0'/>
+      <itemPrice type='sale' currency='EUR' value='5429.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='4893.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='536.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='90.12709522932400073678393811014920'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='9.872904770675999263216061889850801'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_DiningTable\")',GMU_Size='Symbol(\"MU_Size_259\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_DiningTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_259")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_259;StrFinish=@whiteoak</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_259;StrFinish=@whiteoak</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='yHQxO/4nuWyc0p1QzfcNlw'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MW1020' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A361'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='8a0c83ee-5c2b-4b4f-b17d-f913065fcc18' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MW1020</artNr>
+      <artNr type='final' default='1'>MW102 012D</artNr>
+      <artNr type='varcode'>MW102 012D@oxfordwalnut</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=oxfordwalnut</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Esstisch 259 cm</text>
+	<text lang='en'>Dining table 259 cm</text>
+	<text lang='fr'>Grande table 259 cm</text>
+	<text lang='it'>Tavolo 259 cm</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Esstisch</text>
+	<text lang='en'>Muecke Wood Collection Dining table</text>
+	<text lang='fr'>La Collection Muecke Wood Grande table</text>
+	<text lang='it'>Collezione Muecke Wood Tavolo</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 012D - Oxford-Nussbaum</text>
+	<text lang='en'>Base finish: 012D - Oxford walnut</text>
+	<text lang='fr'>Finition de base: 012D - Noyer Oxford</text>
+	<text lang='it'>Finitura della base: 012D - Noce Oxford</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='oxfordwalnut' flags='1' nameText='feature.0' valueText='feature.4' descrText='feature.4'/>
+	<feature name='iStrFinish' value='012D' flags='0' nameText='feature.1' valueText='feature.5'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='6469.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='6469.0'/>
+      <itemPrice type='sale' currency='EUR' value='6469.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='4893.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1576.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='75.63765651569021487092286288452620'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='24.36234348430978512907713711547380'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_DiningTable\")',GMU_Size='Symbol(\"MU_Size_259\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_DiningTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_259")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_259;StrFinish=@oxfordwalnut</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_DiningTable;GMU_Size=@MU_Size_259;StrFinish=@oxfordwalnut</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='EwwmBWit3DzPb2hYiaeTGQ'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MW1020' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A38A'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='d0a293c5-75a2-412c-b5a2-2481b857e02a' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MWCT</artNr>
+      <artNr type='final' default='1'>MWCT 070D</artNr>
+      <artNr type='varcode'>MWCT 070D@ebony</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=ebony</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Couchtisch</text>
+	<text lang='en'>Coffee table</text>
+	<text lang='fr'>Coffee table</text>
+	<text lang='it'>Coffee table</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Couchtisch</text>
+	<text lang='en'>Muecke Wood Collection Coffee table</text>
+	<text lang='fr'>La Collection Muecke Wood Coffee table</text>
+	<text lang='it'>Collezione Muecke Wood Coffee table</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 070D - Ebenholz</text>
+	<text lang='en'>Base finish: 070D - Ebony</text>
+	<text lang='fr'>Finition de base: 070D - Ebène</text>
+	<text lang='it'>Finitura della base: 070D - Ebano</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='ebony' flags='1' nameText='feature.0' valueText='feature.0' descrText='feature.0'/>
+	<feature name='iStrFinish' value='070D' flags='0' nameText='feature.1' valueText='feature.1'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='1239.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='1239.0'/>
+      <itemPrice type='sale' currency='EUR' value='1239.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'/>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_CoffeeTable\")',GMU_Size='Symbol(\"MU_Size_119\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_CoffeeTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_119")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_CoffeeTable;GMU_Size=@MU_Size_119;StrFinish=@ebony</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_CoffeeTable;GMU_Size=@MU_Size_119;StrFinish=@ebony</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='kiv39KhCkn6yMg5912o7fw'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MWCT' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A49D'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='4c1a5b17-05cc-4a34-8a8c-1f8d8d5b7461' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MWCT</artNr>
+      <artNr type='final' default='1'>MWCT 009D</artNr>
+      <artNr type='varcode'>MWCT 009D@whiteoak</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=whiteoak</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Couchtisch</text>
+	<text lang='en'>Coffee table</text>
+	<text lang='fr'>Coffee table</text>
+	<text lang='it'>Coffee table</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Couchtisch</text>
+	<text lang='en'>Muecke Wood Collection Coffee table</text>
+	<text lang='fr'>La Collection Muecke Wood Coffee table</text>
+	<text lang='it'>Collezione Muecke Wood Coffee table</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 009D - Weißeiche</text>
+	<text lang='en'>Base finish: 009D - White oak</text>
+	<text lang='fr'>Finition de base: 009D - Chêne blanc</text>
+	<text lang='it'>Finitura della base: 009D - Rovere bianco</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='whiteoak' flags='1' nameText='feature.0' valueText='feature.2' descrText='feature.2'/>
+	<feature name='iStrFinish' value='009D' flags='0' nameText='feature.1' valueText='feature.3'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='1341.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='1341.0'/>
+      <itemPrice type='sale' currency='EUR' value='1341.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='1239.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='102.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='92.39373601789709172259507829977629'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='7.606263982102908277404921700223714'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_CoffeeTable\")',GMU_Size='Symbol(\"MU_Size_119\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_CoffeeTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_119")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_CoffeeTable;GMU_Size=@MU_Size_119;StrFinish=@whiteoak</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_CoffeeTable;GMU_Size=@MU_Size_119;StrFinish=@whiteoak</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='3eubiIdc46RoBlRLlb+cTg'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MWCT' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A4CA'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='dd2bf774-9169-404e-ba53-c291c4b1d5fe' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MWCT</artNr>
+      <artNr type='final' default='1'>MWCT 012D</artNr>
+      <artNr type='varcode'>MWCT 012D@oxfordwalnut</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=oxfordwalnut</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Couchtisch</text>
+	<text lang='en'>Coffee table</text>
+	<text lang='fr'>Coffee table</text>
+	<text lang='it'>Coffee table</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Couchtisch</text>
+	<text lang='en'>Muecke Wood Collection Coffee table</text>
+	<text lang='fr'>La Collection Muecke Wood Coffee table</text>
+	<text lang='it'>Collezione Muecke Wood Coffee table</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 012D - Oxford-Nussbaum</text>
+	<text lang='en'>Base finish: 012D - Oxford walnut</text>
+	<text lang='fr'>Finition de base: 012D - Noyer Oxford</text>
+	<text lang='it'>Finitura della base: 012D - Noce Oxford</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='oxfordwalnut' flags='1' nameText='feature.0' valueText='feature.4' descrText='feature.4'/>
+	<feature name='iStrFinish' value='012D' flags='0' nameText='feature.1' valueText='feature.5'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='1379.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='1379.0'/>
+      <itemPrice type='sale' currency='EUR' value='1379.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='1239.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='140.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='89.84771573604060913705583756345178'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='10.15228426395939086294416243654822'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_CoffeeTable\")',GMU_Size='Symbol(\"MU_Size_119\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_CoffeeTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_119")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_CoffeeTable;GMU_Size=@MU_Size_119;StrFinish=@oxfordwalnut</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_CoffeeTable;GMU_Size=@MU_Size_119;StrFinish=@oxfordwalnut</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='N35+vfKmM01lySeFmzk0mQ'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MWCT' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A4F7'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='284b3ea2-8902-4215-9dc1-80a0ae15d43e' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MWST</artNr>
+      <artNr type='final' default='1'>MWST 070D</artNr>
+      <artNr type='varcode'>MWST 070D@ebony</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=ebony</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Beistelltisch</text>
+	<text lang='en'>Side table</text>
+	<text lang='fr'>Side table</text>
+	<text lang='it'>Side table</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Beistelltisch</text>
+	<text lang='en'>Muecke Wood Collection Side table</text>
+	<text lang='fr'>La Collection Muecke Wood Table d'appoint</text>
+	<text lang='it'>Collezione Muecke Wood Tavolino</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 070D - Ebenholz</text>
+	<text lang='en'>Base finish: 070D - Ebony</text>
+	<text lang='fr'>Finition de base: 070D - Ebène</text>
+	<text lang='it'>Finitura della base: 070D - Ebano</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='ebony' flags='1' nameText='feature.0' valueText='feature.0' descrText='feature.0'/>
+	<feature name='iStrFinish' value='070D' flags='0' nameText='feature.1' valueText='feature.1'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='847.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='847.0'/>
+      <itemPrice type='sale' currency='EUR' value='847.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'/>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_SideTable\")',GMU_Size='Symbol(\"MU_Size_51\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_SideTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_51")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_SideTable;GMU_Size=@MU_Size_51;StrFinish=@ebony</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_SideTable;GMU_Size=@MU_Size_51;StrFinish=@ebony</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='KP9Ndine3GZf2eDk/pFj6Q'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MWST' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A608'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='f844408a-5af0-4307-b2ab-420b3a4bad08' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MWST</artNr>
+      <artNr type='final' default='1'>MWST 009D</artNr>
+      <artNr type='varcode'>MWST 009D@whiteoak</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=whiteoak</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Beistelltisch</text>
+	<text lang='en'>Side table</text>
+	<text lang='fr'>Side table</text>
+	<text lang='it'>Side table</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Beistelltisch</text>
+	<text lang='en'>Muecke Wood Collection Side table</text>
+	<text lang='fr'>La Collection Muecke Wood Table d'appoint</text>
+	<text lang='it'>Collezione Muecke Wood Tavolino</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 009D - Weißeiche</text>
+	<text lang='en'>Base finish: 009D - White oak</text>
+	<text lang='fr'>Finition de base: 009D - Chêne blanc</text>
+	<text lang='it'>Finitura della base: 009D - Rovere bianco</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='whiteoak' flags='1' nameText='feature.0' valueText='feature.2' descrText='feature.2'/>
+	<feature name='iStrFinish' value='009D' flags='0' nameText='feature.1' valueText='feature.3'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='885.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='885.0'/>
+      <itemPrice type='sale' currency='EUR' value='885.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='847.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='38.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='95.70621468926553672316384180790960'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='4.293785310734463276836158192090395'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_SideTable\")',GMU_Size='Symbol(\"MU_Size_51\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_SideTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_51")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_SideTable;GMU_Size=@MU_Size_51;StrFinish=@whiteoak</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_SideTable;GMU_Size=@MU_Size_51;StrFinish=@whiteoak</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='SxzGhKsi75YOd+dkJIAe8g'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MWST' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A635'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='422e9922-54f1-4f3b-8bfd-4b1971b13b8c' itemType='BasketAggregate' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='MU'/>
+      <artNr type='base'>MWST</artNr>
+      <artNr type='final' default='1'>MWST 012D</artNr>
+      <artNr type='varcode'>MWST 012D@oxfordwalnut</artNr>
+      <artNr type='ofmlvarcode'>StructureFinish.StrFinish=oxfordwalnut</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Beistelltisch</text>
+	<text lang='en'>Side table</text>
+	<text lang='fr'>Side table</text>
+	<text lang='it'>Side table</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Muecke Wood Kollektion Beistelltisch</text>
+	<text lang='en'>Muecke Wood Collection Side table</text>
+	<text lang='fr'>La Collection Muecke Wood Table d'appoint</text>
+	<text lang='it'>Collezione Muecke Wood Tavolino</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Gestellfarbe: 012D - Oxford-Nussbaum</text>
+	<text lang='en'>Base finish: 012D - Oxford walnut</text>
+	<text lang='fr'>Finition de base: 012D - Noyer Oxford</text>
+	<text lang='it'>Finitura della base: 012D - Noce Oxford</text>
+      </description>
+      <features>
+	<feature name='StrFinish' value='oxfordwalnut' flags='1' nameText='feature.0' valueText='feature.4' descrText='feature.4'/>
+	<feature name='iStrFinish' value='012D' flags='0' nameText='feature.1' valueText='feature.5'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='987.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='987.0'/>
+      <itemPrice type='sale' currency='EUR' value='987.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='847.0'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='140.0'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='85.81560283687943262411347517730496'>
+	  <name lang='de'>Grundpreis</name>
+	  <name lang='en'>baseprice</name>
+	  <name lang='fr'>prix de départ</name>
+	  <name lang='it'>prezzo base</name>
+	</priceComponent>
+	<priceComponent currency='%' value='14.18439716312056737588652482269504'>
+	  <name lang='de'>Aufpreis Farbe/Dekor</name>
+	  <name lang='en'>Surcharge base finish9425</name>
+	  <name lang='fr'>Supplément finition de base</name>
+	  <name lang='it'>Supplemento finitura base</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='MU' progId='@kno_muecke' region='ALLEURO' salesOnly='false' aggrSalesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <addStateCode type='OiOdbPlElement'>[[@Meta,"GMU_Model='Symbol(\"MU_Model_SideTable\")',GMU_Size='Symbol(\"MU_Size_51\")'"]]</addStateCode>
+      <addStateCode type='ChildProps' aggr='1'>[[Symbol("PS"), Symbol("GMU_Model"), 1], [Symbol("PL"), Symbol("GMU_Model"), Symbol("MU_Model_SideTable")], [Symbol("PS"), Symbol("GMU_Size"), 1], [Symbol("PL"), Symbol("GMU_Size"), Symbol("MU_Size_51")], [Symbol("MT"), Symbol("RtAxis"), 2], [Symbol("MT"), Symbol("TrAxis"), 5]]</addStateCode>
+      <propVarCode>GMU_Model=@MU_Model_SideTable;GMU_Size=@MU_Size_51;StrFinish=@oxfordwalnut</propVarCode>
+      <propVarCode aggr='1'>GMU_Model=@MU_Model_SideTable;GMU_Size=@MU_Size_51;StrFinish=@oxfordwalnut</propVarCode>
+      <metaType id='MT_MU_Table'/>
+      <geometryChecksum value='3fgvQGxLyQVCpRx7br4Nbg'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.1.1' artNr='MWST' varCode=''/>
+      <appData><application key='fandc/xcad'><Entity handles='A662'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+  </items>
+  <docCalculationChanges ppName='STDB2B_WBK'>
+    <itemCalculationChanges id='8a0c83ee-5c2b-4b4f-b17d-f913065fcc18'/>
+    <itemCalculationChanges id='9ed96557-dfcb-4572-8e29-dcde0cb4ddf2'/>
+    <itemCalculationChanges id='af911549-3421-477c-a1ae-de0f71f6e289'/>
+    <itemCalculationChanges id='d0a293c5-75a2-412c-b5a2-2481b857e02a'/>
+    <itemCalculationChanges id='dd2bf774-9169-404e-ba53-c291c4b1d5fe'/>
+    <itemCalculationChanges id='f844408a-5af0-4307-b2ab-420b3a4bad08'/>
+    <itemCalculationChanges id='f8a13319-c0f8-4502-b677-2cfee8089daa'/>
+    <itemCalculationChanges id='06abbef0-ba48-456f-8f11-edfd7795a0e2'/>
+    <itemCalculationChanges id='284b3ea2-8902-4215-9dc1-80a0ae15d43e'/>
+    <itemCalculationChanges id='422e9922-54f1-4f3b-8bfd-4b1971b13b8c'/>
+    <itemCalculationChanges id='4c1a5b17-05cc-4a34-8a8c-1f8d8d5b7461'/>
+    <itemCalculationChanges id='63474201-43ae-4c34-b2ce-2102be7f9c17'/>
+  </docCalculationChanges>
+</cutBuffer>

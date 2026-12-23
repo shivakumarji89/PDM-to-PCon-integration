@@ -1,0 +1,3006 @@
+{
+  "update_date_runtime_argument": "11/12/2026",
+  "source_dir": "C:\\Users\\siaoca\\Downloads\\OBX",
+  "started": "2026-11-13T17:58:21 (+ reruns of 4 small and 3 large files)",
+  "finished": "2026-11-13T18:24:38",
+  "batch_proof_successful": false,
+  "summary": {
+    "files_discovered": 14,
+    "files_processed": 14,
+    "files_passed": 10,
+    "files_failed": 4,
+    "files_not_verified": 0,
+    "total_source_articles": 4568,
+    "total_imported_articles": 4568,
+    "total_selected_articles": 4568,
+    "total_updated_articles_reported_by_popup": 1040,
+    "total_exported_articles": 1040,
+    "export_failures": 4
+  },
+  "inventory": [
+    {
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "filename": "Albini_MiniDesk_EURO.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx",
+      "size_bytes": 18413,
+      "sha256": "9003ccccb74dff297d97bf2a12bc3bbc92cb94af9998c2c69ced057479148aab",
+      "root_tag": "cutBuffer",
+      "article_count": 4,
+      "bskArticle_total_incl_nested": 4,
+      "item_types": {
+        "BasketArticle": 4
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "AL"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 4,
+      "article_numbers_shared_with_other_files": 2,
+      "duplicate_numbers_inside_file": 2,
+      "same_article_set_as": [
+        "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "filename": "Albini_MiniDesk_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx",
+      "size_bytes": 18415,
+      "sha256": "8b9756555f02cc492785294476ddeaaf2c9fa8fc719b3ca098a170cd9ce1eb0c",
+      "root_tag": "cutBuffer",
+      "article_count": 4,
+      "bskArticle_total_incl_nested": 4,
+      "item_types": {
+        "BasketArticle": 4
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "AL"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 4,
+      "article_numbers_shared_with_other_files": 2,
+      "duplicate_numbers_inside_file": 2,
+      "same_article_set_as": [
+        "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx"
+      ],
+      "files_sharing_numbers": [
+        "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx"
+      ]
+    },
+    {
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "filename": "Biboni_EURO.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx",
+      "size_bytes": 336689,
+      "sha256": "801d9da6af406d25a6ece06fb3bf60d39cdc1ea8f297e85bbac67e14b94f9276",
+      "root_tag": "cutBuffer",
+      "article_count": 72,
+      "bskArticle_total_incl_nested": 72,
+      "item_types": {
+        "BasketAggregate": 72
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "BI"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 72,
+      "article_numbers_shared_with_other_files": 72,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "filename": "Biboni_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx",
+      "size_bytes": 336782,
+      "sha256": "a48314ea2a38d3800a245e5271d484e9b6d912aaadd653e96f7eccb9b96301bc",
+      "root_tag": "cutBuffer",
+      "article_count": 72,
+      "bskArticle_total_incl_nested": 72,
+      "item_types": {
+        "BasketAggregate": 72
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "BI"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 72,
+      "article_numbers_shared_with_other_files": 72,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx"
+      ],
+      "files_sharing_numbers": [
+        "Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx"
+      ]
+    },
+    {
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "filename": "Muecke_Tables_EURO.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx",
+      "size_bytes": 45103,
+      "sha256": "be10de04d1d46ed76f519f3e0df53635964ebdbe3aa2dd851ccb82364c5c19c7",
+      "root_tag": "cutBuffer",
+      "article_count": 12,
+      "bskArticle_total_incl_nested": 12,
+      "item_types": {
+        "BasketAggregate": 12
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "MU"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 12,
+      "article_numbers_shared_with_other_files": 12,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "filename": "Muecke_Tables_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx",
+      "size_bytes": 45095,
+      "sha256": "6e4d1bf4b33f4b4c565b9dd2cc04a166bc6bbc89894ffd6c424c568d4e0ee748",
+      "root_tag": "cutBuffer",
+      "article_count": 12,
+      "bskArticle_total_incl_nested": 12,
+      "item_types": {
+        "BasketAggregate": 12
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "MU"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 12,
+      "article_numbers_shared_with_other_files": 12,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx"
+      ],
+      "files_sharing_numbers": [
+        "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+      "size_bytes": 1931218,
+      "sha256": "2de2d5284b51641410aa14960b0e7cee8d278e78fcec1103fa21e98124ddf014",
+      "root_tag": "cutBuffer",
+      "article_count": 216,
+      "bskArticle_total_incl_nested": 216,
+      "item_types": {
+        "BasketAggregate": 216
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 216,
+      "article_numbers_shared_with_other_files": 216,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+      "size_bytes": 1933506,
+      "sha256": "35721f9d3ccb5779c44c6927df459c32b748a1b6ce2c4068a01d773d5baabf08",
+      "root_tag": "cutBuffer",
+      "article_count": 216,
+      "bskArticle_total_incl_nested": 216,
+      "item_types": {
+        "BasketAggregate": 216
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 216,
+      "article_numbers_shared_with_other_files": 216,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+      "size_bytes": 3637973,
+      "sha256": "c4c700f90730ccc90e14bbf665b5823c1f57d36cb480945ab7b78975f7d10d65",
+      "root_tag": "cutBuffer",
+      "article_count": 216,
+      "bskArticle_total_incl_nested": 432,
+      "item_types": {
+        "BasketAggregate": 216
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 432,
+      "article_numbers_shared_with_other_files": 216,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Lower_Storage_WithTop_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx",
+      "size_bytes": 3640760,
+      "sha256": "9f790ecabb3c69a8cceeace0370c113156decf46e2761de5f5b570f755bcde60",
+      "root_tag": "cutBuffer",
+      "article_count": 216,
+      "bskArticle_total_incl_nested": 432,
+      "item_types": {
+        "BasketAggregate": 216
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 432,
+      "article_numbers_shared_with_other_files": 216,
+      "duplicate_numbers_inside_file": 0,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+      "size_bytes": 14044892,
+      "sha256": "07399cf78daba250b8ef723ada2d429750ebe3a4ede83fc242c0d7398b06edc5",
+      "root_tag": "cutBuffer",
+      "article_count": 882,
+      "bskArticle_total_incl_nested": 1666,
+      "item_types": {
+        "BasketAggregate": 882
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 1666,
+      "article_numbers_shared_with_other_files": 637,
+      "duplicate_numbers_inside_file": 245,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+      "size_bytes": 14056082,
+      "sha256": "c0be7dae394e043710f6d8167dd5da0a15ca64bb79868b77f975a0c5572561e8",
+      "root_tag": "cutBuffer",
+      "article_count": 882,
+      "bskArticle_total_incl_nested": 1666,
+      "item_types": {
+        "BasketAggregate": 882
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 1666,
+      "article_numbers_shared_with_other_files": 637,
+      "duplicate_numbers_inside_file": 245,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+      "size_bytes": 12120594,
+      "sha256": "c223c6fb09bb6359fcafef5d2c19c6f98833e4a0833cea497d9f75eec252df57",
+      "root_tag": "cutBuffer",
+      "article_count": 882,
+      "bskArticle_total_incl_nested": 1372,
+      "item_types": {
+        "BasketAggregate": 882
+      },
+      "currency": "EUR",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 1372,
+      "article_numbers_shared_with_other_files": 637,
+      "duplicate_numbers_inside_file": 245,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx"
+      ]
+    },
+    {
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "filename": "Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+      "full_path": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+      "size_bytes": 12122264,
+      "sha256": "f9a84328bd6a2bc84b7430f725138e92a71c3dabe305a985ee0596e0149cbed3",
+      "root_tag": "cutBuffer",
+      "article_count": 882,
+      "bskArticle_total_incl_nested": 1372,
+      "item_types": {
+        "BasketAggregate": 882
+      },
+      "currency": "GBP",
+      "manufacturers": [
+        "KNO"
+      ],
+      "series": [
+        "KONZERT"
+      ],
+      "manifest_sha256_match": true,
+      "manifest_article_count": 1372,
+      "article_numbers_shared_with_other_files": 637,
+      "duplicate_numbers_inside_file": 245,
+      "same_article_set_as": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx"
+      ],
+      "files_sharing_numbers": [
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+        "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "filename": "Albini_MiniDesk_EURO.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx",
+      "source_bytes": 18413,
+      "source_article_count": 4,
+      "manifest_article_count": 4,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:20:46",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\01_Albini_MiniDesk_EURO",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Albini_MiniDesk_EURO_updated.obx",
+      "phase_times": {
+        "open": 0.4,
+        "import": 20.0,
+        "verify_import": 35.4,
+        "update_options": 38.4,
+        "update_running": 45.9,
+        "final_popup": 49.0,
+        "export": 49.6,
+        "validate_export": 54.8,
+        "done": 54.8
+      },
+      "import_seconds": 10.1,
+      "totals_after_import": "Net Value for Item: EUR 12,658.00Net Value: EUR 12,658.00Total: EUR 12,658.00",
+      "imported_rows": 4,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 4,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:21:32",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 4,
+          "total": 4,
+          "last_seen_s": 1.1
+        }
+      },
+      "update_seconds": 3.1,
+      "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 4\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 4
+      },
+      "articles_updated_reported": 4,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 0.5,
+      "export_suggested_filename": "Project_131126-182140.obx",
+      "export_bytes": 24592,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Albini_MiniDesk_EURO_updated.obx",
+        "bytes": 24592,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 4,
+        "source_article_count": 4,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_ME",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "3a43214e-ad8f-4b67-98fd-68c0e27f56b9"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 4
+        },
+        "priceDate_source_distinct": {
+          "2026-11-03": 4
+        },
+        "articles_with_price_date_equal_update_date": 4,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 4
+        },
+        "updateState_source": {
+          "UpToDate": 4
+        },
+        "itemType_export": {
+          "BasketArticle": 4
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 4
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/geometryChecksum": 4,
+          "/bskArticle/priceDate": 4,
+          "/bskArticle/itemPrice[type=purchase]": 4,
+          "/bskArticle/pdInfo/ocd": 4,
+          "/bskArticle/pdInfo": 4
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name": 14,
+          "/bskArticle/artCalc/itemDiscount": 8,
+          "/bskArticle/artCalc/purchasePrice": 4,
+          "/bskArticle/itemPrice[type=purchase]": 4,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1,
+          "/bskArticle/series[id=AL]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name[lang]": 56,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 56,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 14,
+          "/bskArticle/gldfInfo": 4,
+          "/bskArticle/itemPriceComponents[type=sale]": 4,
+          "/bskArticle/itemPriceComponents[type=purchase]": 4,
+          "/bskArticle/series[id=AL]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 4,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:21:41",
+      "seconds_total": 54.9,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Albini_MiniDesk_GBP.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx",
+      "source_bytes": 18415,
+      "source_article_count": 4,
+      "manifest_article_count": 4,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:21:41",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\02_Albini_MiniDesk_GBP",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Albini_MiniDesk_GBP_updated.obx",
+      "phase_times": {
+        "open": 0.3,
+        "import": 19.5,
+        "verify_import": 34.8,
+        "update_options": 37.8,
+        "update_running": 45.3,
+        "final_popup": 48.5,
+        "export": 49.1,
+        "validate_export": 54.4,
+        "done": 54.4
+      },
+      "import_seconds": 10.2,
+      "totals_after_import": "Net Value for Item: EUR 12,899.22Net Value: EUR 12,899.22Total: EUR 12,899.22",
+      "imported_rows": 4,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 4,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:22:26",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 4,
+          "total": 4,
+          "last_seen_s": 1.1
+        }
+      },
+      "update_seconds": 3.2,
+      "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 4\n\nThe price of one or more articles has changed.\nShow Update Report\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 4
+      },
+      "articles_updated_reported": 4,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 0.6,
+      "export_suggested_filename": "Project_131126-182235.obx",
+      "export_bytes": 24594,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Albini_MiniDesk_GBP_updated.obx",
+        "bytes": 24594,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 4,
+        "source_article_count": 4,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_ME",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "6987c036-664b-4c6b-96a5-d53e6a922abb"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 4
+        },
+        "priceDate_source_distinct": {
+          "2026-11-03": 4
+        },
+        "articles_with_price_date_equal_update_date": 4,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 4
+        },
+        "updateState_source": {
+          "UpToDate": 4
+        },
+        "itemType_export": {
+          "BasketArticle": 4
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 4
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/priceComponents/priceComponent": 14,
+          "/bskArticle/itemPrice[type=sale]": 8,
+          "/bskArticle/geometryChecksum": 4,
+          "/bskArticle/priceDate": 4,
+          "/bskArticle/itemPrice[type=purchase]": 4,
+          "/bskArticle/pdInfo/ocd": 4,
+          "/bskArticle/pdInfo": 4
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name": 14,
+          "/bskArticle/artCalc/itemDiscount": 8,
+          "/bskArticle/artCalc/purchasePrice": 4,
+          "/bskArticle/itemPrice[type=purchase]": 4,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1,
+          "/bskArticle/series[id=AL]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name[lang]": 56,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 56,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 14,
+          "/bskArticle/gldfInfo": 4,
+          "/bskArticle/itemPriceComponents[type=sale]": 4,
+          "/bskArticle/itemPriceComponents[type=purchase]": 4,
+          "/bskArticle/series[id=AL]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 4,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:22:35",
+      "seconds_total": 54.5,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Biboni_EURO.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx",
+      "source_bytes": 336689,
+      "source_article_count": 72,
+      "manifest_article_count": 72,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:00:46",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\03_Biboni_EURO",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Biboni_EURO_updated.obx",
+      "phase_times": {
+        "open": 0.4,
+        "import": 19.5,
+        "verify_import": 42.1,
+        "update_options": 47.2,
+        "update_running": 54.7,
+        "final_popup": 59.9,
+        "export": 60.5,
+        "validate_export": 66.2,
+        "done": 66.2
+      },
+      "import_seconds": 17.4,
+      "totals_after_import": "Net Value for Item: EUR 555,860.00Net Value: EUR 555,860.00Total: EUR 555,860.00",
+      "imported_rows": 72,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 72,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:01:40",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 68,
+          "total": 72,
+          "last_seen_s": 3.2
+        }
+      },
+      "update_seconds": 5.2,
+      "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 72\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 72
+      },
+      "articles_updated_reported": 72,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 1.1,
+      "export_suggested_filename": "Project_131126-180151.obx",
+      "export_bytes": 404321,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Biboni_EURO_updated.obx",
+        "bytes": 404321,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 72,
+        "source_article_count": 72,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_Pro",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "a1e19f32-423c-4757-bd77-374962ba1e10"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 72
+        },
+        "priceDate_source_distinct": {
+          "2026-11-03": 72
+        },
+        "articles_with_price_date_equal_update_date": 72,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 72
+        },
+        "updateState_source": {
+          "UpToDate": 72
+        },
+        "itemType_export": {
+          "BasketAggregate": 72
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 72
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/propVarCode": 72,
+          "/bskArticle/pdInfo": 72,
+          "/bskArticle/features/feature[*]": 72,
+          "/bskArticle/itemPrice[type=purchase]": 72,
+          "/bskArticle/pdInfo/ocd": 72,
+          "/bskArticle/priceDate": 72,
+          "/bskArticle/geometryChecksum": 72,
+          "/bskArticle/priceComponents/priceComponent": 18
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name": 164,
+          "/bskArticle/artCalc/itemDiscount": 144,
+          "/bskArticle/itemPrice[type=purchase]": 72,
+          "/bskArticle/artCalc/purchasePrice": 72,
+          "/bskArticle/series[id=BI]/name[lang]": 1,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 656,
+          "/bskArticle/priceComponents/priceComponent/name[lang]": 656,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 164,
+          "/bskArticle/itemPriceComponents[type=purchase]": 72,
+          "/bskArticle/itemPriceComponents[type=sale]": 72,
+          "/bskArticle/gldfInfo": 72,
+          "/bskArticle/series[id=BI]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 72,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:01:52",
+      "seconds_total": 66.3,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Biboni_GBP.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx",
+      "source_bytes": 336782,
+      "source_article_count": 72,
+      "manifest_article_count": 72,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:01:52",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\04_Biboni_GBP",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Biboni_GBP_updated.obx",
+      "phase_times": {
+        "open": 0.3,
+        "import": 20.7,
+        "verify_import": 43.2,
+        "update_options": 48.3,
+        "update_running": 55.9,
+        "final_popup": 62.1,
+        "export": 62.8,
+        "validate_export": 68.4,
+        "done": 68.5
+      },
+      "import_seconds": 17.3,
+      "totals_after_import": "Net Value for Item: EUR 566,548.36Net Value: EUR 566,548.36Total: EUR 566,548.36",
+      "imported_rows": 72,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 72,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:02:48",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 72,
+          "total": 72,
+          "last_seen_s": 4.2
+        }
+      },
+      "update_seconds": 6.2,
+      "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 72\n\nThe price of one or more articles has changed.\nShow Update Report\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 72
+      },
+      "articles_updated_reported": 72,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 1.0,
+      "export_suggested_filename": "Project_131126-180300.obx",
+      "export_bytes": 404434,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Biboni_GBP_updated.obx",
+        "bytes": 404434,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 72,
+        "source_article_count": 72,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_Pro",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "c6db4aae-1f95-432a-84cb-c59d3c19d899"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 72
+        },
+        "priceDate_source_distinct": {
+          "2026-11-03": 72
+        },
+        "articles_with_price_date_equal_update_date": 72,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 72
+        },
+        "updateState_source": {
+          "UpToDate": 72
+        },
+        "itemType_export": {
+          "BasketAggregate": 72
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 72
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/priceComponents/priceComponent": 164,
+          "/bskArticle/itemPrice[type=sale]": 144,
+          "/bskArticle/propVarCode": 72,
+          "/bskArticle/pdInfo": 72,
+          "/bskArticle/features/feature[*]": 72,
+          "/bskArticle/itemPrice[type=purchase]": 72,
+          "/bskArticle/pdInfo/ocd": 72,
+          "/bskArticle/priceDate": 72,
+          "/bskArticle/geometryChecksum": 72
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name": 164,
+          "/bskArticle/artCalc/itemDiscount": 144,
+          "/bskArticle/itemPrice[type=purchase]": 72,
+          "/bskArticle/artCalc/purchasePrice": 72,
+          "/bskArticle/series[id=BI]/name[lang]": 1,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/priceComponents/priceComponent/name[lang]": 656,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 656,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 164,
+          "/bskArticle/itemPriceComponents[type=purchase]": 72,
+          "/bskArticle/itemPriceComponents[type=sale]": 72,
+          "/bskArticle/gldfInfo": 72,
+          "/bskArticle/series[id=BI]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 72,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:03:01",
+      "seconds_total": 68.5,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Muecke_Tables_EURO.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx",
+      "source_bytes": 45103,
+      "source_article_count": 12,
+      "manifest_article_count": 12,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:23:30",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\05_Muecke_Tables_EURO",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Muecke_Tables_EURO_updated.obx",
+      "phase_times": {
+        "open": 0.4,
+        "import": 19.6,
+        "verify_import": 34.9,
+        "update_options": 38.0,
+        "update_running": 45.5,
+        "final_popup": 51.7,
+        "export": 52.3,
+        "validate_export": 57.6,
+        "done": 57.6
+      },
+      "import_seconds": 10.2,
+      "totals_after_import": "Net Value for Item: EUR 38,447.00Net Value: EUR 38,447.00Total: EUR 38,447.00",
+      "imported_rows": 12,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 12,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:24:15",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 12,
+          "total": 12,
+          "last_seen_s": 4.2
+        }
+      },
+      "update_seconds": 6.2,
+      "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 12\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 12
+      },
+      "articles_updated_reported": 12,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 0.5,
+      "export_suggested_filename": "Project_131126-182427.obx",
+      "export_bytes": 52123,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Muecke_Tables_EURO_updated.obx",
+        "bytes": 52123,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 12,
+        "source_article_count": 12,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_Pro",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "7c725c9d-a9f6-4153-a3d9-5029e349d455"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 12
+        },
+        "priceDate_source_distinct": {
+          "2026-11-03": 12
+        },
+        "articles_with_price_date_equal_update_date": 12,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 12
+        },
+        "updateState_source": {
+          "UpToDate": 12
+        },
+        "itemType_export": {
+          "BasketAggregate": 12
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 12
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/description[type=features]/text[lang]": 20,
+          "/bskArticle/geometryChecksum": 12,
+          "/bskArticle/priceDate": 12,
+          "/bskArticle/propVarCode": 12,
+          "/bskArticle/itemPrice[type=purchase]": 12,
+          "/bskArticle/pdInfo/ocd": 12,
+          "/bskArticle/description[type=long]/text[lang]": 12,
+          "/bskArticle/pdInfo": 12,
+          "/bskArticle/priceComponents/priceComponent": 6,
+          "/bskArticle/description[type=short]/text[lang]": 6,
+          "/bskArticle/features/feature[*]/valueText[lang]": 3,
+          "/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField1": 3,
+          "/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField0": 3,
+          "/bskArticle/features/feature[*]/nameText[lang]": 1
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/artCalc/itemDiscount": 24,
+          "/bskArticle/priceComponents/priceComponent/name": 16,
+          "/bskArticle/artCalc/purchasePrice": 12,
+          "/bskArticle/itemPrice[type=purchase]": 12,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1,
+          "/bskArticle/series[id=MU]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 64,
+          "/bskArticle/priceComponents/priceComponent/name[lang]": 64,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 16,
+          "/bskArticle/gldfInfo": 12,
+          "/bskArticle/itemPriceComponents[type=sale]": 12,
+          "/bskArticle/itemPriceComponents[type=purchase]": 12,
+          "/bskArticle/manufacturer[id=KNO]/name": 1,
+          "/bskArticle/series[id=MU]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 12,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:24:28",
+      "seconds_total": 57.7,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Muecke_Tables_GBP.obx",
+      "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+      "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx",
+      "source_bytes": 45095,
+      "source_article_count": 12,
+      "manifest_article_count": 12,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:22:35",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\06_Muecke_Tables_GBP",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Muecke_Tables_GBP_updated.obx",
+      "phase_times": {
+        "open": 0.4,
+        "import": 19.5,
+        "verify_import": 34.8,
+        "update_options": 37.9,
+        "update_running": 45.4,
+        "final_popup": 48.6,
+        "export": 49.2,
+        "validate_export": 54.4,
+        "done": 54.4
+      },
+      "import_seconds": 10.2,
+      "totals_after_import": "Net Value for Item: EUR 39,190.59Net Value: EUR 39,190.59Total: EUR 39,190.59",
+      "imported_rows": 12,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 12,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:23:21",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 7,
+          "total": 12,
+          "last_seen_s": 1.1
+        }
+      },
+      "update_seconds": 3.2,
+      "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 12\n\nThe price of one or more articles has changed.\nShow Update Report\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 12
+      },
+      "articles_updated_reported": 12,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 0.6,
+      "export_suggested_filename": "Project_131126-182329.obx",
+      "export_bytes": 52110,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Muecke_Tables_GBP_updated.obx",
+        "bytes": 52110,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 12,
+        "source_article_count": 12,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_Pro",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "0df45771-57a4-4e0a-a11b-a6eed23f0cce"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 12
+        },
+        "priceDate_source_distinct": {
+          "2026-11-03": 12
+        },
+        "articles_with_price_date_equal_update_date": 12,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 12
+        },
+        "updateState_source": {
+          "UpToDate": 12
+        },
+        "itemType_export": {
+          "BasketAggregate": 12
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 12
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/itemPrice[type=sale]": 24,
+          "/bskArticle/description[type=features]/text[lang]": 20,
+          "/bskArticle/priceComponents/priceComponent": 16,
+          "/bskArticle/geometryChecksum": 12,
+          "/bskArticle/priceDate": 12,
+          "/bskArticle/propVarCode": 12,
+          "/bskArticle/itemPrice[type=purchase]": 12,
+          "/bskArticle/pdInfo/ocd": 12,
+          "/bskArticle/description[type=long]/text[lang]": 12,
+          "/bskArticle/pdInfo": 12,
+          "/bskArticle/description[type=short]/text[lang]": 6,
+          "/bskArticle/features/feature[*]/valueText[lang]": 3,
+          "/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField1": 3,
+          "/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField0": 3,
+          "/bskArticle/features/feature[*]/nameText[lang]": 1
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/artCalc/itemDiscount": 24,
+          "/bskArticle/priceComponents/priceComponent/name": 16,
+          "/bskArticle/artCalc/purchasePrice": 12,
+          "/bskArticle/itemPrice[type=purchase]": 12,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1,
+          "/bskArticle/series[id=MU]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 64,
+          "/bskArticle/priceComponents/priceComponent/name[lang]": 64,
+          "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 16,
+          "/bskArticle/gldfInfo": 12,
+          "/bskArticle/itemPriceComponents[type=sale]": 12,
+          "/bskArticle/itemPriceComponents[type=purchase]": 12,
+          "/bskArticle/manufacturer[id=KNO]/name": 1,
+          "/bskArticle/series[id=MU]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 12,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:23:30",
+      "seconds_total": 54.5,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+      "source_bytes": 1931218,
+      "source_article_count": 216,
+      "manifest_article_count": 216,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:03:01",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\07_Konzert_Storage_Lower_Storage_NoTop_Euro",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_NoTop_Euro_updated.obx",
+      "phase_times": {
+        "open": 0.3,
+        "import": 19.7,
+        "verify_import": 37.2,
+        "update_options": 47.5,
+        "update_running": 55.1,
+        "final_popup": 74.5,
+        "export": 75.1,
+        "validate_export": 81.0,
+        "done": 81.1
+      },
+      "import_seconds": 12.3,
+      "totals_after_import": "Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00",
+      "imported_rows": 216,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 216,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:03:56",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 216,
+          "total": 216,
+          "last_seen_s": 17.4
+        }
+      },
+      "update_seconds": 19.4,
+      "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 216\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 216
+      },
+      "articles_updated_reported": 216,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 1.0,
+      "export_suggested_filename": "Project_131126-180421.obx",
+      "export_bytes": 1937600,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_NoTop_Euro_updated.obx",
+        "bytes": 1937600,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 216,
+        "source_article_count": 216,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_ME",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "645a97e1-dd34-4c6e-80f9-fd9baec2009c"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 216
+        },
+        "priceDate_source_distinct": {
+          "2026-10-07": 216
+        },
+        "articles_with_price_date_equal_update_date": 216,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 216
+        },
+        "updateState_source": {
+          "UpToDate": 216
+        },
+        "itemType_export": {
+          "BasketAggregate": 216
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 216
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/features/feature[*]": 432,
+          "/bskArticle/propVarCode": 216,
+          "/bskArticle/pdInfo": 216,
+          "/bskArticle/geometryChecksum": 216,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/pdInfo/ocd": 216,
+          "/bskArticle/priceDate": 216
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/artCalc/itemDiscount": 432,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/artCalc/purchasePrice": 216,
+          "/bskArticle/series[id=KONZERT]/name[lang]": 1,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/gldfInfo": 216,
+          "/bskArticle/itemPriceComponents[type=purchase]": 216,
+          "/bskArticle/itemPriceComponents[type=sale]": 216,
+          "/bskArticle/series[id=KONZERT]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 216,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:04:22",
+      "seconds_total": 81.2,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx",
+      "source_bytes": 1933506,
+      "source_article_count": 216,
+      "manifest_article_count": 216,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:04:22",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\08_Konzert_Storage_Lower_Storage_NoTop_GBP",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_NoTop_GBP_updated.obx",
+      "phase_times": {
+        "open": 0.3,
+        "import": 19.9,
+        "verify_import": 37.4,
+        "update_options": 47.7,
+        "update_running": 55.2,
+        "final_popup": 72.6,
+        "export": 73.3,
+        "validate_export": 79.1,
+        "done": 79.2
+      },
+      "import_seconds": 12.3,
+      "totals_after_import": "Net Value for Item: EUR 608,728.08Net Value: EUR 608,728.08Total: EUR 608,728.08",
+      "imported_rows": 216,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": true,
+      "selected_count": 216,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:05:17",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 214,
+          "total": 216,
+          "last_seen_s": 15.4
+        }
+      },
+      "update_seconds": 17.4,
+      "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 216\n\nThe price of one or more articles has changed.\nShow Update Report\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 216
+      },
+      "articles_updated_reported": 216,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 1.1,
+      "export_suggested_filename": "Project_131126-180540.obx",
+      "export_bytes": 1939834,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_NoTop_GBP_updated.obx",
+        "bytes": 1939834,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 216,
+        "source_article_count": 216,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_ME",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "98c0dacb-54eb-43c7-b206-3c652ecbd79b"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 216
+        },
+        "priceDate_source_distinct": {
+          "2026-10-07": 216
+        },
+        "articles_with_price_date_equal_update_date": 216,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 216
+        },
+        "updateState_source": {
+          "UpToDate": 216
+        },
+        "itemType_export": {
+          "BasketAggregate": 216
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 216
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/features/feature[*]": 432,
+          "/bskArticle/itemPrice[type=sale]": 432,
+          "/bskArticle/propVarCode": 216,
+          "/bskArticle/pdInfo": 216,
+          "/bskArticle/geometryChecksum": 216,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/pdInfo/ocd": 216,
+          "/bskArticle/priceDate": 216
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/artCalc/itemDiscount": 432,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/artCalc/purchasePrice": 216,
+          "/bskArticle/series[id=KONZERT]/name[lang]": 1,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/gldfInfo": 216,
+          "/bskArticle/itemPriceComponents[type=purchase]": 216,
+          "/bskArticle/itemPriceComponents[type=sale]": 216,
+          "/bskArticle/features/feature[*]/valueText": 2,
+          "/bskArticle/series[id=KONZERT]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 216,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:05:41",
+      "seconds_total": 79.3,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx",
+      "source_bytes": 3637973,
+      "source_article_count": 216,
+      "manifest_article_count": 432,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:05:41",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\09_Konzert_Storage_Lower_Storage_WithTop_Euro",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_WithTop_Euro_updated.obx",
+      "phase_times": {
+        "open": 0.3,
+        "import": 19.3,
+        "verify_import": 37.9,
+        "update_options": 56.4,
+        "update_running": 64.0,
+        "final_popup": 87.5,
+        "export": 88.1,
+        "validate_export": 94.2,
+        "done": 94.5
+      },
+      "import_seconds": 13.4,
+      "totals_after_import": "Net Value for Item: EUR 651,010.00Net Value: EUR 651,010.00Total: EUR 651,010.00",
+      "imported_rows": 216,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": false,
+      "selected_count": 216,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:06:45",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 216,
+          "total": 216,
+          "last_seen_s": 21.5
+        }
+      },
+      "update_seconds": 23.5,
+      "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 216\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 216
+      },
+      "articles_updated_reported": 216,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 1.0,
+      "export_suggested_filename": "Project_131126-180714.obx",
+      "export_bytes": 3622477,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_WithTop_Euro_updated.obx",
+        "bytes": 3622477,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 216,
+        "source_article_count": 216,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_ME",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "645a97e1-dd34-4c6e-80f9-fd9baec2009c"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 216
+        },
+        "priceDate_source_distinct": {
+          "2026-10-07": 216
+        },
+        "articles_with_price_date_equal_update_date": 216,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 216
+        },
+        "updateState_source": {
+          "UpToDate": 216
+        },
+        "itemType_export": {
+          "BasketAggregate": 216
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 216
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/features/feature[*]": 432,
+          "/bskArticle/geometryChecksum": 432,
+          "/bskArticle/propVarCode": 216,
+          "/bskArticle/bskArticle/geometryChecksum": 216,
+          "/bskArticle/pdInfo": 216,
+          "/bskArticle/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/bskArticle/priceDate": 216,
+          "/bskArticle/bskArticle/pdInfo": 216,
+          "/bskArticle/addStateCode[type=OiOdbPlElement]": 216,
+          "/bskArticle/bskArticle/propVarCode": 216,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/pdInfo/ocd": 216,
+          "/bskArticle/priceDate": 216,
+          "/bskArticle/bskArticle/pdInfo/ocd": 216
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/artCalc/itemDiscount": 432,
+          "/bskArticle/bskArticle/artCalc/itemDiscount": 432,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/bskArticle/artCalc/purchasePrice": 216,
+          "/bskArticle/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/artCalc/purchasePrice": 216,
+          "/bskArticle/series[id=KONZERT]/name[lang]": 1,
+          "/bskArticle/manufacturer[id=KNO]/name[lang]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"9c539217-8767-4288-817e-031bc5753663\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"a2087e1a-7ac3-4a28-8290-c24687634060\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"7b6253d1-5171-437e-bffe-56e1565fdc62\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"08ec5e72-0733-4d1e-9e8a-fc6f5fd0dae4\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"4ad0769d-87a9-4665-a80a-7108c2b49955\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"d8c28c8f-1876-42ee-8a03-3f7c6f3b9edf\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@child_Top, 0, 0, 0, \"_NgoGTop1\", \"KPOCTT\", \"5a3d1632-518a-4f9e-8884-ec7d7262d83d\"]]": 1
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/bskArticle/itemPriceComponents[type=purchase]": 216,
+          "/bskArticle/bskArticle/gldfInfo": 216,
+          "/bskArticle/bskArticle/itemPriceComponents[type=sale]": 216,
+          "/bskArticle/gldfInfo": 216,
+          "/bskArticle/bskArticle/geoTransformCksum": 216,
+          "/bskArticle/itemPriceComponents[type=purchase]": 216,
+          "/bskArticle/itemPriceComponents[type=sale]": 216,
+          "/bskArticle/series[id=KONZERT]/name": 1,
+          "/bskArticle/manufacturer[id=KNO]/name": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@UUID, \"9c539217-8767-4288-817e-031bc5753663\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@UUID, \"a2087e1a-7ac3-4a28-8290-c24687634060\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@UUID, \"7b6253d1-5171-437e-bffe-56e1565fdc62\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@UUID, \"08ec5e72-0733-4d1e-9e8a-fc6f5fd0dae4\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@UUID, \"4ad0769d-87a9-4665-a80a-7108c2b49955\"]]": 1,
+          "/bskArticle/bskArticle/propSubArticle[id=[@UUID, \"d8c28c8f-1876-42ee-8a03-3f7c6f3b9edf\"]]": 1
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 216,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:07:16",
+      "seconds_total": 94.6,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Konzert_Storage_Lower_Storage_WithTop_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx",
+      "source_bytes": 3640760,
+      "source_article_count": 216,
+      "manifest_article_count": 432,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:07:16",
+      "update_clicked": true,
+      "status": "PASS",
+      "phase": "done",
+      "warnings": [],
+      "errors": [],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\10_Konzert_Storage_Lower_Storage_WithTop_GBP",
+      "export_file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_WithTop_GBP_updated.obx",
+      "phase_times": {
+        "open": 0.3,
+        "import": 20.0,
+        "verify_import": 39.6,
+        "update_options": 58.2,
+        "update_running": 65.7,
+        "final_popup": 92.3,
+        "export": 92.9,
+        "validate_export": 98.9,
+        "done": 99.3
+      },
+      "import_seconds": 14.4,
+      "totals_after_import": "Net Value for Item: EUR 693,060.00Net Value: EUR 693,060.00Total: EUR 693,060.00",
+      "imported_rows": 216,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": false,
+      "selected_count": 216,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:08:21",
+      "stages": {
+        "Updating articles": {
+          "first_seen_s": 1.1,
+          "last_count": 216,
+          "total": 216,
+          "last_seen_s": 24.5
+        }
+      },
+      "update_seconds": 26.5,
+      "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 216\n\nThe price of one or more articles has changed.\nShow Update Report\nClose",
+      "popup_captured": true,
+      "popup_counts": {
+        "Articles updated": 216
+      },
+      "articles_updated_reported": 216,
+      "close_button_matches": 1,
+      "popup_closed": true,
+      "export_all_items_selected": true,
+      "export_seconds": 1.1,
+      "export_suggested_filename": "Project_131126-180853.obx",
+      "export_bytes": 3625041,
+      "export_verification": {
+        "file": "C:\\pcon_automation\\batch_exports\\Konzert_Storage_Lower_Storage_WithTop_GBP_updated.obx",
+        "bytes": 3625041,
+        "non_empty": true,
+        "valid_xml": true,
+        "root_tag": "cutBuffer",
+        "root_children": [
+          "state",
+          "versionInfo",
+          "items",
+          "docCalculationChanges"
+        ],
+        "export_article_count": 216,
+        "source_article_count": 216,
+        "article_numbers_match_in_order": true,
+        "article_numbers_match_as_multiset": true,
+        "missing_from_export": [],
+        "extra_in_export": [],
+        "export_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "EAI-Server",
+          "appVersion": "4.20.1",
+          "bskXmlVersion": "1.8.11"
+        },
+        "source_writer": {
+          "vendorKey": "EasternGraphics",
+          "appKey": "pCon.planner_ME",
+          "appVersion": "8.15",
+          "bskXmlVersion": "1.8.9",
+          "bskVersion": "1.34.100",
+          "sessionId": "98c0dacb-54eb-43c7-b206-3c652ecbd79b"
+        },
+        "priceDate_export_distinct": {
+          "2026-11-12": 216
+        },
+        "priceDate_source_distinct": {
+          "2026-10-07": 216
+        },
+        "articles_with_price_date_equal_update_date": 216,
+        "articles_price_date_unchanged_vs_source": 0,
+        "updateState_export": {
+          "UpToDate": 216
+        },
+        "updateState_source": {
+          "UpToDate": 216
+        },
+        "itemType_export": {
+          "BasketAggregate": 216
+        },
+        "field_differences_count_of_articles": {
+          "short_description": 0,
+          "long_description": 0,
+          "manufacturer_id": 0,
+          "manufacturer_name": 0,
+          "series_id": 0,
+          "series_name": 0,
+          "itemPrice_values": 216
+        },
+        "structure_changed_paths_top": {
+          "/bskArticle/features/feature[*]": 951,
+          "/bskArticle/bskArticle/itemPrice[type=sale]": 432,
+          "/bskArticle/geometryChecksum": 432,
+          "/bskArticle/itemPrice[type=sale]": 432,
+          "/bskArticle/bskArticle/features/feature[*]": 426,
+          "/bskArticle/propVarCode": 216,
+          "/bskArticle/bskArticle/geometryChecksum": 216,
+          "/bskArticle/pdInfo": 216,
+          "/bskArticle/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/bskArticle/priceDate": 216,
+          "/bskArticle/bskArticle/pdInfo": 216,
+          "/bskArticle/addStateCode[type=OiOdbPlElement]": 216,
+          "/bskArticle/bskArticle/propVarCode": 216,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/pdInfo/ocd": 216
+        },
+        "structure_missing_in_export_top": {
+          "/bskArticle/features/feature[*]/valueText[lang]": 3860,
+          "/bskArticle/bskArticle/features/feature[*]/valueText[lang]": 3264,
+          "/bskArticle/bskArticle/features/feature[*]/nameText[lang]": 1464,
+          "/bskArticle/features/feature[*]/nameText[lang]": 1456,
+          "/bskArticle/features/feature[*]": 1104,
+          "/bskArticle/bskArticle/features/feature[*]": 999,
+          "/bskArticle/artCalc/itemDiscount": 432,
+          "/bskArticle/bskArticle/artCalc/itemDiscount": 432,
+          "/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/bskArticle/artCalc/purchasePrice": 216,
+          "/bskArticle/bskArticle/itemPrice[type=purchase]": 216,
+          "/bskArticle/artCalc/purchasePrice": 216,
+          "/bskArticle/bskArticle/features/feature[*]/descrText[lang]": 28,
+          "/bskArticle/bskArticle/features/feature[*]/descrText[lang]/descrLine": 28,
+          "/bskArticle/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField0": 28
+        },
+        "structure_new_in_export_top": {
+          "/bskArticle/features/feature[*]/valueText[lang]": 3856,
+          "/bskArticle/bskArticle/features/feature[*]/valueText[lang]": 3264,
+          "/bskArticle/bskArticle/features/feature[*]/nameText[lang]": 1464,
+          "/bskArticle/features/feature[*]/nameText[lang]": 1456,
+          "/bskArticle/features/feature[*]": 1104,
+          "/bskArticle/bskArticle/features/feature[*]": 999,
+          "/bskArticle/bskArticle/itemPriceComponents[type=purchase]": 216,
+          "/bskArticle/bskArticle/gldfInfo": 216,
+          "/bskArticle/bskArticle/itemPriceComponents[type=sale]": 216,
+          "/bskArticle/gldfInfo": 216,
+          "/bskArticle/bskArticle/geoTransformCksum": 216,
+          "/bskArticle/itemPriceComponents[type=purchase]": 216,
+          "/bskArticle/itemPriceComponents[type=sale]": 216,
+          "/bskArticle/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField1": 28,
+          "/bskArticle/bskArticle/features/feature[*]/descrText[lang]/descrLine/descrField0": 28
+        }
+      },
+      "export_succeeded": true,
+      "exported_article_count": 216,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:08:55",
+      "seconds_total": 99.3,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": true,
+        "popup_updated_equals_selected": true,
+        "export_valid": true,
+        "export_count_and_numbers": true,
+        "export_descriptions_mfr_series_match": true,
+        "export_price_date_all_updated": true,
+        "cleanup": true
+      },
+      "status_reason": "all checks passed"
+    },
+    {
+      "filename": "Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx",
+      "source_bytes": 14044892,
+      "source_article_count": 882,
+      "manifest_article_count": 1666,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:12:23",
+      "update_clicked": false,
+      "status": "FAIL",
+      "phase": "verify_import",
+      "warnings": [],
+      "errors": [
+        "imported articles do not match the source (count/order)"
+      ],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\11_Konzert_Storage_Overhead_LED_DownLighting_Euro",
+      "export_file": null,
+      "phase_times": {
+        "open": 0.3,
+        "import": 20.0,
+        "verify_import": 44.6
+      },
+      "import_seconds": 19.4,
+      "totals_after_import": "Net Value for Item: EUR 2,138,048.00Net Value: EUR 2,138,048.00Total: EUR 2,138,048.00",
+      "imported_rows": 882,
+      "missing_numbers": [
+        "KPOCOAA.203006NH NJ P0E",
+        "KPOCOAA.203008NH NJ P0E",
+        "KPOCOAA.203012GH GFK P0E",
+        "KPOCOAA.203012LN WL P0E",
+        "KPOCOAA.203012NH NJ P0E",
+        "KPOCOAA.203012NH NJ P0E",
+        "KPOCOAA.203012VH VO P0E",
+        "KPOCOAA.203012VH VO P0E",
+        "KPOCOAA.304508LN WL P0E",
+        "KPOCOAA.304508NH NJ P0E",
+        "KPOCOAA.304508SH S3 P0E",
+        "KPOCOAA.304511LN WL P0E",
+        "KPOCOAA.304512GH GFK P0E",
+        "KPOCOAA.304512GH GFK P0E",
+        "KPOCOAA.304512LN WL P0E",
+        "KPOCOAA.304512NH NJ P0E",
+        "KPOCOAA.304512NH NJ P0E",
+        "KPOCOAA.304512NH NJ P0E",
+        "KPOCOAA.404508NH NJ P0E",
+        "KPOCOAA.404509NH NJ P0E",
+        "KPOCOAA.404510LN WL P0E",
+        "KPOCOAA.404514LN WL P0E",
+        "KPOCOAA.404514NH NJ P0E",
+        "KPOCOAA.404516GH GFK P0E",
+        "KPOCOAA.404516LN WL P0E",
+        "KPOCOAA.404518LN WL P0E",
+        "KPOCOAA.404518NH NJ P0E",
+        "KPOCOAA.404518SH S3 P0E",
+        "KPOCOAA.404520LN WL P0E",
+        "KPOCOAA.404520NH NJ P0E",
+        "KPOCOOD.202006GH GFK",
+        "KPOCOOD.202006HN WL",
+        "KPOCOOD.202006LN WL",
+        "KPOCOOD.202007GH GFK",
+        "KPOCOOD.202007LN WL",
+        "KPOCOOD.202008GH GFK",
+        "KPOCOOD.202008LN WL",
+        "KPOCOOD.202009GH GFK",
+        "KPOCOOD.202009HN WL",
+        "KPOCOOD.202009NH NJ",
+        "KPOCOOD.202009VH VO",
+        "KPOCOOD.202010GH GFK",
+        "KPOCOOD.202010HN WL",
+        "KPOCOOD.202010NH NJ",
+        "KPOCOOD.202011GH GFK",
+        "KPOCOOD.202011HN WL",
+        "KPOCOOD.202011LN WL",
+        "KPOCOOD.202012GH GFK",
+        "KPOCOOD.202012GH GFK",
+        "KPOCOOD.202012GH GFK"
+      ],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": false,
+      "manifest_count_match": false,
+      "selected_count": 882,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:14:13",
+      "seconds_total": 110.3,
+      "checks": {
+        "import_count_and_numbers": false,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": false,
+        "update_clicked_once": false,
+        "popup_captured_and_closed": false,
+        "popup_updated_equals_selected": false,
+        "export_valid": false,
+        "export_count_and_numbers": false,
+        "export_descriptions_mfr_series_match": false,
+        "export_price_date_all_updated": false,
+        "cleanup": true
+      },
+      "status_reason": "failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)"
+    },
+    {
+      "filename": "Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx",
+      "source_bytes": 14056082,
+      "source_article_count": 882,
+      "manifest_article_count": 1666,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:14:13",
+      "update_clicked": false,
+      "status": "FAIL",
+      "phase": "verify_import",
+      "warnings": [],
+      "errors": [
+        "imported articles do not match the source (count/order)"
+      ],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\12_Konzert_Storage_Overhead_LED_DownLighting_GBP",
+      "export_file": null,
+      "phase_times": {
+        "open": 0.3,
+        "import": 19.3,
+        "verify_import": 44.0
+      },
+      "import_seconds": 19.5,
+      "totals_after_import": "Net Value for Item: EUR 2,276,181.58Net Value: EUR 2,276,181.58Total: EUR 2,276,181.58",
+      "imported_rows": 882,
+      "missing_numbers": [
+        "KPOCOHNFLN.403508TVH T1 VO C",
+        "KPOCOHNFLN.403518TVH T1 VO C",
+        "KPOCOVBFLN.304507SVH S3 VO C P0E",
+        "KPOCOVBFLN.304508TVH T1 VO C P0E",
+        "KPOCOVBFLN.304508VVH VO VO C P0E",
+        "KPOCOVBFLN.304509SVH S3 VO C P0E",
+        "KPOCOVBFLN.304509VVH VO VO C P0E",
+        "KPOCOVBFLN.304510SVH S3 VO C P0E",
+        "KPOCOVBFLN.304511VVH VO VO C P0E",
+        "KPOCOVBFLN.304512SVH S3 VO C P0E",
+        "KPOCOVBFLN.304512SVH S3 VO C P0E",
+        "KPOCOVBFLN.304512VVH VO VO C P0E",
+        "KPOCOVBFLN.304512VVH VO VO C P0E",
+        "KPOCOVBFLN.404506SVH S3 VO C P0E",
+        "KPOCOVBFLN.404508TVH T1 VO C P0E",
+        "KPOCOVBFLN.404512GVH GFK VO C P0E",
+        "KPOCOVBFLN.404514TVH T1 VO C P0E",
+        "KPOCOVBFLN.404515VVH VO VO C P0E",
+        "KPOCOVBFLN.404516NVH NJ VO C P0E",
+        "KPOCOVBFLN.404522VVH VO VO C P0E",
+        "KPOCOVBFLN.404524SVH S3 VO C P0E"
+      ],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": false,
+      "manifest_count_match": false,
+      "selected_count": 882,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:16:03",
+      "seconds_total": 109.5,
+      "checks": {
+        "import_count_and_numbers": false,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": false,
+        "update_clicked_once": false,
+        "popup_captured_and_closed": false,
+        "popup_updated_equals_selected": false,
+        "export_valid": false,
+        "export_count_and_numbers": false,
+        "export_descriptions_mfr_series_match": false,
+        "export_price_date_all_updated": false,
+        "cleanup": true
+      },
+      "status_reason": "failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)"
+    },
+    {
+      "filename": "Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx",
+      "source_bytes": 12120594,
+      "source_article_count": 882,
+      "manifest_article_count": 1372,
+      "currency": "EUR",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:08:55",
+      "update_clicked": true,
+      "status": "FAIL",
+      "phase": "final_popup",
+      "warnings": [],
+      "errors": [
+        "final dialog is not an 'Update status' popup: 'Article migration required\\n\\U000f0156\\n\\U000f04e6\\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible t'",
+        "expected exactly one visible bottom Close button, found 0"
+      ],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\13_Konzert_Storage_Overhead_No_UpDown_Lighting_Euro",
+      "export_file": null,
+      "phase_times": {
+        "open": 0.3,
+        "import": 20.7,
+        "verify_import": 47.0,
+        "update_options": 100.7,
+        "update_running": 108.2,
+        "final_popup": 113.4
+      },
+      "import_seconds": 21.1,
+      "totals_after_import": "Net Value for Item: EUR 2,157,711.00Net Value: EUR 2,157,711.00Total: EUR 2,157,711.00",
+      "imported_rows": 882,
+      "missing_numbers": [],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": true,
+      "manifest_count_match": false,
+      "selected_count": 882,
+      "options_verification": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "options_verification_pre_click": {
+        "dom": [
+          {
+            "checked": false,
+            "label": "Update quote default price date"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote tax rates"
+          },
+          {
+            "checked": false,
+            "label": "Reset quote exchange rates"
+          }
+        ],
+        "visual_min_inner_brightness": [
+          255.0,
+          255.0,
+          255.0
+        ],
+        "date_text": "11/12/2026",
+        "date_radio_checked": true
+      },
+      "checkboxes_verified_unchecked": true,
+      "update_clicked_at": "2026-11-13T18:10:43",
+      "stages": {},
+      "update_seconds": 5.1,
+      "popup_text": "Article migration required\n󰅖\n󰓦\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\nDo you want to migrate the articles now?\nYes\nNo",
+      "popup_captured": true,
+      "popup_counts": {},
+      "articles_updated_reported": null,
+      "close_button_matches": 0,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:10:49",
+      "seconds_total": 113.6,
+      "checks": {
+        "import_count_and_numbers": true,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": true,
+        "update_clicked_once": true,
+        "popup_captured_and_closed": false,
+        "popup_updated_equals_selected": false,
+        "export_valid": false,
+        "export_count_and_numbers": false,
+        "export_descriptions_mfr_series_match": false,
+        "export_price_date_all_updated": false,
+        "cleanup": true
+      },
+      "status_reason": "failed checks: popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | final dialog is not an 'Update status' popup: 'Article migration required\\n\\U000f0156\\n\\U000f04e6\\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible t'; expected exactly one visible bottom Close button, found 0"
+    },
+    {
+      "filename": "Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+      "relative_folder": "Konzert_Storage_OBX_Files",
+      "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+      "source_bytes": 12122264,
+      "source_article_count": 882,
+      "manifest_article_count": 1372,
+      "currency": "GBP",
+      "update_date": "11/12/2026",
+      "started": "2026-11-13T18:10:49",
+      "update_clicked": false,
+      "status": "FAIL",
+      "phase": "verify_import",
+      "warnings": [],
+      "errors": [
+        "imported articles do not match the source (count/order)"
+      ],
+      "evidence_dir": "C:\\pcon_automation\\batch_runs\\14_Konzert_Storage_Overhead_No_UpDown_Lighting_GBP",
+      "export_file": null,
+      "phase_times": {
+        "open": 0.3,
+        "import": 19.5,
+        "verify_import": 40.7
+      },
+      "import_seconds": 16.0,
+      "totals_after_import": "Net Value for Item: EUR 2,297,114.47Net Value: EUR 2,297,114.47Total: EUR 2,297,114.47",
+      "imported_rows": 882,
+      "missing_numbers": [
+        "KPOCOVBFLN.304506SVH S3 VO C P0E",
+        "KPOCOVBFLN.304509SVH S3 VO C P0E",
+        "KPOCOVBFLN.304510VVH VO VO C P0E",
+        "KPOCOVBFLN.304511VVH VO VO C P0E",
+        "KPOCOVBFLN.304512VVH VO VO C P0E",
+        "KPOCOVBFLN.404506SVH S3 VO C P0E",
+        "KPOCOVBFLN.404511SVH S3 VO C P0E",
+        "KPOCOVBFLN.404518VVH VO VO C P0E",
+        "KPOCOVBFLN.404522SVH S3 VO C P0E",
+        "KPOCOVBFLN.404524SVH S3 VO C P0E"
+      ],
+      "unexpected_numbers": [],
+      "extra_row_numbers_beyond_expected": [],
+      "article_numbers_match_in_order": false,
+      "manifest_count_match": false,
+      "selected_count": 882,
+      "session_closed_without_saving": true,
+      "finished": "2026-11-13T18:12:23",
+      "seconds_total": 94.3,
+      "checks": {
+        "import_count_and_numbers": false,
+        "all_selected": true,
+        "checkboxes_unchecked_verified": false,
+        "update_clicked_once": false,
+        "popup_captured_and_closed": false,
+        "popup_updated_equals_selected": false,
+        "export_valid": false,
+        "export_count_and_numbers": false,
+        "export_descriptions_mfr_series_match": false,
+        "export_price_date_all_updated": false,
+        "cleanup": true
+      },
+      "status_reason": "failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)"
+    }
+  ]
+}

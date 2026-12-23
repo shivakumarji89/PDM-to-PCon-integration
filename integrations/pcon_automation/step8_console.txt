@@ -1,0 +1,96 @@
+2026-11-13 13:35:54,792 INFO expected row 1: {'final': 'MW78 070D', 'ofml': 'StructureFinish.StrFinish=ebony', 'varcode': 'MW78 070D@ebony', 'propVarCode': 'StrFinish=@ebony', 'gbp': 3827.0, 'variant_en': None}
+2026-11-13 13:35:54,792 INFO expected row 6: {'final': 'MW102 012D', 'ofml': 'StructureFinish.StrFinish=oxfordwalnut', 'varcode': 'MW102 012D@oxfordwalnut', 'propVarCode': 'StrFinish=@oxfordwalnut', 'gbp': 5512.0, 'variant_en': None}
+2026-11-13 13:35:54,794 INFO expected row 12: {'final': 'MWST 012D', 'ofml': 'StructureFinish.StrFinish=oxfordwalnut', 'varcode': 'MWST 012D@oxfordwalnut', 'propVarCode': 'StrFinish=@oxfordwalnut', 'gbp': 842.0, 'variant_en': None}
+2026-11-13 13:36:07,592 INFO === TASK 1: close-quote test on disposable quote (the earlier browser had already closed, so the state is recreated) ===
+2026-11-13 13:36:19,571 INFO [disposable] drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Muecke_Tables_GBP.obx', 'size': 45095}
+2026-11-13 13:36:28,935 INFO [disposable] import settled=True in 9.4s; dialogs=[]
+2026-11-13 13:36:28,936 INFO disposable quote has 24 'Dining table|Coffee table|Side table' rows in text
+2026-11-13 13:36:29,084 INFO screenshot C:\pcon_automation\screenshots\133628_s8_disposable_quote.png
+2026-11-13 13:36:34,364 INFO screenshot C:\pcon_automation\screenshots\133634_s8_close_quote_dialog.png
+2026-11-13 13:36:34,364 INFO dialog before Yes: [('.ms-Dialog', 'Close quote?\n\U000f0156\nAre you sure you want to close the current quote? Any unsaved changes will be lost.\nYes\nNo')]
+2026-11-13 13:36:34,407 INFO clicked Yes on Close quote dialog (approved for this disposable quote only)
+2026-11-13 13:36:41,603 INFO screenshot C:\pcon_automation\screenshots\133641_s8_after_yes.png
+2026-11-13 13:36:41,617 INFO after Yes: dialogs=[] url=https://basket.pcon-solutions.com/ body='\U000f035cpCon.basket CE\nUnnamed\n\U000f0013\nHeader Data\nArticle List\nCalculation\nReport\n\U000f0818\n\U000f0903\n\U000f0a7a\n\U000f0190\n\U000f018f\n\U000f0192\n\U000f01d9\n\U000f0140\n\U000f0903\n\U000f0b63\nB2B Catalog\n\U000f060e\n\U000f10ab\n\U000f0139\n\U000f0c62\nNo articles yet\nOpen the „\U000f0b63 B2B Catalog“ to insert articles.\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa00.00Net Value:\xa0USD\xa00.00Total:\xa0USD\xa00.00\nB2B Catalog\n\U000f0349\nA. & H. Meyer GmbH\nBachmann GmbH\nColebrook Bosson Saunders\nHAY\nHerman Miller\nKnoll International Spa\n\U000f02d5\nMUUTO A/S\nSchulte Elektrotechnik\n\U000f0156'
+2026-11-13 13:36:41,631 INFO Yes opened a new quote workspace directly
+2026-11-13 13:36:47,326 INFO screenshot C:\pcon_automation\screenshots\133647_s8_fresh_quote.png
+2026-11-13 13:36:47,327 INFO fresh quote: empty_state=True leftover_article_text=[] total_line=' B2B Catalog“ to insert articles.\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa00.00Net Value:\xa0USD\xa00.00Total:\xa0USD\xa00.00'
+2026-11-13 13:36:47,327 INFO TASK 1 RESULT: Yes closed the quote and a clean fresh quote is open
+2026-11-13 13:36:47,327 INFO === TASK 2: re-import and inspect ===
+2026-11-13 13:36:49,508 INFO [inspect] drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Muecke_Tables_GBP.obx', 'size': 45095}
+2026-11-13 13:36:56,743 INFO [inspect] import settled=True in 7.2s; dialogs=[]
+2026-11-13 13:36:56,853 INFO screenshot C:\pcon_automation\screenshots\133656_s8_inspect_after_import.png
+2026-11-13 13:36:56,856 INFO price row final=MW78 070D GBP=3827.00 displayed_USD=5067.20 implied GBP/USD=0.755249
+2026-11-13 13:36:56,857 INFO price row final=MW78 009D GBP=4187.00 displayed_USD=5543.86 implied GBP/USD=0.755250
+2026-11-13 13:36:56,857 INFO price row final=MW78 012D GBP=4749.00 displayed_USD=6287.99 implied GBP/USD=0.755249
+2026-11-13 13:36:56,857 INFO price row final=MW102 070D GBP=4169.00 displayed_USD=5520.03 implied GBP/USD=0.755250
+2026-11-13 13:36:56,857 INFO price row final=MW102 009D GBP=4626.00 displayed_USD=6125.13 implied GBP/USD=0.755249
+2026-11-13 13:36:56,857 INFO price row final=MW102 012D GBP=5512.00 displayed_USD=7298.25 implied GBP/USD=0.755250
+2026-11-13 13:36:56,859 INFO price row final=MWCT 070D GBP=1056.00 displayed_USD=1398.21 implied GBP/USD=0.755251
+2026-11-13 13:36:56,859 INFO price row final=MWCT 009D GBP=1143.00 displayed_USD=1513.40 implied GBP/USD=0.755253
+2026-11-13 13:36:56,861 INFO price row final=MWCT 012D GBP=1176.00 displayed_USD=1557.10 implied GBP/USD=0.755250
+2026-11-13 13:36:56,861 INFO price row final=MWST 070D GBP=722.00 displayed_USD=955.98 implied GBP/USD=0.755246
+2026-11-13 13:36:56,861 INFO price row final=MWST 009D GBP=755.00 displayed_USD=999.67 implied GBP/USD=0.755249
+2026-11-13 13:36:56,861 INFO price row final=MWST 012D GBP=842.00 displayed_USD=1114.87 implied GBP/USD=0.755245
+2026-11-13 13:36:56,861 INFO implied rates distinct (6dp): [0.755245, 0.755246, 0.755249, 0.75525, 0.755251, 0.755253]
+2026-11-13 13:36:56,878 INFO row 1 outline candidates: 1
+2026-11-13 13:36:59,117 INFO screenshot C:\pcon_automation\screenshots\133658_s8_row1_selected.png
+2026-11-13 13:36:59,117 INFO row 1 selected: expected final=MW78 070D -> in text=True
+2026-11-13 13:36:59,117 INFO row 1 panel text: ',067.20\n5,067.20\n\U000f02fd\n2\nDining table 198 cm\nMW78 009D | Knoll International Spa | Muecke\n5,543.86\n5,543.86\n\U000f02fd\n3\nDining table 198 cm\nMW78 012D | Knoll International Spa | Muecke\n6,287.99\n6,287.99\n\U000f02fd\n4\nDining table 259 cm\nMW102 070D | Knoll International Spa | Muecke\n5,520.03\n5,520.03\n\U000f02fd\n5\nDining table 259 cm\nMW102 009D | Knoll International Spa | Muecke\n6,125.13\n6,125.13\n\U000f02fd\n6\nDining table 259 cm\nMW102 012D | Knoll International Spa | Muecke\n7,298.25\n7,298.25\n\U000f02fd\n7\nCoffee table\nMWCT 070D | Knoll International Spa | Muecke\n1,398.21\n1,398.21\n\U000f02fd\n8\nCoffee table\nMWCT 009D | Knoll International Spa | Muecke\n1,513.40\n1,513.40\n\U000f02fd\n9\nCoffee table\nMWCT 012D | Knoll International Spa | Muecke\n1,557.10\n1,557.10\n\U000f02fd\n10\nSide table\nMWST 070D | Knoll International Spa | Muecke\n955.98\n955.98\n\U000f02fd\n11\nSide table\nMWST 009D | Knoll International Spa | Muecke\n999.67\n999.67\n\U000f02fd\n12\nSide table\nMWST 012D | Knoll International Spa | Muecke\n1,114.87\n1,114.87\n\U000f02fd\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMW78 070D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa05,067.20\n\U000f0143\t\nSales\n\t\t\n\t\nNet Value for Item\n\t\tUSD\xa05,067.20\n\t\nMargin\n\t0 %\tUSD\xa00.00\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nDining table 198 cm\nLong Text\nMuecke Wood Collection Dining table\nVariant Text\nBase finish: 070D - Ebony\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:36:59,128 INFO row 1 tab 'Configuration' visible matches: 0
+2026-11-13 13:36:59,138 INFO row 1 tab 'Images' visible matches: 0
+2026-11-13 13:37:00,411 INFO row 6 outline candidates: 1
+2026-11-13 13:37:02,821 INFO screenshot C:\pcon_automation\screenshots\133702_s8_row6_selected.png
+2026-11-13 13:37:02,821 INFO row 6 selected: expected final=MW102 012D -> in text=True
+2026-11-13 13:37:02,821 INFO row 6 panel text: 'Configuration\nImages\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMW102 012D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa07,298.25\n\U000f0143\t\nSales\n\t\t\n\t\nbaseprice\n\t\tUSD\xa05,520.03\n\U000f0140\t\nVariant Price\n\t\tUSD\xa01,778.22\n\t\nNet Value for Item\n\t\tUSD\xa07,298.25\n\t\nMargin\n\t0 %\tUSD\xa00.00\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nDining table 259 cm\nLong Text\nMuecke Wood Collection Dining table\nVariant Text\nBase finish: 012D - Oxford walnut\nEnvironmental Information\n\U000f0140\nContact\n\U000f0140\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:37:02,839 INFO row 6 tab 'Configuration' visible matches: 1
+2026-11-13 13:37:13,568 INFO screenshot C:\pcon_automation\screenshots\133713_s8_row6_configuration.png
+2026-11-13 13:37:13,568 INFO row 6 Configuration text: 'Configuration\nImages\nCharacteristics\n\U000f0143\nModel:\xa0Dining Table\nSize:\xa0259 x 97 cm\nStructure\n\U000f0143\nBase finish:\xa0012D - Oxford walnut\n\U000f0349\nQuantity\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMW102 012D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa07,298.25\n\U000f0143\t\nSales\n\t\t\n\t\nbaseprice\n\t\tUSD\xa05,520.03\n\U000f0140\t\nVariant Price\n\t\tUSD\xa01,778.22\n\t\nNet Value for Item\n\t\tUSD\xa07,298.25\n\t\nMargin\n\t0 %\tUSD\xa00.00\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nDining table 259 cm\nLong Text\nMuecke Wood Collection Dining table\nVariant Text\nBase finish: 012D - Oxford walnut\nEnvironmental Information\n\U000f0140\nContact\n\U000f0140\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:37:13,568 INFO row 6 ofml: source='StructureFinish.StrFinish=oxfordwalnut' visible in UI=False
+2026-11-13 13:37:13,568 INFO row 6 varcode: source='MW102 012D@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:13,568 INFO row 6 propVarCode: source='StrFinish=@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:13,571 INFO row 6 variant_en: source=None visible in UI=False
+2026-11-13 13:37:13,589 INFO row 6 tab 'Images' visible matches: 1
+2026-11-13 13:37:16,296 INFO screenshot C:\pcon_automation\screenshots\133716_s8_row6_images.png
+2026-11-13 13:37:16,296 INFO row 6 Images text: 'Images\nArticle list image\n\U000f0cb6\nAdditional images\n\U000f11e4\nQuantity\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMW102 012D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa07,298.25\n\U000f0143\t\nSales\n\t\t\n\t\nbaseprice\n\t\tUSD\xa05,520.03\n\U000f0140\t\nVariant Price\n\t\tUSD\xa01,778.22\n\t\nNet Value for Item\n\t\tUSD\xa07,298.25\n\t\nMargin\n\t0 %\tUSD\xa00.00\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nDining table 259 cm\nLong Text\nMuecke Wood Collection Dining table\nVariant Text\nBase finish: 012D - Oxford walnut\nEnvironmental Information\n\U000f0140\nContact\n\U000f0140\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:37:16,296 INFO row 6 ofml: source='StructureFinish.StrFinish=oxfordwalnut' visible in UI=False
+2026-11-13 13:37:16,296 INFO row 6 varcode: source='MW102 012D@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:16,298 INFO row 6 propVarCode: source='StrFinish=@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:16,298 INFO row 6 variant_en: source=None visible in UI=False
+2026-11-13 13:37:17,380 INFO row 12 outline candidates: 1
+2026-11-13 13:37:19,626 INFO screenshot C:\pcon_automation\screenshots\133719_s8_row12_selected.png
+2026-11-13 13:37:19,626 INFO row 12 selected: expected final=MWST 012D -> in text=True
+2026-11-13 13:37:19,627 INFO row 12 panel text: 'Configuration\nImages\nArticle list image\n\U000f0cb6\nAdditional images\n\U000f11e4\nQuantity\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMWST 012D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa01,114.86\n\U000f0143\t\nSales\n\t\t\n\t\nbaseprice\n\t\tUSD\xa0955.98\n\U000f0140\t\nVariant Price\n\t\tUSD\xa0158.89\n\t\nNet Value for Item\n\t\tUSD\xa01,114.87\n\t\nMargin\n\t0 %\tUSD\xa00.01\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nSide table\nLong Text\nMuecke Wood Collection Side table\nVariant Text\nBase finish: 012D - Oxford walnut\nEnvironmental Information\n\U000f0140\nContact\n\U000f0140\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:37:19,643 INFO row 12 tab 'Configuration' visible matches: 1
+2026-11-13 13:37:22,433 INFO screenshot C:\pcon_automation\screenshots\133722_s8_row12_configuration.png
+2026-11-13 13:37:22,434 INFO row 12 Configuration text: 'Configuration\nImages\nCharacteristics\n\U000f0143\nModel:\xa0Side table\nSize:\xa051 x 51 cm\nStructure\n\U000f0143\nBase finish:\xa0012D - Oxford walnut\n\U000f0349\nQuantity\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMWST 012D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa01,114.86\n\U000f0143\t\nSales\n\t\t\n\t\nbaseprice\n\t\tUSD\xa0955.98\n\U000f0140\t\nVariant Price\n\t\tUSD\xa0158.89\n\t\nNet Value for Item\n\t\tUSD\xa01,114.87\n\t\nMargin\n\t0 %\tUSD\xa00.01\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nSide table\nLong Text\nMuecke Wood Collection Side table\nVariant Text\nBase finish: 012D - Oxford walnut\nEnvironmental Information\n\U000f0140\nContact\n\U000f0140\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:37:22,434 INFO row 12 ofml: source='StructureFinish.StrFinish=oxfordwalnut' visible in UI=False
+2026-11-13 13:37:22,434 INFO row 12 varcode: source='MWST 012D@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:22,435 INFO row 12 propVarCode: source='StrFinish=@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:22,435 INFO row 12 variant_en: source=None visible in UI=False
+2026-11-13 13:37:22,454 INFO row 12 tab 'Images' visible matches: 1
+2026-11-13 13:37:25,183 INFO screenshot C:\pcon_automation\screenshots\133725_s8_row12_images.png
+2026-11-13 13:37:25,184 INFO row 12 Images text: 'Images\nArticle list image\n\U000f0cb6\nAdditional images\n\U000f11e4\nQuantity\nManufacturer\n\tKnoll International Spa\n\nSeries\n\tMuecke\n\nArticle Number\n\tMWST 012D\nCalculation\n\U000f0143\n\t\nQuantity\n\t\t1\n\t\nPrice Date\n\t\t11/3/2026\n\U000f0143\t\nPurchase\n\t\t\n\t\nPurchase Price\n\t\tUSD\xa01,114.86\n\U000f0143\t\nSales\n\t\t\n\t\nbaseprice\n\t\tUSD\xa0955.98\n\U000f0140\t\nVariant Price\n\t\tUSD\xa0158.89\n\t\nNet Value for Item\n\t\tUSD\xa01,114.87\n\t\nMargin\n\t0 %\tUSD\xa00.01\nPrices are based on exchange rates:\nUSD\xa01.00 = GBP\xa00.755249\nManufacturer Description\n\U000f0143\nShort Text\nSide table\nLong Text\nMuecke Wood Collection Side table\nVariant Text\nBase finish: 012D - Oxford walnut\nEnvironmental Information\n\U000f0140\nContact\n\U000f0140\nInternal Notes\n\U000f0140\nArticle List\nProperties\nNet Value for Item:\xa0USD\xa043,381.69Net Value:\xa0USD\xa043,381.69Total:\xa0USD\xa043,381.69'
+2026-11-13 13:37:25,184 INFO row 12 ofml: source='StructureFinish.StrFinish=oxfordwalnut' visible in UI=False
+2026-11-13 13:37:25,184 INFO row 12 varcode: source='MWST 012D@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:25,185 INFO row 12 propVarCode: source='StrFinish=@oxfordwalnut' visible in UI=False
+2026-11-13 13:37:25,185 INFO row 12 variant_en: source=None visible in UI=False
+2026-11-13 13:37:26,244 INFO === TASK 3: currency ===
+2026-11-13 13:37:28,816 INFO 'Currency and Taxes' matches: 1
+2026-11-13 13:37:31,050 INFO screenshot C:\pcon_automation\screenshots\133730_s8_header_currency.png
+2026-11-13 13:37:31,055 INFO Header Data text: '\U000f035cpCon.basket CE\nUnnamed\n\U000f0013\nHeader Data\nArticle List\nCalculation\nReport\nQuote\nCustomer\nPerson In Charge\nCurrency and Taxes\nCurrency and Taxes\nCountry\n\U000f0140\nTax Variant\n\U000f0140\nRegion\n\U000f0140\nCurrency\n\U000f0140\nTax Type\nTax Category\nTax Rate\nCombined Sales Tax\nStandard rate\nSave As Default\n\U000f0140\nExchange Rates\nReference Currency\n\U000f0140\nCurrency\n\U000f0140\nfrom EUR\nto EUR\nReset Exchange Rates\nSave As Default\n\U000f0140'
+2026-11-13 13:37:31,077 INFO header input[2] id='ComboBox710-input' value='United States' text=''
+2026-11-13 13:37:31,091 INFO header input[3] id='ComboBox714-input' value='(Unspecified Variant)' text=''
+2026-11-13 13:37:31,107 INFO header input[4] id='ComboBox718-input' value='(Unspecified Region)' text=''
+2026-11-13 13:37:31,126 INFO header input[5] id='ComboBox722-input' value='USD - US Dollar' text=''
+2026-11-13 13:37:31,140 INFO header input[6] id='TextField726' value='0.0' text=''
+2026-11-13 13:37:31,155 INFO header input[7] id='ComboBox737-input' value='EUR - Euro' text=''
+2026-11-13 13:37:31,168 INFO header input[8] id='ComboBox742-input' value='USD - US Dollar' text=''
+2026-11-13 13:37:31,185 INFO header input[9] id='TextField746' value='1.106942' text=''
+2026-11-13 13:37:31,199 INFO header input[10] id='TextField751' value='0.90339' text=''
+2026-11-13 13:37:31,266 INFO header [role=combobox][1] id='ComboBox710-input' value=None text=''
+2026-11-13 13:37:31,276 INFO header [role=combobox][2] id='ComboBox714-input' value=None text=''
+2026-11-13 13:37:31,285 INFO header [role=combobox][3] id='ComboBox718-input' value=None text=''
+2026-11-13 13:37:31,296 INFO header [role=combobox][4] id='ComboBox722-input' value=None text=''
+2026-11-13 13:37:31,305 INFO header [role=combobox][5] id='ComboBox737-input' value=None text=''
+2026-11-13 13:37:31,320 INFO header [role=combobox][6] id='ComboBox742-input' value=None text=''
+2026-11-13 13:37:31,347 INFO DONE: no save/update/delete/export performed

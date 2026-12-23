@@ -1,0 +1,62 @@
+{
+  "filename": "Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+  "relative_folder": "Konzert_Storage_OBX_Files",
+  "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+  "source_bytes": 12122264,
+  "source_article_count": 882,
+  "manifest_article_count": 1372,
+  "currency": "GBP",
+  "update_date": "11/12/2026",
+  "started": "2026-11-13T18:10:49",
+  "update_clicked": false,
+  "status": "FAIL",
+  "phase": "verify_import",
+  "warnings": [],
+  "errors": [
+    "imported articles do not match the source (count/order)"
+  ],
+  "evidence_dir": "C:\\pcon_automation\\batch_runs\\14_Konzert_Storage_Overhead_No_UpDown_Lighting_GBP",
+  "export_file": null,
+  "phase_times": {
+    "open": 0.3,
+    "import": 19.5,
+    "verify_import": 40.7
+  },
+  "import_seconds": 16.0,
+  "totals_after_import": "Net Value for Item: EUR 2,297,114.47Net Value: EUR 2,297,114.47Total: EUR 2,297,114.47",
+  "imported_rows": 882,
+  "missing_numbers": [
+    "KPOCOVBFLN.304506SVH S3 VO C P0E",
+    "KPOCOVBFLN.304509SVH S3 VO C P0E",
+    "KPOCOVBFLN.304510VVH VO VO C P0E",
+    "KPOCOVBFLN.304511VVH VO VO C P0E",
+    "KPOCOVBFLN.304512VVH VO VO C P0E",
+    "KPOCOVBFLN.404506SVH S3 VO C P0E",
+    "KPOCOVBFLN.404511SVH S3 VO C P0E",
+    "KPOCOVBFLN.404518VVH VO VO C P0E",
+    "KPOCOVBFLN.404522SVH S3 VO C P0E",
+    "KPOCOVBFLN.404524SVH S3 VO C P0E"
+  ],
+  "unexpected_numbers": [],
+  "extra_row_numbers_beyond_expected": [],
+  "article_numbers_match_in_order": false,
+  "manifest_count_match": false,
+  "selected_count": 882,
+  "session_closed_without_saving": true,
+  "finished": "2026-11-13T18:12:23",
+  "seconds_total": 94.3,
+  "checks": {
+    "import_count_and_numbers": false,
+    "all_selected": true,
+    "checkboxes_unchecked_verified": false,
+    "update_clicked_once": false,
+    "popup_captured_and_closed": false,
+    "popup_updated_equals_selected": false,
+    "export_valid": false,
+    "export_count_and_numbers": false,
+    "export_descriptions_mfr_series_match": false,
+    "export_price_date_all_updated": false,
+    "cleanup": true
+  },
+  "status_reason": "failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)"
+}

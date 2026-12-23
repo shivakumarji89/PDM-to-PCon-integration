@@ -1,0 +1,103 @@
+{
+  "test": "migration_no",
+  "SIMULATED": true,
+  "mock_scenario": "migration",
+  "started": "2026-11-13T19:26:12",
+  "expect": {
+    "decision": "no",
+    "button": "No"
+  },
+  "result": {
+    "monitor_started": "2026-11-13T19:26:14",
+    "migration_dialog_seen": true,
+    "decision": "no",
+    "clicked_button": "No",
+    "stages": {},
+    "final_popup_captured": true,
+    "final_popup_closed": true,
+    "warnings": [
+      "(simulated) 168 articles require migration and were not updated."
+    ],
+    "errors": [],
+    "status": "completed",
+    "migration_dialog_text": "Article migration required\n󰅖\n󰓦\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n \nDo you want to migrate the articles now?\nYesNo",
+    "migration_dialog_buttons": [
+      {
+        "text": "󰅖",
+        "aria_label": "Close",
+        "primary": false,
+        "default": false,
+        "disabled": false
+      },
+      {
+        "text": "Yes",
+        "aria_label": null,
+        "primary": true,
+        "default": false,
+        "disabled": false
+      },
+      {
+        "text": "No",
+        "aria_label": null,
+        "primary": false,
+        "default": true,
+        "disabled": false
+      }
+    ],
+    "seconds_after_update_click": 3.1,
+    "decision_detail": {
+      "nonce": "6231e4ca2d3844708bbcc2cbb54460e4",
+      "decision": "no",
+      "decided_at": "2026-11-13T19:26:19",
+      "method": "self-test-click",
+      "waited_s": 2.1,
+      "count_text_shown": "Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).",
+      "popup_shown": true,
+      "source": "user popup"
+    },
+    "decision_source": "user popup",
+    "popup_shown_for_this_file": true,
+    "migration_authorized": false,
+    "clicked_at": "2026-11-13T19:26:19",
+    "seconds_to_final_popup": 7.9,
+    "final_popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 714\n \n(simulated) 168 articles require migration and were not updated.\nClose",
+    "popup_counts": {
+      "articles_updated": 714,
+      "articles_requiring_migration": 168
+    },
+    "articles_updated": 714,
+    "articles_requiring_migration": 168,
+    "migration_count_source": "final Update status popup",
+    "close_button_matches": 1,
+    "monitor_finished": "2026-11-13T19:26:22",
+    "stages_observed": []
+  },
+  "mock_received": [
+    "MOCK received NO click"
+  ],
+  "finished": "2026-11-13T19:26:22",
+  "popup_ui": {
+    "window_title": "Article Migration Required",
+    "heading": "Article Migration Required",
+    "message": "One or more articles require migration to match the current product data. During migration, pCon.basket CE attempts to map stored article variants to the current product data. Configuration deviations may still occur.",
+    "count_text": "Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).",
+    "scope_note": null,
+    "trigger_file": null,
+    "buttons": [
+      "YES — Migrate articles",
+      "NO — Skip migration"
+    ],
+    "focus_widget": "None",
+    "topmost": true
+  },
+  "checks": {
+    "migration_dialog_detected": true,
+    "popup_text_and_buttons": true,
+    "no_default_focus_on_buttons": true,
+    "decision_recorded": true,
+    "correct_button_clicked_once": true,
+    "final_popup_captured_and_closed": true,
+    "counts_recorded": true
+  },
+  "status": "PASS"
+}

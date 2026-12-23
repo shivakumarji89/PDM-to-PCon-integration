@@ -1,0 +1,103 @@
+󰍜pCon.basket CE
+Unnamed
+󰀓
+Header Data
+Article List
+Calculation
+Report
+󰠘
+󰤃
+󰩺
+󰆐
+󰆏
+󰆒
+󰇙
+󰅀
+󰤃
+󰭣
+B2B Catalog
+󰘎
+󱂫
+󰏗
+1 Aeron Chair
+󰄹
+󰱢
+#
+Image
+Description
+SP in EURQuantityTP in EUR
+1
+Aeron Chair
+AER1B23DW ALP G1 G1 G1 BB BK 23103 | Herman Miller | Aeron
+2,363.00
+2,363.00
+Manufacturer
+	Herman Miller
+
+Series
+	Aeron
+
+Article Number
+	AER1B23DW ALP G1 G1 G1 BB BK 23103
+Calculation
+󰅃
+	
+Quantity
+		1
+	
+Price Date
+		11/19/2026
+󰅃	
+Purchase
+		
+	
+baseprice
+		EUR 2,222.00
+󰅀	
+Variant Price
+		EUR 141.00
+	
+Purchase Price
+		EUR 2,363.00
+󰅃	
+Sales
+		
+	
+baseprice
+		EUR 2,222.00
+󰅀	
+Variant Price
+		EUR 141.00
+	
+Net Value for Item
+		EUR 2,363.00
+	
+Margin
+	0 %	EUR 0.00
+Manufacturer Description
+󰅃
+Short Text
+Aeron Chair
+Long Text
+Aeron Work Chair
+Fully assembled
+Size B
+Standard height
+Tilt limiter & seat angle
+Variant Text
+Arms: Fully adjustable arms
+Armpads: Non-upholstered armpads
+Back support: Dual PostureFit SL - ALP
+Frame finish: Graphite - G1
+Chassis finish: Graphite - G1
+Base finish: Graphite - G1
+Castors / glides: 65mm castors (carpet)
+Armpad finish: Black - BK
+Pellicle: Graphite - 23103
+Designer
+󰅀
+Internal Notes
+󰅀
+Article List
+Properties
+Net Value for Item: EUR 2,363.00Net Value: EUR 2,363.00Total: EUR 2,363.00

@@ -1,0 +1,24 @@
+﻿key,value
+headless,True
+imported_rows,216
+auto_selected_after_import,216
+selected_rows_after_click,[1]
+update_date_requested,11/12/2026
+options_verified_pre_click,"{""dom"": [{""checked"": false, ""label"": ""Update quote default price date""}, {""checked"": false, ""label"": ""Reset quote tax rates""}, {""checked"": false, ""label"": ""Reset quote exchange rates""}], ""visual_min_inner_brightness"": [255.0, 255.0, 255.0], ""date_text"": ""11/12/2026"", ""date_radio_checked"": true, ""calendar_still_open"": false}"
+update_clicked_at,2026-11-13T17:38:08
+update_seconds_to_final_popup,3.2
+stages,"{""Updating articles"": {""first_seen_s"": 1.1, ""last_count"": 0, ""total"": 1, ""last_seen_s"": 1.1}}"
+final_popup_text,"Update status
+󰅖
+󰗡
+Articles updated: 1
+Close"
+articles_updated_reported,1
+final_popup_closed,
+rows_changed_count,
+rows_unchanged_count,
+totals_after_import,"Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00"
+post_totals,
+stages_both_observed,
+headless_workflow_succeeded,
+done,

@@ -1,0 +1,8 @@
+Article migration required
+󰅖
+󰓦
+One or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.
+
+Do you want to migrate the articles now?
+Yes
+No

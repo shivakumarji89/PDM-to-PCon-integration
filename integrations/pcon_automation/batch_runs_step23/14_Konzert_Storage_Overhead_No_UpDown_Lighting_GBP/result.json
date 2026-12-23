@@ -1,0 +1,143 @@
+{
+  "filename": "Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+  "relative_folder": "Konzert_Storage_OBX_Files",
+  "relative_path": "Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx",
+  "source_bytes": 12122264,
+  "source_article_count": 882,
+  "manifest_article_count": 1372,
+  "currency": "GBP",
+  "update_date": "11/12/2026",
+  "started": "2026-11-13T19:43:20",
+  "update_clicked": true,
+  "status": "FAIL",
+  "phase": "export",
+  "warnings": [
+    {
+      "popup_line": "The article variant of one or more articles has changed as a result of the migration."
+    }
+  ],
+  "errors": [
+    "Export Options dialog not found: [('.ms-Dialog', 'pCon Article list (OBX)\\n\\U000f0156\\nExport Options\\nall items\\nselection only\\nExport\\nCancel')]"
+  ],
+  "evidence_dir": "C:\\pcon_automation\\batch_runs_step23\\14_Konzert_Storage_Overhead_No_UpDown_Lighting_GBP",
+  "export_file": null,
+  "phase_times": {
+    "open": 1.0,
+    "import": 23.6,
+    "verify_import": 46.2,
+    "update_options": 100.3,
+    "update_running": 108.1,
+    "final_popup": 282.2,
+    "export": 282.2
+  },
+  "import_seconds": 17.3,
+  "totals_after_import": "Net Value for Item: EUR 2,297,114.47Net Value: EUR 2,297,114.47Total: EUR 2,297,114.47",
+  "imported_rows": 882,
+  "missing_numbers": [],
+  "unexpected_numbers": [],
+  "extra_row_numbers_beyond_expected": [],
+  "article_numbers_match_in_order": true,
+  "manifest_count_match": false,
+  "selected_count": 882,
+  "options_verification": {
+    "dom": [
+      {
+        "checked": false,
+        "label": "Update quote default price date"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote tax rates"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote exchange rates"
+      }
+    ],
+    "visual_min_inner_brightness": [
+      255.0,
+      255.0,
+      255.0
+    ],
+    "date_text": "11/12/2026",
+    "date_radio_checked": true
+  },
+  "options_verification_pre_click": {
+    "dom": [
+      {
+        "checked": false,
+        "label": "Update quote default price date"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote tax rates"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote exchange rates"
+      }
+    ],
+    "visual_min_inner_brightness": [
+      255.0,
+      255.0,
+      255.0
+    ],
+    "date_text": "11/12/2026",
+    "date_radio_checked": true
+  },
+  "checkboxes_verified_unchecked": true,
+  "update_clicked_at": "2026-11-13T19:45:08",
+  "update_monitor_status": "completed",
+  "stages": {
+    "Updating articles": {
+      "first_seen_s": 44.0,
+      "last_seen_s": 171.3,
+      "last_count": 882,
+      "total": 882
+    }
+  },
+  "update_seconds": 173.3,
+  "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 882\n\nThe price of one or more articles has changed.\n\nThe article variant of one or more articles has changed as a result of the migration.\nShow Update Report\nClose",
+  "popup_captured": true,
+  "popup_counts": {
+    "Articles updated": 882
+  },
+  "articles_updated_reported": 882,
+  "popup_closed": true,
+  "close_button_matches": 1,
+  "articles_requiring_migration": null,
+  "migration": {
+    "dialog_seen": true,
+    "required": true,
+    "decision": "yes",
+    "decision_raw": "yes",
+    "decision_source": "user popup (first migration dialog of the batch)",
+    "popup_shown_for_this_file": true,
+    "clicked_by_script": "Yes",
+    "answered_directly_in_pcon": false,
+    "migration_authorized": true,
+    "configuration_deviations_possible": true,
+    "articles_requiring_migration_reported": null,
+    "count_source": "not reported by pCon",
+    "batch_id": "live_overhead_3files",
+    "batch_decision_at_this_time": "yes"
+  },
+  "session_closed_without_saving": true,
+  "finished": "2026-11-13T19:48:07",
+  "seconds_total": 287.2,
+  "checks": {
+    "import_count_and_numbers": true,
+    "all_selected": true,
+    "checkboxes_unchecked_verified": true,
+    "update_clicked_once": true,
+    "popup_captured_and_closed": true,
+    "export_valid": false,
+    "export_count_and_numbers": false,
+    "export_descriptions_mfr_series_match": false,
+    "export_price_date_matches_reported_updates": false,
+    "cleanup": true,
+    "popup_updated_equals_selected": true,
+    "export_price_date_all_updated": false
+  },
+  "status_reason": "failed checks: export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_matches_reported_updates, export_price_date_all_updated | Export Options dialog not found: [('.ms-Dialog', 'pCon Article list (OBX)\\n\\U000f0156\\nExport Options\\nall items\\nselection only\\nExport\\nCancel')]"
+}

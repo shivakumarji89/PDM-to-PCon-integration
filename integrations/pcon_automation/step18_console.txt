@@ -1,0 +1,248 @@
+2026-11-13 17:58:21,117 INFO inventory: 14 files, 4568 top-level articles, 64.29 MB
+2026-11-13 17:58:21,118 INFO   Knoll Studio Price Validation Passed OBX Files\Albini_MiniDesk_EURO.obx | cutBuffer | 18413 bytes | 4 articles | cur=EUR | manifest_sha_ok=True manifest_count=4 | shared_numbers=2 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Knoll Studio Price Validation Passed OBX Files\Albini_MiniDesk_GBP.obx | cutBuffer | 18415 bytes | 4 articles | cur=GBP | manifest_sha_ok=True manifest_count=4 | shared_numbers=2 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx']
+2026-11-13 17:58:21,118 INFO   Knoll Studio Price Validation Passed OBX Files\Biboni_EURO.obx | cutBuffer | 336689 bytes | 72 articles | cur=EUR | manifest_sha_ok=True manifest_count=72 | shared_numbers=72 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Knoll Studio Price Validation Passed OBX Files\Biboni_GBP.obx | cutBuffer | 336782 bytes | 72 articles | cur=GBP | manifest_sha_ok=True manifest_count=72 | shared_numbers=72 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx']
+2026-11-13 17:58:21,118 INFO   Knoll Studio Price Validation Passed OBX Files\Muecke_Tables_EURO.obx | cutBuffer | 45103 bytes | 12 articles | cur=EUR | manifest_sha_ok=True manifest_count=12 | shared_numbers=12 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Knoll Studio Price Validation Passed OBX Files\Muecke_Tables_GBP.obx | cutBuffer | 45095 bytes | 12 articles | cur=GBP | manifest_sha_ok=True manifest_count=12 | shared_numbers=12 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx | cutBuffer | 1931218 bytes | 216 articles | cur=EUR | manifest_sha_ok=True manifest_count=216 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_GBP.obx | cutBuffer | 1933506 bytes | 216 articles | cur=GBP | manifest_sha_ok=True manifest_count=216 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_WithTop_Euro.obx | cutBuffer | 3637973 bytes | 216 articles | cur=EUR | manifest_sha_ok=True manifest_count=432 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_WithTop_GBP.obx | cutBuffer | 3640760 bytes | 216 articles | cur=GBP | manifest_sha_ok=True manifest_count=432 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx | cutBuffer | 14044892 bytes | 882 articles | cur=EUR | manifest_sha_ok=True manifest_count=1666 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx | cutBuffer | 14056082 bytes | 882 articles | cur=GBP | manifest_sha_ok=True manifest_count=1666 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx | cutBuffer | 12120594 bytes | 882 articles | cur=EUR | manifest_sha_ok=True manifest_count=1372 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx']
+2026-11-13 17:58:21,118 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx | cutBuffer | 12122264 bytes | 882 articles | cur=GBP | manifest_sha_ok=True manifest_count=1372 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx']
+2026-11-13 17:58:21,451 INFO === [1/14] Knoll Studio Price Validation Passed OBX Files\Albini_MiniDesk_EURO.obx (4 articles, 0.02 MB) ===
+2026-11-13 17:58:21,877 INFO [Albini_MiniDesk_EURO] phase: open
+2026-11-13 17:58:42,307 INFO [Albini_MiniDesk_EURO] phase: import
+2026-11-13 17:58:58,748 INFO screenshot 01_after_import.png
+2026-11-13 17:58:58,758 INFO [Albini_MiniDesk_EURO] phase: verify_import
+2026-11-13 17:58:58,762 ERROR [Albini_MiniDesk_EURO] STOP: grid scroller not found
+2026-11-13 17:58:58,829 INFO screenshot 02_stop_state.png
+2026-11-13 17:58:58,895 INFO [Albini_MiniDesk_EURO] RESULT FAIL - failed checks: import_count_and_numbers, all_selected, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | grid scroller not found
+2026-11-13 17:58:58,906 INFO === [2/14] Knoll Studio Price Validation Passed OBX Files\Albini_MiniDesk_GBP.obx (4 articles, 0.02 MB) ===
+2026-11-13 17:58:59,281 INFO [Albini_MiniDesk_GBP] phase: open
+2026-11-13 17:59:19,065 INFO [Albini_MiniDesk_GBP] phase: import
+2026-11-13 17:59:35,451 INFO screenshot 01_after_import.png
+2026-11-13 17:59:35,459 INFO [Albini_MiniDesk_GBP] phase: verify_import
+2026-11-13 17:59:35,463 ERROR [Albini_MiniDesk_GBP] STOP: grid scroller not found
+2026-11-13 17:59:35,528 INFO screenshot 02_stop_state.png
+2026-11-13 17:59:35,602 INFO [Albini_MiniDesk_GBP] RESULT FAIL - failed checks: import_count_and_numbers, all_selected, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | grid scroller not found
+2026-11-13 17:59:35,610 INFO === [6/14] Knoll Studio Price Validation Passed OBX Files\Muecke_Tables_GBP.obx (12 articles, 0.05 MB) ===
+2026-11-13 17:59:36,053 INFO [Muecke_Tables_GBP] phase: open
+2026-11-13 17:59:55,565 INFO [Muecke_Tables_GBP] phase: import
+2026-11-13 18:00:11,027 INFO screenshot 01_after_import.png
+2026-11-13 18:00:11,037 INFO [Muecke_Tables_GBP] phase: verify_import
+2026-11-13 18:00:11,042 ERROR [Muecke_Tables_GBP] STOP: grid scroller not found
+2026-11-13 18:00:11,123 INFO screenshot 02_stop_state.png
+2026-11-13 18:00:11,197 INFO [Muecke_Tables_GBP] RESULT FAIL - failed checks: import_count_and_numbers, all_selected, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | grid scroller not found
+2026-11-13 18:00:11,207 INFO === [5/14] Knoll Studio Price Validation Passed OBX Files\Muecke_Tables_EURO.obx (12 articles, 0.05 MB) ===
+2026-11-13 18:00:11,628 INFO [Muecke_Tables_EURO] phase: open
+2026-11-13 18:00:30,734 INFO [Muecke_Tables_EURO] phase: import
+2026-11-13 18:00:46,120 INFO screenshot 01_after_import.png
+2026-11-13 18:00:46,128 INFO [Muecke_Tables_EURO] phase: verify_import
+2026-11-13 18:00:46,131 ERROR [Muecke_Tables_EURO] STOP: grid scroller not found
+2026-11-13 18:00:46,190 INFO screenshot 02_stop_state.png
+2026-11-13 18:00:46,265 INFO [Muecke_Tables_EURO] RESULT FAIL - failed checks: import_count_and_numbers, all_selected, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | grid scroller not found
+2026-11-13 18:00:46,273 INFO === [3/14] Knoll Studio Price Validation Passed OBX Files\Biboni_EURO.obx (72 articles, 0.34 MB) ===
+2026-11-13 18:00:46,664 INFO [Biboni_EURO] phase: open
+2026-11-13 18:01:05,774 INFO [Biboni_EURO] phase: import
+2026-11-13 18:01:28,327 INFO screenshot 01_after_import.png
+2026-11-13 18:01:28,334 INFO [Biboni_EURO] phase: verify_import
+2026-11-13 18:01:33,453 INFO IMPORTED harvest: 72 rows (10 steps), SelectedItem=72
+2026-11-13 18:01:33,454 INFO [Biboni_EURO] imported=72 expected=72 order_match=True selected=72 missing=0 unexpected=0
+2026-11-13 18:01:33,454 INFO [Biboni_EURO] phase: update_options
+2026-11-13 18:01:40,797 INFO screenshot 02_options_verified.png
+2026-11-13 18:01:40,961 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:01:40,967 INFO [Biboni_EURO] phase: update_running
+2026-11-13 18:01:41,001 INFO [Biboni_EURO] CLICKED Update once at 2026-11-13T18:01:40
+2026-11-13 18:01:41,014 INFO [Biboni_EURO] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:01:42,080 INFO screenshot 04_stage_updating.png
+2026-11-13 18:01:46,143 INFO [Biboni_EURO] phase: final_popup
+2026-11-13 18:01:46,194 INFO screenshot 05_final_status_popup.png
+2026-11-13 18:01:46,196 INFO [Biboni_EURO] FINAL POPUP: 'Update status\n\U000f0156\n\U000f05e1\nArticles updated: 72\nClose' updated=72
+2026-11-13 18:01:46,792 INFO screenshot 06_after_popup_closed.png
+2026-11-13 18:01:46,792 INFO [Biboni_EURO] phase: export
+2026-11-13 18:01:51,362 INFO screenshot 07_export_options.png
+2026-11-13 18:01:52,475 INFO screenshot 08_after_export.png
+2026-11-13 18:01:52,475 INFO [Biboni_EURO] export saved Biboni_EURO_updated.obx (404321 bytes, 1.1s)
+2026-11-13 18:01:52,475 INFO [Biboni_EURO] phase: validate_export
+2026-11-13 18:01:52,519 INFO [Biboni_EURO] phase: done
+2026-11-13 18:01:52,574 INFO [Biboni_EURO] RESULT PASS - all checks passed
+2026-11-13 18:01:52,580 INFO === [4/14] Knoll Studio Price Validation Passed OBX Files\Biboni_GBP.obx (72 articles, 0.34 MB) ===
+2026-11-13 18:01:52,908 INFO [Biboni_GBP] phase: open
+2026-11-13 18:02:13,305 INFO [Biboni_GBP] phase: import
+2026-11-13 18:02:35,791 INFO screenshot 01_after_import.png
+2026-11-13 18:02:35,798 INFO [Biboni_GBP] phase: verify_import
+2026-11-13 18:02:40,927 INFO IMPORTED harvest: 72 rows (10 steps), SelectedItem=72
+2026-11-13 18:02:40,927 INFO [Biboni_GBP] imported=72 expected=72 order_match=True selected=72 missing=0 unexpected=0
+2026-11-13 18:02:40,927 INFO [Biboni_GBP] phase: update_options
+2026-11-13 18:02:48,296 INFO screenshot 02_options_verified.png
+2026-11-13 18:02:48,477 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:02:48,482 INFO [Biboni_GBP] phase: update_running
+2026-11-13 18:02:48,516 INFO [Biboni_GBP] CLICKED Update once at 2026-11-13T18:02:48
+2026-11-13 18:02:48,526 INFO [Biboni_GBP] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:02:49,596 INFO screenshot 04_stage_updating.png
+2026-11-13 18:02:54,709 INFO [Biboni_GBP] phase: final_popup
+2026-11-13 18:02:54,757 INFO screenshot 05_final_status_popup.png
+2026-11-13 18:02:54,759 INFO [Biboni_GBP] FINAL POPUP: 'Update status\n\U000f0156\n\U000f002a\nArticles updated: 72\n\nThe price of one or more articles has changed.\nShow Update Report\nClose' updated=72
+2026-11-13 18:02:55,354 INFO screenshot 06_after_popup_closed.png
+2026-11-13 18:02:55,354 INFO [Biboni_GBP] phase: export
+2026-11-13 18:02:59,926 INFO screenshot 07_export_options.png
+2026-11-13 18:03:01,022 INFO screenshot 08_after_export.png
+2026-11-13 18:03:01,022 INFO [Biboni_GBP] export saved Biboni_GBP_updated.obx (404434 bytes, 1.0s)
+2026-11-13 18:03:01,022 INFO [Biboni_GBP] phase: validate_export
+2026-11-13 18:03:01,067 INFO [Biboni_GBP] phase: done
+2026-11-13 18:03:01,119 INFO [Biboni_GBP] RESULT PASS - all checks passed
+2026-11-13 18:03:01,125 INFO === [7/14] Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx (216 articles, 1.93 MB) ===
+2026-11-13 18:03:01,473 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: open
+2026-11-13 18:03:20,835 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: import
+2026-11-13 18:03:38,326 INFO screenshot 01_after_import.png
+2026-11-13 18:03:38,331 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: verify_import
+2026-11-13 18:03:48,659 INFO IMPORTED harvest: 216 rows (29 steps), SelectedItem=216
+2026-11-13 18:03:48,660 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] imported=216 expected=216 order_match=True selected=216 missing=0 unexpected=0
+2026-11-13 18:03:48,660 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: update_options
+2026-11-13 18:03:56,028 INFO screenshot 02_options_verified.png
+2026-11-13 18:03:56,207 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:03:56,212 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: update_running
+2026-11-13 18:03:56,246 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] CLICKED Update once at 2026-11-13T18:03:56
+2026-11-13 18:03:56,254 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:03:57,308 INFO screenshot 04_stage_updating.png
+2026-11-13 18:04:15,628 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: final_popup
+2026-11-13 18:04:15,675 INFO screenshot 05_final_status_popup.png
+2026-11-13 18:04:15,676 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] FINAL POPUP: 'Update status\n\U000f0156\n\U000f05e1\nArticles updated: 216\nClose' updated=216
+2026-11-13 18:04:16,269 INFO screenshot 06_after_popup_closed.png
+2026-11-13 18:04:16,269 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: export
+2026-11-13 18:04:20,874 INFO screenshot 07_export_options.png
+2026-11-13 18:04:22,087 INFO screenshot 08_after_export.png
+2026-11-13 18:04:22,087 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] export saved Konzert_Storage_Lower_Storage_NoTop_Euro_updated.obx (1937600 bytes, 1.0s)
+2026-11-13 18:04:22,087 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: validate_export
+2026-11-13 18:04:22,249 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] phase: done
+2026-11-13 18:04:22,321 INFO [Konzert_Storage_Lower_Storage_NoTop_Euro] RESULT PASS - all checks passed
+2026-11-13 18:04:22,327 INFO === [8/14] Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_GBP.obx (216 articles, 1.93 MB) ===
+2026-11-13 18:04:22,654 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: open
+2026-11-13 18:04:42,254 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: import
+2026-11-13 18:04:59,724 INFO screenshot 01_after_import.png
+2026-11-13 18:04:59,729 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: verify_import
+2026-11-13 18:05:10,003 INFO IMPORTED harvest: 216 rows (29 steps), SelectedItem=216
+2026-11-13 18:05:10,004 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] imported=216 expected=216 order_match=True selected=216 missing=0 unexpected=0
+2026-11-13 18:05:10,004 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: update_options
+2026-11-13 18:05:17,372 INFO screenshot 02_options_verified.png
+2026-11-13 18:05:17,538 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:05:17,543 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: update_running
+2026-11-13 18:05:17,575 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] CLICKED Update once at 2026-11-13T18:05:17
+2026-11-13 18:05:17,585 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:05:18,658 INFO screenshot 04_stage_updating.png
+2026-11-13 18:05:34,956 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: final_popup
+2026-11-13 18:05:35,003 INFO screenshot 05_final_status_popup.png
+2026-11-13 18:05:35,004 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] FINAL POPUP: 'Update status\n\U000f0156\n\U000f002a\nArticles updated: 216\n\nThe price of one or more articles has changed.\nShow Update Report\nClose' updated=216
+2026-11-13 18:05:35,601 INFO screenshot 06_after_popup_closed.png
+2026-11-13 18:05:35,601 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: export
+2026-11-13 18:05:40,170 INFO screenshot 07_export_options.png
+2026-11-13 18:05:41,397 INFO screenshot 08_after_export.png
+2026-11-13 18:05:41,399 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] export saved Konzert_Storage_Lower_Storage_NoTop_GBP_updated.obx (1939834 bytes, 1.1s)
+2026-11-13 18:05:41,399 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: validate_export
+2026-11-13 18:05:41,561 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] phase: done
+2026-11-13 18:05:41,616 INFO [Konzert_Storage_Lower_Storage_NoTop_GBP] RESULT PASS - all checks passed
+2026-11-13 18:05:41,621 INFO === [9/14] Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_WithTop_Euro.obx (216 articles, 3.64 MB) ===
+2026-11-13 18:05:41,923 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: open
+2026-11-13 18:06:00,933 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: import
+2026-11-13 18:06:19,516 INFO screenshot 01_after_import.png
+2026-11-13 18:06:19,520 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: verify_import
+2026-11-13 18:06:38,051 INFO IMPORTED harvest: 216 rows (59 steps), SelectedItem=216
+2026-11-13 18:06:38,051 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] imported=216 expected=216 order_match=True selected=216 missing=0 unexpected=0
+2026-11-13 18:06:38,051 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: update_options
+2026-11-13 18:06:45,403 INFO screenshot 02_options_verified.png
+2026-11-13 18:06:45,584 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:06:45,589 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: update_running
+2026-11-13 18:06:45,621 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] CLICKED Update once at 2026-11-13T18:06:45
+2026-11-13 18:06:45,630 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:06:46,701 INFO screenshot 04_stage_updating.png
+2026-11-13 18:07:09,089 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: final_popup
+2026-11-13 18:07:09,131 INFO screenshot 05_final_status_popup.png
+2026-11-13 18:07:09,132 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] FINAL POPUP: 'Update status\n\U000f0156\n\U000f05e1\nArticles updated: 216\nClose' updated=216
+2026-11-13 18:07:09,727 INFO screenshot 06_after_popup_closed.png
+2026-11-13 18:07:09,728 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: export
+2026-11-13 18:07:14,300 INFO screenshot 07_export_options.png
+2026-11-13 18:07:15,778 INFO screenshot 08_after_export.png
+2026-11-13 18:07:15,778 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] export saved Konzert_Storage_Lower_Storage_WithTop_Euro_updated.obx (3622477 bytes, 1.0s)
+2026-11-13 18:07:15,780 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: validate_export
+2026-11-13 18:07:16,137 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] phase: done
+2026-11-13 18:07:16,194 INFO [Konzert_Storage_Lower_Storage_WithTop_Euro] RESULT PASS - all checks passed
+2026-11-13 18:07:16,200 INFO === [10/14] Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_WithTop_GBP.obx (216 articles, 3.64 MB) ===
+2026-11-13 18:07:16,534 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: open
+2026-11-13 18:07:36,181 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: import
+2026-11-13 18:07:55,766 INFO screenshot 01_after_import.png
+2026-11-13 18:07:55,770 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: verify_import
+2026-11-13 18:08:14,400 INFO IMPORTED harvest: 216 rows (59 steps), SelectedItem=216
+2026-11-13 18:08:14,401 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] imported=216 expected=216 order_match=True selected=216 missing=0 unexpected=0
+2026-11-13 18:08:14,401 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: update_options
+2026-11-13 18:08:21,765 INFO screenshot 02_options_verified.png
+2026-11-13 18:08:21,948 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:08:21,952 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: update_running
+2026-11-13 18:08:21,984 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] CLICKED Update once at 2026-11-13T18:08:21
+2026-11-13 18:08:21,994 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:08:23,066 INFO screenshot 04_stage_updating.png
+2026-11-13 18:08:48,454 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: final_popup
+2026-11-13 18:08:48,497 INFO screenshot 05_final_status_popup.png
+2026-11-13 18:08:48,498 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] FINAL POPUP: 'Update status\n\U000f0156\n\U000f002a\nArticles updated: 216\n\nThe price of one or more articles has changed.\nShow Update Report\nClose' updated=216
+2026-11-13 18:08:49,076 INFO screenshot 06_after_popup_closed.png
+2026-11-13 18:08:49,076 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: export
+2026-11-13 18:08:53,662 INFO screenshot 07_export_options.png
+2026-11-13 18:08:55,107 INFO screenshot 08_after_export.png
+2026-11-13 18:08:55,108 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] export saved Konzert_Storage_Lower_Storage_WithTop_GBP_updated.obx (3625041 bytes, 1.1s)
+2026-11-13 18:08:55,108 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: validate_export
+2026-11-13 18:08:55,480 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] phase: done
+2026-11-13 18:08:55,540 INFO [Konzert_Storage_Lower_Storage_WithTop_GBP] RESULT PASS - all checks passed
+2026-11-13 18:08:55,546 INFO === [13/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx (882 articles, 12.12 MB) ===
+2026-11-13 18:08:55,892 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] phase: open
+2026-11-13 18:09:16,270 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] phase: import
+2026-11-13 18:09:42,573 INFO screenshot 01_after_import.png
+2026-11-13 18:09:42,578 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] phase: verify_import
+2026-11-13 18:10:36,243 INFO IMPORTED harvest: 882 rows (186 steps), SelectedItem=882
+2026-11-13 18:10:36,244 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] imported=882 expected=882 order_match=True selected=882 missing=0 unexpected=0
+2026-11-13 18:10:36,246 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] phase: update_options
+2026-11-13 18:10:43,590 INFO screenshot 02_options_verified.png
+2026-11-13 18:10:43,757 INFO screenshot 03_options_pre_click.png
+2026-11-13 18:10:43,761 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] phase: update_running
+2026-11-13 18:10:43,794 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] CLICKED Update once at 2026-11-13T18:10:43
+2026-11-13 18:10:43,803 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] +0s [('other', 'Update articles')] stages={}
+2026-11-13 18:10:48,907 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] phase: final_popup
+2026-11-13 18:10:48,954 INFO screenshot 04_final_status_popup.png
+2026-11-13 18:10:48,956 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] FINAL POPUP: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\nDo you want to migrate the articles now?\nYes\nNo' updated=None
+2026-11-13 18:10:49,006 INFO screenshot 05_close_locator_problem.png
+2026-11-13 18:10:49,006 ERROR [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] STOP: expected exactly one visible bottom Close button, found 0
+2026-11-13 18:10:49,056 INFO screenshot 06_stop_state.png
+2026-11-13 18:10:49,117 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_Euro] RESULT FAIL - failed checks: popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | final dialog is not an 'Update status' popup: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible t'; expected exactly one visible bottom Close button, found 0
+2026-11-13 18:10:49,123 INFO === [14/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx (882 articles, 12.12 MB) ===
+2026-11-13 18:10:49,472 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: open
+2026-11-13 18:11:08,627 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: import
+2026-11-13 18:11:29,806 INFO screenshot 01_after_import.png
+2026-11-13 18:11:29,812 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: verify_import
+2026-11-13 18:12:23,327 INFO IMPORTED harvest: 882 rows (186 steps), SelectedItem=882
+2026-11-13 18:12:23,328 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] imported=882 expected=882 order_match=False selected=882 missing=10 unexpected=0
+2026-11-13 18:12:23,329 ERROR [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] STOP: imported articles do not match the source (count/order)
+2026-11-13 18:12:23,388 INFO screenshot 02_stop_state.png
+2026-11-13 18:12:23,433 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] RESULT FAIL - failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)
+2026-11-13 18:12:23,439 INFO === [11/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx (882 articles, 14.04 MB) ===
+2026-11-13 18:12:23,768 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: open
+2026-11-13 18:12:43,446 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: import
+2026-11-13 18:13:08,019 INFO screenshot 01_after_import.png
+2026-11-13 18:13:08,024 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: verify_import
+2026-11-13 18:14:13,650 INFO IMPORTED harvest: 882 rows (226 steps), SelectedItem=882
+2026-11-13 18:14:13,650 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] imported=882 expected=882 order_match=False selected=882 missing=50 unexpected=0
+2026-11-13 18:14:13,652 ERROR [Konzert_Storage_Overhead_LED_DownLighting_Euro] STOP: imported articles do not match the source (count/order)
+2026-11-13 18:14:13,727 INFO screenshot 02_stop_state.png
+2026-11-13 18:14:13,791 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] RESULT FAIL - failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)
+2026-11-13 18:14:13,796 INFO === [12/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx (882 articles, 14.06 MB) ===
+2026-11-13 18:14:14,150 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: open
+2026-11-13 18:14:33,156 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: import
+2026-11-13 18:14:57,831 INFO screenshot 01_after_import.png
+2026-11-13 18:14:57,837 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: verify_import
+2026-11-13 18:16:03,151 INFO IMPORTED harvest: 882 rows (226 steps), SelectedItem=882
+2026-11-13 18:16:03,152 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] imported=882 expected=882 order_match=False selected=882 missing=21 unexpected=0
+2026-11-13 18:16:03,152 ERROR [Konzert_Storage_Overhead_LED_DownLighting_GBP] STOP: imported articles do not match the source (count/order)
+2026-11-13 18:16:03,213 INFO screenshot 02_stop_state.png
+2026-11-13 18:16:03,261 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] RESULT FAIL - failed checks: import_count_and_numbers, checkboxes_unchecked_verified, update_clicked_once, popup_captured_and_closed, popup_updated_equals_selected, export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_all_updated | imported articles do not match the source (count/order)
+2026-11-13 18:16:03,292 INFO BATCH SUMMARY {'files_discovered': 14, 'files_processed': 14, 'files_passed': 6, 'files_failed': 8, 'files_not_verified': 0, 'total_source_articles': 4568, 'total_imported_articles': 4536, 'total_selected_articles': 4536, 'total_updated_articles_reported_by_popup': 1008, 'total_exported_articles': 1008, 'export_failures': 8}

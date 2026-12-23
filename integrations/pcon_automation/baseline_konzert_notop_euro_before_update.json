@@ -1,0 +1,1958 @@
+{
+  "captured": "2026-11-13T14:05:18",
+  "source_file": "C:\\Users\\siaoca\\Downloads\\OBX\\Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx",
+  "source_sha256": "2de2d5284b51641410aa14960b0e7cee8d278e78fcec1103fa21e98124ddf014",
+  "expected_articles": 216,
+  "rows_captured": 216,
+  "missing_rows": [],
+  "import_seconds": 16.5,
+  "quote_totals": "Net Value for Item: USD 632,953.82Net Value: USD 632,953.82Total: USD 632,953.82",
+  "calculation_tab_text": "󰍜pCon.basket CE\nUnnamed\n󰀓\nHeader Data\nArticle List\nCalculation\nReport\n󰐙\nDescription\nAmount\nValue\nBase Price\n \n632,953.82 USD\nSales Price\n \n632,953.82 USD\nSales Price (adjusted)\n \n0.00 USD\nPercent markup\n \n0.00 USD\nUpcharge\n \n0.00 USD\nGross Value\n \n632,953.82 USD\nPercent discount 1\n \n0.00 USD\nPercent discount 2\n \n0.00 USD\nAbsolute discount 1\n \n0.00 USD\nAbsolute discount 2\n \n0.00 USD\nDiscount Amount\n \n0.00 USD\nNet Value for Item\n \n632,953.82 USD\nHeader discounts and upcharges\nPercent discount 1\n󰍶\n0.00 %\n󰍶\n0.00 USD\nPercent discount 2\n󰍶\n0.00 %\n󰍶\n0.00 USD\nAbsolute discount 1\n󰍶\n0.00 USD\n󰍶\n0.00 USD\nAbsolute discount 2\n󰍶\n0.00 USD\n󰍶\n0.00 USD\nNet Value\n \n632,953.82 USD\nCombined Sales Tax\n0.00 %\n0.00 USD\nRounding Total\n󰐗\n0.00 USD\n0.00 USD\nTotal\n \n632,953.82 USD",
+  "note": "purchase prices, price dates and variant/configuration detail are only shown per selected article in the properties panel; not captured for all rows",
+  "articles": [
+    {
+      "no": 1,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450863HNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,047.84",
+      "total_price": "2,047.84"
+    },
+    {
+      "no": 2,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450665HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,970.36",
+      "total_price": "1,970.36"
+    },
+    {
+      "no": 3,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650863HNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,323.47",
+      "total_price": "2,323.47"
+    },
+    {
+      "no": 4,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650765HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,273.66",
+      "total_price": "2,273.66"
+    },
+    {
+      "no": 5,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650463HNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,078.84",
+      "total_price": "2,078.84"
+    },
+    {
+      "no": 6,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450663HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,961.50",
+      "total_price": "1,961.50"
+    },
+    {
+      "no": 7,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650963HNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,385.46",
+      "total_price": "2,385.46"
+    },
+    {
+      "no": 8,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450763HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,004.67",
+      "total_price": "2,004.67"
+    },
+    {
+      "no": 9,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450465HNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,882.91",
+      "total_price": "1,882.91"
+    },
+    {
+      "no": 10,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450965HNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,102.08",
+      "total_price": "2,102.08"
+    },
+    {
+      "no": 11,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650663HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,201.71",
+      "total_price": "2,201.71"
+    },
+    {
+      "no": 12,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450765HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,014.63",
+      "total_price": "2,014.63"
+    },
+    {
+      "no": 13,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451065HNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,146.36",
+      "total_price": "2,146.36"
+    },
+    {
+      "no": 14,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450963HNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,092.12",
+      "total_price": "2,092.12"
+    },
+    {
+      "no": 15,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450865HNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,058.91",
+      "total_price": "2,058.91"
+    },
+    {
+      "no": 16,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650465HNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,088.80",
+      "total_price": "2,088.80"
+    },
+    {
+      "no": 17,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651063HNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,446.34",
+      "total_price": "2,446.34"
+    },
+    {
+      "no": 18,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650665HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,211.67",
+      "total_price": "2,211.67"
+    },
+    {
+      "no": 19,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650773HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,304.65",
+      "total_price": "2,304.65"
+    },
+    {
+      "no": 20,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650763HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,262.59",
+      "total_price": "2,262.59"
+    },
+    {
+      "no": 21,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650965HNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,396.53",
+      "total_price": "2,396.53"
+    },
+    {
+      "no": 22,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650865HNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,335.65",
+      "total_price": "2,335.65"
+    },
+    {
+      "no": 23,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451063HNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,135.29",
+      "total_price": "2,135.29"
+    },
+    {
+      "no": 24,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651065HNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,458.52",
+      "total_price": "2,458.52"
+    },
+    {
+      "no": 25,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450463HNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,874.05",
+      "total_price": "1,874.05"
+    },
+    {
+      "no": 26,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450963LNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,714.22",
+      "total_price": "2,714.22"
+    },
+    {
+      "no": 27,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451065LNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,832.66",
+      "total_price": "2,832.66"
+    },
+    {
+      "no": 28,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650965LNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,110.51",
+      "total_price": "3,110.51"
+    },
+    {
+      "no": 29,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650765LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,848.16",
+      "total_price": "2,848.16"
+    },
+    {
+      "no": 30,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450663LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,413.13",
+      "total_price": "2,413.13"
+    },
+    {
+      "no": 31,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450473LNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,295.80",
+      "total_price": "2,295.80"
+    },
+    {
+      "no": 32,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650865LNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,977.67",
+      "total_price": "2,977.67"
+    },
+    {
+      "no": 33,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650873LNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,018.63",
+      "total_price": "3,018.63"
+    },
+    {
+      "no": 34,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450765LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,523.83",
+      "total_price": "2,523.83"
+    },
+    {
+      "no": 35,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650465LNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,523.83",
+      "total_price": "2,523.83"
+    },
+    {
+      "no": 36,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450763LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,511.65",
+      "total_price": "2,511.65"
+    },
+    {
+      "no": 37,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651063LNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,228.95",
+      "total_price": "3,228.95"
+    },
+    {
+      "no": 38,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650863LNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,963.28",
+      "total_price": "2,963.28"
+    },
+    {
+      "no": 39,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450465LNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,274.77",
+      "total_price": "2,274.77"
+    },
+    {
+      "no": 40,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451063LNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,818.27",
+      "total_price": "2,818.27"
+    },
+    {
+      "no": 41,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451073HNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,175.14",
+      "total_price": "2,175.14"
+    },
+    {
+      "no": 42,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650963LNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,095.01",
+      "total_price": "3,095.01"
+    },
+    {
+      "no": 43,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651065LNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,245.55",
+      "total_price": "3,245.55"
+    },
+    {
+      "no": 44,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651073HNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,493.94",
+      "total_price": "2,493.94"
+    },
+    {
+      "no": 45,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450773HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,037.88",
+      "total_price": "2,037.88"
+    },
+    {
+      "no": 46,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650673HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,241.56",
+      "total_price": "2,241.56"
+    },
+    {
+      "no": 47,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450473HNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,900.62",
+      "total_price": "1,900.62"
+    },
+    {
+      "no": 48,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650763LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,834.88",
+      "total_price": "2,834.88"
+    },
+    {
+      "no": 49,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450973HNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,128.65",
+      "total_price": "2,128.65"
+    },
+    {
+      "no": 50,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450673HNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,992.50",
+      "total_price": "1,992.50"
+    },
+    {
+      "no": 51,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650473HNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,114.26",
+      "total_price": "2,114.26"
+    },
+    {
+      "no": 52,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450463LNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,263.70",
+      "total_price": "2,263.70"
+    },
+    {
+      "no": 53,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450873HNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,083.26",
+      "total_price": "2,083.26"
+    },
+    {
+      "no": 54,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650973HNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,430.84",
+      "total_price": "2,430.84"
+    },
+    {
+      "no": 55,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650873HNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,367.75",
+      "total_price": "2,367.75"
+    },
+    {
+      "no": 56,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450863TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,967.71",
+      "total_price": "2,967.71"
+    },
+    {
+      "no": 57,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450973TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,248.87",
+      "total_price": "3,248.87"
+    },
+    {
+      "no": 58,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650865TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,915.25",
+      "total_price": "3,915.25"
+    },
+    {
+      "no": 59,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450673TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,860.34",
+      "total_price": "2,860.34"
+    },
+    {
+      "no": 60,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650773TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,838.87",
+      "total_price": "3,838.87"
+    },
+    {
+      "no": 61,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450765TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,876.94",
+      "total_price": "2,876.94"
+    },
+    {
+      "no": 62,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650863TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,861.01",
+      "total_price": "3,861.01"
+    },
+    {
+      "no": 63,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451065NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,124.90",
+      "total_price": "3,124.90"
+    },
+    {
+      "no": 64,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451065VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,810.09",
+      "total_price": "3,810.09"
+    },
+    {
+      "no": 65,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450965VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,608.63",
+      "total_price": "3,608.63"
+    },
+    {
+      "no": 66,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450465VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,792.81",
+      "total_price": "2,792.81"
+    },
+    {
+      "no": 67,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450663VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,000.92",
+      "total_price": "3,000.92"
+    },
+    {
+      "no": 68,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650665TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,538.89",
+      "total_price": "3,538.89"
+    },
+    {
+      "no": 69,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450473TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,672.16",
+      "total_price": "2,672.16"
+    },
+    {
+      "no": 70,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450663NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,575.85",
+      "total_price": "2,575.85"
+    },
+    {
+      "no": 71,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450863VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,372.85",
+      "total_price": "3,372.85"
+    },
+    {
+      "no": 72,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650865NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,717.11",
+      "total_price": "3,717.11"
+    },
+    {
+      "no": 73,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451063NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,082.83",
+      "total_price": "3,082.83"
+    },
+    {
+      "no": 74,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450865VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,413.81",
+      "total_price": "3,413.81"
+    },
+    {
+      "no": 75,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450473VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,899.08",
+      "total_price": "2,899.08"
+    },
+    {
+      "no": 76,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650965NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,905.29",
+      "total_price": "3,905.29"
+    },
+    {
+      "no": 77,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450765NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,735.25",
+      "total_price": "2,735.25"
+    },
+    {
+      "no": 78,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651065TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,311.54",
+      "total_price": "4,311.54"
+    },
+    {
+      "no": 79,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650873VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,464.30",
+      "total_price": "4,464.30"
+    },
+    {
+      "no": 80,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651063NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,043.66",
+      "total_price": "4,043.66"
+    },
+    {
+      "no": 81,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451063VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,764.71",
+      "total_price": "3,764.71"
+    },
+    {
+      "no": 82,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650465NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,089.48",
+      "total_price": "3,089.48"
+    },
+    {
+      "no": 83,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651063VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,824.05",
+      "total_price": "4,824.05"
+    },
+    {
+      "no": 84,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450665VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,037.45",
+      "total_price": "3,037.45"
+    },
+    {
+      "no": 85,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450473NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,536.00",
+      "total_price": "2,536.00"
+    },
+    {
+      "no": 86,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651065VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,882.72",
+      "total_price": "4,882.72"
+    },
+    {
+      "no": 87,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651065NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,097.90",
+      "total_price": "4,097.90"
+    },
+    {
+      "no": 88,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650873TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,034.80",
+      "total_price": "4,034.80"
+    },
+    {
+      "no": 89,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650873NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,830.02",
+      "total_price": "3,830.02"
+    },
+    {
+      "no": 90,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450465TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,562.57",
+      "total_price": "2,562.57"
+    },
+    {
+      "no": 91,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650665VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,834.45",
+      "total_price": "3,834.45"
+    },
+    {
+      "no": 92,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650465VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,487.97",
+      "total_price": "3,487.97"
+    },
+    {
+      "no": 93,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450465NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,433.06",
+      "total_price": "2,433.06"
+    },
+    {
+      "no": 94,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650773LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,886.90",
+      "total_price": "2,886.90"
+    },
+    {
+      "no": 95,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450973LNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,762.93",
+      "total_price": "2,762.93"
+    },
+    {
+      "no": 96,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650673LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,757.39",
+      "total_price": "2,757.39"
+    },
+    {
+      "no": 97,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451073LNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,870.30",
+      "total_price": "2,870.30"
+    },
+    {
+      "no": 98,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650973LNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,153.68",
+      "total_price": "3,153.68"
+    },
+    {
+      "no": 99,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650473LNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,554.82",
+      "total_price": "2,554.82"
+    },
+    {
+      "no": 100,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650663LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,708.69",
+      "total_price": "2,708.69"
+    },
+    {
+      "no": 101,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650665LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,721.97",
+      "total_price": "2,721.97"
+    },
+    {
+      "no": 102,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450665LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,425.31",
+      "total_price": "2,425.31"
+    },
+    {
+      "no": 103,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650463LNN WL",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,511.65",
+      "total_price": "2,511.65"
+    },
+    {
+      "no": 104,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450863LNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,611.28",
+      "total_price": "2,611.28"
+    },
+    {
+      "no": 105,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450773LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,552.61",
+      "total_price": "2,552.61"
+    },
+    {
+      "no": 106,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450965LNN VSK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,728.61",
+      "total_price": "2,728.61"
+    },
+    {
+      "no": 107,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450865LNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,624.56",
+      "total_price": "2,624.56"
+    },
+    {
+      "no": 108,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450673LNN 98",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,450.77",
+      "total_price": "2,450.77"
+    },
+    {
+      "no": 109,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651065GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,599.10",
+      "total_price": "2,599.10"
+    },
+    {
+      "no": 110,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651073LNN OEK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,292.05",
+      "total_price": "3,292.05"
+    },
+    {
+      "no": 111,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451063GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,257.05",
+      "total_price": "2,257.05"
+    },
+    {
+      "no": 112,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450965GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,212.78",
+      "total_price": "2,212.78"
+    },
+    {
+      "no": 113,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450465GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,949.32",
+      "total_price": "1,949.32"
+    },
+    {
+      "no": 114,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650665GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,299.12",
+      "total_price": "2,299.12"
+    },
+    {
+      "no": 115,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450663GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,038.99",
+      "total_price": "2,038.99"
+    },
+    {
+      "no": 116,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650465GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,161.86",
+      "total_price": "2,161.86"
+    },
+    {
+      "no": 117,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650873GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,481.76",
+      "total_price": "2,481.76"
+    },
+    {
+      "no": 118,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451065GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,269.23",
+      "total_price": "2,269.23"
+    },
+    {
+      "no": 119,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450665GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,048.95",
+      "total_price": "2,048.95"
+    },
+    {
+      "no": 120,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651063GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,585.82",
+      "total_price": "2,585.82"
+    },
+    {
+      "no": 121,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450873LNN FRK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,656.66",
+      "total_price": "2,656.66"
+    },
+    {
+      "no": 122,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450863GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,146.36",
+      "total_price": "2,146.36"
+    },
+    {
+      "no": 123,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450473GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,967.04",
+      "total_price": "1,967.04"
+    },
+    {
+      "no": 124,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450963VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,565.46",
+      "total_price": "3,565.46"
+    },
+    {
+      "no": 125,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450673VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,148.14",
+      "total_price": "3,148.14"
+    },
+    {
+      "no": 126,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650465TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,261.05",
+      "total_price": "3,261.05"
+    },
+    {
+      "no": 127,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650973VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,736.60",
+      "total_price": "4,736.60"
+    },
+    {
+      "no": 128,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650863VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,288.29",
+      "total_price": "4,288.29"
+    },
+    {
+      "no": 129,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450765VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,223.42",
+      "total_price": "3,223.42"
+    },
+    {
+      "no": 130,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650963VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,551.75",
+      "total_price": "4,551.75"
+    },
+    {
+      "no": 131,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650765VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,084.62",
+      "total_price": "4,084.62"
+    },
+    {
+      "no": 132,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650773NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,640.73",
+      "total_price": "3,640.73"
+    },
+    {
+      "no": 133,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450863NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,823.81",
+      "total_price": "2,823.81"
+    },
+    {
+      "no": 134,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451063TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,234.48",
+      "total_price": "3,234.48"
+    },
+    {
+      "no": 135,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450965NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,992.06",
+      "total_price": "2,992.06"
+    },
+    {
+      "no": 136,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650665NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,355.14",
+      "total_price": "3,355.14"
+    },
+    {
+      "no": 137,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651063TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,253.98",
+      "total_price": "4,253.98"
+    },
+    {
+      "no": 138,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650473VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,586.49",
+      "total_price": "3,586.49"
+    },
+    {
+      "no": 139,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450773VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,333.00",
+      "total_price": "3,333.00"
+    },
+    {
+      "no": 140,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650463VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,440.38",
+      "total_price": "3,440.38"
+    },
+    {
+      "no": 141,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650663NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,306.44",
+      "total_price": "3,306.44"
+    },
+    {
+      "no": 142,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450873VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,522.29",
+      "total_price": "3,522.29"
+    },
+    {
+      "no": 143,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450665NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,611.28",
+      "total_price": "2,611.28"
+    },
+    {
+      "no": 144,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650663VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,783.53",
+      "total_price": "3,783.53"
+    },
+    {
+      "no": 145,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450973VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,717.11",
+      "total_price": "3,717.11"
+    },
+    {
+      "no": 146,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650673VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,942.93",
+      "total_price": "3,942.93"
+    },
+    {
+      "no": 147,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450865NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,862.55",
+      "total_price": "2,862.55"
+    },
+    {
+      "no": 148,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651073VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "5,017.77",
+      "total_price": "5,017.77"
+    },
+    {
+      "no": 149,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650973NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,023.73",
+      "total_price": "4,023.73"
+    },
+    {
+      "no": 150,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450463VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,758.50",
+      "total_price": "2,758.50"
+    },
+    {
+      "no": 151,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650865VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,342.53",
+      "total_price": "4,342.53"
+    },
+    {
+      "no": 152,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650463NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,044.09",
+      "total_price": "3,044.09"
+    },
+    {
+      "no": 153,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451073VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,916.36",
+      "total_price": "3,916.36"
+    },
+    {
+      "no": 154,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650773VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,198.63",
+      "total_price": "4,198.63"
+    },
+    {
+      "no": 155,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651073TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,442.16",
+      "total_price": "4,442.16"
+    },
+    {
+      "no": 156,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650763TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,671.73",
+      "total_price": "3,671.73"
+    },
+    {
+      "no": 157,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450873TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,116.04",
+      "total_price": "3,116.04"
+    },
+    {
+      "no": 158,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650473TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,360.68",
+      "total_price": "3,360.68"
+    },
+    {
+      "no": 159,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450973NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,091.69",
+      "total_price": "3,091.69"
+    },
+    {
+      "no": 160,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450663TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,710.90",
+      "total_price": "2,710.90"
+    },
+    {
+      "no": 161,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450463TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,529.36",
+      "total_price": "2,529.36"
+    },
+    {
+      "no": 162,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450773TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,987.64",
+      "total_price": "2,987.64"
+    },
+    {
+      "no": 163,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650963TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,054.73",
+      "total_price": "4,054.73"
+    },
+    {
+      "no": 164,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450873NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,964.39",
+      "total_price": "2,964.39"
+    },
+    {
+      "no": 165,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650473NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,182.46",
+      "total_price": "3,182.46"
+    },
+    {
+      "no": 166,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650673TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,647.37",
+      "total_price": "3,647.37"
+    },
+    {
+      "no": 167,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650965VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,609.31",
+      "total_price": "4,609.31"
+    },
+    {
+      "no": 168,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450763TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,838.20",
+      "total_price": "2,838.20"
+    },
+    {
+      "no": 169,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450963TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,099.44",
+      "total_price": "3,099.44"
+    },
+    {
+      "no": 170,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451073TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,382.81",
+      "total_price": "3,382.81"
+    },
+    {
+      "no": 171,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450865TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,007.56",
+      "total_price": "3,007.56"
+    },
+    {
+      "no": 172,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450673NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,716.44",
+      "total_price": "2,716.44"
+    },
+    {
+      "no": 173,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650765TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,724.86",
+      "total_price": "3,724.86"
+    },
+    {
+      "no": 174,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650463TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,212.35",
+      "total_price": "3,212.35"
+    },
+    {
+      "no": 175,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450665TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,748.54",
+      "total_price": "2,748.54"
+    },
+    {
+      "no": 176,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650973TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,236.27",
+      "total_price": "4,236.27"
+    },
+    {
+      "no": 177,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650663TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,486.87",
+      "total_price": "3,486.87"
+    },
+    {
+      "no": 178,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450965TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,142.61",
+      "total_price": "3,142.61"
+    },
+    {
+      "no": 179,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650763VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,031.48",
+      "total_price": "4,031.48"
+    },
+    {
+      "no": 180,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450773NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,839.31",
+      "total_price": "2,839.31"
+    },
+    {
+      "no": 181,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650673NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,456.98",
+      "total_price": "3,456.98"
+    },
+    {
+      "no": 182,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451073NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,222.31",
+      "total_price": "3,222.31"
+    },
+    {
+      "no": 183,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450763VNH VO",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,184.67",
+      "total_price": "3,184.67"
+    },
+    {
+      "no": 184,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651073NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,221.88",
+      "total_price": "4,221.88"
+    },
+    {
+      "no": 185,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650965TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "4,111.18",
+      "total_price": "4,111.18"
+    },
+    {
+      "no": 186,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450865GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,157.43",
+      "total_price": "2,157.43"
+    },
+    {
+      "no": 187,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650463GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,151.90",
+      "total_price": "2,151.90"
+    },
+    {
+      "no": 188,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650973GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,558.14",
+      "total_price": "2,558.14"
+    },
+    {
+      "no": 189,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450673GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,071.09",
+      "total_price": "2,071.09"
+    },
+    {
+      "no": 190,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650673GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,329.01",
+      "total_price": "2,329.01"
+    },
+    {
+      "no": 191,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650863GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,436.38",
+      "total_price": "2,436.38"
+    },
+    {
+      "no": 192,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450765GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,103.19",
+      "total_price": "2,103.19"
+    },
+    {
+      "no": 193,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650773GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,405.38",
+      "total_price": "2,405.38"
+    },
+    {
+      "no": 194,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650473GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,188.42",
+      "total_price": "2,188.42"
+    },
+    {
+      "no": 195,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451073GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,299.12",
+      "total_price": "2,299.12"
+    },
+    {
+      "no": 196,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450773GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,127.54",
+      "total_price": "2,127.54"
+    },
+    {
+      "no": 197,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.651073GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,635.63",
+      "total_price": "2,635.63"
+    },
+    {
+      "no": 198,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450873GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,184.00",
+      "total_price": "2,184.00"
+    },
+    {
+      "no": 199,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650963GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,510.54",
+      "total_price": "2,510.54"
+    },
+    {
+      "no": 200,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450763GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,092.12",
+      "total_price": "2,092.12"
+    },
+    {
+      "no": 201,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450463GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "1,939.36",
+      "total_price": "1,939.36"
+    },
+    {
+      "no": 202,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650963NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,852.16",
+      "total_price": "3,852.16"
+    },
+    {
+      "no": 203,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650865GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,447.45",
+      "total_price": "2,447.45"
+    },
+    {
+      "no": 204,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650763GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,362.21",
+      "total_price": "2,362.21"
+    },
+    {
+      "no": 205,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450963GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,201.71",
+      "total_price": "2,201.71"
+    },
+    {
+      "no": 206,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650965GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,522.72",
+      "total_price": "2,522.72"
+    },
+    {
+      "no": 207,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450463NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,400.96",
+      "total_price": "2,400.96"
+    },
+    {
+      "no": 208,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450973GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,241.56",
+      "total_price": "2,241.56"
+    },
+    {
+      "no": 209,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650663GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,288.05",
+      "total_price": "2,288.05"
+    },
+    {
+      "no": 210,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450763NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,698.72",
+      "total_price": "2,698.72"
+    },
+    {
+      "no": 211,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.451065TNH T1",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,279.87",
+      "total_price": "3,279.87"
+    },
+    {
+      "no": 212,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650765NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,533.36",
+      "total_price": "3,533.36"
+    },
+    {
+      "no": 213,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650765GNH GFK",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,373.28",
+      "total_price": "2,373.28"
+    },
+    {
+      "no": 214,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650763NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,483.55",
+      "total_price": "3,483.55"
+    },
+    {
+      "no": 215,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.650863NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "3,666.19",
+      "total_price": "3,666.19"
+    },
+    {
+      "no": 216,
+      "description": "Standard Storage Open",
+      "article_number": "KPOCTOCNNNN.450963NNH NJ",
+      "manufacturer": "Knoll International Spa",
+      "series": "Konzert",
+      "sales_price": "2,952.21",
+      "total_price": "2,952.21"
+    }
+  ]
+}

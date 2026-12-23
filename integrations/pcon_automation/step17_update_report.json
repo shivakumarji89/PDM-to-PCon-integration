@@ -1,0 +1,507 @@
+{
+  "captured": "2026-11-13T17:49:41",
+  "expected": 216,
+  "import_seconds": 11.3,
+  "headless": true,
+  "update_date_requested": "11/12/2026",
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "imported_rows": 216,
+  "auto_selected_after_import": 216,
+  "totals_after_import": "Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00",
+  "article_number_mismatches_vs_source": 0,
+  "selected_rows_after_click": [
+    1
+  ],
+  "options_verified": {
+    "dom": [
+      {
+        "checked": false,
+        "label": "Update quote default price date"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote tax rates"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote exchange rates"
+      }
+    ],
+    "visual_min_inner_brightness": [
+      255.0,
+      255.0,
+      255.0
+    ],
+    "date_text": "11/12/2026",
+    "date_radio_checked": true,
+    "calendar_still_open": false
+  },
+  "options_verified_pre_click": {
+    "dom": [
+      {
+        "checked": false,
+        "label": "Update quote default price date"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote tax rates"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote exchange rates"
+      }
+    ],
+    "visual_min_inner_brightness": [
+      255.0,
+      255.0,
+      255.0
+    ],
+    "date_text": "11/12/2026",
+    "date_radio_checked": true,
+    "calendar_still_open": false
+  },
+  "update_clicked_at": "2026-11-13T17:51:13",
+  "stages": {
+    "Updating articles": {
+      "first_seen_s": 1.1,
+      "last_count": 1,
+      "total": 1,
+      "last_seen_s": 1.1
+    }
+  },
+  "update_seconds_to_final_popup": 3.2,
+  "final_popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 1\nClose",
+  "final_popup_counts": {
+    "Articles updated": 1
+  },
+  "articles_updated_reported": 1,
+  "close_button_matches": 1,
+  "close_clicked_at": "2026-11-13T17:51:16",
+  "final_popup_closed": true,
+  "post_rows": 216,
+  "post_totals": "Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00",
+  "rows_changed_vs_import": [],
+  "rows_changed_count": 0,
+  "rows_unchanged_count": 216,
+  "export_all_items_checked": true,
+  "export_dialog_text": "pCon Article list (OBX)\n󰅖\nExport Options\nall items\nselection only\nExport\nCancel",
+  "export_clicked_at": "2026-11-13T17:51:45",
+  "export_mechanism": "browser download event",
+  "export_seconds": 1.0,
+  "dialogs_after_export": [],
+  "picker_calls": [],
+  "export_suggested_filename": "Project_131126-175145.obx",
+  "export_file": "C:\\pcon_automation\\exports\\Konzert_NoTop_Euro_updated_export_test.obx",
+  "export_bytes": 1948716,
+  "export_verification": {
+    "file": "C:\\pcon_automation\\exports\\Konzert_NoTop_Euro_updated_export_test.obx",
+    "bytes": 1948716,
+    "non_empty": true,
+    "valid_xml": true,
+    "root_tag": "cutBuffer",
+    "root_children": [
+      "state",
+      "versionInfo",
+      "items",
+      "docCalculationChanges"
+    ],
+    "export_article_count": 216,
+    "source_article_count": 216,
+    "export_item_children": {
+      "bskArticle": 216
+    },
+    "article_numbers_match_in_order": true,
+    "article_numbers_match_as_multiset": true,
+    "missing_from_export": [],
+    "extra_in_export": [],
+    "export_root_attrib": {},
+    "export_versionInfo": "<versionInfo vendorKey=\"EasternGraphics\" appKey=\"EAI-Server\" appVersion=\"4.20.1\" bskXmlVersion=\"1.8.11\" />\n  ",
+    "source_versionInfo": "<versionInfo vendorKey=\"EasternGraphics\" appKey=\"pCon.planner_ME\" appVersion=\"8.15\" bskXmlVersion=\"1.8.9\" bskVersion=\"1.34.100\" sessionId=\"645a97e1-dd34-4c6e-80f9-fd9baec2009c\" />\n  ",
+    "itemType_export": {
+      "BasketAggregate": 216
+    },
+    "itemType_source": {
+      "BasketAggregate": 216
+    },
+    "updateState_export": {
+      "UpToDate": 1,
+      "Unknown": 215
+    },
+    "updateState_source": {
+      "UpToDate": 216
+    },
+    "priceDate_export_distinct": {
+      "{'value': '2026-11-12'}": 1,
+      "{'value': '2026-10-07'}": 215
+    },
+    "priceDate_source_distinct": {
+      "{'value': '2026-10-07'}": 216
+    },
+    "quantity_like_fields_export": [],
+    "quantity_like_fields_source": [],
+    "articles_with_any_difference": 216,
+    "articles_identical": 0,
+    "changed_paths": {
+      "/bskArticle/pdInfo/ocd": {
+        "count": 216,
+        "example_article": 1,
+        "source": "({}, '')",
+        "export": "({'orderUnit': 'C62'}, '')"
+      },
+      "/bskArticle/propVarCode": {
+        "count": 216,
+        "example_article": 1,
+        "source": "({}, 'CarcassSpecification=@C;DrawerConfiguration=@N;HandleOption=@N;LockOption=@N;HandingOption=@N;Depth=450;DepthCode=\"45\";Width=800;WidthCode=\"08\";Height=625;HeightCode=\"63\";CarcassMaterial=@H;Grai",
+        "export": "({}, 'GType_Storage_Unit=@G_STORAGE_OPEN;GTop=@GTop_No;GDoorMaterial=NULL;GDoorFinish=NULL;GHandleMaterial=NULL;GHandleFinish=NULL;GExtrudedHandleMaterial=NULL;GExtrudedHandleFinish=NULL;GCarcassSpeci"
+      },
+      "/bskArticle/features/feature[name=ExtrudedHandleFinishGraphic]": {
+        "count": 215,
+        "example_article": 2,
+        "source": "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'nameText': 'feature.17'}, '')",
+        "export": "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'nameText': 'feature.17'}, '')"
+      },
+      "/bskArticle": {
+        "count": 215,
+        "example_article": 2,
+        "source": "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "export": "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      },
+      "/bskArticle/features/feature[name=HandleFinishGraphic]": {
+        "count": 215,
+        "example_article": 2,
+        "source": "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'nameText': 'feature.16'}, '')",
+        "export": "({'name': 'HandleFinishGraphic', 'flags': '0', 'nameText': 'feature.16'}, '')"
+      },
+      "/bskArticle/features/feature[name=GrainDirection]": {
+        "count": 214,
+        "example_article": 2,
+        "source": "({'name': 'GrainDirection', 'value': 'N', 'flags': '1', 'nameText': 'feature.13', 'valueText': 'feature.20'}, '')",
+        "export": "({'name': 'GrainDirection', 'value': 'N', 'flags': '1', 'nameText': 'feature.13', 'valueText': 'feature.21'}, '')"
+      },
+      "/bskArticle/features/feature[name=HandleOption]": {
+        "count": 214,
+        "example_article": 3,
+        "source": "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.20'}, '')",
+        "export": "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.21'}, '')"
+      },
+      "/bskArticle/features/feature[name=CarcassSpecification]": {
+        "count": 214,
+        "example_article": 3,
+        "source": "({'name': 'CarcassSpecification', 'value': 'C', 'flags': '1', 'nameText': 'feature.0', 'valueText': 'feature.0', 'descrText': 'feature.0'}, '')",
+        "export": "({'name': 'CarcassSpecification', 'value': 'C', 'flags': '1', 'nameText': 'feature.0', 'valueText': 'feature.0', 'descrText': 'feature.19'}, '')"
+      },
+      "/bskArticle/features/feature[name=Depth]": {
+        "count": 213,
+        "example_article": 4,
+        "source": "({'name': 'Depth', 'value': '650', 'flags': '1', 'nameText': 'feature.5', 'valueText': 'feature.30', 'descrText': 'feature.30'}, '')",
+        "export": "({'name': 'Depth', 'value': '650', 'flags': '1', 'nameText': 'feature.5', 'valueText': 'feature.33', 'descrText': 'feature.33'}, '')"
+      },
+      "/bskArticle/features/feature[name=Height]": {
+        "count": 212,
+        "example_article": 4,
+        "source": "({'name': 'Height', 'value': '653', 'flags': '1', 'nameText': 'feature.9', 'valueText': 'feature.23', 'descrText': 'feature.23'}, '')",
+        "export": "({'name': 'Height', 'value': '653', 'flags': '1', 'nameText': 'feature.9', 'valueText': 'feature.25', 'descrText': 'feature.25'}, '')"
+      },
+      "/bskArticle/features/feature[name=Width]": {
+        "count": 209,
+        "example_article": 6,
+        "source": "({'name': 'Width', 'value': '600', 'flags': '1', 'nameText': 'feature.7', 'valueText': 'feature.21', 'descrText': 'feature.21'}, '')",
+        "export": "({'name': 'Width', 'value': '600', 'flags': '1', 'nameText': 'feature.7', 'valueText': 'feature.23', 'descrText': 'feature.23'}, '')"
+      },
+      "/bskArticle/features/feature[name=DrawerConfiguration]": {
+        "count": 179,
+        "example_article": 3,
+        "source": "({'name': 'DrawerConfiguration', 'value': 'N', 'flags': '1', 'nameText': 'feature.1', 'valueText': 'feature.20'}, '')",
+        "export": "({'name': 'DrawerConfiguration', 'value': 'N', 'flags': '1', 'nameText': 'feature.1', 'valueText': 'feature.21'}, '')"
+      },
+      "/bskArticle/features/feature[name=WidthCode]": {
+        "count": 175,
+        "example_article": 6,
+        "source": "({'name': 'WidthCode', 'value': '06', 'flags': '0', 'nameText': 'feature.8', 'valueText': 'feature.22'}, '')",
+        "export": "({'name': 'WidthCode', 'value': '06', 'flags': '0', 'nameText': 'feature.8', 'valueText': 'feature.24'}, '')"
+      },
+      "/bskArticle/features/feature[name=CarcassMaterial]": {
+        "count": 174,
+        "example_article": 3,
+        "source": "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText': 'feature.12'}, '')",
+        "export": "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText': 'feature.28'}, '')"
+      },
+      "/bskArticle/features/feature[name=HeightCode]": {
+        "count": 142,
+        "example_article": 4,
+        "source": "({'name': 'HeightCode', 'value': '65', 'flags': '0', 'nameText': 'feature.10', 'valueText': 'feature.24'}, '')",
+        "export": "({'name': 'HeightCode', 'value': '65', 'flags': '0', 'nameText': 'feature.10', 'valueText': 'feature.26'}, '')"
+      },
+      "/bskArticle/features/feature[name=DepthCode]": {
+        "count": 108,
+        "example_article": 3,
+        "source": "({'name': 'DepthCode', 'value': '65', 'flags': '0', 'nameText': 'feature.6', 'valueText': 'feature.24'}, '')",
+        "export": "({'name': 'DepthCode', 'value': '65', 'flags': '0', 'nameText': 'feature.6', 'valueText': 'feature.26'}, '')"
+      },
+      "/bskArticle/priceDate": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'value': '2026-10-07'}, '')",
+        "export": "({'value': '2026-11-12'}, '')"
+      },
+      "/bskArticle/features/feature[id=feature.16,name=HandleFinishGraphic]": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.16'}, '')",
+        "export": "({'name': 'HandleFinishGraphic', 'flags': '0', 'id': 'feature.16'}, '')"
+      },
+      "/bskArticle/features/feature[id=feature.17,name=ExtrudedHandleFinishGraphic]": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.17'}, '')",
+        "export": "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'id': 'feature.17'}, '')"
+      },
+      "/bskArticle/itemPrice[type=purchase]": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'type': 'purchase', 'pd': '1', 'currency': 'EUR', 'value': '1850.0'}, '')",
+        "export": "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')"
+      },
+      "/bskArticle/pdInfo": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ANY', 'salesOnly': 'false', 'aggrSalesOnly': 'false'}, '')",
+        "export": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ALLEURO', 'salesOnly': 'false', 'aggrSalesOnly': 'false'}, '')"
+      },
+      "/bskArticle/geometryChecksum": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'value': 'L4uROaB48GVMWXSEvsc4cA'}, '')",
+        "export": "({'value': 'A7B//FNZVVEtOOyTjyaF2w'}, '')"
+      }
+    },
+    "paths_missing_in_export": {
+      "/bskArticle/artCalc/itemDiscount": 432,
+      "/bskArticle/artCalc/purchasePrice": 216,
+      "/bskArticle/series[id=KONZERT]/name[lang=  ]": 1,
+      "/bskArticle/itemPrice[type=purchase]": 1,
+      "/bskArticle/manufacturer[id=KNO]/name[lang=  ]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=it]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.19,name=LockOption]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.25,name=CodeLowerStorage]/valueText[lang=en]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=de]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=en]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=it]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=fr]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.25,name=CodeLowerStorage]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.27,name=WoodFinishGraphic]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.24,name=HeightCode]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=fr]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[name=CarcassMaterial]": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=it]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.22,name=WidthCode]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=en]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=de]": 1
+    },
+    "paths_new_in_export": {
+      "/bskArticle/itemPriceComponents[type=sale]": 216,
+      "/bskArticle/itemPriceComponents[type=purchase]": 216,
+      "/bskArticle/manufacturer[id=KNO]/name": 1,
+      "/bskArticle/gldfInfo": 1,
+      "/bskArticle/series[id=KONZERT]/name": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Width]/descrText[lang=fr]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.19,name=CarcassSpecification]/descrText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=it]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]/descrText[lang=en]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Width]/descrText[lang=de]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.27,name=CodeLowerStorage]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.20,name=LockOption]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.22,name=Depth]/descrText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=fr]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.20,name=LockOption]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=de]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Width]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=HandingOption]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.29,name=WoodFinish]/descrText[lang=de]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.30,name=WoodFinishGraphic]": 1,
+      "/bskArticle/features/feature[id=feature.19,name=CarcassSpecification]/descrText[lang=it]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.24,name=WidthCode]": 1,
+      "/bskArticle/features/feature[id=feature.29,name=WoodFinish]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.30,name=WoodFinishGraphic]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=it]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]/descrText[lang=fr]/descrLine/descrField1": 1
+    },
+    "selected_article": {
+      "row": 1,
+      "source_final": "KPOCTOCNNNN.450863HNN FRK",
+      "export_final": "KPOCTOCNNNN.450863HNN FRK",
+      "difference_count": 19,
+      "differences": [
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/series[id=KONZERT]/name[lang=  ]",
+          "source": "({'lang': '  '}, 'Konzert')",
+          "export": "None"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/manufacturer[id=KNO]/name",
+          "source": "None",
+          "export": "({}, 'Knoll International Spa')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/priceDate",
+          "source": "({'value': '2026-10-07'}, '')",
+          "export": "({'value': '2026-11-12'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/features/feature[id=feature.16,name=HandleFinishGraphic]",
+          "source": "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.16'}, '')",
+          "export": "({'name': 'HandleFinishGraphic', 'flags': '0', 'id': 'feature.16'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/features/feature[id=feature.17,name=ExtrudedHandleFinishGraphic]",
+          "source": "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.17'}, '')",
+          "export": "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'id': 'feature.17'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/itemPrice[type=purchase]",
+          "source": "({'type': 'purchase', 'pd': '1', 'currency': 'EUR', 'value': '1850.0'}, '')",
+          "export": "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/itemPriceComponents[type=sale]",
+          "source": "None",
+          "export": "({'type': 'sale'}, '')"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/gldfInfo",
+          "source": "None",
+          "export": "({'available': 'false'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/pdInfo/ocd",
+          "source": "({}, '')",
+          "export": "({'orderUnit': 'C62'}, '')"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/artCalc/purchasePrice",
+          "source": "({}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/itemPriceComponents[type=purchase]",
+          "source": "None",
+          "export": "({'type': 'purchase'}, '')"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/artCalc/itemDiscount",
+          "source": "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/itemPrice[type=purchase]#2",
+          "source": "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/pdInfo",
+          "source": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ANY', 'salesOnly': 'false',",
+          "export": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ALLEURO', 'salesOnly': 'fal"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/manufacturer[id=KNO]/name[lang=  ]",
+          "source": "({'lang': '  '}, 'Knoll International Spa')",
+          "export": "None"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/artCalc/itemDiscount#2",
+          "source": "({'label': 'Discount 2', 'incr': '1', 'inOrderList': '1'}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/series[id=KONZERT]/name",
+          "source": "None",
+          "export": "({}, 'Konzert')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/propVarCode",
+          "source": "({}, 'CarcassSpecification=@C;DrawerConfiguration=@N;HandleOption=@N;LockOption=@N;HandingOption=@N;Depth=450;DepthCode=\"45\";Width=800;WidthCode=\"08\";Height=625",
+          "export": "({}, 'GType_Storage_Unit=@G_STORAGE_OPEN;GTop=@GTop_No;GDoorMaterial=NULL;GDoorFinish=NULL;GHandleMaterial=NULL;GHandleFinish=NULL;GExtrudedHandleMaterial=NULL;"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/geometryChecksum",
+          "source": "({'value': 'L4uROaB48GVMWXSEvsc4cA'}, '')",
+          "export": "({'value': 'A7B//FNZVVEtOOyTjyaF2w'}, '')"
+        }
+      ]
+    },
+    "field_checks": {
+      "itemPrice": {
+        "articles_differing": 1
+      },
+      "purchasePrice": {
+        "articles_differing": 216
+      },
+      "short_desc": {
+        "articles_differing": 0
+      },
+      "manufacturer": {
+        "articles_differing": 1
+      },
+      "series": {
+        "articles_differing": 1
+      }
+    }
+  },
+  "stages_both_observed": false,
+  "selected_article": {
+    "row": 1,
+    "article_number": "KPOCTOCNNNN.450863HNN FRK",
+    "description": "Standard Storage Open"
+  },
+  "after_update_captured": true,
+  "stage_results": {
+    "import_216": "PASS",
+    "one_article_selected": "PASS",
+    "settings_verified_twice": "PASS",
+    "update_clicked_once": "PASS",
+    "final_popup_captured_articles_updated_1": "PASS",
+    "automatic_popup_close_verified": "PASS",
+    "after_update_capture": "PASS",
+    "progress_stages_observed": "only Updating articles",
+    "export_dialog_all_items": "PASS",
+    "export_file_saved": "PASS",
+    "export_valid_xml": "PASS",
+    "export_216_articles_numbers_match": "PASS",
+    "safe_cleanup": "PASS"
+  },
+  "done": true,
+  "headless_workflow_succeeded": true,
+  "cleanup_ok": true
+}

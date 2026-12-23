@@ -1,0 +1,86 @@
+{
+  "filename": "F4_none.obx",
+  "relative_folder": "sub",
+  "relative_path": "sub\\F4_none.obx",
+  "source_bytes": 1003,
+  "source_article_count": 882,
+  "update_date": "11/12/2026",
+  "update_clicked": true,
+  "status": "PASS",
+  "warnings": [],
+  "errors": [],
+  "SIMULATED": true,
+  "imported_rows": 882,
+  "article_numbers_match_in_order": true,
+  "selected_count": 882,
+  "checkboxes_verified_unchecked": true,
+  "update_clicked_at": "2026-11-13T19:22:37",
+  "update_monitor_status": "completed",
+  "stages": {
+    "Updating articles": {
+      "first_seen_s": 2.1,
+      "last_seen_s": 3.1,
+      "last_count": 882,
+      "total": 882
+    }
+  },
+  "update_seconds": 5.1,
+  "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 882\nClose",
+  "popup_captured": true,
+  "popup_counts": {
+    "Articles updated": 882
+  },
+  "articles_updated_reported": 882,
+  "popup_closed": true,
+  "close_button_matches": 1,
+  "articles_requiring_migration": null,
+  "migration": {
+    "dialog_seen": false,
+    "required": false,
+    "decision": null,
+    "decision_raw": null,
+    "decision_source": null,
+    "popup_shown_for_this_file": null,
+    "clicked_by_script": null,
+    "answered_directly_in_pcon": false,
+    "migration_authorized": null,
+    "configuration_deviations_possible": false,
+    "articles_requiring_migration_reported": null,
+    "count_source": "not reported by pCon",
+    "batch_id": "yes_across_batch",
+    "batch_decision_at_this_time": "yes"
+  },
+  "export_succeeded": true,
+  "exported_article_count": 882,
+  "export_verification": {
+    "valid_xml": true,
+    "non_empty": true,
+    "export_article_count": 882,
+    "article_numbers_match_in_order": true,
+    "field_differences_count_of_articles": {
+      "short_description": 0,
+      "long_description": 0,
+      "manufacturer_id": 0,
+      "series_id": 0
+    },
+    "articles_with_price_date_equal_update_date": 882
+  },
+  "mock_received": [],
+  "session_closed_without_saving": true,
+  "checks": {
+    "import_count_and_numbers": true,
+    "all_selected": true,
+    "checkboxes_unchecked_verified": true,
+    "update_clicked_once": true,
+    "popup_captured_and_closed": true,
+    "export_valid": true,
+    "export_count_and_numbers": true,
+    "export_descriptions_mfr_series_match": true,
+    "export_price_date_matches_reported_updates": true,
+    "cleanup": true,
+    "popup_updated_equals_selected": true,
+    "export_price_date_all_updated": true
+  },
+  "status_reason": "all checks passed",
+  "popup_ui_file": false
+}

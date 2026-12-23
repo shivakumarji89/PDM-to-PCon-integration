@@ -1,0 +1,34 @@
+2026-11-13 17:49:41,875 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 17:50:00,747 INFO close buttons: 0; dialogs: []
+2026-11-13 17:50:04,482 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 17:50:15,656 INFO import settled in 11.3s
+2026-11-13 17:50:15,714 INFO screenshot C:\pcon_automation\screenshots\175015_s14_after_import.png
+2026-11-13 17:50:39,804 INFO IMPORTED harvest: 216 rows (49 steps), selected_item=216
+2026-11-13 17:50:39,817 INFO imported rows=216 (expected 216), auto-selected=216
+2026-11-13 17:50:39,868 INFO article-number mismatches vs source: 0
+2026-11-13 17:51:05,948 INFO AFTER-ROW-CLICK harvest: 216 rows (49 steps), selected_item=1
+2026-11-13 17:51:05,948 INFO rows carrying SelectedItem after clicking row 1: [1]
+2026-11-13 17:51:06,007 INFO screenshot C:\pcon_automation\screenshots\175105_s16_one_selected.png
+2026-11-13 17:51:11,179 INFO calendar day candidates for 11/12/2026: 1 ['12, November, 2026']
+2026-11-13 17:51:13,329 INFO OPTIONS verify ok=True: {'dom': [{'checked': False, 'label': 'Update quote default price date'}, {'checked': False, 'label': 'Reset quote tax rates'}, {'checked': False, 'label': 'Reset quote exchange rates'}], 'visual_min_inner_brightness': [255.0, 255.0, 255.0], 'date_text': '11/12/2026', 'date_radio_checked': True, 'calendar_still_open': False}
+2026-11-13 17:51:13,393 INFO screenshot C:\pcon_automation\screenshots\175113_s16_options_verified.png
+2026-11-13 17:51:13,578 INFO screenshot C:\pcon_automation\screenshots\175113_s16_options_pre_click.png
+2026-11-13 17:51:13,612 INFO CLICKED Update in options dialog (once) at 2026-11-13T17:51:13
+2026-11-13 17:51:13,627 INFO [+0s] dialogs=[('other', 'Update articles')] stages={}
+2026-11-13 17:51:14,693 INFO screenshot C:\pcon_automation\screenshots\175114_s16_stage_updating.png
+2026-11-13 17:51:16,792 INFO screenshot C:\pcon_automation\screenshots\175116_s16_final_status_popup.png
+2026-11-13 17:51:16,794 INFO FINAL POPUP captured: 'Update status\n\U000f0156\n\U000f05e1\nArticles updated: 1\nClose' counts={'Articles updated': 1} updated=1
+2026-11-13 17:51:16,799 INFO bottom Close button matches inside Update status popup: 1 (title-bar X excluded: it is button.ms-Dialog-button--close)
+2026-11-13 17:51:17,350 INFO final popup closed=True; dialogs now: []
+2026-11-13 17:51:17,404 INFO screenshot C:\pcon_automation\screenshots\175117_s16_after_popup_closed.png
+2026-11-13 17:51:40,708 INFO POST-update harvest: 216 rows (49 steps), selected_item=1
+2026-11-13 17:51:40,717 INFO diff vs import snapshot: changed=0 unchanged=216 first=[]; totals 'Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00' -> 'Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00'
+2026-11-13 17:51:45,306 INFO screenshot C:\pcon_automation\screenshots\175145_s17_export_options.png
+2026-11-13 17:51:45,342 INFO CLICKED Export (all items) at 2026-11-13T17:51:45
+2026-11-13 17:51:46,421 INFO screenshot C:\pcon_automation\screenshots\175146_s17_after_export.png
+2026-11-13 17:51:46,421 INFO export mechanism=browser download event in 1.0s; dialogs=[] picker_calls=[]
+2026-11-13 17:51:46,447 INFO export saved: C:\pcon_automation\exports\Konzert_NoTop_Euro_updated_export_test.obx (1948716 bytes) suggested name=Project_131126-175145.obx
+2026-11-13 17:51:46,709 INFO EXPORT VERIFY: valid_xml=True articles=216 src=216 match_numbers=True
+2026-11-13 17:51:46,709 INFO workflow body complete; closing session without saving to verify cleanup.
+2026-11-13 17:51:46,768 INFO browser session closed (quote not saved)
+2026-11-13 17:51:46,772 INFO RESULT headless_workflow_succeeded=True stage_results={'import_216': 'PASS', 'one_article_selected': 'PASS', 'settings_verified_twice': 'PASS', 'update_clicked_once': 'PASS', 'final_popup_captured_articles_updated_1': 'PASS', 'automatic_popup_close_verified': 'PASS', 'after_update_capture': 'PASS', 'progress_stages_observed': 'only Updating articles', 'export_dialog_all_items': 'PASS', 'export_file_saved': 'PASS', 'export_valid_xml': 'PASS', 'export_216_articles_numbers_match': 'PASS', 'safe_cleanup': 'PASS'}

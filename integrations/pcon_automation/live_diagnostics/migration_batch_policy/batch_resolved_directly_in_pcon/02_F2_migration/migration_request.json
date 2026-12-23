@@ -1,0 +1,10 @@
+{
+  "nonce": "98451d78e1a34e9abaa702078ab7ab84",
+  "title": "Article Migration Required",
+  "message": "One or more articles require migration to match the current product data. During migration, pCon.basket CE attempts to map stored article variants to the current product data. Configuration deviations may still occur.",
+  "count_text": "Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).",
+  "yes_label": "YES — Migrate articles in all applicable files in this batch",
+  "no_label": "NO — Skip migration in all applicable files in this batch",
+  "scope_note": "ONE decision for the whole batch: it will be applied to every file in this batch that asks for migration. You will not be asked again for this batch.",
+  "trigger_file": "F2_migration"
+}

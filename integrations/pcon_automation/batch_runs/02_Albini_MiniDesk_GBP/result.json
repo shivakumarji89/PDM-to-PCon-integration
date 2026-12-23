@@ -1,0 +1,212 @@
+{
+  "filename": "Albini_MiniDesk_GBP.obx",
+  "relative_folder": "Knoll Studio Price Validation Passed OBX Files",
+  "relative_path": "Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx",
+  "source_bytes": 18415,
+  "source_article_count": 4,
+  "manifest_article_count": 4,
+  "currency": "GBP",
+  "update_date": "11/12/2026",
+  "started": "2026-11-13T18:21:41",
+  "update_clicked": true,
+  "status": "PASS",
+  "phase": "done",
+  "warnings": [],
+  "errors": [],
+  "evidence_dir": "C:\\pcon_automation\\batch_runs\\02_Albini_MiniDesk_GBP",
+  "export_file": "C:\\pcon_automation\\batch_exports\\Albini_MiniDesk_GBP_updated.obx",
+  "phase_times": {
+    "open": 0.3,
+    "import": 19.5,
+    "verify_import": 34.8,
+    "update_options": 37.8,
+    "update_running": 45.3,
+    "final_popup": 48.5,
+    "export": 49.1,
+    "validate_export": 54.4,
+    "done": 54.4
+  },
+  "import_seconds": 10.2,
+  "totals_after_import": "Net Value for Item: EUR 12,899.22Net Value: EUR 12,899.22Total: EUR 12,899.22",
+  "imported_rows": 4,
+  "missing_numbers": [],
+  "unexpected_numbers": [],
+  "extra_row_numbers_beyond_expected": [],
+  "article_numbers_match_in_order": true,
+  "manifest_count_match": true,
+  "selected_count": 4,
+  "options_verification": {
+    "dom": [
+      {
+        "checked": false,
+        "label": "Update quote default price date"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote tax rates"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote exchange rates"
+      }
+    ],
+    "visual_min_inner_brightness": [
+      255.0,
+      255.0,
+      255.0
+    ],
+    "date_text": "11/12/2026",
+    "date_radio_checked": true
+  },
+  "options_verification_pre_click": {
+    "dom": [
+      {
+        "checked": false,
+        "label": "Update quote default price date"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote tax rates"
+      },
+      {
+        "checked": false,
+        "label": "Reset quote exchange rates"
+      }
+    ],
+    "visual_min_inner_brightness": [
+      255.0,
+      255.0,
+      255.0
+    ],
+    "date_text": "11/12/2026",
+    "date_radio_checked": true
+  },
+  "checkboxes_verified_unchecked": true,
+  "update_clicked_at": "2026-11-13T18:22:26",
+  "stages": {
+    "Updating articles": {
+      "first_seen_s": 1.1,
+      "last_count": 4,
+      "total": 4,
+      "last_seen_s": 1.1
+    }
+  },
+  "update_seconds": 3.2,
+  "popup_text": "Update status\n󰅖\n󰀪\nArticles updated: 4\n\nThe price of one or more articles has changed.\nShow Update Report\nClose",
+  "popup_captured": true,
+  "popup_counts": {
+    "Articles updated": 4
+  },
+  "articles_updated_reported": 4,
+  "close_button_matches": 1,
+  "popup_closed": true,
+  "export_all_items_selected": true,
+  "export_seconds": 0.6,
+  "export_suggested_filename": "Project_131126-182235.obx",
+  "export_bytes": 24594,
+  "export_verification": {
+    "file": "C:\\pcon_automation\\batch_exports\\Albini_MiniDesk_GBP_updated.obx",
+    "bytes": 24594,
+    "non_empty": true,
+    "valid_xml": true,
+    "root_tag": "cutBuffer",
+    "root_children": [
+      "state",
+      "versionInfo",
+      "items",
+      "docCalculationChanges"
+    ],
+    "export_article_count": 4,
+    "source_article_count": 4,
+    "article_numbers_match_in_order": true,
+    "article_numbers_match_as_multiset": true,
+    "missing_from_export": [],
+    "extra_in_export": [],
+    "export_writer": {
+      "vendorKey": "EasternGraphics",
+      "appKey": "EAI-Server",
+      "appVersion": "4.20.1",
+      "bskXmlVersion": "1.8.11"
+    },
+    "source_writer": {
+      "vendorKey": "EasternGraphics",
+      "appKey": "pCon.planner_ME",
+      "appVersion": "8.15",
+      "bskXmlVersion": "1.8.9",
+      "bskVersion": "1.34.100",
+      "sessionId": "6987c036-664b-4c6b-96a5-d53e6a922abb"
+    },
+    "priceDate_export_distinct": {
+      "2026-11-12": 4
+    },
+    "priceDate_source_distinct": {
+      "2026-11-03": 4
+    },
+    "articles_with_price_date_equal_update_date": 4,
+    "articles_price_date_unchanged_vs_source": 0,
+    "updateState_export": {
+      "UpToDate": 4
+    },
+    "updateState_source": {
+      "UpToDate": 4
+    },
+    "itemType_export": {
+      "BasketArticle": 4
+    },
+    "field_differences_count_of_articles": {
+      "short_description": 0,
+      "long_description": 0,
+      "manufacturer_id": 0,
+      "manufacturer_name": 0,
+      "series_id": 0,
+      "series_name": 0,
+      "itemPrice_values": 4
+    },
+    "structure_changed_paths_top": {
+      "/bskArticle/priceComponents/priceComponent": 14,
+      "/bskArticle/itemPrice[type=sale]": 8,
+      "/bskArticle/geometryChecksum": 4,
+      "/bskArticle/priceDate": 4,
+      "/bskArticle/itemPrice[type=purchase]": 4,
+      "/bskArticle/pdInfo/ocd": 4,
+      "/bskArticle/pdInfo": 4
+    },
+    "structure_missing_in_export_top": {
+      "/bskArticle/priceComponents/priceComponent/name": 14,
+      "/bskArticle/artCalc/itemDiscount": 8,
+      "/bskArticle/artCalc/purchasePrice": 4,
+      "/bskArticle/itemPrice[type=purchase]": 4,
+      "/bskArticle/manufacturer[id=KNO]/name[lang]": 1,
+      "/bskArticle/series[id=AL]/name[lang]": 1
+    },
+    "structure_new_in_export_top": {
+      "/bskArticle/priceComponents/priceComponent/name[lang]": 56,
+      "/bskArticle/itemPriceComponents[type=sale]/priceComponent/name[lang]": 56,
+      "/bskArticle/itemPriceComponents[type=sale]/priceComponent": 14,
+      "/bskArticle/gldfInfo": 4,
+      "/bskArticle/itemPriceComponents[type=sale]": 4,
+      "/bskArticle/itemPriceComponents[type=purchase]": 4,
+      "/bskArticle/series[id=AL]/name": 1,
+      "/bskArticle/manufacturer[id=KNO]/name": 1
+    }
+  },
+  "export_succeeded": true,
+  "exported_article_count": 4,
+  "session_closed_without_saving": true,
+  "finished": "2026-11-13T18:22:35",
+  "seconds_total": 54.5,
+  "checks": {
+    "import_count_and_numbers": true,
+    "all_selected": true,
+    "checkboxes_unchecked_verified": true,
+    "update_clicked_once": true,
+    "popup_captured_and_closed": true,
+    "popup_updated_equals_selected": true,
+    "export_valid": true,
+    "export_count_and_numbers": true,
+    "export_descriptions_mfr_series_match": true,
+    "export_price_date_all_updated": true,
+    "cleanup": true
+  },
+  "status_reason": "all checks passed"
+}

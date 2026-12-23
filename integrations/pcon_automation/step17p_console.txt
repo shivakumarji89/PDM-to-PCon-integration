@@ -1,0 +1,13 @@
+2026-11-13 17:46:58,648 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 17:47:17,244 INFO close buttons: 0; dialogs: []
+2026-11-13 17:47:21,129 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 17:47:33,877 INFO import settled in 12.9s
+2026-11-13 17:47:33,938 INFO screenshot C:\pcon_automation\screenshots\174733_s14_after_import.png
+2026-11-13 17:47:36,446 INFO screenshot C:\pcon_automation\screenshots\174736_s17p_export_submenu.png
+2026-11-13 17:47:36,488 INFO clicked Export > pCon Article list (OBX)
+2026-11-13 17:47:36,499 INFO [+0.0s] dialogs: []
+2026-11-13 17:47:36,556 INFO screenshot C:\pcon_automation\screenshots\174736_s17p_dialog_0s.png
+2026-11-13 17:47:37,587 INFO [+1.1s] dialogs: [('.ms-Dialog', 'pCon Article list (OBX)\n\U000f0156\nExport Options\nall items\nselection only\nExport\nCancel')]
+2026-11-13 17:47:37,634 INFO screenshot C:\pcon_automation\screenshots\174737_s17p_dialog_1s.png
+2026-11-13 17:48:22,397 INFO PROBE RESULT: dialogs=[('.ms-Dialog', 'pCon Article list (OBX)\n\U000f0156\nExport Options\nall items\nselection only\nExport\nCancel')] downloads=[] picker={'calls': [], 'cap': []}
+2026-11-13 17:48:22,459 INFO screenshot C:\pcon_automation\screenshots\174822_s17p_after_export_click.png

@@ -1,0 +1,28 @@
+2026-11-13 17:39:45,157 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 17:40:04,828 INFO close buttons: 0; dialogs: []
+2026-11-13 17:40:08,567 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 17:40:20,790 INFO import settled in 12.3s
+2026-11-13 17:40:20,848 INFO screenshot C:\pcon_automation\screenshots\174020_s14_after_import.png
+2026-11-13 17:40:44,394 INFO IMPORTED harvest: 216 rows (49 steps), selected_item=216
+2026-11-13 17:40:44,401 INFO imported rows=216 (expected 216), auto-selected=216
+2026-11-13 17:40:44,436 INFO article-number mismatches vs source: 0
+2026-11-13 17:41:10,081 INFO AFTER-ROW-CLICK harvest: 216 rows (49 steps), selected_item=1
+2026-11-13 17:41:10,081 INFO rows carrying SelectedItem after clicking row 1: [1]
+2026-11-13 17:41:10,136 INFO screenshot C:\pcon_automation\screenshots\174110_s16_one_selected.png
+2026-11-13 17:41:15,298 INFO calendar day candidates for 11/12/2026: 1 ['12, November, 2026']
+2026-11-13 17:41:17,437 INFO OPTIONS verify ok=True: {'dom': [{'checked': False, 'label': 'Update quote default price date'}, {'checked': False, 'label': 'Reset quote tax rates'}, {'checked': False, 'label': 'Reset quote exchange rates'}], 'visual_min_inner_brightness': [255.0, 255.0, 255.0], 'date_text': '11/12/2026', 'date_radio_checked': True, 'calendar_still_open': False}
+2026-11-13 17:41:17,500 INFO screenshot C:\pcon_automation\screenshots\174117_s16_options_verified.png
+2026-11-13 17:41:17,682 INFO screenshot C:\pcon_automation\screenshots\174117_s16_options_pre_click.png
+2026-11-13 17:41:17,721 INFO CLICKED Update in options dialog (once) at 2026-11-13T17:41:17
+2026-11-13 17:41:17,730 INFO [+0s] dialogs=[('other', 'Update articles')] stages={}
+2026-11-13 17:41:18,802 INFO screenshot C:\pcon_automation\screenshots\174118_s16_stage_updating.png
+2026-11-13 17:41:20,899 INFO screenshot C:\pcon_automation\screenshots\174120_s16_final_status_popup.png
+2026-11-13 17:41:20,900 INFO FINAL POPUP captured: 'Update status\n\U000f0156\n\U000f05e1\nArticles updated: 1\nClose' counts={'Articles updated': 1} updated=1
+2026-11-13 17:41:20,904 INFO bottom Close button matches inside Update status popup: 1 (title-bar X excluded: it is button.ms-Dialog-button--close)
+2026-11-13 17:41:21,458 INFO final popup closed=True; dialogs now: []
+2026-11-13 17:41:21,516 INFO screenshot C:\pcon_automation\screenshots\174121_s16_after_popup_closed.png
+2026-11-13 17:41:44,822 INFO POST-update harvest: 216 rows (49 steps), selected_item=1
+2026-11-13 17:41:44,830 INFO diff vs import snapshot: changed=0 unchanged=216 first=[]; totals 'Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00' -> 'Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00'
+2026-11-13 17:41:44,830 INFO workflow body complete; closing session without saving to verify cleanup.
+2026-11-13 17:41:44,902 INFO browser session closed (quote not saved)
+2026-11-13 17:41:44,905 INFO RESULT headless_workflow_succeeded=True stage_results={'import_216': 'PASS', 'one_article_selected': 'PASS', 'settings_verified_twice': 'PASS', 'update_clicked_once': 'PASS', 'final_popup_captured_articles_updated_1': 'PASS', 'automatic_popup_close_verified': 'PASS', 'after_update_capture': 'PASS', 'progress_stages_observed': 'only Updating articles', 'safe_cleanup': 'PASS'}

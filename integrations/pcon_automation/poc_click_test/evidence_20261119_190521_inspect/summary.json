@@ -1,0 +1,40 @@
+{
+  "pages": [
+    [
+      "https://basket.pcon-solutions.com/",
+      "pCon.basket CE"
+    ]
+  ],
+  "body_len": 1205,
+  "html_len": 62735,
+  "frames": [
+    "https://basket.pcon-solutions.com/",
+    "about:blank"
+  ],
+  "tabs": [
+    {
+      "t": "Header Data",
+      "sel": "false"
+    },
+    {
+      "t": "Article List",
+      "sel": "true"
+    },
+    {
+      "t": "Calculation",
+      "sel": "false"
+    },
+    {
+      "t": "Report",
+      "sel": "false"
+    },
+    {
+      "t": "Article List",
+      "sel": "true"
+    },
+    {
+      "t": "Properties",
+      "sel": "false"
+    }
+  ]
+}

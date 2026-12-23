@@ -1,0 +1,146 @@
+2026-11-13 19:22:07,485 INFO === TEST one_popup_and_yes_across_batch ===
+2026-11-13 19:22:08,751 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:22:14,513 INFO   F1_none.obx -> PASS | all checks passed
+2026-11-13 19:22:15,103 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:22:18,267 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:22:18,292 INFO decision popup opened (pid 24016); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:22:20,355 WARNING user decision: yes ({'nonce': '29e5131bdb2f47f89e17ca5c5caa9517', 'decision': 'yes', 'decided_at': '2026-11-13T19:22:20', 'method': 'self-test-click', 'waited_s': 2.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:22:20,375 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:22:20
+2026-11-13 19:22:26,683 INFO   F2_mig.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:22:27,297 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:22:30,441 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:22:30,454 WARNING migration dialog for F3_mig.obx: applying the batch decision 'yes' automatically - NO popup
+2026-11-13 19:22:30,455 WARNING user decision: yes ({'decision': 'yes', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'F2_mig.obx'})
+2026-11-13 19:22:30,483 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:22:30
+2026-11-13 19:22:36,791 INFO   F3_mig.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:22:37,382 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:22:43,128 INFO   F4_none.obx -> PASS | all checks passed
+2026-11-13 19:22:43,705 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:22:46,854 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:22:46,867 WARNING migration dialog for F5_mig.obx: applying the batch decision 'yes' automatically - NO popup
+2026-11-13 19:22:46,867 WARNING user decision: yes ({'decision': 'yes', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'F2_mig.obx'})
+2026-11-13 19:22:46,894 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:22:46
+2026-11-13 19:22:53,203 INFO   F5_mig.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:22:53,390 INFO TEST one_popup_and_yes_across_batch: PASS 
+2026-11-13 19:22:53,390 INFO === TEST no_across_batch_partial_status_and_counts ===
+2026-11-13 19:22:54,651 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:00,427 INFO   F1_none.obx -> PASS | all checks passed
+2026-11-13 19:23:01,020 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:04,183 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:23:04,214 INFO decision popup opened (pid 3752); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:23:06,288 WARNING user decision: no ({'nonce': 'f24cc71f8a7c47fe9ef3db140c3a154e', 'decision': 'no', 'decided_at': '2026-11-13T19:23:05', 'method': 'self-test-click', 'waited_s': 2.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:23:06,313 WARNING clicked No on the pCon migration dialog (once) at 2026-11-13T19:23:06
+2026-11-13 19:23:09,545 INFO   F2_mig.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:23:10,177 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:13,358 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:23:13,372 WARNING migration dialog for F3_mig.obx: applying the batch decision 'no' automatically - NO popup
+2026-11-13 19:23:13,372 WARNING user decision: no ({'decision': 'no', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'F2_mig.obx'})
+2026-11-13 19:23:13,396 WARNING clicked No on the pCon migration dialog (once) at 2026-11-13T19:23:13
+2026-11-13 19:23:16,637 INFO   F3_mig.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:23:17,244 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:22,990 INFO   F4_none.obx -> PASS | all checks passed
+2026-11-13 19:23:23,585 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:26,729 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:23:26,745 WARNING migration dialog for F5_mig.obx: applying the batch decision 'no' automatically - NO popup
+2026-11-13 19:23:26,745 WARNING user decision: no ({'decision': 'no', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'F2_mig.obx'})
+2026-11-13 19:23:26,772 WARNING clicked No on the pCon migration dialog (once) at 2026-11-13T19:23:26
+2026-11-13 19:23:30,010 INFO   F5_mig.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:23:30,202 INFO TEST no_across_batch_partial_status_and_counts: PASS 
+2026-11-13 19:23:30,202 INFO === TEST direct_pcon_decision_no_detected ===
+2026-11-13 19:23:31,371 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:34,536 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:23:34,559 INFO decision popup opened (pid 25236); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:23:36,622 WARNING migration dialog answered directly in pCon: no - stored as the batch decision (no further popup)
+2026-11-13 19:23:36,622 WARNING user decision: no ({'decision': 'no', 'direct_choice': 'no', 'probe_clicks': [{'text': 'No', 'aria': None}], 'waited_s': 2.1, 'note': 'the pCon dialog disappeared while waiting (answered directly in the pCon window)', 'popup_shown': True, 'clicked_by_script': False, 'source': "answered directly in the pCon window (click detected on the dialog's No button)"})
+2026-11-13 19:23:39,387 INFO   D1_direct_no.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:23:39,999 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:43,158 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:23:43,173 WARNING migration dialog for D2_mig.obx: applying the batch decision 'no' automatically - NO popup
+2026-11-13 19:23:43,173 WARNING user decision: no ({'decision': 'no', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'D1_direct_no.obx'})
+2026-11-13 19:23:43,202 WARNING clicked No on the pCon migration dialog (once) at 2026-11-13T19:23:43
+2026-11-13 19:23:46,441 INFO   D2_mig.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:23:47,051 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:52,797 INFO   D3_none.obx -> PASS | all checks passed
+2026-11-13 19:23:52,997 INFO TEST direct_pcon_decision_no_detected: PASS 
+2026-11-13 19:23:52,997 INFO === TEST direct_pcon_decision_yes_detected ===
+2026-11-13 19:23:54,312 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:23:57,485 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:23:57,509 INFO decision popup opened (pid 44972); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:24:00,093 WARNING migration dialog answered directly in pCon: yes - stored as the batch decision (no further popup)
+2026-11-13 19:24:00,093 WARNING user decision: yes ({'decision': 'yes', 'direct_choice': 'yes', 'probe_clicks': [{'text': 'Yes', 'aria': None}], 'waited_s': 2.6, 'note': 'the pCon dialog disappeared while waiting (answered directly in the pCon window)', 'popup_shown': True, 'clicked_by_script': False, 'source': "answered directly in the pCon window (click detected on the dialog's Yes button)"})
+2026-11-13 19:24:05,939 INFO   D1_direct_yes.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:24:06,512 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:09,661 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:24:09,677 WARNING migration dialog for D2_mig.obx: applying the batch decision 'yes' automatically - NO popup
+2026-11-13 19:24:09,677 WARNING user decision: yes ({'decision': 'yes', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'D1_direct_yes.obx'})
+2026-11-13 19:24:09,702 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:24:09
+2026-11-13 19:24:17,026 INFO   D2_mig.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:24:17,211 INFO TEST direct_pcon_decision_yes_detected: PASS 
+2026-11-13 19:24:17,212 INFO === TEST direct_pcon_decision_undetermined_stops_batch ===
+2026-11-13 19:24:18,342 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:21,488 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:24:21,510 INFO decision popup opened (pid 37960); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:24:23,575 WARNING user decision: undetermined ({'decision': 'undetermined', 'direct_choice': None, 'probe_clicks': [], 'waited_s': 2.1, 'note': 'the pCon dialog disappeared while waiting (answered directly in the pCon window)', 'popup_shown': True, 'source': 'answered directly in pCon but the choice could not be determined reliably'})
+2026-11-13 19:24:23,672 INFO   U1_vanish.obx -> NOT VERIFIED | Update was clicked but the final result was not captured: no decision made; the pCon dialog was left untouched; update monitor ended with st
+2026-11-13 19:24:23,841 INFO TEST direct_pcon_decision_undetermined_stops_batch: PASS 
+2026-11-13 19:24:23,842 INFO === TEST cancellation_stops_batch_without_clicking ===
+2026-11-13 19:24:25,010 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:30,777 INFO   C1_none.obx -> PASS | all checks passed
+2026-11-13 19:24:31,381 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:34,528 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:24:34,552 INFO decision popup opened (pid 7636); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:24:36,618 WARNING user decision: cancelled ({'nonce': '5c95da2ab76740d78344340ced0a4e5a', 'decision': 'cancelled', 'decided_at': '2026-11-13T19:24:36', 'method': 'self-test-window-close', 'waited_s': 2.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:24:36,676 INFO   C2_mig.obx -> NOT VERIFIED | Update was clicked but the final result was not captured: no decision made; the pCon dialog was left untouched; update monitor ended with st
+2026-11-13 19:24:36,864 INFO TEST cancellation_stops_batch_without_clicking: PASS 
+2026-11-13 19:24:36,864 INFO === TEST files_without_migration ===
+2026-11-13 19:24:38,072 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:43,833 INFO   N1.obx -> PASS | all checks passed
+2026-11-13 19:24:44,405 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:50,135 INFO   N2.obx -> PASS | all checks passed
+2026-11-13 19:24:50,711 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:24:56,487 INFO   N3.obx -> PASS | all checks passed
+2026-11-13 19:24:56,674 INFO TEST files_without_migration: PASS 
+2026-11-13 19:24:56,674 INFO === TEST new_batch_resets_decision ===
+2026-11-13 19:24:57,851 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:00,995 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:25:01,021 INFO decision popup opened (pid 37464); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:25:03,086 WARNING user decision: yes ({'nonce': 'df720279302248cdb342978808f4eb67', 'decision': 'yes', 'decided_at': '2026-11-13T19:25:02', 'method': 'self-test-click', 'waited_s': 2.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:25:03,106 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:25:03
+2026-11-13 19:25:09,417 INFO   A1.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:25:10,040 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:13,189 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:25:13,202 WARNING migration dialog for A2.obx: applying the batch decision 'yes' automatically - NO popup
+2026-11-13 19:25:13,203 WARNING user decision: yes ({'decision': 'yes', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'A1.obx'})
+2026-11-13 19:25:13,230 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:25:13
+2026-11-13 19:25:19,540 INFO   A2.obx -> PASS | all checks passed (migration was authorized by the user: configuration deviations may have occurred)
+2026-11-13 19:25:20,970 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:24,115 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:25:24,140 INFO decision popup opened (pid 48944); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:25:26,202 WARNING user decision: no ({'nonce': '931d32cb0714498d82febae95a57cbf9', 'decision': 'no', 'decided_at': '2026-11-13T19:25:25', 'method': 'self-test-click', 'waited_s': 2.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:25:26,223 WARNING clicked No on the pCon migration dialog (once) at 2026-11-13T19:25:26
+2026-11-13 19:25:29,468 INFO   B1.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:25:30,054 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:33,201 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:25:33,214 WARNING migration dialog for B2.obx: applying the batch decision 'no' automatically - NO popup
+2026-11-13 19:25:33,215 WARNING user decision: no ({'decision': 'no', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'B1.obx'})
+2026-11-13 19:25:33,245 WARNING clicked No on the pCon migration dialog (once) at 2026-11-13T19:25:33
+2026-11-13 19:25:36,484 INFO   B2.obx -> PARTIAL | PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)
+2026-11-13 19:25:36,652 INFO TEST new_batch_resets_decision: PASS 
+2026-11-13 19:25:36,652 INFO === TEST unexpected_migration_dialogs ===
+2026-11-13 19:25:37,944 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:41,076 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\xa0\nDo you want to migrate the articles now?\nYesNo'
+2026-11-13 19:25:41,111 INFO decision popup opened (pid 16288); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:25:43,182 WARNING user decision: yes ({'nonce': '1da2f3096b494ec5abd60ea36debbe5d', 'decision': 'yes', 'decided_at': '2026-11-13T19:25:42', 'method': 'self-test-click', 'waited_s': 2.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:25:43,202 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:25:43
+2026-11-13 19:25:44,841 INFO   X1_second_migration.obx -> NOT VERIFIED | Update was clicked but the final result was not captured: a second migration dialog appeared after the decision; not answered automatically;
+2026-11-13 19:25:45,467 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:48,592 INFO   X2_odd_buttons.obx -> NOT VERIFIED | Update was clicked but the final result was not captured: a migration dialog without exactly one Yes and one No button is on screen; left un
+2026-11-13 19:25:49,169 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:51,332 INFO   X3_autosave.obx -> NOT VERIFIED | Update was clicked but the final result was not captured: an unrecognised dialog is on screen; left untouched; update monitor ended with sta
+2026-11-13 19:25:51,957 INFO +0s [('other', 'Update articles \xa0'), ('other', 'Update articles \xa0')]
+2026-11-13 19:25:57,719 INFO   X4_none.obx -> PASS | all checks passed
+2026-11-13 19:25:57,876 INFO TEST unexpected_migration_dialogs: PASS 
+2026-11-13 19:25:57,876 INFO === TEST compute_status_rules ===
+2026-11-13 19:25:57,876 INFO TEST compute_status_rules: PASS 
+2026-11-13 19:25:57,899 INFO ALL PASSED: True
+ALL PASSED: True

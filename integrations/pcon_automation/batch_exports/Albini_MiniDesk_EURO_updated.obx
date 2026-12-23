@@ -1,0 +1,563 @@
+<?xml version='1.0'?>
+<cutBuffer>
+  <state sessionId='7549ec23-bb9b-4393-9ddb-f7817af20243'/>
+  <versionInfo vendorKey='EasternGraphics' appKey='EAI-Server' appVersion='4.20.1' bskXmlVersion='1.8.11'/>
+  <items>
+    <bskArticle basketId='5ddd0976-7392-4ed5-a441-366366d81f24' itemType='BasketArticle' updateState='UpToDate'>
+      <manufacturer id='KNO'>
+	<name>Knoll International Spa</name>
+	<name lang='de'>Knoll International Spa</name>
+	<name lang='en'>Knoll International Spa</name>
+	<name lang='fr'>Knoll International Spa</name>
+	<name lang='it'>Knoll International Spa</name>
+      </manufacturer>
+      <series id='AL'>
+	<name>Albini</name>
+	<name lang='de'>Albini</name>
+	<name lang='en'>Albini</name>
+	<name lang='fr'>Albini</name>
+	<name lang='it'>Albini</name>
+      </series>
+      <artNr type='base'>80DR</artNr>
+      <artNr type='final' default='1'>80DR E</artNr>
+      <artNr type='varcode'>80DR E@blackoak Sx</artNr>
+      <artNr type='ofmlvarcode'>Drawer.DrawerFinish=blackoak;Drawer.iSide=Sx</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Schreibtisch mit 2 Schubladen</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Aufpreis für Farbe</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Farbe der Schublade: Schwarze Eiche
+Position der Schublade: Links</text>
+	<text lang='en'>Drawer Finish: Black Oak
+Drawer Position: Left</text>
+	<text lang='fr'>Finition du Tiroir: Chêne noir
+Emplacement du Tiroir: Gauche</text>
+	<text lang='it'>Finitura Cassetto: Quercia nera
+Posizione Cassetto: Sinistra</text>
+      </description>
+      <features>
+	<feature name='DrawerFinish' value='blackoak' flags='1' id='feature.0'>
+	  <nameText lang='de'>Farbe der Schublade</nameText>
+	  <nameText lang='en'>Drawer Finish</nameText>
+	  <nameText lang='fr'>Finition du Tiroir</nameText>
+	  <nameText lang='it'>Finitura Cassetto</nameText>
+	  <valueText lang='de'>Schwarze Eiche</valueText>
+	  <valueText lang='en'>Black Oak</valueText>
+	  <valueText lang='fr'>Chêne noir</valueText>
+	  <valueText lang='it'>Quercia nera</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Farbe der Schublade</descrField0>
+	      <descrField1>Schwarze Eiche</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Drawer Finish</descrField0>
+	      <descrField1>Black Oak</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Finition du Tiroir</descrField0>
+	      <descrField1>Chêne noir</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Finitura Cassetto</descrField0>
+	      <descrField1>Quercia nera</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iSide' value='Sx' flags='1' id='feature.1'>
+	  <nameText lang='de'>Position der Schublade</nameText>
+	  <nameText lang='en'>Drawer Position</nameText>
+	  <nameText lang='fr'>Emplacement du Tiroir</nameText>
+	  <nameText lang='it'>Posizione Cassetto</nameText>
+	  <valueText lang='de'>Links</valueText>
+	  <valueText lang='en'>Left</valueText>
+	  <valueText lang='fr'>Gauche</valueText>
+	  <valueText lang='it'>Sinistra</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Position der Schublade</descrField0>
+	      <descrField1>Links</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Drawer Position</descrField0>
+	      <descrField1>Left</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Emplacement du Tiroir</descrField0>
+	      <descrField1>Gauche</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Posizione Cassetto</descrField0>
+	      <descrField1>Sinistra</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iDrawerFinish' value='E' flags='0' id='feature.2'>
+	  <nameText lang='de'>iDrawerFinish</nameText>
+	  <nameText lang='en'>iDrawerFinish</nameText>
+	  <nameText lang='fr'>iDrawerFinish</nameText>
+	  <nameText lang='it'>iDrawerFinish</nameText>
+	  <valueText lang='de'>E</valueText>
+	  <valueText lang='en'>E</valueText>
+	  <valueText lang='fr'>E</valueText>
+	  <valueText lang='it'>E</valueText>
+	</feature>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='3133.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='3133.0'/>
+      <itemPrice type='sale' currency='EUR' value='3133.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1051.0'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='33.22693903606766677306096393233323'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='33.22693903606766677306096393233323'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='33.54612192786466645387807213533355'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='AL' progId='@kno_albini' region='ALLEURO' salesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <propVarCode>DrawerFinish=@blackoak;iSide=@Sx</propVarCode>
+      <geometryChecksum value='xQZ0qFVT1vQcaFKIfNBgeg'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.0.5' artNr='80DR' varCode='80DR E@blackoak Dx'/>
+      <appData><application key='fandc/xcad'><Entity handles='15D3'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='058d5ad4-d015-4fe5-881a-b78c9d1e39ba' itemType='BasketArticle' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='AL'/>
+      <artNr type='base'>80DR</artNr>
+      <artNr type='final' default='1'>80DR L2</artNr>
+      <artNr type='varcode'>80DR L2@white Dx</artNr>
+      <artNr type='ofmlvarcode'>Drawer.DrawerFinish=white;Drawer.iSide=Dx</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Schreibtisch mit 2 Schubladen</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Aufpreis für Farbe</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Farbe der Schublade: Weiß
+Position der Schublade: Rechts</text>
+	<text lang='en'>Drawer Finish: White
+Drawer Position: Right</text>
+	<text lang='fr'>Finition du Tiroir: Blanc
+Emplacement du Tiroir: Droit</text>
+	<text lang='it'>Finitura Cassetto: Bianco
+Posizione Cassetto: Destra</text>
+      </description>
+      <features>
+	<feature name='DrawerFinish' value='white' flags='1' id='feature.3' nameText='feature.0'>
+	  <valueText lang='de'>Weiß</valueText>
+	  <valueText lang='en'>White</valueText>
+	  <valueText lang='fr'>Blanc</valueText>
+	  <valueText lang='it'>Bianco</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Farbe der Schublade</descrField0>
+	      <descrField1>Weiß</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Drawer Finish</descrField0>
+	      <descrField1>White</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Finition du Tiroir</descrField0>
+	      <descrField1>Blanc</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Finitura Cassetto</descrField0>
+	      <descrField1>Bianco</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iSide' value='Dx' flags='1' id='feature.4' nameText='feature.1'>
+	  <valueText lang='de'>Rechts</valueText>
+	  <valueText lang='en'>Right</valueText>
+	  <valueText lang='fr'>Droit</valueText>
+	  <valueText lang='it'>Destra</valueText>
+	  <descrText lang='de'>
+	    <descrLine>
+	      <descrField0>Position der Schublade</descrField0>
+	      <descrField1>Rechts</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='en'>
+	    <descrLine>
+	      <descrField0>Drawer Position</descrField0>
+	      <descrField1>Right</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='fr'>
+	    <descrLine>
+	      <descrField0>Emplacement du Tiroir</descrField0>
+	      <descrField1>Droit</descrField1>
+	    </descrLine>
+	  </descrText>
+	  <descrText lang='it'>
+	    <descrLine>
+	      <descrField0>Posizione Cassetto</descrField0>
+	      <descrField1>Destra</descrField1>
+	    </descrLine>
+	  </descrText>
+	</feature>
+	<feature name='iDrawerFinish' value='L2' flags='0' id='feature.5' nameText='feature.2'>
+	  <valueText lang='de'>L2</valueText>
+	  <valueText lang='en'>L2</valueText>
+	  <valueText lang='fr'>L2</valueText>
+	  <valueText lang='it'>L2</valueText>
+	</feature>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='3196.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='3196.0'/>
+      <itemPrice type='sale' currency='EUR' value='3196.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1051.0'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='63.0'>
+	  <name lang='de'>Aufpreis Oberfläche</name>
+	  <name lang='en'>Surcharge finish</name>
+	  <name lang='fr'>Finition avec supplément</name>
+	  <name lang='it'>Finitura con supplemento</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='32.57196495619524405506883604505632'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='32.57196495619524405506883604505632'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='32.88485607008760951188986232790989'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='1.971214017521902377972465581977472'>
+	  <name lang='de'>Aufpreis Oberfläche</name>
+	  <name lang='en'>Surcharge finish</name>
+	  <name lang='fr'>Finition avec supplément</name>
+	  <name lang='it'>Finitura con supplemento</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='AL' progId='@kno_albini' region='ALLEURO' salesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <propVarCode>DrawerFinish=@white;iSide=@Dx</propVarCode>
+      <geometryChecksum value='2LxclGjSyUMsNXZd7X/mYg'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.0.5' artNr='80DR' varCode='80DR E@blackoak Dx'/>
+      <appData><application key='fandc/xcad'><Entity handles='15F0'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='c2e83592-2ea0-41b1-b366-7f14008191f5' itemType='BasketArticle' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='AL'/>
+      <artNr type='base'>80DR</artNr>
+      <artNr type='final' default='1'>80DR L2</artNr>
+      <artNr type='varcode'>80DR L2@white Sx</artNr>
+      <artNr type='ofmlvarcode'>Drawer.DrawerFinish=white;Drawer.iSide=Sx</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Schreibtisch mit 2 Schubladen</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Aufpreis für Farbe</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Farbe der Schublade: Weiß
+Position der Schublade: Links</text>
+	<text lang='en'>Drawer Finish: White
+Drawer Position: Left</text>
+	<text lang='fr'>Finition du Tiroir: Blanc
+Emplacement du Tiroir: Gauche</text>
+	<text lang='it'>Finitura Cassetto: Bianco
+Posizione Cassetto: Sinistra</text>
+      </description>
+      <features>
+	<feature name='DrawerFinish' value='white' flags='1' nameText='feature.0' valueText='feature.3' descrText='feature.3'/>
+	<feature name='iSide' value='Sx' flags='1' nameText='feature.1' valueText='feature.1' descrText='feature.1'/>
+	<feature name='iDrawerFinish' value='L2' flags='0' nameText='feature.2' valueText='feature.5'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='3196.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='3196.0'/>
+      <itemPrice type='sale' currency='EUR' value='3196.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1051.0'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='63.0'>
+	  <name lang='de'>Aufpreis Oberfläche</name>
+	  <name lang='en'>Surcharge finish</name>
+	  <name lang='fr'>Finition avec supplément</name>
+	  <name lang='it'>Finitura con supplemento</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='32.57196495619524405506883604505632'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='32.57196495619524405506883604505632'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='32.88485607008760951188986232790989'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='1.971214017521902377972465581977472'>
+	  <name lang='de'>Aufpreis Oberfläche</name>
+	  <name lang='en'>Surcharge finish</name>
+	  <name lang='fr'>Finition avec supplément</name>
+	  <name lang='it'>Finitura con supplemento</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='AL' progId='@kno_albini' region='ALLEURO' salesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <propVarCode>DrawerFinish=@white;iSide=@Sx</propVarCode>
+      <geometryChecksum value='ejD/Sz9gRPcNsIiuWJeSRw'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.0.5' artNr='80DR' varCode='80DR E@blackoak Dx'/>
+      <appData><application key='fandc/xcad'><Entity handles='160D'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+    <bskArticle basketId='91044c91-a907-4748-b025-54601e76dc31' itemType='BasketArticle' updateState='UpToDate'>
+      <manufacturer id='KNO'/>
+      <series id='AL'/>
+      <artNr type='base'>80DR</artNr>
+      <artNr type='final' default='1'>80DR E</artNr>
+      <artNr type='varcode'>80DR E@blackoak Dx</artNr>
+      <artNr type='ofmlvarcode'>Drawer.DrawerFinish=blackoak;Drawer.iSide=Dx</artNr>
+      <description type='short' default='0'>
+	<text lang='de'>Schreibtisch mit 2 Schubladen</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='long' default='1'>
+	<text lang='de'>Aufpreis für Farbe</text>
+	<text lang='en'>Mini-desk with 'floating' two-drawer module</text>
+	<text lang='fr'>Mini bureau, avec caisson suspendu, 2 tiroirs</text>
+	<text lang='it'>Scrittoio con cassettiera</text>
+      </description>
+      <description type='features' default='0'>
+	<text lang='de'>Farbe der Schublade: Schwarze Eiche
+Position der Schublade: Rechts</text>
+	<text lang='en'>Drawer Finish: Black Oak
+Drawer Position: Right</text>
+	<text lang='fr'>Finition du Tiroir: Chêne noir
+Emplacement du Tiroir: Droit</text>
+	<text lang='it'>Finitura Cassetto: Quercia nera
+Posizione Cassetto: Destra</text>
+      </description>
+      <features>
+	<feature name='DrawerFinish' value='blackoak' flags='1' nameText='feature.0' valueText='feature.0' descrText='feature.0'/>
+	<feature name='iSide' value='Dx' flags='1' nameText='feature.1' valueText='feature.4' descrText='feature.4'/>
+	<feature name='iDrawerFinish' value='E' flags='0' nameText='feature.2' valueText='feature.2'/>
+      </features>
+      <itemPrice type='purchase' currency='EUR' value='3133.0'/>
+      <itemPrice type='sale' pd='1' currency='EUR' value='3133.0'/>
+      <itemPrice type='sale' currency='EUR' value='3133.0'/>
+      <itemPriceComponents type='purchase'/>
+      <itemPriceComponents type='sale'>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1041.0'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='EUR' value='1051.0'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+      </itemPriceComponents>
+      <priceComponents>
+	<priceComponent currency='%' value='33.22693903606766677306096393233323'>
+	  <name lang='de'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDBASE80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDBASE80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='33.22693903606766677306096393233323'>
+	  <name lang='de'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='en'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='fr'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	  <name lang='it'>ALDTOP80DR  (KS-ALD-TOP)</name>
+	</priceComponent>
+	<priceComponent currency='%' value='33.54612192786466645387807213533355'>
+	  <name lang='de'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='en'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='fr'>ALDCASS80DR  (KS-ALD-USO)</name>
+	  <name lang='it'>ALDCASS80DR  (KS-ALD-USO)</name>
+	</priceComponent>
+      </priceComponents>
+      <taxInfos/>
+      <pdInfo pdbType='ocd' pkgName='::ofml::oi' manufacturerId='KNO' seriesId='AL' progId='@kno_albini' region='ALLEURO' salesOnly='false'>
+	<ocd orderUnit='C62'/>
+      </pdInfo>
+      <packInfos/>
+      <priceDate value='2026-11-12'/>
+      <artCalc/>
+      <propVarCode>DrawerFinish=@blackoak;iSide=@Dx</propVarCode>
+      <geometryChecksum value='Mfw2PqjqbiuZ5m+RK/g6FA'/>
+      <gldfInfo available='false'/>
+      <catalogInfo id='@kno_studio' version='1.0.5' artNr='80DR' varCode='80DR E@blackoak Dx'/>
+      <appData><application key='fandc/xcad'><Entity handles='EA'/></application></appData>
+      <fields>
+	<field id='c962203c-7e83-4a2f-8060-acaa4a06c921'></field>
+      </fields>
+    </bskArticle>
+  </items>
+  <docCalculationChanges ppName='STDB2B_WBK'>
+    <itemCalculationChanges id='91044c91-a907-4748-b025-54601e76dc31'/>
+    <itemCalculationChanges id='c2e83592-2ea0-41b1-b366-7f14008191f5'/>
+    <itemCalculationChanges id='058d5ad4-d015-4fe5-881a-b78c9d1e39ba'/>
+    <itemCalculationChanges id='5ddd0976-7392-4ed5-a441-366366d81f24'/>
+  </docCalculationChanges>
+</cutBuffer>

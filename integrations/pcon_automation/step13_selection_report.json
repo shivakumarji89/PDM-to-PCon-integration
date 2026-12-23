@@ -1,0 +1,82 @@
+{
+  "captured": "2026-11-13T16:49:23",
+  "expected": 216,
+  "import_seconds": 16.4,
+  "quote_totals": "Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00",
+  "active_element": "BODY.body-196 ms-Fabric--isFocusHidden",
+  "selection_text_hints": [],
+  "grid_steps": 49,
+  "outline_steps": 27,
+  "grid_signal_tally": [
+    {
+      "count": 216,
+      "tag": "DIV",
+      "role": null,
+      "cls": "main-502 SelectedItem",
+      "ariaSelected": null,
+      "ariaChecked": null,
+      "bg": "rgba(208, 231, 248, 0.5)",
+      "borderLeft": "0px rgb(51, 51, 51)"
+    },
+    {
+      "count": 216,
+      "tag": "DIV",
+      "role": "listitem",
+      "cls": "ms-List-cell",
+      "ariaSelected": null,
+      "ariaChecked": null,
+      "bg": "rgba(0, 0, 0, 0)",
+      "borderLeft": "0px rgb(51, 51, 51)"
+    },
+    {
+      "count": 216,
+      "tag": "DIV",
+      "role": null,
+      "cls": "wbk-listItem-itemNumber itemNumber-503 textNoWrap-509",
+      "ariaSelected": null,
+      "ariaChecked": null,
+      "bg": "rgba(0, 0, 0, 0)",
+      "borderLeft": "0px rgb(51, 51, 51)"
+    },
+    {
+      "count": 216,
+      "tag": "DIV",
+      "role": null,
+      "cls": "itemNumberColumn-496",
+      "ariaSelected": null,
+      "ariaChecked": null,
+      "bg": "rgba(0, 0, 0, 0)",
+      "borderLeft": "0px rgb(51, 51, 51)"
+    },
+    {
+      "count": 4,
+      "tag": "DIV",
+      "role": null,
+      "cls": "wbk-listItem-priceBlock priceBlock-416",
+      "ariaSelected": null,
+      "ariaChecked": null,
+      "bg": "rgba(0, 0, 0, 0)",
+      "borderLeft": "0px rgb(51, 51, 51)"
+    }
+  ],
+  "outline_signal_tally": [
+    {
+      "count": 216,
+      "tag": "SPAN",
+      "role": null,
+      "cls": "itemLabel-547",
+      "ariaSelected": null,
+      "ariaChecked": null,
+      "bg": "rgba(0, 0, 0, 0)",
+      "borderLeft": "0px rgb(51, 51, 51)"
+    }
+  ],
+  "grid_rows_seen": 216,
+  "outline_rows_seen": 216,
+  "rows_with_aria_selected_true": 0,
+  "properties_tab_text": "󰍜pCon.basket CE\nUnnamed\n󰀓\nHeader Data\nArticle List\nCalculation\nReport\n󰠘\n󰤃\n󰩺\n󰆐\n󰆏\n󰆒\n󰇙\n󰅀\n󰤃\n󰭣\nB2B Catalog\n󰘎\n󱂫\n󰘥\n1 Standard Storage Open\n󰘥\n2 Standard Storage Open\n󰘥\n3 Standard Storage Open\n󰘥\n4 Standard Storage Open\n󰘥\n5 Standard Storage Open\n󰘥\n6 Standard Storage Open\n󰘥\n7 Standard Storage Open\n󰘥\n8 Standard Storage Open\n󰘥\n9 Standard Storage Open\n󰘥\n10 Standard Storage Open\n󰘥\n11 Standard Storage Open\n󰘥\n12 Standard Storage Open\n󰘥\n13 Standard Storage Open\n󰘥\n14 Standard Storage Open\n󰘥\n15 Standard Storage Open\n󰘥\n16 Standard Storage Open\n󰘥\n17 Standard Storage Open\n󰘥\n18 Standard Storage Open\n󰘥\n19 Standard Storage Open\n󰘥\n20 Standard Storage Open\n󰘥\n21 Standard Storage Open\n󰘥\n22 Standard Storage Open\n󰘥\n23 Standard Storage Open\n󰘥\n24 Standard Storage Open\n󰘥\n25 Standard Storage Open\n󰘥\n26 Standard Storage Open\n󰘥\n27 Standard Storage Open\n󰘥\n28 Standard Storage Open\n󰘥\n29 Standard Storage Open\n󰘥\n30 Standard Storage Open\n󰘥\n31 Standard Storage Open\n󰘥\n32 Standard Storage Open\n󰘥\n33 Standard Storage Open\n󰘥\n34 Standard Storage Open\n󰘥\n35 Standard Storage Open\n󰘥\n36 Standard Storage Open\n󰘥\n37 Standard Storage Open\n󰘥\n38 Standard Storage Open\n󰘥\n39 Standard Storage Open\n󰘥\n40 Standard Storage Open\n󰘥\n41 Standard Storage Open\n󰘥\n42 Standard Storage Open\n󰘥\n43 Standard Storage Open\n󰘥\n44 Standard Storage Open\n󰘥\n45 Standard Storage Open\n󰘥\n46 Standard Storage Open\n󰘥\n47 Standard Storage Open\n󰘥\n48 Standard Storage Open\n󰘥\n49 Standard Storage Open\n󰘥\n50 Standard Storage Open\n󰘥\n51 Standard Storage Open\n󰘥\n52 Standard Storage Open",
+  "update_matches": 1,
+  "update_enabled": true,
+  "update_aria_disabled": "false",
+  "done": true
+}

@@ -1,0 +1,92 @@
+{
+  "filename": "B2.obx",
+  "relative_folder": "sub",
+  "relative_path": "sub\\B2.obx",
+  "source_bytes": 1001,
+  "source_article_count": 882,
+  "update_date": "11/12/2026",
+  "update_clicked": true,
+  "status": "PARTIAL",
+  "warnings": [
+    {
+      "popup_line": "(simulated) 168 articles require migration and were not updated."
+    }
+  ],
+  "errors": [],
+  "SIMULATED": true,
+  "imported_rows": 882,
+  "article_numbers_match_in_order": true,
+  "selected_count": 882,
+  "checkboxes_verified_unchecked": true,
+  "update_clicked_at": "2026-11-13T19:25:30",
+  "update_monitor_status": "completed",
+  "stages": {},
+  "update_seconds": 5.8,
+  "popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 714\n \n(simulated) 168 articles require migration and were not updated.\nClose",
+  "popup_captured": true,
+  "popup_counts": {
+    "Articles updated": 714
+  },
+  "articles_updated_reported": 714,
+  "popup_closed": true,
+  "close_button_matches": 1,
+  "articles_requiring_migration": 168,
+  "migration": {
+    "dialog_seen": true,
+    "required": true,
+    "decision": "no",
+    "decision_raw": "no",
+    "decision_source": "global batch policy (decided earlier by the user)",
+    "popup_shown_for_this_file": false,
+    "clicked_by_script": "No",
+    "answered_directly_in_pcon": false,
+    "migration_authorized": false,
+    "configuration_deviations_possible": false,
+    "articles_requiring_migration_reported": 168,
+    "count_source": "final Update status popup",
+    "batch_id": "reset_batch_2",
+    "batch_decision_at_this_time": "no"
+  },
+  "export_succeeded": true,
+  "exported_article_count": 882,
+  "export_verification": {
+    "valid_xml": true,
+    "non_empty": true,
+    "export_article_count": 882,
+    "article_numbers_match_in_order": true,
+    "field_differences_count_of_articles": {
+      "short_description": 0,
+      "long_description": 0,
+      "manufacturer_id": 0,
+      "series_id": 0
+    },
+    "articles_with_price_date_equal_update_date": 714
+  },
+  "mock_received": [
+    "MOCK received NO click"
+  ],
+  "session_closed_without_saving": true,
+  "checks": {
+    "import_count_and_numbers": true,
+    "all_selected": true,
+    "checkboxes_unchecked_verified": true,
+    "update_clicked_once": true,
+    "popup_captured_and_closed": true,
+    "export_valid": true,
+    "export_count_and_numbers": true,
+    "export_descriptions_mfr_series_match": true,
+    "export_price_date_matches_reported_updates": true,
+    "cleanup": true,
+    "popup_updated_equals_selected": false,
+    "export_price_date_all_updated": false
+  },
+  "partial": {
+    "articles_updated": 714,
+    "articles_in_file": 882,
+    "articles_not_updated": 168,
+    "articles_requiring_migration": 168,
+    "migration_decision": "no"
+  },
+  "status_reason": "PARTIAL: 714 of 882 articles updated, 168 reported as requiring migration; migration skipped by the batch decision (No)",
+  "popup_ui_file": false
+}

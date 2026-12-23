@@ -1,0 +1,50 @@
+2026-11-13 17:36:37,341 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 17:36:55,881 INFO close buttons: 0; dialogs: []
+2026-11-13 17:36:59,594 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 17:37:11,775 INFO import settled in 12.3s
+2026-11-13 17:37:11,832 INFO screenshot C:\pcon_automation\screenshots\173711_s14_after_import.png
+2026-11-13 17:37:35,147 INFO IMPORTED harvest: 216 rows (49 steps), selected_item=216
+2026-11-13 17:37:35,154 INFO imported rows=216 (expected 216), auto-selected=216
+2026-11-13 17:37:35,180 INFO article-number mismatches vs source: 0
+2026-11-13 17:38:00,781 INFO AFTER-ROW-CLICK harvest: 216 rows (49 steps), selected_item=1
+2026-11-13 17:38:00,781 INFO rows carrying SelectedItem after clicking row 1: [1]
+2026-11-13 17:38:00,841 INFO screenshot C:\pcon_automation\screenshots\173800_s16_one_selected.png
+2026-11-13 17:38:05,993 INFO calendar day candidates for 11/12/2026: 1 ['12, November, 2026']
+2026-11-13 17:38:08,131 INFO OPTIONS verify ok=True: {'dom': [{'checked': False, 'label': 'Update quote default price date'}, {'checked': False, 'label': 'Reset quote tax rates'}, {'checked': False, 'label': 'Reset quote exchange rates'}], 'visual_min_inner_brightness': [255.0, 255.0, 255.0], 'date_text': '11/12/2026', 'date_radio_checked': True, 'calendar_still_open': False}
+2026-11-13 17:38:08,194 INFO screenshot C:\pcon_automation\screenshots\173808_s16_options_verified.png
+2026-11-13 17:38:08,378 INFO screenshot C:\pcon_automation\screenshots\173808_s16_options_pre_click.png
+2026-11-13 17:38:08,411 INFO CLICKED Update in options dialog (once) at 2026-11-13T17:38:08
+2026-11-13 17:38:08,421 INFO [+0s] dialogs=[('other', 'Update articles')] stages={}
+2026-11-13 17:38:09,495 INFO screenshot C:\pcon_automation\screenshots\173809_s16_stage_updating.png
+2026-11-13 17:38:11,593 INFO screenshot C:\pcon_automation\screenshots\173811_s16_final_status_popup.png
+2026-11-13 17:38:11,594 INFO FINAL POPUP captured: 'Update status\n\U000f0156\n\U000f05e1\nArticles updated: 1\nClose' counts={'Articles updated': 1} updated=1
+2026-11-13 17:38:11,626 INFO closing browser session (quote not saved)
+Traceback (most recent call last):
+  File "C:\pcon_automation\step16_headless_update.py", line 470, in <module>
+    fdlg.get_by_role("button", name="Close", exact=True).click()
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 11045, in click
+    self._sync(
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\locator.py", line 222, in click
+    return await self._frame.click(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\frame.py", line 587, in click
+    return await self._channel.click(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.Error: Locator.click: Error: strict mode violation: locator(".ms-Dialog").filter(has_text="Update status").filter(has=get_by_role("button", name="Close", exact=True)).first.get_by_role("button", name="Close", exact=True) resolved to 2 elements:
+    1) <button type="button" aria-label="Close" data-is-focusable="true" class="ms-Button ms-Button--icon ms-Dialog-button ms-Dialog-button--close root-357">…</button> aka get_by_label("Close")
+    2) <button type="button" data-is-focusable="true" class="ms-Button ms-Button--default root-494">…</button> aka locator("button").filter(has_text="Close")
+
+Call log:
+  - waiting for locator(".ms-Dialog").filter(has_text="Update status").filter(has=get_by_role("button", name="Close", exact=True)).first.get_by_role("button", name="Close", exact=True)
+

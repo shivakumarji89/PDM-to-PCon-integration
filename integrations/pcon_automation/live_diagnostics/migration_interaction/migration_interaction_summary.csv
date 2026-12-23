@@ -1,0 +1,6 @@
+﻿test,SIMULATED,status,migration_dialog_seen,user_decision,clicked_button,migration_authorized,articles_updated,articles_requiring_migration,migration_count_source,final_status,final_popup_closed,warnings,errors,failed_checks
+migration_yes,True,PASS,True,yes,Yes,True,882,168,final Update status popup,completed,True,"[""(simulated) migration performed: 168 articles migrated.""]",[],
+migration_no,True,PASS,True,no,No,False,714,168,final Update status popup,completed,True,"[""(simulated) 168 articles require migration and were not updated.""]",[],
+no_migration_dialog,True,PASS,False,,,,882,,not reported by pCon,completed,True,[],[],
+popup_closed_cancel,True,PASS,True,cancelled,,,,,,stopped_cancelled,,[],"[""no decision made; the pCon dialog was left untouched""]",
+resolved_in_pcon_window,True,PASS,True,resolved_in_pcon,,,714,168,final Update status popup,completed,True,"[""(simulated) 168 articles require migration and were not updated.""]",[],

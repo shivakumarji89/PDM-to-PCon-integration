@@ -1,0 +1,23 @@
+2026-11-13 16:41:48,648 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 16:42:08,441 INFO screenshot C:\pcon_automation\screenshots\164208_s12_new_quote.png
+2026-11-13 16:42:08,451 INFO close buttons: 0; dialogs: []
+2026-11-13 16:42:12,196 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 16:42:23,421 INFO import settled in 11.3s
+2026-11-13 16:42:23,501 INFO screenshot C:\pcon_automation\screenshots\164223_s12_after_import.png
+2026-11-13 16:42:23,506 INFO Article Selector buttons: 1
+2026-11-13 16:42:26,148 INFO screenshot C:\pcon_automation\screenshots\164226_s12_selector_dialog.png
+2026-11-13 16:42:26,165 INFO dialogs after opening selector: [('.ms-Dialog', 'Article Selector\nFolder\n\U000f0140\nManufacturer\n\U000f0140\nSeries\n\U000f0140\nArticle Number\n\U000f01d9\nArticle Text\n\U000f01d9\nSelect\nAdd\nRemove\nClose')]
+2026-11-13 16:42:26,170 INFO dialog text: 'Article Selector\nFolder\n\U000f0140\nManufacturer\n\U000f0140\nSeries\n\U000f0140\nArticle Number\n\U000f01d9\nArticle Text\n\U000f01d9\nSelect\nAdd\nRemove\nClose'
+2026-11-13 16:42:26,220 INFO field: tag=DIV type=None placeholder=None aria=None value=None
+2026-11-13 16:42:26,247 INFO field: tag=DIV type=None placeholder=None aria=None value=None
+2026-11-13 16:42:26,279 INFO field: tag=DIV type=None placeholder=None aria=None value=None
+2026-11-13 16:42:26,312 INFO field: tag=INPUT type=text placeholder=None aria=None value=''
+2026-11-13 16:42:26,341 INFO field: tag=INPUT type=text placeholder=None aria=None value=''
+2026-11-13 16:42:26,353 INFO dialog button: text='\U000f01d9' disabled=False aria-disabled=None
+2026-11-13 16:42:26,363 INFO dialog button: text='\U000f01d9' disabled=False aria-disabled=None
+2026-11-13 16:42:26,373 INFO dialog button: text='Select' disabled=True aria-disabled='true'
+2026-11-13 16:42:26,382 INFO dialog button: text='Add' disabled=True aria-disabled='true'
+2026-11-13 16:42:26,391 INFO dialog button: text='Remove' disabled=True aria-disabled='true'
+2026-11-13 16:42:26,400 INFO dialog button: text='Close' disabled=False aria-disabled=None
+2026-11-13 16:42:26,406 INFO Select button matches: 1
+2026-11-13 16:42:26,413 ERROR STOP: Select button not unique/enabled - dialog captured for review

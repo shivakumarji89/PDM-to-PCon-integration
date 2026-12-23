@@ -1,0 +1,51 @@
+{
+  "test": "no_migration_dialog",
+  "SIMULATED": true,
+  "mock_scenario": "none",
+  "started": "2026-11-13T19:26:23",
+  "expect": {
+    "decision": null,
+    "button": null
+  },
+  "result": {
+    "monitor_started": "2026-11-13T19:26:24",
+    "migration_dialog_seen": false,
+    "decision": null,
+    "clicked_button": null,
+    "stages": {
+      "Updating articles": {
+        "first_seen_s": 2.1,
+        "last_seen_s": 4.1,
+        "last_count": 882,
+        "total": 882
+      }
+    },
+    "final_popup_captured": true,
+    "final_popup_closed": true,
+    "warnings": [],
+    "errors": [],
+    "status": "completed",
+    "seconds_to_final_popup": 6.1,
+    "final_popup_text": "Update status\n󰅖\n󰗡\nArticles updated: 882\nClose",
+    "popup_counts": {
+      "articles_updated": 882,
+      "articles_requiring_migration": null
+    },
+    "articles_updated": 882,
+    "articles_requiring_migration": null,
+    "migration_count_source": "not reported by pCon",
+    "close_button_matches": 1,
+    "monitor_finished": "2026-11-13T19:26:31",
+    "stages_observed": [
+      "Updating articles"
+    ]
+  },
+  "mock_received": [],
+  "finished": "2026-11-13T19:26:31",
+  "popup_ui": null,
+  "checks": {
+    "no_migration_dialog_no_popup": true,
+    "normal_flow_completed": true
+  },
+  "status": "PASS"
+}
