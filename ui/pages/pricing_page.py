@@ -957,9 +957,14 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 version_tuple = self._context.version_update_service.parse_version(version_text)
                 if version_tuple is not None:
                     emit("Updating product version in OCD and ODB...")
-                    outcomes = self._context.version_update_service.update([version_series], *version_tuple)
-                    exported["_product_version_result"] = outcomes[0] if outcomes else None
-                    exported["_product_version"] = ".".join(map(str, version_tuple))
+                    try:
+                        outcomes = self._context.version_update_service.update([version_series], *version_tuple)
+                        exported["_product_version_result"] = outcomes[0] if outcomes else None
+                        exported["_product_version"] = ".".join(map(str, version_tuple))
+                    except Exception as exc:
+                        # The price export is already committed; report the separate
+                        # version failure without misclassifying the price export.
+                        exported["_product_version_error"] = str(exc)
             return exported
 
         runner.run(
@@ -1005,6 +1010,11 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                     f"Price rows were exported, but workflow status could not be saved: {exc}",
                 )
         version_message = ""
+        if result.get("_product_version_error"):
+            version_message = (
+                "\n\nPrice export succeeded, but product version update failed: "
+                + str(result["_product_version_error"])
+            )
         version_outcome = result.get("_product_version_result")
         if version_outcome is not None:
             if (version_outcome.error is None and version_outcome.ocd_updated
