@@ -705,31 +705,57 @@ class ArticlePermutationService(BaseService):
             return None
 
         feature_texts = []
+        selected_keys = set()
         for value in (*properties, *options):
             assignment = choose_assignment(value)
-            parent_name = str(
-                getattr(assignment, "text_block", "") or text_block_name(value.name)
-            ).strip()
+            parent_name = str(getattr(assignment, "text_block", "") or "").strip()
             class_value = next(
                 (item for item in (getattr(assignment, "values", ()) or ())
                  if str(getattr(item, "value_id", "") or "") == str(value.value_id)),
                 None,
             ) if assignment is not None else None
             value_name = str(getattr(class_value, "text_block", "") or "").strip()
-            if not value_name and parent_name:
-                value_name = f"{parent_name}_{value.code or value.value}"
+            if not parent_name or not value_name:
+                # Missing authored Class Creation keys must remain visible as
+                # unresolved data, not be silently converted into fake keys.
+                parent_name = parent_name or str(value.name or "")
+                value_name = value_name or str(value.value or "")
             parent_type = "option" if value.kind == "option" else "property"
             value_type = "optionvalue" if value.kind == "option" else "propvalue"
             name_texts = localized(parent_type, parent_name, value.name)
             value_texts = localized(value_type, value_name, value.value)
             feature_texts.append(ArticleFeatureText(
-                name=value.name,
-                value=value.value,
-                code=value.code or value.value,
-                flags=1,
-                name_texts=name_texts,
-                value_texts=value_texts,
+                name=value.name, value=value.value, code=value.code or value.value,
+                flags=1, name_texts=name_texts, value_texts=value_texts,
             ))
+            selected_keys.add((value.kind, str(value.entity_id)))
+
+        # Clean retains class assignments which are not part of the selected
+        # permutation as inactive feature records. Preserve their authored
+        # property text-block key and every configured value text-block key.
+        for engineering_class in article_classes or ():
+            kind = "option" if class_kind(getattr(engineering_class, "name", "")) == OPTION else "property"
+            for assignment in (getattr(engineering_class, "properties", ()) or ()):
+                entity_id = str(getattr(assignment, "property_id", "") or "")
+                if not entity_id or (kind, entity_id) in selected_keys:
+                    continue
+                parent_name = str(getattr(assignment, "text_block", "") or "").strip()
+                if not parent_name:
+                    continue
+                parent_type = "option" if kind == "option" else "property"
+                value_type = "optionvalue" if kind == "option" else "propvalue"
+                for class_value in (getattr(assignment, "values", ()) or ()):
+                    value_key = str(getattr(class_value, "text_block", "") or "").strip()
+                    if not value_key:
+                        continue
+                    feature_texts.append(ArticleFeatureText(
+                        name=str(getattr(assignment, "property_name", "") or parent_name),
+                        value=str(getattr(class_value, "value", "") or ""),
+                        code=str(getattr(class_value, "code", "") or getattr(class_value, "value", "") or ""),
+                        flags=0,
+                        name_texts=localized(parent_type, parent_name, parent_name),
+                        value_texts=localized(value_type, value_key, str(getattr(class_value, "value", "") or "")),
+                    ))
 
         short_texts = localized("artshort", base_code, article.description or article.name or "")
         long_texts = localized("artlong", base_code, article.description or article.name or "")
