@@ -840,20 +840,22 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             info = WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
             info["_product_version"] = ""
             info["_version_available"] = False
-            if self.is_maintenance_module():
-                # Read the current version from the OCD + sibling ODB product-line files.
-                from services.version_update_service import SeriesVersion
-                folder = Path(mdb_path).resolve().parent
-                ocd_path = Path(mdb_path).resolve()
-                odb_path = folder / "pcr_data_geo_odb.mdb"
-                if ocd_path.is_file() and odb_path.is_file():
-                    version_service = self._context.version_update_service
-                    sv = SeriesVersion(folder=str(folder), ocd_path=str(ocd_path), odb_path=str(odb_path))
+            # Read the current version from the OCD + sibling ODB product-line files.
+            from services.version_update_service import SeriesVersion
+            folder = Path(mdb_path).resolve().parent
+            ocd_path = Path(mdb_path).resolve()
+            odb_path = folder / "pcr_data_geo_odb.mdb"
+            if ocd_path.is_file() and odb_path.is_file():
+                version_service = self._context.version_update_service
+                sv = SeriesVersion(folder=str(folder), ocd_path=str(ocd_path), odb_path=str(odb_path))
+                try:
                     _, sv.ocd_version = version_service._read_version(str(ocd_path), "ocd")
                     _, sv.odb_version = version_service._read_version(str(odb_path), "odb")
-                    info["_product_version"] = sv.ocd_version or sv.odb_version
-                    info["_version_available"] = bool(sv.ocd_version and sv.odb_version)
-                    info["_version_series"] = sv
+                except Exception:
+                    sv.ocd_version = sv.odb_version = ""
+                info["_product_version"] = sv.ocd_version or sv.odb_version
+                info["_version_available"] = bool(sv.ocd_version and sv.odb_version)
+                info["_version_series"] = sv if info["_version_available"] else None
             return info
 
         runner.run(read_lists, finished=self._on_lists_read, failed=self._on_price_export_failed)
