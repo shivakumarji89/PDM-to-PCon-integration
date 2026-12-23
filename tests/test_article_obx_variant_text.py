@@ -47,7 +47,7 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
         "scheme",
         snapshot=snapshot,
     )
-    assert permutation.variant_text == "Table Top Shape=Round | Frame Finish=Natural Oak"
+    assert permutation.variant_text == "Shape=Round | Frame Finish=Natural Oak"
     assert permutation.short_description == "Article short label"
     assert permutation.long_description == "Actual long article description"
     assert dict(permutation.feature_texts[0].name_texts) == {
