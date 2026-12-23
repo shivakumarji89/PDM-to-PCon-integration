@@ -643,25 +643,59 @@ class ArticlePermutationService(BaseService):
         snapshot: Snapshot | None = None,
     ) -> ArticlePermutation:
         text_index = {
-            ((block.type_code or '').strip().casefold(), (block.name or '').strip().casefold()):
-                (block.get_language('en') if callable(getattr(block, 'get_language', None))
-                 else getattr(block, 'en', '')) or ''
-            for block in (getattr(snapshot, 'text_blocks', ()) or ())
+            ((block.type_code or "").strip().casefold(), (block.name or "").strip().casefold()):
+                (block.get_language("en") if callable(getattr(block, "get_language", None))
+                 else getattr(block, "en", "")) or ""
+            for block in (getattr(snapshot, "text_blocks", ()) or ())
         }
+
+        # Match the same Class Creation assignment metadata used by
+        # EngineeringTextService.rebuild_text_blocks. In particular, do not
+        # reconstruct text-block keys from the visible property name when the
+        # assignment has an explicit text_block override.
+        assignments_by_property = {}
+        for engineering_class in (
+            getattr(getattr(snapshot, "engineering", None), "classes", ()) or ()
+        ):
+            class_kind = str(getattr(engineering_class, "name", "") or "").casefold()
+            is_option = "option" in class_kind
+            for assignment in (getattr(engineering_class, "properties", ()) or ()):
+                property_id = str(getattr(assignment, "property_id", "") or "")
+                if property_id:
+                    assignments_by_property.setdefault(property_id, []).append(
+                        (assignment, "option" if is_option else "property")
+                    )
+
         translated = []
         for value in (*properties, *options):
-            source = next((p for p in (getattr(snapshot, 'properties', ()) or ())
-                           if str(getattr(p, 'id', '')) == value.entity_id), None)
-            if value.kind == 'option':
-                source = next((o for o in (getattr(snapshot, 'options', ()) or ())
-                               if str(getattr(o, 'id', '')) == value.entity_id), source)
-            base_name = text_block_name(getattr(source, 'name', '') or value.name)
-            property_type = 'option' if value.kind == 'option' else 'property'
-            value_type = 'optionvalue' if value.kind == 'option' else 'propvalue'
-            display_name = str(text_index.get((property_type, base_name.casefold()), '')).strip()
-            display_value = str(text_index.get((value_type, f'{base_name}_{value.code or value.value}'.casefold()), '')).strip()
-            translated.append(f'{display_name or value.name}={display_value or value.value}')
-        variant_text = ' | '.join(translated)
+            matches = assignments_by_property.get(str(value.entity_id), ())
+            assignment, text_kind = next(
+                ((a, kind) for a, kind in matches if kind == ("option" if value.kind == "option" else "property")),
+                matches[0] if matches else (None, "option" if value.kind == "option" else "property"),
+            )
+            parent_name = str(
+                getattr(assignment, "text_block", "") or text_block_name(value.name)
+            ).strip()
+            value_name = ""
+            if assignment is not None:
+                class_value = next(
+                    (item for item in (getattr(assignment, "values", ()) or ())
+                     if str(getattr(item, "value_id", "") or "") == str(value.value_id)),
+                    None,
+                )
+                value_name = str(getattr(class_value, "text_block", "") or "").strip()
+            if not value_name and parent_name:
+                value_name = f"{parent_name}_{value.code or value.value}"
+            property_type = "option" if text_kind == "option" else "property"
+            value_type = "optionvalue" if text_kind == "option" else "propvalue"
+            display_name = str(text_index.get((property_type, parent_name.casefold()), "")).strip()
+            display_value = str(text_index.get((value_type, value_name.casefold()), "")).strip()
+            # Preserve the original identifier/code as a visible fallback only
+            # when the source snapshot genuinely has no English text block.
+            translated.append(
+                f"{display_name or value.name}={display_value or value.value}"
+            )
+        variant_text = " | ".join(translated)
         return ArticlePermutation(
             article_id=str(article.id or ""),
             product_id=str(article.product_id or ""),
