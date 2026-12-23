@@ -48,6 +48,8 @@ class ArticlePermutation:
     ofml_varcode: str = ""
     #: Series of this article; overrides the serializer's single ``series_id`` when set.
     series_id: str = ""
+    #: English property/value labels resolved from the OCD repository.
+    variant_text: str = ""
 
     @property
     def all_values(self) -> tuple[ArticleConfigurationValue, ...]:
