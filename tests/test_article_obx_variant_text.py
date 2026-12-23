@@ -6,18 +6,31 @@ from services.article_obx.article_obx_models import ArticleConfigurationValue
 
 
 def test_permutation_variant_text_uses_property_and_selected_value_translations():
+    assignments = [
+        SimpleNamespace(property_id="p1", text_block="CustomTopShape", values=[
+            SimpleNamespace(value_id="v1", text_block="CustomTopShape_100"),
+        ]),
+        SimpleNamespace(property_id="p2", text_block="CustomFrameFinish", values=[
+            SimpleNamespace(value_id="v2", text_block="CustomFrameFinish_R00"),
+        ]),
+    ]
+    class_service = SimpleNamespace(get_classes=lambda _snapshot: [
+        SimpleNamespace(name="BASE_ATTRIBUTE", properties=assignments),
+    ])
     snapshot = SimpleNamespace(
         properties=[SimpleNamespace(id="p1", name="Table_Top_Shape"),
                     SimpleNamespace(id="p2", name="Frame_Finish")],
         options=[],
+        engineering=SimpleNamespace(classes=[]),
         text_blocks=[
-            TextBlock(name="TableTopShape", type_code="property", en="Table Top Shape"),
-            TextBlock(name="TableTopShape_100", type_code="propvalue", en="Round"),
-            TextBlock(name="FrameFinish", type_code="property", en="Frame Finish"),
-            TextBlock(name="FrameFinish_R00", type_code="propvalue", en="Natural Oak"),
+            TextBlock(name="CustomTopShape", type_code="property", en="Table Top Shape"),
+            TextBlock(name="CustomTopShape_100", type_code="propvalue", en="Round"),
+            TextBlock(name="CustomFrameFinish", type_code="property", en="Frame Finish"),
+            TextBlock(name="CustomFrameFinish_R00", type_code="propvalue", en="Natural Oak"),
         ],
     )
-    permutation = ArticlePermutationService._make_permutation(
+    service = ArticlePermutationService(SimpleNamespace(engineering_class_service=class_service))
+    permutation = service._make_permutation(
         SimpleNamespace(id="a1", product_id="prod", name="Article", description=""),
         "BASE",
         (
