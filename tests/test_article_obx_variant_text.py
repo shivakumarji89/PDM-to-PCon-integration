@@ -27,6 +27,8 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
             TextBlock(name="CustomTopShape_100", type_code="propvalue", en="Round"),
             TextBlock(name="CustomFrameFinish", type_code="property", en="Frame Finish"),
             TextBlock(name="CustomFrameFinish_R00", type_code="propvalue", en="Natural Oak"),
+            TextBlock(name="BASE", type_code="artshort", en="Article short label"),
+            TextBlock(name="BASE", type_code="artlong", en="Actual long article description"),
         ],
     )
     service = ArticlePermutationService(SimpleNamespace(engineering_class_service=class_service))
@@ -46,4 +48,6 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
         snapshot=snapshot,
     )
     assert permutation.variant_text == "Table Top Shape=Round | Frame Finish=Natural Oak"
+    assert permutation.short_description == "Article short label"
+    assert permutation.long_description == "Actual long article description"
     assert [value.name for value in permutation.all_values] == ["Table_Top_Shape", "Frame_Finish"]
