@@ -23,10 +23,10 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
         options=[],
         engineering=SimpleNamespace(classes=[]),
         text_blocks=[
-            TextBlock(name="CustomTopShape", type_code="property", en="Table Top Shape"),
-            TextBlock(name="CustomTopShape_100", type_code="propvalue", en="Round"),
-            TextBlock(name="CustomFrameFinish", type_code="property", en="Frame Finish"),
-            TextBlock(name="CustomFrameFinish_R00", type_code="propvalue", en="Natural Oak"),
+            TextBlock(name="CustomTopShape", type_code="property", de="Tischplattenform", en="Shape", fr="Forme du plateau", nl="Tafelblad vorm"),
+            TextBlock(name="CustomTopShape_100", type_code="propvalue", de="rund", en="Circular", fr="Ronde", nl="Rond"),
+            TextBlock(name="CustomFrameFinish", type_code="property", de="Gestellfarbe", en="Frame Finish", fr="Finition piètement", nl="Kleur onderstel"),
+            TextBlock(name="CustomFrameFinish_R00", type_code="propvalue", de="Natur Eiche", en="Natural Oak", fr="Chêne naturel", nl="Natuurlijk eiken"),
             TextBlock(name="BASE", type_code="artshort", en="Article short label"),
             TextBlock(name="BASE", type_code="artlong", en="Actual long article description"),
         ],
@@ -50,4 +50,10 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
     assert permutation.variant_text == "Table Top Shape=Round | Frame Finish=Natural Oak"
     assert permutation.short_description == "Article short label"
     assert permutation.long_description == "Actual long article description"
+    assert dict(permutation.feature_texts[0].name_texts) == {
+        "de": "Tischplattenform", "en": "Shape", "fr": "Forme du plateau", "nl": "Tafelblad vorm",
+    }
+    assert dict(permutation.feature_texts[0].value_texts) == {
+        "de": "rund", "en": "Circular", "fr": "Ronde", "nl": "Rond",
+    }
     assert [value.name for value in permutation.all_values] == ["Table_Top_Shape", "Frame_Finish"]
