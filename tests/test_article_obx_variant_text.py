@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from models.text_block import TextBlock
 from services.article_obx.article_permutation_service import ArticlePermutationService
+from services.article_obx.article_obx_models import ArticleConfigurationValue
 
 
 def test_permutation_variant_text_uses_property_and_selected_value_translations():
@@ -21,8 +22,7 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
         "BASE",
         (
             # Keep internal IDs/codes unchanged; only the Variant Text is translated.
-            __import__("services.article_obx.article_obx_models", fromlist=["ArticleConfigurationValue"])
-            .ArticleConfigurationValue("property", "p1", "v1", "Table_Top_Shape", "100", "100", 0),
+            ArticleConfigurationValue("property", "p1", "v1", "Table_Top_Shape", "100", "100", 0),
             __import__("services.article_obx.article_obx_models", fromlist=["ArticleConfigurationValue"])
             .ArticleConfigurationValue("property", "p2", "v2", "Frame_Finish", "R00", "R00", 1),
         ),
