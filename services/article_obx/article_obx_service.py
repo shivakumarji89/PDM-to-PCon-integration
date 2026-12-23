@@ -157,39 +157,50 @@ class ArticleObxService(BaseService):
             add_description("short", "0", p.short_texts, p.short_description or p.description or p.name)
             add_description("long", "1", p.long_texts, p.long_description or p.description or p.name)
 
-            # Match the Clean reference: localized Variant Text is one property
-            # per line, and each structured feature carries localized name/value
-            # and descrLine records. Internal names and encoded values stay intact.
+            # Feature texts are the authoritative Class Creation records. They include
+            # inactive assignments (flags=0), which are not present in all_values.
+            # Add a fallback record only for an active configuration value that has no
+            # corresponding authored feature record.
             feature_records = []
-            feature_by_key = {
-                (item.name, item.code): item for item in (p.feature_texts or ())
-            }
+            represented = set()
+            for record in (p.feature_texts or ()):
+                feature_name = self._pcon_name(record.name)
+                flags = int(record.flags)
+                if feature_name in exclusions:
+                    flags = 0
+                feature_records.append((
+                    feature_name, str(record.code or record.value or ""),
+                    str(record.name or ""), str(record.value or ""),
+                    tuple(record.name_texts or (("en", record.name),)),
+                    tuple(record.value_texts or (("en", record.value),)),
+                    flags,
+                ))
+                represented.add((record.name, record.code or record.value))
             for value in p.all_values:
+                key = (value.name, value.code or value.value)
+                if key in represented:
+                    continue
                 feature_name = self._pcon_name(value.name)
-                record = feature_by_key.get((value.name, value.code or value.value))
-                if record is None:
-                    record = feature_by_key.get((value.name, value.value))
-                if record is None:
-                    name_texts = (("en", value.name),)
-                    value_texts = (("en", value.value),)
-                else:
-                    name_texts = record.name_texts or (("en", value.name),)
-                    value_texts = record.value_texts or (("en", value.value),)
-                feature_records.append((feature_name, value, name_texts, value_texts, 0 if feature_name in exclusions else 1))
+                feature_records.append((
+                    feature_name, str(value.code or value.value or ""),
+                    value.name, value.value,
+                    (("en", value.name),), (("en", value.value),),
+                    0 if feature_name in exclusions else 1,
+                ))
 
             languages = []
-            for _, _, names, values, _ in feature_records:
+            for _, _, _, _, names, values, _ in feature_records:
                 for language, _ in (*names, *values):
                     if language not in languages:
                         languages.append(language)
             variant_lines = {language: [] for language in languages}
-            for _, _, names, values, flags in feature_records:
+            for _, _, fallback_name, fallback_value, names, values, flags in feature_records:
                 if not flags:
                     continue
                 name_map, value_map = dict(names), dict(values)
                 for language in languages:
-                    label = name_map.get(language) or name_map.get("en")
-                    selected_value = value_map.get(language) or value_map.get("en")
+                    label = name_map.get(language) or name_map.get("en") or fallback_name
+                    selected_value = value_map.get(language) or value_map.get("en") or fallback_value
                     if label and selected_value:
                         variant_lines[language].append(f"{label}: {selected_value}")
             variant_texts = tuple(
@@ -199,8 +210,8 @@ class ArticleObxService(BaseService):
             add_description("features", "0", variant_texts)
 
             features = ET.SubElement(bsk, "features")
-            for index, (feature_name, value, name_texts, value_texts, flags) in enumerate(feature_records):
-                feature_code = value.code or value.value
+            for index, (feature_name, feature_code, fallback_name, fallback_value,
+                        name_texts, value_texts, flags) in enumerate(feature_records):
                 feature = ET.SubElement(features, "feature", {
                     "name": feature_name, "value": feature_code,
                     "flags": str(flags), "id": f"feature.{index}",
@@ -214,8 +225,8 @@ class ArticleObxService(BaseService):
                 if flags:
                     name_map, value_map = dict(name_texts), dict(value_texts)
                     for language, _ in name_texts:
-                        label = name_map.get(language) or name_map.get("en") or value.name
-                        selected_value = value_map.get(language) or value_map.get("en") or value.value
+                        label = name_map.get(language) or name_map.get("en") or fallback_name
+                        selected_value = value_map.get(language) or value_map.get("en") or fallback_value
                         descr = ET.SubElement(feature, "descrText", {"lang": language})
                         line = ET.SubElement(descr, "descrLine")
                         ET.SubElement(line, "descrField0").text = label
