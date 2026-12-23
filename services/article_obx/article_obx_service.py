@@ -210,7 +210,7 @@ class ArticleObxService(BaseService):
                     if label and selected_value:
                         variant_lines[language].append(f"{label}: {selected_value}")
             variant_texts = tuple(
-                (language, "\\n".join(lines))
+                (language, "\n".join(lines))
                 for language, lines in variant_lines.items() if lines
             )
             add_description("features", "0", variant_texts)
@@ -228,13 +228,15 @@ class ArticleObxService(BaseService):
                 for language, text in value_texts:
                     if text:
                         ET.SubElement(feature, "valueText", {"lang": language}).text = text
-                for language, _ in name_texts:
-                    label = dict(name_texts).get(language) or dict(name_texts).get("en") or value.name
-                    selected_value = dict(value_texts).get(language) or dict(value_texts).get("en") or value.value
-                    descr = ET.SubElement(feature, "descrText", {"lang": language})
-                    line = ET.SubElement(descr, "descrLine")
-                    ET.SubElement(line, "descrField0").text = label
-                    ET.SubElement(line, "descrField1").text = selected_value
+                if flags:
+                    name_map, value_map = dict(name_texts), dict(value_texts)
+                    for language, _ in name_texts:
+                        label = name_map.get(language) or name_map.get("en") or value.name
+                        selected_value = value_map.get(language) or value_map.get("en") or value.value
+                        descr = ET.SubElement(feature, "descrText", {"lang": language})
+                        line = ET.SubElement(descr, "descrLine")
+                        ET.SubElement(line, "descrField0").text = label
+                        ET.SubElement(line, "descrField1").text = selected_value
 
             # Raw input OBX price signature: purchase, sale/pd=1, and sale.
             # Basket Update recalculates the catalog pricing.
