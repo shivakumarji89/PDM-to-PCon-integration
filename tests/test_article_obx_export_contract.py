@@ -18,6 +18,7 @@ from services.article_obx.article_obx_models import (
     ArticleConfigurationValue, ArticleObxRow, ArticlePermutation, ArticlePrice,
 )
 from services.article_obx.article_obx_service import FINAL_OMIT, ArticleObxService
+from models.text_block import TextBlock
 from services.obx_validation_service import ObxValidationService
 from services.sif_validation_service import SifValidationService
 
@@ -88,6 +89,22 @@ class FinalArticleTests(unittest.TestCase):
         self.assertEqual([(d.get("type"), d.get("default"), d.findtext("text")) for d in descriptions],
                          [("short", "0", LABEL), ("long", None, "Frame_Finish=OAK | Top_Finish=BRC")])
         self.assertEqual(descriptions[0].find("text").get("lang"), "en")
+
+    def test_variant_text_uses_real_english_property_text_blocks(self):
+        blocks = [
+            TextBlock(name="Frame_Finish", type_code="property", en="Frame Finish"),
+            TextBlock(name="Top_Finish", type_code="property", en="Table Top Finish"),
+        ]
+        article = _article(_render(text_blocks=blocks))
+        self.assertEqual(
+            article.findtext("description[@type='features']/text"),
+            "Frame Finish=OAK | Table Top Finish=BRC",
+        )
+        # Feature identifiers remain unchanged for OFML/pCon matching.
+        self.assertEqual(
+            [f.get("name") for f in article.findall("features/feature")],
+            ["Frame_Finish", "Top_Finish"],
+        )
 
     def test_no_description_without_a_label(self):
         descriptions = _article(_render(_row(label=""))).findall("description")
