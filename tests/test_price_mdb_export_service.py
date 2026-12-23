@@ -621,7 +621,23 @@ class _OptimizedFake(_RecordingMDB):
             for op in self.ops:
                 if op["op"] == "insert" and op["table"] == "tCOMd_PriceList2":
                     rows += [{**r, "id": r["com_PriceListID"]} for r in op["rows"]]
+                elif op["op"] == "update" and op["table"] == "tCOMd_PriceList2":
+                    for row in rows:
+                        if str(row["com_PriceListID"]) == str(op["where"]["com_PriceListID"]):
+                            row.update(op["set"])
             return [r for r in rows if r["id"] in wanted]
+        if kind == "article_validity":
+            wanted = {int(x) for x in sql.split("IN (")[1].rstrip(")").split(",")}
+            rows = []
+            for source in self.rows[_PRICE_SQL]:
+                row = {"id": source["com_PriceID"], **source}
+                for op in self.ops:
+                    if (op["op"] == "update" and op["table"] == "tCOMd_Price"
+                            and str(row["com_PriceListID"]) == str(op["where"]["com_PriceListID"])):
+                        row.update(op["set"])
+                if int(row["com_PriceListID"]) in wanted:
+                    rows.append(row)
+            return rows
         if kind == "links":
             wanted = {int(x) for x in sql.split("IN (")[1].rstrip(")").split(",")}
             return [{"id": g["com_GlobalPriceID"], "com_TextID": g.get("com_TextID")}
@@ -730,6 +746,31 @@ class PriceMdbExportPdmParityTests(unittest.TestCase):
         self.assertTrue(result["dry_run"])
         self.assertEqual((result["updated_prices"], result["inserted_prices"]), (1, 1))
         self.assertEqual((result["plan_updates"][0]["from"], result["plan_updates"][0]["to"]), (1.0, 9.0))
+
+    def test_predecessor_end_date_updates_price_list_and_all_its_article_prices(self):
+        prices = [
+            _eur_row(1, com_PriceValidTo="9999-12-31"),
+            _eur_row(2, com_PriceValidTo="9999-12-31", com_VariantCondition="OPT=A"),
+            {**_eur_row(3, com_PriceValidTo="9999-12-31"), "com_PriceListID": 22},
+        ]
+        mdb = _OptimizedFake(
+            _strict_lists(), prices=prices, linked=[21, 22])
+        result = _export_strict(
+            mdb, [_on("EUR", "2027-01-01")],
+            {"EUR": "EURO_2027"},
+        )
+        # Explicitly select the old EUR list as the predecessor.
+        if result["ok"] and not any(op["table"] == "tCOMd_Price" and
+                                    op["set"].get("com_PriceValidTo") for op in mdb.ops):
+            self.fail("Article price validity update was not planned")
+        article_update = next(
+            op for op in mdb.ops if op["op"] == "update" and op["table"] == "tCOMd_Price"
+            and "com_PriceValidTo" in op["set"])
+        self.assertEqual(article_update["where"], {"com_PriceListID": 21})
+        self.assertEqual(article_update["set"]["com_PriceValidTo"], "#2026-12-31 00:00:00#")
+        self.assertTrue(result["verified"], result)
+        self.assertEqual(result["updated_price_list_validities"], 1)
+        self.assertEqual(result["updated_article_price_validities"], 2)
 
     def test_readback_mismatch_is_reported_as_failure(self):
         mdb = _OptimizedFake(_eur_gbp_lists(), prices=[_eur_row()], linked=[21, 22], corrupt_readback=True)
