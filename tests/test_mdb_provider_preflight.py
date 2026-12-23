@@ -1,4 +1,4 @@
-"""Provider preflight for the 32-bit ACE OLEDB MDB bridge (no real ACE/MDB needed)."""
+"""Provider preflight for both ACE OLEDB architectures (no real ACE/MDB needed)."""
 import subprocess
 import tempfile
 import unittest
@@ -157,7 +157,9 @@ class _UnavailableMDB:
 class ExecuteBatchPreflightTests(unittest.TestCase):
     def setUp(self):
         MDBService._provider_ok = False
+        MDBService._provider_host = None
         self.addCleanup(setattr, MDBService, "_provider_ok", False)
+        self.addCleanup(setattr, MDBService, "_provider_host", None)
         self.svc = MDBService(SimpleNamespace())
         patches = (
             mock.patch.object(mod.os.path, "isfile", return_value=True),
