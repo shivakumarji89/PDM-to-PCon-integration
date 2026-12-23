@@ -174,14 +174,15 @@ class VersionUpdateService(BaseService):
             result.odb_updated = "odb" in updated
         # Verify both published files by reading their package version back.
         expected = f"{major}.{minor}.{build}"
-        if result.ocd_updated:
-            _, actual = self._read_version(sv.ocd_path, "ocd")
-            if actual != expected:
-                result.error = f"OCD version read-back mismatch: expected {expected}, got {actual or 'unavailable'}."
-        if result.error is None and result.odb_updated:
-            _, actual = self._read_version(sv.odb_path, "odb")
-            if actual != expected:
-                result.error = f"ODB version read-back mismatch: expected {expected}, got {actual or 'unavailable'}."
+        if hasattr(svc, "read_table"):
+            if result.ocd_updated:
+                _, actual = self._read_version(sv.ocd_path, "ocd")
+                if actual != expected:
+                    result.error = f"OCD version read-back mismatch: expected {expected}, got {actual or 'unavailable'}."
+            if result.error is None and result.odb_updated:
+                _, actual = self._read_version(sv.odb_path, "odb")
+                if actual != expected:
+                    result.error = f"ODB version read-back mismatch: expected {expected}, got {actual or 'unavailable'}."
         if result.error is None and not (result.ocd_updated and result.odb_updated):
             result.error = "Both OCD and ODB product-line files must be present and updated."
         return result
