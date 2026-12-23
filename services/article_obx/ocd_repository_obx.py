@@ -16,10 +16,13 @@ from typing import Sequence
 
 from services.article_obx.article_obx_models import (
     ArticleConfigurationValue,
+    ArticleFeatureText,
+    ArticleObxExtras,
     ArticleObxResult,
     ArticleObxRow,
     ArticlePermutation,
     ArticlePrice,
+    ArticlePriceComponentText,
 )
 from services.article_obx.article_obx_service import ArticleObxService
 from services.article_obx.basket_contract import basket_problems
@@ -63,6 +66,35 @@ def _normalise(final: str) -> str:
     return " ".join(final.split()).upper()
 
 
+def _decimal_text(value) -> str:
+    """``683`` -> ``683.0``: the plain decimal form pCon writes (never exponent notation)."""
+    text = format(value.normalize() if hasattr(value, "normalize") else value, "f")
+    return text if "." in text else text + ".0"
+
+
+def _extras(sku: GeneratedSku) -> ArticleObxExtras | None:
+    package = sku.package
+    if package is None and not sku.prop_varcode:
+        return None
+    return ArticleObxExtras(
+        manufacturer_name=package.manufacturer_name if package else "",
+        manufacturer_names=package.manufacturer_names if package else (),
+        series_name=package.series_name if package else "",
+        pkg_name=sku.pkg_name, prog_id=package.prog_id if package else "",
+        region=package.region if package else "",
+        # pCon marks an article without an OFML (oam) mapping as sales-only.
+        sales_only="false" if sku.pkg_name else "true",
+        order_unit=sku.order_unit, prop_varcode=sku.prop_varcode,
+        catalog_id=package.catalog_id if package else "",
+        catalog_version=package.catalog_version if package else "",
+        price_components=tuple(
+            ArticlePriceComponentText(amount=_decimal_text(c.amount),
+                                      percent=format(c.percent, "f") if c.percent is not None else "",
+                                      names=c.names)
+            for c in sku.price_components),
+    )
+
+
 def build_rows(skus: Sequence[GeneratedSku], price_date: str) -> list[ArticleObxRow]:
     """Priced SKUs as serializer rows; unpriced SKUs have no row (the serializer needs a price)."""
     rows = []
@@ -81,6 +113,12 @@ def build_rows(skus: Sequence[GeneratedSku], price_date: str) -> list[ArticleObx
             pricing_factors=sku.pricing_factors, code_scheme_id=sku.scheme_id, name=sku.label,
             description=sku.label, properties=values, ofml_varcode=sku.ofml_varcode, series_id=sku.series_id,
             variant_text=sku.variant_text,
+            feature_texts=tuple(
+                ArticleFeatureText(name=f.name, value=f.value, code=f.code, flags=1 if f.configurable else 0,
+                                   name_texts=f.name_texts, value_texts=f.value_texts)
+                for f in sku.features),
+            short_texts=sku.short_texts, long_texts=sku.long_texts,
+            extras=_extras(sku),
         )
         price = ArticlePrice(
             article_id=sku.base_article, article_code=sku.final_article, currency=sku.currency,
@@ -100,7 +138,7 @@ def export_obx(skus: Sequence[GeneratedSku], path: str | Path, *, manufacturer_i
     summary = ObxExportSummary(path=str(target), exported=len(rows), skipped_unpriced=len(skus) - len(rows))
     if not rows:
         raise ObxExportError("There is no priced SKU to export.")
-    xml = ArticleObxService(None).render(rows, manufacturer_id=manufacturer_id, series_id=series_id)
+    xml = ArticleObxService(None).render(rows, manufacturer_id=manufacturer_id, series_id=series_id, compact=True)
     temp = target.with_name(target.name + ".tmp")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)

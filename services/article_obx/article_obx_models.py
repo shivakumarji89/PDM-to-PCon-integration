@@ -30,6 +30,37 @@ class ArticleFeatureText:
 
 
 @dataclass(frozen=True)
+class ArticlePriceComponentText:
+    """One sale price item: amount, share of the total (percent) and localized names."""
+
+    amount: str
+    percent: str = ""
+    names: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class ArticleObxExtras:
+    """Catalogue metadata pCon writes into a resolved basket article (OCD repository path).
+
+    Every field is optional; the serializer writes only what is set, so the MDB/snapshot path,
+    which has none of it, is unchanged.
+    """
+
+    manufacturer_name: str = ""
+    manufacturer_names: tuple[tuple[str, str], ...] = ()
+    series_name: str = ""
+    pkg_name: str = ""
+    prog_id: str = ""
+    region: str = ""
+    sales_only: str = ""
+    order_unit: str = ""
+    prop_varcode: str = ""
+    catalog_id: str = ""
+    catalog_version: str = ""
+    price_components: tuple[ArticlePriceComponentText, ...] = ()
+
+
+@dataclass(frozen=True)
 class ArticlePermutation:
     """One valid generated configuration for a Snapshot base Article.
 
@@ -70,6 +101,7 @@ class ArticlePermutation:
     #: Localized article descriptions, preserving every available source language.
     short_texts: tuple[tuple[str, str], ...] = ()
     long_texts: tuple[tuple[str, str], ...] = ()
+    extras: ArticleObxExtras | None = None
 
     @property
     def all_values(self) -> tuple[ArticleConfigurationValue, ...]:

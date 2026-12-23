@@ -134,6 +134,49 @@ class ArticleDescription:
     warnings: tuple[str, ...] = ()
 
 
+Labels = tuple[tuple[str, str], ...]      # ((language, text), ...)
+
+
+@dataclass(frozen=True)
+class SkuFeature:
+    """One property of a SKU that has a visible value, with complete per-language labels.
+
+    ``configurable`` is OCD scope ``C`` (OBX ``flags="1"``); derived/graphic scopes (R, RG, RV) are written by
+    pCon as ``flags="0"`` features.
+    """
+
+    class_name: str
+    name: str
+    value: str
+    code: str
+    configurable: bool
+    name_texts: Labels = ()
+    value_texts: Labels = ()
+
+
+@dataclass(frozen=True)
+class SkuPriceComponent:
+    """One price item (base or surcharge) of a SKU's sale price, named from ``ocd_pricetext``."""
+
+    amount: Decimal
+    percent: Decimal | None = None
+    names: Labels = ()
+
+
+@dataclass(frozen=True)
+class PackageInfo:
+    """Program metadata of an OCD repository folder (registry ``.cfg``), shared by all its SKUs."""
+
+    manufacturer_name: str = ""
+    manufacturer_names: Labels = ()
+    series_name: str = ""
+    prog_id: str = ""
+    region: str = ""
+    languages: tuple[str, ...] = ()
+    catalog_id: str = ""
+    catalog_version: str = ""
+
+
 @dataclass(frozen=True)
 class GeneratedSku:
     index: int
@@ -153,6 +196,17 @@ class GeneratedSku:
     currency: str = ""
     status: str = "ok"                                      # "ok" | "unpriced"
     message: str = ""
+    #: every property with a visible value, all scopes, in model order (OBX ``features``)
+    features: tuple[SkuFeature, ...] = ()
+    #: pCon ``propVarCode``: every property of the article, ``VOID`` when it has no visible value
+    prop_varcode: str = ""
+    short_texts: Labels = ()
+    long_texts: Labels = ()
+    order_unit: str = ""
+    #: OFML package of the article's ``oam_article2ofml`` type ("" = no OFML mapping: sales-only)
+    pkg_name: str = ""
+    package: PackageInfo | None = None
+    price_components: tuple[SkuPriceComponent, ...] = ()
 
 
 @dataclass
@@ -214,6 +268,11 @@ class OcdArticleGenerator:
         self._dataset: OcdDataset | None = None
         self._calculator: PriceCalculator | None = None
         self._texts: dict[str, dict[str, str]] = {}
+        self._multi_texts: dict[str, dict] = {}
+        self._languages: tuple[str, ...] | None = None
+        self._package: PackageInfo | None = None
+        self._oam: dict[str, str] | None = None
+        self._textnrs: tuple[dict, dict] | None = None
 
     # ------------------------------------------------------------------ data
     @property
@@ -237,6 +296,147 @@ class OcdArticleGenerator:
         if table not in self._texts:
             self._texts[table] = texts_by_number(self.dataset.tables.get(table, []))
         return self._texts[table].get((number or "").strip(), "")
+
+    _TEXT_TABLES = ("artshorttext", "artlongtext", "propertytext", "propvaluetext", "pricetext")
+
+    def _labels(self, table: str, number: str, *, separator: str = " ") -> Labels:
+        """Every language of one text, lines joined in ``line_nr`` order; ``()`` when it has none."""
+        cache = self._multi_texts.get(table)
+        if cache is None:
+            lines: dict[str, dict[str, list[tuple[int, str]]]] = {}
+            for row in self.dataset.tables.get(table, []):
+                try:
+                    line = int((row.get("line_nr") or "0").strip() or 0)
+                except ValueError:
+                    line = 0
+                lines.setdefault((row.get("textnr") or "").strip(), {}).setdefault(
+                    (row.get("language") or "").strip().lower(), []).append((line, row.get("text") or ""))
+            cache = self._multi_texts[table] = {
+                number_: {lang: sorted(parts) for lang, parts in per_lang.items()}
+                for number_, per_lang in lines.items()}
+        found = cache.get((number or "").strip(), {})
+        # Texts are kept exactly as authored (pCon copies them verbatim, trailing blanks included).
+        return tuple((lang, separator.join(t for _, t in parts if t.strip())) for lang, parts in sorted(found.items()))
+
+    def _text_numbers(self) -> tuple[dict, dict]:
+        """``(class, property) -> prop_textnr`` and ``(class, property, value) -> pval_textnr``."""
+        if self._textnrs is None:
+            dataset = self.dataset
+            self._textnrs = (
+                {(r["prop_class"], r["property"]): r.get("prop_textnr", "")
+                 for rows in dataset.properties.values() for r in rows},
+                {(r["prop_class"], r["property"], r["value_from"]): r.get("pval_textnr", "")
+                 for rows in dataset.values.values() for r in rows},
+            )
+        return self._textnrs
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        """Catalogue languages: the registry's ``languages`` when known, else every language the texts use."""
+        if self._languages is None:
+            package = self.package_info()
+            found = set(package.languages) if package.languages else {
+                (r.get("language") or "").strip().lower()
+                for table in self._TEXT_TABLES for r in self.dataset.tables.get(table, [])}
+            self._languages = tuple(sorted(found - {""}))
+        return self._languages
+
+    def _complete(self, labels: Labels, fallback: str) -> Labels:
+        """One text per catalogue language; a language without text shows the raw identifier, as pCon does."""
+        given = dict(labels)
+        languages = self.languages or tuple(given) or ("en",)
+        return tuple((lang, given.get(lang) or fallback) for lang in languages)
+
+    def _registry_path(self, program: str, region: str, version: str) -> Path | None:
+        # <repository>/<manufacturer>/<program>/<region>/<version>/db  ->  <repository>/registry/<mfr>_<program>_...
+        parents = self.db_dir.parents          # [0] version, [1] region, [2] program, [3] manufacturer, [4] repository
+        if len(parents) < 5:
+            return None
+        manufacturer = parents[3].name
+        path = parents[4] / "registry" / f"{manufacturer}_{program}_{region}_{version}.cfg"
+        return path if path.is_file() else None
+
+    @staticmethod
+    def _read_cfg(path: Path | None) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+        values: dict[str, str] = {}
+        sections: dict[str, dict[str, str]] = {}
+        if path is None:
+            return values, sections
+        current = values
+        try:
+            lines = path.read_text(encoding="latin-1").splitlines()
+        except OSError:
+            return values, sections
+        for raw in lines:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                current = sections.setdefault(line[1:-1].strip().lower(), {})
+                continue
+            key, sep, value = line.partition("=")
+            if sep:
+                current[key.strip()] = value.strip()
+        return values, sections
+
+    def package_info(self) -> PackageInfo:
+        """Manufacturer/series names, program id, region and linked catalogue from the repository registry."""
+        if self._package is None:
+            parents = self.db_dir.parents
+            program, region, version = ((parents[2].name, parents[1].name, parents[0].name)
+                                        if len(parents) >= 3 else ("", "", ""))
+            cfg, sections = self._read_cfg(self._registry_path(program, region, version))
+            manufacturer = cfg.get("manufacturer", "")
+            catalog_id = catalog_version = ""
+            catalog = next((c for c in cfg.get("catalogs", "").split(";") if c.strip("::")), "")
+            parts = [p for p in catalog.split("::") if p]
+            if len(parts) >= 2:
+                catalog_id = "@" + "_".join(parts[:2])
+                catalog_cfg, _ = self._read_cfg(self._registry_path(parts[1], region, version))
+                catalog_version = catalog_cfg.get("release_version", "")
+            self._package = PackageInfo(
+                manufacturer_name=cfg.get("manufacturer_name", ""),
+                manufacturer_names=tuple(sorted((lang, s["manufacturer_name"]) for lang, s in sections.items()
+                                                if s.get("manufacturer_name"))),
+                series_name=cfg.get("program_name", ""),
+                prog_id=f"@{manufacturer}_{cfg.get('program', program)}" if manufacturer else "",
+                region=cfg.get("distribution_region", "") or region,
+                languages=tuple(x.strip().lower() for x in cfg.get("languages", "").split(";") if x.strip()),
+                catalog_id=catalog_id, catalog_version=catalog_version,
+            )
+        return self._package
+
+    def _ofml_package(self, article_number: str) -> str:
+        """OFML package of the article's ``oam_article2ofml`` type (``::ofml::oi::OiOdbPlElement`` -> ``::ofml::oi``)."""
+        if self._oam is None:
+            self._oam = {}
+            path = self.db_dir.parent / "oam" / "oam_article2ofml.csv"
+            try:
+                for line in path.read_text(encoding="latin-1").splitlines():
+                    fields = [f.strip() for f in line.split(";")]
+                    if len(fields) >= 2 and fields[0] and fields[1]:
+                        self._oam.setdefault(fields[0], fields[1].rsplit("::", 1)[0])
+            except OSError:
+                pass
+        return self._oam.get(article_number, "")
+
+    def _price_components(self, priced: PriceResult | None) -> tuple[SkuPriceComponent, ...]:
+        """Sale price items as pCon lists them; none for a base-only price (as in the reference files)."""
+        if priced is None or priced.total is None:
+            return ()
+        percentages = priced.percentages()
+        if not percentages:
+            return ()
+        return tuple(
+            SkuPriceComponent(amount=c.amount, percent=pct,
+                              names=self._labels("pricetext", c.row.text_id) if c.row.text_id else ())
+            for c, (_, pct) in zip(priced.components, percentages))
+
+    @staticmethod
+    def _prop_token(text: str) -> str:
+        """OFML symbol form used by ``propVarCode``: ``_`` doubled, a leading digit prefixed with ``_``."""
+        text = text.replace("_", "__")
+        return "_" + text if text[:1].isdigit() else text
 
     def currencies(self) -> list[str]:
         """Currencies that occur in the price table, sorted."""
@@ -786,17 +986,16 @@ class OcdArticleGenerator:
             reporter.advance(f"Priced {len(skus):,}/{len(skus):,} SKU(s)")
         return priced_skus
 
-    @staticmethod
-    def _with_price(sku: GeneratedSku, priced: PriceResult) -> GeneratedSku:
+    def _with_price(self, sku: GeneratedSku, priced: PriceResult) -> GeneratedSku:
         message = ""
         if priced.total is None:
             reasons = [d.message for d in priced.diagnostics if d.severity is dg.Severity.ERROR]
             message = reasons[0] if reasons else "price could not be resolved"
         return dataclasses.replace(sku, price=priced.total, currency=priced.currency,
-                                   status="ok" if priced.total is not None else "unpriced", message=message)
+                                   status="ok" if priced.total is not None else "unpriced", message=message,
+                                   price_components=self._price_components(priced))
 
-    @staticmethod
-    def _sku(index, article_number, series, label, final, variant, model, config, result,
+    def _sku(self, index, article_number, series, label, final, variant, model, config, result,
              priced: PriceResult | None) -> GeneratedSku:
         message = ""
         if priced is not None and priced.total is None:
@@ -816,6 +1015,26 @@ class OcdArticleGenerator:
             f"{english(a.prop.labels, a.prop.name)}={english(a.value.labels, a.value.value)}"
             for a in selected
         )
+        ordered = [(p, by_key.get(p.key)) for p in model.properties]
+        visible = [(p, a) for p, a in ordered if a is not None and a.value is not None and not a.hidden]
+        prop_textnr, value_textnr = self._text_numbers()
+        features = tuple(
+            SkuFeature(class_name=p.class_name, name=p.name, value=a.value.value, code=a.value.encoded,
+                       configurable=p.scope.upper() == "C",
+                       name_texts=self._complete(
+                           self._labels("propertytext", prop_textnr.get((p.class_name, p.name), "")), p.name),
+                       value_texts=self._complete(
+                           self._labels("propvaluetext",
+                                        value_textnr.get((p.class_name, p.name, a.value.value), "")),
+                           a.value.value))
+            for p, a in visible)
+        prop_varcode = ";".join(
+            f"{self._prop_token(p.name)}=@"
+            + (self._prop_token(a.value.value) if a is not None and a.value is not None and not a.hidden
+               and a.value.value else "VOID")
+            for p, a in ordered
+        )
+        article = self.dataset.articles.get(article_number, {})
         return GeneratedSku(
             index=index, base_article=article_number, series_id=series, final_article=final,
             variant_code=variant, ofml_varcode=ofml_varcode(config.assignments, model),
@@ -826,11 +1045,17 @@ class OcdArticleGenerator:
             currency=priced.currency if priced is not None else "",
             status=("ok" if priced.total is not None else "unpriced") if priced is not None else "not priced",
             message=message,
+            features=features, prop_varcode=prop_varcode,
+            short_texts=self._labels("artshorttext", article.get("short_textnr", "")),
+            long_texts=self._labels("artlongtext", article.get("long_textnr", ""), separator="\n"),
+            order_unit=(article.get("order_unit") or "").strip(),
+            pkg_name=self._ofml_package(article_number), package=self.package_info(),
+            price_components=self._price_components(priced),
         )
 
 
 __all__ = [
-    "ArticleDescription", "GeneratedSku", "GenerationError", "GenerationOutcome", "MAX_NODES", "MODE_DEFAULT",
+    "ArticleDescription", "GeneratedSku", "GenerationError", "PackageInfo", "SkuFeature", "SkuPriceComponent", "GenerationOutcome", "MAX_NODES", "MODE_DEFAULT",
     "MODE_FIXED", "MODE_MATCH", "MODE_SHARED", "MODE_VARY", "match_cycle", "OcdArticleGenerator", "PropertyChoice", "PropertyInfo", "PropertyRule", "RelationInfo", "ValueInfo",
     "configuration_text",
 ]

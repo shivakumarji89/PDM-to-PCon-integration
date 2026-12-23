@@ -81,15 +81,20 @@ class ArticleObxService(BaseService):
 
     def render(self, rows, *, manufacturer_id: str, series_id: str = "", ofml_class_suffix: str = "_OPT",
                exclude_features: set[str] | None = None,
-               final_article_mode: str = FINAL_PREDICTED, text_blocks=()) -> str:
-        """Serialize already generated and priced rows (no snapshot, no PDM)."""
+               final_article_mode: str = FINAL_PREDICTED, text_blocks=(), compact: bool = False) -> str:
+        """Serialize already generated and priced rows (no snapshot, no PDM).
+
+        ``compact`` writes features the way pCon does: a nameText/valueText/descrText group already
+        written earlier in the file becomes a reference attribute (``nameText="feature.N"``) to the
+        feature that wrote it, and only features writing a group inline get an ``id``.
+        """
         if final_article_mode not in {FINAL_PREDICTED, FINAL_OMIT, FINAL_SENTINEL}:
             raise ValueError(f"unknown final_article_mode {final_article_mode!r}")
         exclusions = set(exclude_features) if exclude_features is not None else set(_DEFAULT_EXCLUSIONS)
         return self._render_xml(
             rows, manufacturer_id=manufacturer_id, series_id=series_id,
             ofml_class_suffix=ofml_class_suffix, exclusions=exclusions, final_mode=final_article_mode,
-            text_blocks=text_blocks,
+            text_blocks=text_blocks, compact=compact,
         )
 
     @staticmethod
@@ -100,7 +105,7 @@ class ArticleObxService(BaseService):
         return name.replace(" ", "_")
 
     def _render_xml(self, rows, *, manufacturer_id, series_id, ofml_class_suffix, exclusions,
-                    final_mode: str = FINAL_PREDICTED, text_blocks=()) -> str:
+                    final_mode: str = FINAL_PREDICTED, text_blocks=(), compact: bool = False) -> str:
         root = ET.Element("cutBuffer")
         add_session_state(root)
         version = ET.SubElement(root, "versionInfo")
@@ -112,6 +117,9 @@ class ArticleObxService(BaseService):
 
         default_series = series_id
         basket_ids: list[str] = []
+        named: set[tuple[str, str]] = set()      # pCon names a manufacturer/series on its first article only
+        written_groups: dict[tuple, str] = {}    # compact mode: text group -> id of the feature that wrote it
+        feature_ids = 0
         for row in rows:
             p = row.permutation
             price = row.price
@@ -122,8 +130,18 @@ class ArticleObxService(BaseService):
             # This is an input catalog article intended for pCon Basket Update.
             bsk = ET.SubElement(items, "bskArticle", {
                 "basketId": basket_id, "itemType": "BasketArticle", "updateState": "Outdated"})
-            ET.SubElement(bsk, "manufacturer", {"id": manufacturer_id})
-            ET.SubElement(bsk, "series", {"id": series_id})
+            extras = p.extras
+            manufacturer = ET.SubElement(bsk, "manufacturer", {"id": manufacturer_id})
+            series = ET.SubElement(bsk, "series", {"id": series_id})
+            if extras is not None:
+                if extras.manufacturer_name and ("m", manufacturer_id) not in named:
+                    named.add(("m", manufacturer_id))
+                    ET.SubElement(manufacturer, "name").text = extras.manufacturer_name
+                    for language, text in extras.manufacturer_names:
+                        ET.SubElement(manufacturer, "name", {"lang": language}).text = text
+                if extras.series_name and ("s", series_id) not in named:
+                    named.add(("s", series_id))
+                    ET.SubElement(series, "name").text = extras.series_name
 
             base = ET.SubElement(bsk, "artNr", {"type": "base"})
             base.text = p.base_code
@@ -212,25 +230,49 @@ class ArticleObxService(BaseService):
             features = ET.SubElement(bsk, "features")
             for index, (feature_name, feature_code, fallback_name, fallback_value,
                         name_texts, value_texts, flags) in enumerate(feature_records):
-                feature = ET.SubElement(features, "feature", {
-                    "name": feature_name, "value": feature_code,
-                    "flags": str(flags), "id": f"feature.{index}",
-                })
-                for language, text in name_texts:
-                    if text:
-                        ET.SubElement(feature, "nameText", {"lang": language}).text = text
-                for language, text in value_texts:
-                    if text:
-                        ET.SubElement(feature, "valueText", {"lang": language}).text = text
+                name_map, value_map = dict(name_texts), dict(value_texts)
+                descr = ()
                 if flags:
-                    name_map, value_map = dict(name_texts), dict(value_texts)
-                    for language, _ in name_texts:
-                        label = name_map.get(language) or name_map.get("en") or fallback_name
-                        selected_value = value_map.get(language) or value_map.get("en") or fallback_value
-                        descr = ET.SubElement(feature, "descrText", {"lang": language})
-                        line = ET.SubElement(descr, "descrLine")
-                        ET.SubElement(line, "descrField0").text = label
-                        ET.SubElement(line, "descrField1").text = selected_value
+                    descr = tuple(
+                        (language,
+                         name_map.get(language) or name_map.get("en") or fallback_name,
+                         value_map.get(language) or value_map.get("en") or fallback_value)
+                        for language, _ in name_texts)
+                groups = [("nameText", tuple((l, t) for l, t in name_texts if t)),
+                          ("valueText", tuple((l, t) for l, t in value_texts if t)),
+                          ("descrText", descr)]
+                attributes = {"name": feature_name, "value": feature_code, "flags": str(flags)}
+                inline = []
+                if compact:
+                    references = {}
+                    for kind, group in groups:
+                        if not group:
+                            continue
+                        if (kind, group) in written_groups:
+                            references[kind] = written_groups[(kind, group)]
+                        else:
+                            inline.append((kind, group))
+                    if inline:
+                        feature_id = f"feature.{feature_ids}"
+                        feature_ids += 1
+                        attributes["id"] = feature_id
+                        for kind, group in inline:
+                            written_groups[(kind, group)] = feature_id
+                    attributes.update(references)
+                else:
+                    attributes["id"] = f"feature.{index}"
+                    inline = [(kind, group) for kind, group in groups if group]
+                feature = ET.SubElement(features, "feature", attributes)
+                for kind, group in inline:
+                    if kind == "descrText":
+                        for language, label, selected_value in group:
+                            element = ET.SubElement(feature, "descrText", {"lang": language})
+                            line = ET.SubElement(element, "descrLine")
+                            ET.SubElement(line, "descrField0").text = label
+                            ET.SubElement(line, "descrField1").text = selected_value
+                    else:
+                        for language, text in group:
+                            ET.SubElement(feature, kind, {"lang": language}).text = text
 
             # Raw input OBX price signature: purchase, sale/pd=1, and sale.
             # Basket Update recalculates the catalog pricing.
@@ -246,15 +288,46 @@ class ArticleObxService(BaseService):
             })
 
             ET.SubElement(bsk, "itemPriceComponents", {"type": "purchase"})
-            ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
+            sale_components = ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
+            components = extras.price_components if extras is not None else ()
+
+            def add_component(parent, currency, value, names):
+                component = ET.SubElement(parent, "priceComponent", {"currency": currency, "value": value})
+                for language, text in names:
+                    ET.SubElement(component, "name", {"lang": language}).text = text
+
+            for component in components:
+                add_component(sale_components, price.currency, component.amount, component.names)
+            if any(c.percent for c in components):
+                shares = ET.SubElement(bsk, "priceComponents")
+                for component in components:
+                    add_component(shares, "%", component.percent, component.names)
             ET.SubElement(bsk, "taxInfos")
-            pd_info = ET.SubElement(bsk, "pdInfo", {
-                "pdbType": "ocd", "manufacturerId": manufacturer_id,
-                "seriesId": series_id,
-            })
-            ET.SubElement(pd_info, "ocd")
+            pd_attributes = {"pdbType": "ocd"}
+            if extras is not None and extras.pkg_name:
+                pd_attributes["pkgName"] = extras.pkg_name
+            pd_attributes.update({"manufacturerId": manufacturer_id, "seriesId": series_id})
+            if extras is not None:
+                for key, value in (("progId", extras.prog_id), ("region", extras.region),
+                                   ("salesOnly", extras.sales_only)):
+                    if value:
+                        pd_attributes[key] = value
+            pd_info = ET.SubElement(bsk, "pdInfo", pd_attributes)
+            ET.SubElement(pd_info, "ocd", {"orderUnit": extras.order_unit}
+                          if extras is not None and extras.order_unit else {})
             ET.SubElement(bsk, "packInfos")
             ET.SubElement(bsk, "priceDate", {"value": price.effective_date})
+            if extras is not None:
+                # geometryChecksum is computed by pCon from the OFML geometry; it is never invented here.
+                ET.SubElement(bsk, "artCalc")
+                if extras.prop_varcode:
+                    ET.SubElement(bsk, "propVarCode").text = extras.prop_varcode
+                ET.SubElement(bsk, "gldfInfo", {"available": "false"})
+                if extras.catalog_id:
+                    ET.SubElement(bsk, "catalogInfo", {
+                        "id": extras.catalog_id, "version": extras.catalog_version,
+                        "artNr": p.base_code, "varCode": "",
+                    })
 
         add_calculation_changes(root, basket_ids)
         ET.indent(root, space="  ")

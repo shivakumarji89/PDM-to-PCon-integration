@@ -69,6 +69,20 @@ def test_property_precondition_false_hides_property():
     assert len(run(mdl2)[0]) == 2
 
 
+def test_graphic_property_ignores_its_own_precondition_but_keeps_value_preconditions():
+    # Knot NOKNE shape: the property precondition omits Q77, the MDF value precondition lists it.
+    bottom = [val("MDF", rels=[rel("Top IN ('Q75', 'Q77')")]), val("OAK", rels=[rel("Top IN ('OAK')")])]
+    mdl = model("NOKNE", [
+        prop("Top", ["Q75", "Q77", "OAK", "BSE"]),
+        prop("Bottom", bottom, scope="RG", rels=[rel("Top IN ('Q75', 'OAK', 'BSE')")]),
+    ])
+    got = {chosen(c)["Top"]: chosen(c)["Bottom"] for c, _ in run(mdl)[0]}
+    assert got == {"Q75": "MDF", "Q77": "MDF", "OAK": "OAK", "BSE": None}
+    # A configurable property with the same relations is still hidden by its own precondition.
+    mdl_c = model("NOKNE", [prop("Top", ["Q77"]), prop("Bottom", bottom, rels=[rel("Top IN ('Q75')")])])
+    assert [chosen(c)["Bottom"] for c, _ in run(mdl_c)[0]] == ["<hidden>"]
+
+
 def test_class_precondition_hides_every_property_of_the_class():
     cls = m.ClassDef(name="OPT", relations=(rel("Mode = 'on'"),))
     mdl = model("B", [prop("Mode", ["on", "off"], cls="BASE"), prop("X", ["1", "2"], cls="OPT"),

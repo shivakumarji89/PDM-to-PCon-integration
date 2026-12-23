@@ -510,10 +510,20 @@ class ConfigurationEngine:
             for ref in self._of_type(cls.relations, m.PRECONDITION):
                 if precondition_violated(self._tri(ref, ctx, f"class {cls.name}")):
                     return True
+        if not self._applies_own_precondition(dim):
+            return False
         for ref in self._of_type(dim.relations, m.PRECONDITION):
             if precondition_violated(self._tri(ref, ctx, f"property {dim.name}")):
                 return True
         return False
+
+    @staticmethod
+    def _applies_own_precondition(dim: m.PropertyDef) -> bool:
+        """A graphic-only (scope ``RG``) property is never shown, so pCon does not apply its own (visibility)
+        precondition: its value preconditions alone decide. Evidence: Knot NOKNE with Top_Finish=Q77 - the
+        property precondition of Bottom_Material_G omits Q77, its MDF value precondition lists it, and pCon
+        writes Bottom_Material_G=MDF in all 32 such articles."""
+        return dim.scope.upper() != "RG"
 
     def _candidates(self, dim: m.PropertyDef, ctx: EvalContext) -> list[m.ValueDef]:
         """The values of ``dim`` whose preconditions hold now.
@@ -661,7 +671,8 @@ class ConfigurationEngine:
                     for ref in self._of_type(cls.relations, m.PRECONDITION):
                         if precondition_violated(self._tri(ref, ctx, f"class {cls.name}")):
                             return (f"class precondition of {cls.name} is FALSE with {prop.name}={value.value}", ref.name)
-                for ref in self._of_type(prop.relations, m.PRECONDITION):
+                for ref in (self._of_type(prop.relations, m.PRECONDITION)
+                            if self._applies_own_precondition(prop) else ()):
                     if precondition_violated(self._tri(ref, ctx, f"property {prop.name}")):
                         return (f"precondition of property {prop.name} is FALSE", ref.name)
                 for ref in self._of_type(value.relations, m.PRECONDITION):

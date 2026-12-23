@@ -91,3 +91,71 @@ def test_compare_with_reference_reports_matches_and_differences(skus, tmp_path):
     assert compare_with_reference(generated, generated).identical
     missing = compare_with_reference(generated, tmp_path / "absent.obx")
     assert missing.problems and "Cannot compare" in missing.problems[0]
+
+
+def test_export_carries_repository_catalogue_metadata_and_compacts_repeated_feature_texts(tmp_path):
+    db = write_demo_range(tmp_path / "repo" / "mk")
+    registry = tmp_path / "repo" / "registry"
+    registry.mkdir()
+    (registry / "mk_demo_ANY_1.cfg").write_text(
+        "manufacturer=mk\nmanufacturer_name=Maker\nprogram=demo\nprogram_name=Demo\nlanguages=en;de\n"
+        "distribution_region=ANY\ncatalogs=::mk::catalogue::\n[de]\nmanufacturer_name=Hersteller\n",
+        encoding="latin-1")
+    (registry / "mk_catalogue_ANY_1.cfg").write_text("release_version=2.1.0\n", encoding="latin-1")
+    skus = OcdArticleGenerator(db).generate(["CHAIR1"], currency="EUR", price_date=DATE).skus
+    out = tmp_path / "meta.obx"
+    assert export_obx(skus, out, manufacturer_id="MK", price_date=DATE).ok
+    items = read(out).findall("./items/bskArticle")
+
+    first, second = items[0], items[1]
+    assert [(n.get("lang"), n.text) for n in first.findall("manufacturer/name")] == [
+        (None, "Maker"), ("de", "Hersteller")]
+    assert first.find("series/name").text == "Demo"
+    assert not second.findall("manufacturer/name") and not second.findall("series/name")   # named once, as pCon
+    pd_info = first.find("pdInfo")
+    assert (pd_info.get("progId"), pd_info.get("region"), pd_info.find("ocd").get("orderUnit")) == (
+        "@mk_demo", "ANY", "C62")
+    assert pd_info.get("salesOnly") == "true"                    # the demo range has no OFML (oam) mapping
+    catalog = first.find("catalogInfo")
+    assert (catalog.get("id"), catalog.get("version"), catalog.get("artNr")) == ("@mk_catalogue", "2.1.0", "CHAIR1")
+    assert [t.get("lang") for t in first.findall("description[@type='short']/text")] == ["de", "en"]
+
+    # every property, in model order, as OFML symbols; the first article writes its texts inline
+    assert first.find("propVarCode").text.startswith("Material=@")
+    material = first.find("features/feature[@name='Material']")
+    assert material.get("id") == "feature.0" and material.findall("nameText")
+    # a later article reuses the identical name texts by reference instead of repeating them
+    again = second.find("features/feature[@name='Material']")
+    assert again.get("nameText") == "feature.0" and not again.findall("nameText")
+
+    surcharged = next(i for i in items if i.find("artNr[@type='ofmlvarcode']").text.endswith("Size=L"))
+    amounts = [c.get("value") for c in surcharged.findall("itemPriceComponents[@type='sale']/priceComponent")]
+    assert amounts == ["100.0", "25.0"]
+    assert [c.get("currency") for c in surcharged.findall("priceComponents/priceComponent")] == ["%", "%"]
+
+
+KNOT_EURO = r"C:\HermanMillerOFMLSVN\Staging\HermanMiller\_repository\hmx\knot\EURO\1\db"
+
+
+@pytest.mark.skipif(not __import__("os").path.isdir(KNOT_EURO), reason="Knot staging repository not available")
+def test_knot_nokne_matches_the_pcon_clean_reference_fields(tmp_path):
+    """Values verified against pCon's own resolved basket (knot_NOKNE_Clean.obx, 960 articles)."""
+    skus = OcdArticleGenerator(KNOT_EURO).generate(["NOKNE"], currency="EUR", price_date="2026-12-21").skus
+    assert len(skus) == 960
+    out = tmp_path / "knot.obx"
+    assert export_obx(skus, out, manufacturer_id="HM", price_date="2026-12-21", series_id="KNOT").ok
+    by_final = {i.find("artNr[@type='final']").text: i for i in read(out).findall("./items/bskArticle")}
+    q77 = by_final["NOKNE100 R00 Q77"]
+    assert q77.find("propVarCode").text == ("Table__Top__Shape=@_100;Frame__Finish=@R00;Top__Finish=@Q77;"
+                                            "Bottom__Material__G=@MDF;Bottom__Stright__Edge=@VOID;PLC=@SE-NO-KN")
+    first = by_final["NOKNE100 R00 BRC"]
+    pd_info = first.find("pdInfo")
+    assert dict(pd_info.attrib) == {"pdbType": "ocd", "pkgName": "::ofml::oi", "manufacturerId": "HM",
+                                    "seriesId": "KNOT", "progId": "@hmx_knot", "region": "EURO",
+                                    "salesOnly": "false"}
+    assert [(f.get("name"), f.get("flags")) for f in first.findall("features/feature")] == [
+        ("Table_Top_Shape", "1"), ("Frame_Finish", "1"), ("Top_Finish", "1"), ("Bottom_Material_G", "0"),
+        ("PLC", "0")]
+    shape = first.find("features/feature[@name='Table_Top_Shape']")
+    assert [(t.get("lang"), t.text) for t in shape.findall("valueText")] == [
+        ("de", "rund"), ("en", "Circular"), ("fr", "Ronde"), ("nl", "Rond")]
