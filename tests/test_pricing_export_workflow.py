@@ -243,6 +243,26 @@ def test_target_selectors_offer_currency_scoped_lists_and_create_new():
 
 
 
+def test_target_dialog_exposes_editable_product_version_for_paired_databases():
+    dialog = PriceListTargetDialog(
+        ["EUR"], {"EUR": "EURO_2026_2"}, _strict_lists(), {"21"},
+        "20261016", product_version="1.34.0", version_available=True,
+    )
+    assert dialog.version_edit.isEnabled()
+    assert dialog.version_edit.text() == "1.34.0"
+    dialog.version_edit.setText("1.35.2")
+    assert dialog.product_version() == "1.35.2"
+
+
+def test_target_dialog_disables_product_version_when_odb_pair_is_missing():
+    dialog = PriceListTargetDialog(
+        ["EUR"], {"EUR": "EURO_2026_2"}, _strict_lists(), {"21"},
+        "20261016", product_version="", version_available=False,
+    )
+    assert not dialog.version_edit.isEnabled()
+    assert dialog.product_version() == ""
+
+
 def test_pricing_computes_eur_and_gbp_even_without_snapshot_price_lists():
     from services.pricing_service import PriceParams, PricingService
 
