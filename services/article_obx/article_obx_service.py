@@ -106,20 +106,12 @@ class ArticleObxService(BaseService):
         version = ET.SubElement(root, "versionInfo")
         version.attrib.update({
             "vendorKey": "EasternGraphics", "appKey": "EAI-Server",
-            "appVersion": "4.18.3", "bskXmlVersion": "1.8.10",
+            "appVersion": "4.20.2", "bskXmlVersion": "1.8.11",
         })
         items = ET.SubElement(root, "items")
 
         default_series = series_id
         basket_ids: list[str] = []
-        # OCD text blocks are keyed by (type_code, name); use their actual
-        # English translations for Variant Text, without changing feature IDs.
-        property_labels = {
-            (str(block.type_code or "").casefold(), str(block.name or "").casefold()):
-                (block.get_language("en") if callable(getattr(block, "get_language", None)) else getattr(block, "en", ""))
-            for block in text_blocks
-            if str(getattr(block, "type_code", "") or "").casefold() in {"property", "option"}
-        }
         for row in rows:
             p = row.permutation
             price = row.price
@@ -142,22 +134,11 @@ class ArticleObxService(BaseService):
             varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
             varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
-            # Snapshot currently provides one display name/value/code per
-            # selection; do not fabricate unavailable translations or catalog text.
             visible_values = [
                 (self._pcon_name(value.name), value)
                 for value in p.all_values
                 if self._pcon_name(value.name) not in exclusions
             ]
-            selected = []
-            for name, value in visible_values:
-                text_type = "property" if value.kind == "property" else "option"
-                translated_name = property_labels.get((text_type, value.name.casefold()))
-                display_name = str(translated_name or "").strip() or value.name
-                selected.append(f"{display_name}={value.code or value.value}")
-            # Use property and selected-value translations resolved from the OCD repository.
-            if p.variant_text:
-                selected = [p.variant_text]
             def add_description(type_code, default, translations, fallback=""):
                 values = dict(translations or ())
                 if not values and fallback:
