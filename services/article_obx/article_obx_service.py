@@ -158,30 +158,80 @@ class ArticleObxService(BaseService):
             # Use property and selected-value translations resolved from the OCD repository.
             if p.variant_text:
                 selected = [p.variant_text]
-            short_label = p.short_description or p.description or p.name
-            long_label = p.long_description or p.description or p.name
-            if short_label:
-                short = ET.SubElement(bsk, "description", {"type": "short", "default": "0"})
-                ET.SubElement(short, "text", {"lang": "en"}).text = short_label
-            if long_label:
-                long = ET.SubElement(bsk, "description", {"type": "long"})
-                ET.SubElement(long, "text", {"lang": "en"}).text = long_label
-            if selected:
-                # Keep the encoded option/property summary in Variant Text.
-                # pCon maps description type="features" to that field; it must
-                # not occupy description type="long".
-                variant = ET.SubElement(bsk, "description", {"type": "features"})
-                ET.SubElement(variant, "text", {"lang": "en"}).text = " | ".join(selected)
+            def add_description(type_code, default, translations, fallback=""):
+                values = dict(translations or ())
+                if not values and fallback:
+                    values = {"en": fallback}
+                if not values:
+                    return
+                description = ET.SubElement(bsk, "description", {
+                    "type": type_code, "default": default,
+                })
+                for language, text in values.items():
+                    if text:
+                        ET.SubElement(description, "text", {"lang": language}).text = text
+
+            add_description("short", "0", p.short_texts, p.short_description or p.description or p.name)
+            add_description("long", "1", p.long_texts, p.long_description or p.description or p.name)
+
+            # Match the Clean reference: localized Variant Text is one property
+            # per line, and each structured feature carries localized name/value
+            # and descrLine records. Internal names and encoded values stay intact.
+            feature_records = []
+            feature_by_key = {
+                (item.name, item.code): item for item in (p.feature_texts or ())
+            }
+            for feature_name, value in visible_values:
+                record = feature_by_key.get((value.name, value.code or value.value))
+                if record is None:
+                    record = feature_by_key.get((value.name, value.value))
+                if record is None:
+                    name_texts = (("en", value.name),)
+                    value_texts = (("en", value.value),)
+                else:
+                    name_texts = record.name_texts or (("en", value.name),)
+                    value_texts = record.value_texts or (("en", value.value),)
+                feature_records.append((feature_name, value, name_texts, value_texts))
+
+            languages = []
+            for _, _, names, values in feature_records:
+                for language, _ in (*names, *values):
+                    if language not in languages:
+                        languages.append(language)
+            variant_lines = {language: [] for language in languages}
+            for _, _, names, values in feature_records:
+                name_map, value_map = dict(names), dict(values)
+                for language in languages:
+                    label = name_map.get(language) or name_map.get("en")
+                    selected_value = value_map.get(language) or value_map.get("en")
+                    if label and selected_value:
+                        variant_lines[language].append(f"{label}: {selected_value}")
+            variant_texts = tuple(
+                (language, "\\n".join(lines))
+                for language, lines in variant_lines.items() if lines
+            )
+            add_description("features", "0", variant_texts)
 
             features = ET.SubElement(bsk, "features")
-            for index, (feature_name, value) in enumerate(visible_values):
+            for index, (feature_name, value, name_texts, value_texts) in enumerate(feature_records):
                 feature_code = value.code or value.value
                 feature = ET.SubElement(features, "feature", {
                     "name": feature_name, "value": feature_code,
                     "flags": "1", "id": f"feature.{index}",
                 })
-                ET.SubElement(feature, "nameText", {"lang": "en"}).text = value.name
-                ET.SubElement(feature, "valueText", {"lang": "en"}).text = value.value
+                for language, text in name_texts:
+                    if text:
+                        ET.SubElement(feature, "nameText", {"lang": language}).text = text
+                for language, text in value_texts:
+                    if text:
+                        ET.SubElement(feature, "valueText", {"lang": language}).text = text
+                for language, _ in name_texts:
+                    label = dict(name_texts).get(language) or dict(name_texts).get("en") or value.name
+                    selected_value = dict(value_texts).get(language) or dict(value_texts).get("en") or value.value
+                    descr = ET.SubElement(feature, "descrText", {"lang": language})
+                    line = ET.SubElement(descr, "descrLine")
+                    ET.SubElement(line, "descrField0").text = label
+                    ET.SubElement(line, "descrField1").text = selected_value
 
             # Raw input OBX price signature: purchase, sale/pd=1, and sale.
             # Basket Update recalculates the catalog pricing.
