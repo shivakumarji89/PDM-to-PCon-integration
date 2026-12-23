@@ -127,5 +127,5 @@ Write-Host ""
 Write-Host "BUILD COMPLETE" -ForegroundColor Green
 Write-Host "Package: $finalDirectory" -ForegroundColor Green
 Write-Host "Contents: MK_Workbench_Phase4.exe, setup_mdb_dependency.ps1, MDB_Dependency_Setup.md" -ForegroundColor Cyan
-Write-Host "Run setup_mdb_dependency.ps1 on a target PC to check its 32-bit ACE provider." -ForegroundColor Cyan
+Write-Host "Run setup_mdb_dependency.ps1 on a target PC to check both ACE provider architectures." -ForegroundColor Cyan
 Write-Host "Published: $final" -ForegroundColor Green
