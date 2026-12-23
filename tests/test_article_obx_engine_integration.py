@@ -20,6 +20,9 @@ from models.price_record import PriceRecord
 from models.product import Product
 from models.property import Property, PropertyValue
 from models.snapshot import Snapshot
+from dataclasses import replace
+
+from services.article_obx.article_obx_models import ArticleFeatureText, ArticleObxRow
 from services.article_obx.article_obx_service import (
     FINAL_OMIT, FINAL_PREDICTED, FINAL_SENTINEL, ArticleObxService,
 )
@@ -245,6 +248,36 @@ class ObxXmlTests(unittest.TestCase):
         self.assertEqual(len(a.findall("itemPriceComponents")), 2)
         self.assertEqual(a.find("pdInfo").get("seriesId"), "TEST")
         self.assertEqual([f.get("name") for f in a.findall("feature")], ["Top", "Mat"])
+
+    def test_authored_inactive_feature_records_are_serialized(self):
+        result = self.generate()
+        row = result.rows[0]
+        inactive = ArticleFeatureText(
+            name="Bottom_Material_G", value="Grey", code="GRY", flags=0,
+            name_texts=(("de", "Bodenmaterial"), ("en", "Bottom material"),
+                        ("fr", "Matériau inférieur"), ("nl", "Bodemmateriaal")),
+            value_texts=(("de", "Grau"), ("en", "Grey"),
+                         ("fr", "Gris"), ("nl", "Grijs")),
+        )
+        permutation = replace(
+            row.permutation,
+            feature_texts=(*row.permutation.feature_texts, inactive),
+        )
+        xml = ArticleObxService(_Context()).render(
+            [ArticleObxRow(permutation=permutation, price=row.price)],
+            manufacturer_id="HM", series_id="TEST",
+        )
+        article = ET.fromstring(xml).find("./items/bskArticle")
+        features = article.findall("./features/feature")
+        self.assertEqual(len(features), 3)
+        self.assertEqual(features[-1].get("name"), "Bottom_Material_G")
+        self.assertEqual(features[-1].get("value"), "GRY")
+        self.assertEqual(features[-1].get("flags"), "0")
+        self.assertEqual(
+            {node.get("lang") for node in features[-1].findall("nameText")},
+            {"de", "en", "fr", "nl"},
+        )
+        self.assertEqual(features[-1].findall("descrText"), [])
 
     def test_default_keeps_predicted_final_and_never_writes_varcode(self):
         root = ET.fromstring(self.generate().xml)
