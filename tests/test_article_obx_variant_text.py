@@ -27,8 +27,8 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
             TextBlock(name="CustomTopShape_100", type_code="propvalue", de="rund", en="Circular", fr="Ronde", nl="Rond"),
             TextBlock(name="CustomFrameFinish", type_code="property", de="Gestellfarbe", en="Frame Finish", fr="Finition piètement", nl="Kleur onderstel"),
             TextBlock(name="CustomFrameFinish_R00", type_code="propvalue", de="Natur Eiche", en="Natural Oak", fr="Chêne naturel", nl="Natuurlijk eiken"),
-            TextBlock(name="BASE", type_code="artshort", en="Article short label"),
-            TextBlock(name="BASE", type_code="artlong", en="Actual long article description"),
+            TextBlock(name="BASE", type_code="artshort", de="Kurzer Artikeltext", en="Article short label", fr="Texte court", nl="Korte artikeltekst"),
+            TextBlock(name="BASE", type_code="artlong", de="Langer Artikeltext", en="Actual long article description", fr="Description longue", nl="Lange artikelomschrijving"),
         ],
     )
     service = ArticlePermutationService(SimpleNamespace(engineering_class_service=class_service))
@@ -50,6 +50,14 @@ def test_permutation_variant_text_uses_property_and_selected_value_translations(
     assert permutation.variant_text == "Shape=Round | Frame Finish=Natural Oak"
     assert permutation.short_description == "Article short label"
     assert permutation.long_description == "Actual long article description"
+    assert dict(permutation.short_texts) == {
+        "de": "Kurzer Artikeltext", "en": "Article short label",
+        "fr": "Texte court", "nl": "Korte artikeltekst",
+    }
+    assert dict(permutation.long_texts) == {
+        "de": "Langer Artikeltext", "en": "Actual long article description",
+        "fr": "Description longue", "nl": "Lange artikelomschrijving",
+    }
     assert dict(permutation.feature_texts[0].name_texts) == {
         "de": "Tischplattenform", "en": "Shape", "fr": "Forme du plateau", "nl": "Tafelblad vorm",
     }
