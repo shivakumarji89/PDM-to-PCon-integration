@@ -31,6 +31,7 @@ from services.ocd_engine.codescheme_engine import CodeSchemeEncoder
 from services.ocd_engine.configuration_engine import ConfigurationEngine, EnumerationLimits
 from services.engineering.engineering_text_service import text_block_name
 from services.engineering.class_naming import OPTION, class_kind
+from services.class_creation_selection_service import classes_for_article
 
 
 @dataclass(frozen=True)
@@ -669,11 +670,15 @@ class ArticlePermutationService(BaseService):
 
         assignments_by_property = {}
         class_service = getattr(self.context, "engineering_class_service", None)
-        classes = (
+        all_classes = (
             class_service.get_classes(snapshot)
             if class_service is not None and callable(getattr(class_service, "get_classes", None))
             else list(getattr(getattr(snapshot, "engineering", None), "classes", ()) or ())
         )
+        # Resolve text-block assignments only from the classes actually linked
+        # to this article. A global first-match by property ID can select a
+        # different class/range's text-block key for the same property.
+        classes = classes_for_article(snapshot, all_classes, str(article.id or ""))
         for engineering_class in classes or ():
             kind = class_kind(getattr(engineering_class, "name", ""))
             text_kind = "option" if kind == OPTION else "property"
