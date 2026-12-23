@@ -134,11 +134,6 @@ class ArticleObxService(BaseService):
             varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
             varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
-            visible_values = [
-                (self._pcon_name(value.name), value)
-                for value in p.all_values
-                if self._pcon_name(value.name) not in exclusions
-            ]
             def add_description(type_code, default, translations, fallback=""):
                 values = dict(translations or ())
                 if not values and fallback:
