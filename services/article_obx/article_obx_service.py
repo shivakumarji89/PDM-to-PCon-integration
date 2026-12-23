@@ -131,8 +131,15 @@ class ArticleObxService(BaseService):
                 final = ET.SubElement(bsk, "artNr", {"type": "final", "default": "1"})
                 final.text = OBX_SENTINEL if final_mode == FINAL_SENTINEL else p.final_article
 
-            varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
-            varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
+            # pCon distinguishes the article/variant lookup key from the
+            # OFML configuration expression. Keep both fields: Clean OBX uses
+            # FINAL_ARTICLE@VARIANT_CODE for type="varcode".
+            if final_mode != FINAL_OMIT and p.final_article and p.variant_code:
+                variant = ET.SubElement(bsk, "artNr", {"type": "varcode"})
+                variant.text = f"{p.final_article}@{p.variant_code}"
+
+            ofml_varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
+            ofml_varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
             def add_description(type_code, default, translations, fallback=""):
                 values = dict(translations or ())
