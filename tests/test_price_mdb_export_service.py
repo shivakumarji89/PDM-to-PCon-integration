@@ -251,7 +251,12 @@ class _RecordingMDB(_FakeMDB):
             SimpleNamespace(
                 ok=self.batch_ok, error=None,
                 inserted=len(op["rows"]) if op["op"] == "insert" else 0,
-                updated=0 if self.no_match else (1 if op["op"] == "update" else 0),
+                updated=(0 if self.no_match else (
+                    sum(1 for row in self.rows[_PRICE_SQL]
+                        if str(row.get("com_PriceListID")) == str(op["where"]["com_PriceListID"]))
+                    if op["op"] == "update" and op["table"] == "tCOMd_Price"
+                    and "com_PriceListID" in op.get("where", {})
+                    else 1 if op["op"] == "update" else 0)),
                 generated_ids=ids,
             )
             for op, ids in zip(self.ops, generated)
@@ -590,6 +595,15 @@ class _OptimizedFake(_RecordingMDB):
                 out[name] = self.rows[_GLOBAL_SQL]
             elif name == "texts":
                 out[name] = self.texts
+            elif name.startswith("validity:"):
+                rows = [{**r, "id": r["com_PriceListID"]} for r in self.rows[_LISTS_SQL]]
+                for op in self.ops:
+                    if op["op"] == "update" and op["table"] == "tCOMd_PriceList2":
+                        for row in rows:
+                            if str(row["com_PriceListID"]) == str(op["where"]["com_PriceListID"]):
+                                row.update(op["set"])
+                wanted = {int(x) for x in sql.split("IN (")[1].rstrip(")").split(",")}
+                out[name] = [row for row in rows if int(row["id"]) in wanted]
             elif name in ("price_max", "global_max"):
                 out[name] = [{"max_id": 100}]
             else:  # post-write read-back chunk: echo what the batch wrote
@@ -757,7 +771,7 @@ class PriceMdbExportPdmParityTests(unittest.TestCase):
             _strict_lists(), prices=prices, linked=[21, 22])
         result = _export_strict(
             mdb, [_on("EUR", "2027-01-01")],
-            {"EUR": "EURO_2027"},
+            {"EUR": "EURO_2027"}, validity_predecessors={"EUR": "21"},
         )
         # Explicitly select the old EUR list as the predecessor.
         if result["ok"] and not any(op["table"] == "tCOMd_Price" and
@@ -1038,14 +1052,16 @@ class PriceMdbExportFarFutureValidityTests(unittest.TestCase):
         self.assertRegex(row["com_PriceValidTo"], r"^#9999-12-(30|31) 00:00:00#$")
 
 
-def _export_strict(mdb, records, targets, dry_run=False, expected_plan=None):
+def _export_strict(mdb, records, targets, dry_run=False, expected_plan=None,
+                   validity_predecessors=None):
     snapshot = Snapshot()
     snapshot.price_records = list(records)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "existing.mdb"
         path.touch()
         return PriceMdbExportService(SimpleNamespace(mdb_service=mdb)).export(
-            snapshot, path, dry_run=dry_run, list_targets=targets, expected_plan=expected_plan)
+            snapshot, path, dry_run=dry_run, list_targets=targets, expected_plan=expected_plan,
+            validity_predecessors=validity_predecessors)
 
 
 def _strict_lists():
