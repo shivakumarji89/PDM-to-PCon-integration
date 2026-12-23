@@ -36,7 +36,8 @@ def _row(price: float = 6300.0, label: str = LABEL) -> ArticleObxRow:
         for i, (n, c) in enumerate([("Frame_Finish", "OAK"), ("Top_Finish", "BRC")])
     )
     permutation = ArticlePermutation(
-        article_id="NODLE630", product_id="", base_code="NODLE630", final_article=FINAL, name=label,
+        article_id="NODLE630", product_id="", base_code="NODLE630", final_article=FINAL,
+        variant_code="3200mm OAK BRC", name=label,
         description=label, properties=values, series_id="DALBY",
         ofml_varcode="DALBY_OPT.Frame_Finish=OAK;DALBY_OPT.Top_Finish=BRC",
     )
@@ -83,6 +84,16 @@ class FinalArticleTests(unittest.TestCase):
     def test_final_article_is_plain_text(self):
         final = _article(_render()).find("artNr[@type='final']")
         self.assertEqual((final.text, len(final)), (FINAL, 0))
+
+    def test_varcode_contains_final_article_and_variant_code(self):
+        article = _article(_render())
+        varcode = article.find("artNr[@type='varcode']")
+        self.assertIsNotNone(varcode)
+        self.assertEqual(varcode.text, f"{FINAL}@3200mm OAK BRC")
+        self.assertEqual(
+            article.findtext("artNr[@type='ofmlvarcode']"),
+            "DALBY_OPT.Frame_Finish=OAK;DALBY_OPT.Top_Finish=BRC",
+        )
 
     def test_label_moves_to_description_elements(self):
         descriptions = _article(_render()).findall("description")
