@@ -98,13 +98,34 @@ if ((Get-Item -LiteralPath $exe).Length -le 0) {
     throw "Build produced an empty executable: $exe"
 }
 
+$finalDirectory = Join-Path (Get-Location) "dist"
+New-Item -ItemType Directory -Path $finalDirectory -Force | Out-Null
+$final = Join-Path $finalDirectory "MK_Workbench_Phase4.exe"
+Copy-Item -LiteralPath $exe -Destination $final -Force
+
+# Ship the MDB provider preflight/setup helper beside the EXE. The actual ACE
+# redistributable is an external Microsoft/IT-supplied machine dependency.
+$setupScript = Join-Path (Get-Location) "setup_mdb_dependency.ps1"
+$setupGuide = Join-Path (Get-Location) "docs\MDB_Dependency_Setup.md"
+if (-not (Test-Path -LiteralPath $setupScript -PathType Leaf)) {
+    throw "MDB dependency setup script is missing: $setupScript"
+}
+if (-not (Test-Path -LiteralPath $setupGuide -PathType Leaf)) {
+    throw "MDB dependency setup guide is missing: $setupGuide"
+}
+Copy-Item -LiteralPath $setupScript -Destination (Join-Path $finalDirectory "setup_mdb_dependency.ps1") -Force
+Copy-Item -LiteralPath $setupGuide -Destination (Join-Path $finalDirectory "MDB_Dependency_Setup.md") -Force
+
+# Optional: IT may place its approved x86 redistributable here before building.
+$approvedInstaller = Join-Path (Get-Location) "installers\AccessDatabaseEngine.exe"
+if (Test-Path -LiteralPath $approvedInstaller -PathType Leaf) {
+    Copy-Item -LiteralPath $approvedInstaller -Destination (Join-Path $finalDirectory "AccessDatabaseEngine.exe") -Force
+    Write-Host "Included IT-approved ACE installer in package." -ForegroundColor Yellow
+}
+
 Write-Host ""
 Write-Host "BUILD COMPLETE" -ForegroundColor Green
-Write-Host "EXE: $((Resolve-Path -LiteralPath $exe).Path)" -ForegroundColor Green
-Write-Host "Scratch output retained for verification: $scratchDirectory" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Double-click the EXE to launch MK Product Workbench." -ForegroundColor Cyan
-
-$final = Join-Path (Get-Location) "dist\MK_Workbench_Phase4.exe"
-Copy-Item -LiteralPath $exe -Destination $final -Force
+Write-Host "Package: $finalDirectory" -ForegroundColor Green
+Write-Host "Contents: MK_Workbench_Phase4.exe, setup_mdb_dependency.ps1, MDB_Dependency_Setup.md" -ForegroundColor Cyan
+Write-Host "Run setup_mdb_dependency.ps1 on a target PC to check its 32-bit ACE provider." -ForegroundColor Cyan
 Write-Host "Published: $final" -ForegroundColor Green
