@@ -91,17 +91,18 @@ class FinalArticleTests(unittest.TestCase):
                           ("features", None, "Frame_Finish=OAK | Top_Finish=BRC")])
         self.assertEqual(descriptions[0].find("text").get("lang"), "en")
 
-    def test_variant_text_uses_real_english_property_text_blocks(self):
-        blocks = [
-            TextBlock(name="Frame_Finish", type_code="property", en="Frame Finish"),
-            TextBlock(name="Top_Finish", type_code="property", en="Table Top Finish"),
-        ]
-        article = _article(_render(text_blocks=blocks))
+    def test_variant_text_is_serialized_without_changing_feature_identifiers(self):
+        from dataclasses import replace
+        original = _row()
+        row = replace(original, permutation=replace(
+            original.permutation,
+            variant_text="Frame Finish=Natural Oak | Table Top Finish=Brushed Chrome",
+        ))
+        article = _article(_render(row))
         self.assertEqual(
             article.findtext("description[@type='features']/text"),
-            "Frame Finish=OAK | Table Top Finish=BRC",
+            "Frame Finish=Natural Oak | Table Top Finish=Brushed Chrome",
         )
-        # Feature identifiers remain unchanged for OFML/pCon matching.
         self.assertEqual(
             [f.get("name") for f in article.findall("features/feature")],
             ["Frame_Finish", "Top_Finish"],
