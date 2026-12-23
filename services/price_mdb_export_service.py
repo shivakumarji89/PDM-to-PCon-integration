@@ -1012,6 +1012,7 @@ class PriceMdbExportService(BaseService):
         # same distribution-region set and is valid across that start date.
         # Labels/suffixes are deliberately not used to infer chronology.
         validity_updates: list[dict[str, Any]] = []
+        article_validity_updates: list[dict[str, Any]] = []
         validity_adjustments: list[dict[str, Any]] = []
         if strict and list_rows and comp_date:
             try:
@@ -1067,9 +1068,18 @@ class PriceMdbExportService(BaseService):
                         previous_day = (datetime.strptime(comp_date, "%Y%m%d") -
                                         timedelta(days=1)).strftime("%Y%m%d")
                         old_id = old.get("com_PriceListID")
+                        end_date = _mdb_date_literal(previous_day)
                         validity_updates.append({
                             "op": "update", "table": "tCOMd_PriceList2",
-                            "set": {"com_PriceValidTo": _mdb_date_literal(previous_day)},
+                            "set": {"com_PriceValidTo": end_date},
+                            "where": {"com_PriceListID": old_id},
+                        })
+                        # Article prices carry their own validity columns. Keep
+                        # every row in the selected predecessor list aligned
+                        # with the parent list's new end date.
+                        article_validity_updates.append({
+                            "op": "update", "table": "tCOMd_Price",
+                            "set": {"com_PriceValidTo": end_date},
                             "where": {"com_PriceListID": old_id},
                         })
                         validity_adjustments.append({
@@ -1105,6 +1115,7 @@ class PriceMdbExportService(BaseService):
         ops.extend(text_updates.values())
         ops.extend(value_updates)
         ops.extend(validity_updates)
+        ops.extend(article_validity_updates)
         if list_rows:
             ops.append({"op": "insert", "table": "tCOMd_PriceList2", "rows": list_rows})
         if region_link_rows:
@@ -1147,6 +1158,7 @@ class PriceMdbExportService(BaseService):
         }
         report["target_lists"] = sorted(target_lists.values(), key=lambda e: str(e["id"]))
         report["updated_price_list_validities"] = 0
+        report["updated_article_price_validities"] = 0
         report["duplicate_matches"] = duplicate_matches
         report["text_rows"] = text_plan
         report["computation_date"] = comp_date
@@ -1287,6 +1299,10 @@ class PriceMdbExportService(BaseService):
                 if op["table"] == "tCOMd_PriceList2":
                     report["updated_price_list_validities"] = report.get("updated_price_list_validities", 0) + done
                     continue
+                if op["table"] == "tCOMd_Price" and "com_PriceValidTo" in op.get("set", {}):
+                    report["updated_article_price_validities"] = (
+                        report.get("updated_article_price_validities", 0) + done)
+                    continue
                 name = "updated_global_prices" if op["table"] == "tCOMd_GlobalPrice" else "updated_prices"
             report[name] += done
         report["failed"] = failed
@@ -1307,7 +1323,7 @@ class PriceMdbExportService(BaseService):
             failures, stats = self._verify_writes(
                 mdb, mdb_service, value_updates, price_rows, global_rows,
                 text_rows_new, text_plan, text_lang_cols, package_id, list_rows, region_link_rows,
-                validity_updates)
+                validity_updates, article_validity_updates)
             stage_done("verify", t_mark)
             bridge["processes"] += 1
             report["verified"] = not failures
@@ -1352,7 +1368,7 @@ class PriceMdbExportService(BaseService):
     @staticmethod
     def _verify_writes(mdb, mdb_service, value_updates, price_rows, global_rows,
                        text_rows_new=(), text_plan=(), text_lang_cols=(), package_id=None, list_rows=(),
-                       region_link_rows=(), validity_updates=()):
+                       region_link_rows=(), validity_updates=(), article_validity_updates=()):
         """Read the written rows back and compare them with what was intended.
 
         Returns ``(failures, stats)``: ``failures`` lists every mismatch (price
@@ -1446,6 +1462,12 @@ class PriceMdbExportService(BaseService):
             queries["validity:0"] = (
                 "SELECT com_PriceListID AS id, com_PriceValidTo FROM tCOMd_PriceList2 "
                 "WHERE com_PriceListID IN (" + ", ".join(str(i) for i in validity_ids) + ")")
+        article_validity_ids = [
+            op["where"]["com_PriceListID"] for op in article_validity_updates]
+        if article_validity_ids:
+            queries["article_validity:0"] = (
+                "SELECT com_PriceID AS id, com_PriceListID, com_PriceValidTo FROM tCOMd_Price "
+                "WHERE com_PriceListID IN (" + ", ".join(str(i) for i in article_validity_ids) + ")")
         stats = {"texts_ok": set(), "reused_ok": 0, "rows_linked_ok": 0, "preserved_ok": 0, "failures": []}
         if not queries:
             return [], stats
@@ -1468,6 +1490,17 @@ class PriceMdbExportService(BaseService):
             if actual is None or normalize_mdb_date(actual.get("com_PriceValidTo"), "") != expected_day:
                 failures.append(
                     f"tCOMd_PriceList2 {wanted_id}: validity end does not match planned {expected_day}")
+        article_validity_rows = rows_of("article_validity")
+        for op in article_validity_updates:
+            wanted_list_id = op["where"]["com_PriceListID"]
+            expected_day = normalize_mdb_date(op["set"]["com_PriceValidTo"], "")
+            matching = [r for r in article_validity_rows
+                        if str(r.get("com_PriceListID")) == str(wanted_list_id)]
+            for row in matching:
+                if normalize_mdb_date(row.get("com_PriceValidTo"), "") != expected_day:
+                    failures.append(
+                        f"tCOMd_Price {row.get('id')}: validity end does not match list "
+                        f"{wanted_list_id} planned {expected_day}")
         text_failures: list[str] = []
         for table, wanted in expected.items():
             found = {r["id"]: r for r in rows_of(table)}
