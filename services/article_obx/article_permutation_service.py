@@ -21,6 +21,7 @@ from models.snapshot import Snapshot
 from services.article_obx import ocd_engine_adapter as adapter
 from services.article_obx.article_obx_models import (
     ArticleConfigurationValue,
+    ArticleFeatureText,
     ArticlePermutation,
 )
 from services.base_service import BaseService
@@ -643,17 +644,29 @@ class ArticlePermutationService(BaseService):
         *,
         snapshot: Snapshot | None = None,
     ) -> ArticlePermutation:
+        text_blocks = tuple(getattr(snapshot, "text_blocks", ()) or ())
         text_index = {
-            ((block.type_code or "").strip().casefold(), (block.name or "").strip().casefold()):
-                (block.get_language("en") if callable(getattr(block, "get_language", None))
-                 else getattr(block, "en", "")) or ""
-            for block in (getattr(snapshot, "text_blocks", ()) or ())
+            ((item.type_code or "").strip().casefold(), (item.name or "").strip().casefold()): item
+            for item in text_blocks
         }
+        languages = tuple(dict.fromkeys(
+            language
+            for item in text_blocks
+            for language in (getattr(item, "translations", {}) or {})
+        )) or ("en",)
+        if "en" not in languages:
+            languages = ("en", *languages)
 
-        # Match the same Class Creation assignment metadata used by
-        # EngineeringTextService.rebuild_text_blocks. In particular, do not
-        # reconstruct text-block keys from the visible property name when the
-        # assignment has an explicit text_block override.
+        def localized(type_code: str, key: str, fallback: str = "") -> tuple[tuple[str, str], ...]:
+            item = text_index.get((type_code.casefold(), str(key or "").strip().casefold()))
+            if item is None:
+                return tuple((language, fallback if language == "en" else "") for language in languages)
+            result = []
+            for language in languages:
+                value_text = item.get_language(language) if callable(getattr(item, "get_language", None)) else getattr(item, language, "")
+                result.append((language, str(value_text or (fallback if language == "en" else ""))))
+            return tuple(result)
+
         assignments_by_property = {}
         class_service = getattr(self.context, "engineering_class_service", None)
         classes = (
@@ -667,42 +680,49 @@ class ArticlePermutationService(BaseService):
             for assignment in (getattr(engineering_class, "properties", ()) or ()):
                 property_id = str(getattr(assignment, "property_id", "") or "")
                 if property_id:
-                    assignments_by_property.setdefault(property_id, []).append(
-                        (assignment, text_kind)
-                    )
+                    assignments_by_property.setdefault(property_id, []).append((assignment, text_kind))
 
-        translated = []
+        feature_texts = []
         for value in (*properties, *options):
+            expected_kind = "option" if value.kind == "option" else "property"
             matches = assignments_by_property.get(str(value.entity_id), ())
             assignment, text_kind = next(
-                ((a, kind) for a, kind in matches if kind == ("option" if value.kind == "option" else "property")),
-                matches[0] if matches else (None, "option" if value.kind == "option" else "property"),
+                ((item, kind) for item, kind in matches if kind == expected_kind),
+                matches[0] if matches else (None, expected_kind),
             )
             parent_name = str(
                 getattr(assignment, "text_block", "") or text_block_name(value.name)
             ).strip()
-            value_name = ""
-            if assignment is not None:
-                class_value = next(
-                    (item for item in (getattr(assignment, "values", ()) or ())
-                     if str(getattr(item, "value_id", "") or "") == str(value.value_id)),
-                    None,
-                )
-                value_name = str(getattr(class_value, "text_block", "") or "").strip()
+            class_value = next(
+                (item for item in (getattr(assignment, "values", ()) or ())
+                 if str(getattr(item, "value_id", "") or "") == str(value.value_id)),
+                None,
+            ) if assignment is not None else None
+            value_name = str(getattr(class_value, "text_block", "") or "").strip()
             if not value_name and parent_name:
                 value_name = f"{parent_name}_{value.code or value.value}"
-            property_type = "option" if text_kind == "option" else "property"
+            parent_type = "option" if text_kind == "option" else "property"
             value_type = "optionvalue" if text_kind == "option" else "propvalue"
-            display_name = str(text_index.get((property_type, parent_name.casefold()), "")).strip()
-            display_value = str(text_index.get((value_type, value_name.casefold()), "")).strip()
-            # Preserve the original identifier/code as a visible fallback only
-            # when the source snapshot genuinely has no English text block.
-            translated.append(
-                f"{display_name or value.name}={display_value or value.value}"
-            )
+            name_texts = localized(parent_type, parent_name, value.name)
+            value_texts = localized(value_type, value_name, value.value)
+            feature_texts.append(ArticleFeatureText(
+                name=value.name,
+                value=value.value,
+                code=value.code or value.value,
+                flags=1,
+                name_texts=name_texts,
+                value_texts=value_texts,
+            ))
+
+        short_texts = localized("artshort", base_code, article.description or article.name or "")
+        long_texts = localized("artlong", base_code, article.description or article.name or "")
+        short_description = dict(short_texts).get("en", "")
+        long_description = dict(long_texts).get("en", "")
+        translated = [
+            f"{dict(item.name_texts).get('en') or item.name}={dict(item.value_texts).get('en') or item.value}"
+            for item in feature_texts
+        ]
         variant_text = " | ".join(translated)
-        short_description = str(text_index.get(("artshort", base_code.casefold()), "")).strip()
-        long_description = str(text_index.get(("artlong", base_code.casefold()), "")).strip()
         return ArticlePermutation(
             article_id=str(article.id or ""),
             product_id=str(article.product_id or ""),
@@ -722,4 +742,7 @@ class ArticlePermutationService(BaseService):
             variant_text=variant_text,
             short_description=short_description,
             long_description=long_description,
+            feature_texts=tuple(feature_texts),
+            short_texts=short_texts,
+            long_texts=long_texts,
         )
