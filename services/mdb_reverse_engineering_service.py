@@ -522,6 +522,28 @@ class MdbReverseEngineeringService(BaseService):
                 if vid in value_by_mdb
             ))
 
+            # An Article's own RelObjID is an explicit repository-level binding
+            # to the values carried by that article. Preserve those links in the
+            # same Snapshot index used by the PDM importer; OBX feature
+            # serialization can then distinguish article values from the wider
+            # class catalogue. Class-scoped RelObjIDs are deliberately not
+            # treated as article membership here.
+            if value_bindings:
+                article_by_code = {
+                    str(article.code or "").strip(): article
+                    for article in article_by_mdb.values()
+                }
+                for article_code in article_relobj.get(obj_id, []):
+                    article = article_by_code.get(str(article_code or "").strip())
+                    if article is None:
+                        continue
+                    linked_values = snapshot.article_property_value_ids.setdefault(
+                        str(article.id or ""), []
+                    )
+                    for value_id in value_bindings:
+                        if value_id not in linked_values:
+                            linked_values.append(value_id)
+
             for meta in relmeta_by_obj.get(obj_id, []):
                 relation_id = _mdb_id(meta.get("com_RelationID"))
                 rel = relation_by_id.get(relation_id)
