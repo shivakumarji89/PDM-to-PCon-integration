@@ -100,8 +100,26 @@ class MdbReverseEngineeringServiceTests(unittest.TestCase):
                     "com_PropValueFrom": "CIRC", "com_RelObjID": 100,
                 },
             )),
+            "tCOMd_Text": MdbTableData("tCOMd_Text", (
+                {
+                    "com_TextID": 300, "com_TextName": "short-key-not-article-code",
+                    "com_TextTypeCode": "artshort", "com_Text_1_de": "Kurz",
+                    "com_Text_1_en": "Short", "com_Text_1_fr": "Court",
+                    "com_Text_1_nl": "Kort",
+                },
+                {
+                    "com_TextID": 301, "com_TextName": "long-key-not-article-code",
+                    "com_TextTypeCode": "artlong", "com_Text_1_de": "Lang",
+                    "com_Text_1_en": "Long", "com_Text_1_fr": "Longue",
+                    "com_Text_1_nl": "Lang",
+                },
+            )),
             "tCOMd_Article": MdbTableData("tCOMd_Article", (
-                {"com_ArticleID": 10, "com_ArticleCode": "A100", "com_RelObjID": 100},
+                {
+                    "com_ArticleID": 10, "com_ArticleCode": "A100",
+                    "com_RelObjID": 100, "com_ShortTextID": 300,
+                    "com_LongTextID": 301,
+                },
                 {"com_ArticleID": 11, "com_ArticleCode": "A200", "com_RelObjID": None},
             )),
             "tCOMd_ArticleClass": MdbTableData("tCOMd_ArticleClass", (
@@ -136,6 +154,14 @@ class MdbReverseEngineeringServiceTests(unittest.TestCase):
             ["mdb:value:40"],
         )
         self.assertNotIn("mdb:article:11", snapshot.article_property_value_ids)
+        self.assertEqual(
+            snapshot.article_short_texts["mdb:article:10"],
+            {"de": "Kurz", "en": "Short", "fr": "Court", "nl": "Kort"},
+        )
+        self.assertEqual(
+            snapshot.article_long_texts["mdb:article:10"],
+            {"de": "Lang", "en": "Long", "fr": "Longue", "nl": "Lang"},
+        )
 
 
 if __name__ == "__main__":
