@@ -37,6 +37,7 @@ class ProviderPreflightTests(unittest.TestCase):
 
     def test_hung_bridge_times_out_instead_of_blocking_forever(self):
         MDBService._provider_ok = True
+        MDBService._provider_host = mod._PS32
         expired = subprocess.TimeoutExpired(cmd="ps", timeout=1)
         with mock.patch.object(mod.subprocess, "run", side_effect=expired) as run:
             batch = self.svc.execute_batch("x.mdb", [{"op": "query", "sql": "SELECT 1"}])
