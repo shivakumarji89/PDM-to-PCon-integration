@@ -836,8 +836,25 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             return
 
         def read_lists(emit):
-            emit("Reading price lists from the MDB...")
-            return WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
+            emit("Reading price lists and product version from the MDB pair...")
+            info = WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
+            info["_product_version"] = ""
+            info["_version_available"] = False
+            if self.is_maintenance_module():
+                # Read the current version from the OCD + sibling ODB product-line files.
+                from services.version_update_service import SeriesVersion
+                folder = Path(mdb_path).resolve().parent
+                ocd_path = Path(mdb_path).resolve()
+                odb_path = folder / "pcr_data_geo_odb.mdb"
+                if ocd_path.is_file() and odb_path.is_file():
+                    version_service = self._context.version_update_service
+                    sv = SeriesVersion(folder=str(folder), ocd_path=str(ocd_path), odb_path=str(odb_path))
+                    _, sv.ocd_version = version_service._read_version(str(ocd_path), "ocd")
+                    _, sv.odb_version = version_service._read_version(str(odb_path), "odb")
+                    info["_product_version"] = sv.ocd_version or sv.odb_version
+                    info["_version_available"] = bool(sv.ocd_version and sv.odb_version)
+                    info["_version_series"] = sv
+            return info
 
         runner.run(read_lists, finished=self._on_lists_read, failed=self._on_price_export_failed)
 
@@ -860,13 +877,20 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         # already present in a legacy snapshot so strict export can route them too.
         currencies = ["EUR", "GBP"] + sorted(record_currencies - {"EUR", "GBP"})
         names = default_names(currencies, comp, info["lists"], snapshot.price_lists)
-        dialog = PriceListTargetDialog(currencies, names, info["lists"], info["linked"], comp, self, region_links=info.get("region_links", []))
+        dialog = PriceListTargetDialog(
+            currencies, names, info["lists"], info["linked"], comp, self,
+            region_links=info.get("region_links", []),
+            product_version=info.get("_product_version", ""),
+            version_available=bool(info.get("_version_available")),
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._summary.setText("Export cancelled; nothing was written.")
             self._restore_export_buttons()
             return
         targets = dialog.names()
         self._wf["targets"] = targets
+        self._wf["product_version"] = dialog.product_version()
+        self._wf["_version_series"] = info.get("_version_series")
         validity_predecessors = dialog.validity_predecessors()
         self._wf["validity_predecessors"] = validity_predecessors
         self._summary.setText("Building export preview (nothing is written)...")
@@ -957,6 +981,30 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                     self, "Price Export Session",
                     f"Price rows were exported, but workflow status could not be saved: {exc}",
                 )
+        version_message = ""
+        requested_version = str(self._wf.get("product_version") or "").strip()
+        version_series = self._wf.get("_version_series")
+        if requested_version and version_series is not None:
+            version_tuple = self._context.version_update_service.parse_version(requested_version)
+            if version_tuple is None:
+                version_message = (
+                    f"\n\nPrice export succeeded, but product version '{requested_version}' "
+                    "was invalid and was not applied to OCD/ODB."
+                )
+            else:
+                try:
+                    version_results = self._context.version_update_service.update([version_series], *version_tuple)
+                    outcome = version_results[0] if version_results else None
+                    if outcome is not None and outcome.error is None and outcome.ocd_updated and outcome.odb_updated:
+                        version_message = (
+                            f"\n\nProduct version {'.'.join(map(str, version_tuple))} "
+                            "updated in both OCD and ODB."
+                        )
+                    else:
+                        detail = getattr(outcome, "error", None) or "Both OCD and ODB were not updated."
+                        version_message = f"\n\nPrice export succeeded, but product version update failed: {detail}"
+                except Exception as exc:
+                    version_message = f"\n\nPrice export succeeded, but product version update failed: {exc}"
         self._summary.setText(
             f"Export complete: {result.get('inserted_prices', 0) + result.get('inserted_global_prices', 0):,} "
             f"rows added, {result.get('updated_prices', 0) + result.get('updated_global_prices', 0):,} corrected."
@@ -979,7 +1027,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             f"Writes that changed nothing: {result.get('failed', 0):,}\n\n"
             + "\n".join(list_lines(result) + _text_result_lines(result)) + "\n\n"
             f"File: {result.get('mdb_path', mdb_path)}"
-            + (f"\n\n{warnings}" if warnings else ""),
+            + (f"\n\n{warnings}" if warnings else "")
+            + version_message,
         )
 
     def _on_price_export_failed(self, error: str) -> None:
