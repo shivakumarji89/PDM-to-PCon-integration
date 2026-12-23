@@ -87,7 +87,8 @@ class FinalArticleTests(unittest.TestCase):
     def test_label_moves_to_description_elements(self):
         descriptions = _article(_render()).findall("description")
         self.assertEqual([(d.get("type"), d.get("default"), d.findtext("text")) for d in descriptions],
-                         [("short", "0", LABEL), ("long", None, "Frame_Finish=OAK | Top_Finish=BRC")])
+                         [("short", "0", LABEL), ("long", None, LABEL),
+                          ("features", None, "Frame_Finish=OAK | Top_Finish=BRC")])
         self.assertEqual(descriptions[0].find("text").get("lang"), "en")
 
     def test_variant_text_uses_real_english_property_text_blocks(self):
@@ -125,7 +126,7 @@ class FinalArticleTests(unittest.TestCase):
 
     def test_no_description_without_a_label(self):
         descriptions = _article(_render(_row(label=""))).findall("description")
-        self.assertEqual([d.get("type") for d in descriptions], ["long"])
+        self.assertEqual([d.get("type") for d in descriptions], ["features"])
 
     def test_legacy_sif_parser_reads_the_clean_sku(self):
         _, lines = SifValidationService.__new__(SifValidationService).parse_obx(_render())
