@@ -888,8 +888,16 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             self._restore_export_buttons()
             return
         targets = dialog.names()
+        selected_version = dialog.product_version()
+        if selected_version and self._context.version_update_service.parse_version(selected_version) is None:
+            QMessageBox.warning(
+                self, "Product Version",
+                "Enter the version as Major.Minor.Build (for example, 1.34.0).",
+            )
+            self._restore_export_buttons()
+            return
         self._wf["targets"] = targets
-        self._wf["product_version"] = dialog.product_version()
+        self._wf["product_version"] = selected_version
         self._wf["_version_series"] = info.get("_version_series")
         validity_predecessors = dialog.validity_predecessors()
         self._wf["validity_predecessors"] = validity_predecessors
@@ -935,9 +943,22 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
         def write_prices(emit):
             emit("Writing price records and verifying the MDB...")
-            return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", list_targets=targets, validity_predecessors=self._wf.get("validity_predecessors", {}), expected_plan=digest,
-                progress=emit)
+            exported = WorkflowMdbExportService(self._context).export_to_path(
+                snapshot, mdb_path, "pricing", list_targets=targets,
+                validity_predecessors=self._wf.get("validity_predecessors", {}),
+                expected_plan=digest, progress=emit)
+            # Version writes happen only after the price export has succeeded,
+            # and run on this same worker rather than blocking the GUI thread.
+            version_text = str(self._wf.get("product_version") or "").strip()
+            version_series = self._wf.get("_version_series")
+            if exported.get("ok") and version_text and version_series is not None:
+                version_tuple = self._context.version_update_service.parse_version(version_text)
+                if version_tuple is not None:
+                    emit("Updating product version in OCD and ODB...")
+                    outcomes = self._context.version_update_service.update([version_series], *version_tuple)
+                    exported["_product_version_result"] = outcomes[0] if outcomes else None
+                    exported["_product_version"] = ".".join(map(str, version_tuple))
+            return exported
 
         runner.run(
             write_prices,
@@ -982,29 +1003,17 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                     f"Price rows were exported, but workflow status could not be saved: {exc}",
                 )
         version_message = ""
-        requested_version = str(self._wf.get("product_version") or "").strip()
-        version_series = self._wf.get("_version_series")
-        if requested_version and version_series is not None:
-            version_tuple = self._context.version_update_service.parse_version(requested_version)
-            if version_tuple is None:
+        version_outcome = result.get("_product_version_result")
+        if version_outcome is not None:
+            if (version_outcome.error is None and version_outcome.ocd_updated
+                    and version_outcome.odb_updated):
                 version_message = (
-                    f"\n\nPrice export succeeded, but product version '{requested_version}' "
-                    "was invalid and was not applied to OCD/ODB."
+                    f"\n\nProduct version {result.get('_product_version', '')} "
+                    "updated in both OCD and ODB."
                 )
             else:
-                try:
-                    version_results = self._context.version_update_service.update([version_series], *version_tuple)
-                    outcome = version_results[0] if version_results else None
-                    if outcome is not None and outcome.error is None and outcome.ocd_updated and outcome.odb_updated:
-                        version_message = (
-                            f"\n\nProduct version {'.'.join(map(str, version_tuple))} "
-                            "updated in both OCD and ODB."
-                        )
-                    else:
-                        detail = getattr(outcome, "error", None) or "Both OCD and ODB were not updated."
-                        version_message = f"\n\nPrice export succeeded, but product version update failed: {detail}"
-                except Exception as exc:
-                    version_message = f"\n\nPrice export succeeded, but product version update failed: {exc}"
+                detail = version_outcome.error or "Both OCD and ODB were not updated."
+                version_message = f"\n\nPrice export succeeded, but product version update failed: {detail}"
         self._summary.setText(
             f"Export complete: {result.get('inserted_prices', 0) + result.get('inserted_global_prices', 0):,} "
             f"rows added, {result.get('updated_prices', 0) + result.get('updated_global_prices', 0):,} corrected."
