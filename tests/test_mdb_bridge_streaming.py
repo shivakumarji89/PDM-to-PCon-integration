@@ -108,7 +108,7 @@ def test_streaming_failure_leaves_no_output(populated, tmp_path):
     in_p.write_text(json.dumps({"mdb": str(path), "ops": [{"op": "query", "sql": "SELECT * FROM t"}]}),
                     encoding="utf-8")
     out_p = tmp_path / "missing_dir" / "out.json"  # cannot be written
-    proc = subprocess.run([_PS32, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_BRIDGE),
+    proc = subprocess.run([MDBService._provider_host or _PS32, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_BRIDGE),
                            "-InputPath", str(in_p), "-OutputPath", str(out_p)], capture_output=True, text=True)
     assert proc.returncode != 0
     assert not out_p.exists() and not Path(str(out_p) + ".partial").exists()
