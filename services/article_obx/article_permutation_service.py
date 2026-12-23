@@ -650,13 +650,11 @@ class ArticlePermutationService(BaseService):
             ((item.type_code or "").strip().casefold(), (item.name or "").strip().casefold()): item
             for item in text_blocks
         }
-        languages = tuple(dict.fromkeys(
-            language
-            for item in text_blocks
-            for language in (getattr(item, "translations", {}) or {})
-        )) or ("en",)
-        if "en" not in languages:
-            languages = ("en", *languages)
+        # The Clean reference uses the four OCD catalog languages. Do not
+        # derive this list only from TextBlock.translations: older snapshot
+        # loaders may populate the legacy de/en/fr/nl fields without the
+        # dynamic translations dictionary.
+        languages = ("de", "en", "fr", "nl")
 
         def localized(type_code: str, key: str, fallback: str = "") -> tuple[tuple[str, str], ...]:
             item = text_index.get((type_code.casefold(), str(key or "").strip().casefold()))
