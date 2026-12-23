@@ -50,6 +50,9 @@ class ArticlePermutation:
     series_id: str = ""
     #: English property/value labels resolved from the OCD repository.
     variant_text: str = ""
+    #: Independent article short/long text-block translations, when present.
+    short_description: str = ""
+    long_description: str = ""
 
     @property
     def all_values(self) -> tuple[ArticleConfigurationValue, ...]:
