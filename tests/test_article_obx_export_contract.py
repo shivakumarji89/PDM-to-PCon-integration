@@ -106,6 +106,21 @@ class FinalArticleTests(unittest.TestCase):
             ["Frame_Finish", "Top_Finish"],
         )
 
+    def test_variant_text_uses_resolved_repository_labels(self):
+        row = _row()
+        row.permutation = __import__("dataclasses").replace(
+            row.permutation, variant_text="Table Top Shape=100 | Frame Finish=R00 | Top Finish=BRC"
+        )
+        article = _article(_render(row))
+        self.assertEqual(
+            article.findtext("description[@type='features']/text"),
+            "Table Top Shape=100 | Frame Finish=R00 | Top Finish=BRC",
+        )
+        self.assertEqual(
+            [f.get("name") for f in article.findall("features/feature")],
+            ["Frame_Finish", "Top_Finish"],
+        )
+
     def test_no_description_without_a_label(self):
         descriptions = _article(_render(_row(label=""))).findall("description")
         self.assertEqual([d.get("type") for d in descriptions], ["long"])
