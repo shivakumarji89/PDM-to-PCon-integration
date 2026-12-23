@@ -181,7 +181,8 @@ class ArticleObxService(BaseService):
             feature_by_key = {
                 (item.name, item.code): item for item in (p.feature_texts or ())
             }
-            for feature_name, value in visible_values:
+            for value in p.all_values:
+                feature_name = self._pcon_name(value.name)
                 record = feature_by_key.get((value.name, value.code or value.value))
                 if record is None:
                     record = feature_by_key.get((value.name, value.value))
@@ -191,15 +192,17 @@ class ArticleObxService(BaseService):
                 else:
                     name_texts = record.name_texts or (("en", value.name),)
                     value_texts = record.value_texts or (("en", value.value),)
-                feature_records.append((feature_name, value, name_texts, value_texts))
+                feature_records.append((feature_name, value, name_texts, value_texts, 0 if feature_name in exclusions else 1))
 
             languages = []
-            for _, _, names, values in feature_records:
+            for _, _, names, values, _ in feature_records:
                 for language, _ in (*names, *values):
                     if language not in languages:
                         languages.append(language)
             variant_lines = {language: [] for language in languages}
-            for _, _, names, values in feature_records:
+            for _, _, names, values, flags in feature_records:
+                if not flags:
+                    continue
                 name_map, value_map = dict(names), dict(values)
                 for language in languages:
                     label = name_map.get(language) or name_map.get("en")
@@ -213,11 +216,11 @@ class ArticleObxService(BaseService):
             add_description("features", "0", variant_texts)
 
             features = ET.SubElement(bsk, "features")
-            for index, (feature_name, value, name_texts, value_texts) in enumerate(feature_records):
+            for index, (feature_name, value, name_texts, value_texts, flags) in enumerate(feature_records):
                 feature_code = value.code or value.value
                 feature = ET.SubElement(features, "feature", {
                     "name": feature_name, "value": feature_code,
-                    "flags": "1", "id": f"feature.{index}",
+                    "flags": str(flags), "id": f"feature.{index}",
                 })
                 for language, text in name_texts:
                     if text:
