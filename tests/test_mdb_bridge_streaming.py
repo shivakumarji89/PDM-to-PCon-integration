@@ -1,4 +1,4 @@
-"""Streaming-output tests for ``resources/mdb_bridge.ps1`` (real 32-bit ACE bridge).
+"""Streaming-output tests for ``resources/mdb_bridge.ps1`` (real ACE bridge).
 
 Only newly created files under pytest's tmp_path are opened.
 """
@@ -28,20 +28,20 @@ def mdb(tmp_path):
     created = subprocess.run([host, "-NoProfile", "-Command", script], capture_output=True, text=True)
     if created.returncode:
         if any(m in created.stderr.lower() for m in ("provider cannot be found", "class not registered", "80040154")):
-            pytest.skip("32-bit ACE provider is not installed")
+            pytest.skip("ACE provider is not installed in the selected PowerShell architecture")
         pytest.fail(f"Could not create disposable ACE MDB: {created.stderr}")
     return svc, path
 
 
 def _run_ddl(svc, path):
-    # DDL is not a bridge op, so use ADODB directly through the same 32-bit host.
+    # DDL is not a bridge op, so use ADODB directly through the same selected PowerShell host.
     script = (
         "$ErrorActionPreference='Stop';$c=New-Object -ComObject ADODB.Connection;"
         f"$c.Open('Provider=Microsoft.ACE.OLEDB.16.0;Data Source={path};');"
         "$c.Execute('CREATE TABLE t (id LONG, txt TEXT(255), n DOUBLE, d DATETIME, m CURRENCY, b YESNO)')|Out-Null;"
         "$c.Execute('CREATE TABLE e (id LONG)')|Out-Null;$c.Close()"
     )
-    done = subprocess.run([_PS32, "-NoProfile", "-Command", script], capture_output=True, text=True)
+    done = subprocess.run([MDBService._provider_host or _PS32, "-NoProfile", "-Command", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
 
