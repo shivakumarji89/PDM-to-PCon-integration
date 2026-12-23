@@ -701,6 +701,8 @@ class ArticlePermutationService(BaseService):
                 f"{display_name or value.name}={display_value or value.value}"
             )
         variant_text = " | ".join(translated)
+        short_description = str(text_index.get(("artshort", base_code.casefold()), "")).strip()
+        long_description = str(text_index.get(("artlong", base_code.casefold()), "")).strip()
         return ArticlePermutation(
             article_id=str(article.id or ""),
             product_id=str(article.product_id or ""),
@@ -718,4 +720,6 @@ class ArticlePermutationService(BaseService):
             properties=properties,
             options=options,
             variant_text=variant_text,
+            short_description=short_description,
+            long_description=long_description,
         )
