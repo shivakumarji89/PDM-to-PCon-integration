@@ -118,8 +118,8 @@ def set_update_date(page, iso_date):
         nxt = page.get_by_role("button", name=re.compile("next month", re.I))
         # Infer direction from visible month/year text only when a parseable header exists.
         headers = re.findall(r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})", body, re.I)
-        if not headers or (prev.count() + nxt.count()) != 1:
-            raise step24.ImportStop("Calendar month navigation is not identifiable; Update was not clicked")
+        if not headers:
+            raise step24.ImportStop("Calendar month heading is not identifiable; Update was not clicked")
         shown = date(int(headers[-1][1]), MONTHS.index(headers[-1][0].capitalize()) + 1, 1)
         control = nxt if shown < target_month else prev
         if control.count() != 1:
