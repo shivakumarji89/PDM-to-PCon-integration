@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='MK_Workbench_Phase4',
+    name='MK_Workbench_Phase7',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
