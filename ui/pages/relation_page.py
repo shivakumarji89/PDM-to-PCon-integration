@@ -65,12 +65,7 @@ _GROUP_TYPE = "Group by type"
 _GROUP_PROPERTY = "Group by property"
 
 
-@read_only_in_mdb(
-    "_on_name_edited", "_on_entry_name_edited", "_on_order_changed", "_on_add_entry",
-    "_on_type_changed", "_on_domain_changed", "_on_body_changed",
-    "_on_new", "_on_delete", "_on_rebuild", "_on_view_value_table",
-    "_on_table_item_changed", "_edit_logic_body", "_remove_relation_object",
-)
+@read_only_in_mdb("_on_rebuild", "_on_view_value_table")
 class RelationPage(MaintenanceSourceMixin, BasePage):
     """Engineering workspace for the active snapshot's relation objects."""
 
@@ -302,13 +297,9 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self.refresh()
 
     def _lockable_widgets(self) -> list:
-        return [
-            getattr(self, name, None)
-            for name in (
-                "_value_table_btn",
-                "_name_edit", "_entry_edit", "_order_spin", "_type_combo", "_domain_combo", "_body_edit",
-            )
-        ]
+        # Relation fields and the main table edit the isolated MDB working
+        # snapshot. Value-table generation remains PDM-only.
+        return [getattr(self, "_value_table_btn", None)]
 
     def reload_workflow(self) -> None:
         """Refresh the current relation data without rebuilding or discarding edits."""
