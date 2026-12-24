@@ -302,7 +302,12 @@ class PriceMdbExportService(BaseService):
                     mdb, "SELECT MAX(com_DistributionRegionPriceListID) AS max_id "
                          "FROM tCOMd_DistributionRegionPriceList")
                 next_region_link_id = int((max_link_rows or [{}])[0].get("max_id") or 0) + 1
-                linked_list_ids = {str(r.get("com_PriceListID")) for r in region_link_source_rows}
+                # Same contract as the optimized path: linked IDs come from the
+                # DISTINCT read, region assignments from the detailed read.
+                linked_rows = mdb_service.read_table(
+                    mdb, "SELECT DISTINCT com_PriceListID FROM tCOMd_DistributionRegionPriceList")
+                linked_list_ids = {str(r.get("com_PriceListID")) for r in linked_rows or []}
+                linked_list_ids |= {str(r.get("com_PriceListID")) for r in region_link_source_rows or []}
                 price_proto = OcdExportService(self.context)._prototype(mdb, "tCOMd_Price")
                 global_proto = OcdExportService(self.context)._prototype(mdb, "tCOMd_GlobalPrice")
                 list_proto = OcdExportService(self.context)._prototype(mdb, "tCOMd_PriceList2")
@@ -1099,7 +1104,14 @@ class PriceMdbExportService(BaseService):
             # value), so resolve it from the destination's own package relationship.
             try:
                 sessions = getattr(self.context, "mdb_export_session_service", None)
-                session = sessions.get_active(snapshot) if sessions is not None else None
+                try:
+                    session = sessions.get_active(snapshot) if sessions is not None else None
+                except Exception:
+                    # A product-less (Development) export has no product session;
+                    # the package relationship alone resolves the manufacturer.
+                    if getattr(snapshot, "product", None) is not None:
+                        raise
+                    session = None
                 list_manufacturer_id = self._resolve_list_manufacturer_id(
                     mdb_service, mdb, snapshot.generation_program, list_proto, session)
             except Exception as exc:
@@ -1313,8 +1325,9 @@ class PriceMdbExportService(BaseService):
         for row in list_rows:
             if str(row.get("com_PriceListID")) not in linked_created_ids:
                 report["warnings"].append(
-                    f"Price list '{row.get('com_PriceListLabel')}' was created without a matching "
-                    "currency source distribution-region assignment; pCon may not read its prices.")
+                    f"Price list '{row.get('com_PriceListLabel')}' was created but is not linked to a "
+                    "distribution region (no matching currency source assignment to copy); "
+                    "pCon may not read its prices.")
 
         stats = None
         if optimized_reads:

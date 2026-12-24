@@ -29,8 +29,12 @@ def describe_plan(plan: ListTargetPlan) -> str:
     if plan.errors:
         return "Cannot use this list: " + " ".join(plan.errors)
     window = f"{_day(plan.date_from)} – {_day(plan.date_to)}"
+    unlinked = any("not linked" in warning.casefold() for warning in plan.warnings)
     if plan.action == "reuse":
-        return f"Using existing list · {window}"
+        text = f"Using existing list · {window}"
+        if unlinked:
+            text += "\nNot linked to a distribution region; pCon will not read its prices."
+        return text
     text = f"New list · {window}"
     if any("overlap" in warning.casefold() for warning in plan.warnings):
         text += "\nExisting lists overlap; review the previous-list choice below."
@@ -68,8 +72,8 @@ class PriceListTargetDialog(QDialog):
         if not self.version_available:
             self.version_edit.setEnabled(False)
             version_row.addWidget(QLabel("OCD/ODB pair unavailable; version will not be changed.", self), 0, 2)
-        layout.addLayout(version_row)
         layout = QVBoxLayout(self)
+        layout.addLayout(version_row)
         intro = QLabel(
             f"Computed: {_day(comp_date) if comp_date else 'unknown date'}. "
             "Choose a price list for each currency. New lists require export approval.",
