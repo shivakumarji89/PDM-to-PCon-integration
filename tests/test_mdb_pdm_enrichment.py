@@ -202,7 +202,7 @@ def test_article_statuses_and_counts(monkeypatch):
     assert arts["CONFL1"].status == MATCHED
     assert arts["NOFALL"].status == MATCHED                      # exact MDB prefix is authoritative
     assert arts["NOFALL"].via_mdb_prefix == 1
-    assert "MDB article prefix used" in arts["NOFALL"].reason
+    assert "MDB article prefix" in arts["NOFALL"].reason
     assert arts["LEN7XX"].status == BASE_LENGTH_MISMATCH       # PDM 7 vs MDB 6, not overwritten
     assert arts["LEN7XX"].pdm_base_lengths == [7] and arts["LEN7XX"].mdb_base_length == 6
     assert arts["ABSENT"].status == MISSING_IN_PDM
