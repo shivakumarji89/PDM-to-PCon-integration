@@ -174,6 +174,24 @@ def test_mdb_text_is_read_only(monkeypatch):
     assert page._fill_btn.isEnabled()
 
 
+def test_mdb_working_snapshot_dirty_state_is_isolated_from_global_manager(monkeypatch):
+    ctx = _context()
+    page = _page(TextPage, ctx)
+    _select(page, "mdb")
+    global_calls = []
+    monkeypatch.setattr(
+        ctx.snapshot_manager, "mark_modified", lambda: global_calls.append(True)
+    )
+
+    page._context.snapshot_manager.mark_modified()
+
+    assert page._context.snapshot_manager.get_active_snapshot() is ctx.mdb_working_snapshot
+    assert page._context.snapshot_manager.is_modified()
+    assert ctx.mdb_import_snapshot.articles[0].code == "ABC123"
+    assert ctx.pdm_snapshot.metadata.source == "PDM"
+    assert global_calls == []
+
+
 def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
     ctx = _context()
     page = _page(RelationPage, ctx)
