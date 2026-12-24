@@ -608,6 +608,10 @@ class PriceMdbExportService(BaseService):
                 "list": price_list["label"], "list_id": price_list["id"], "operation": operation,
                 "action": ACTION_NONE, "text_name": "", "text_id": None,
                 "text_status": "n/a" if not record.is_global else "", "text_content": "",
+                # Explicit comparison shown in the preview against the selected
+                # destination price list. A row may match multiple legacy rows
+                # (notably global surcharges), so retain every matched MDB value.
+                "mdb_prices": [], "computed_price": record.value,
                 "reason": "",
             }
 
@@ -813,6 +817,7 @@ class PriceMdbExportService(BaseService):
                 linked_id = next((r.get("com_TextID") for r in all_matches
                                   if r.get("com_TextID") not in (None, "")), None)
                 entry = text_entry(record, price_list, "update" if stale else "unchanged")
+                entry["mdb_prices"] = [r.get("com_PriceValue") for r in all_matches]
                 if family_target is not None:
                     entry["computed_variant_condition"] = record.variant_condition
                     entry["price_source_condition"] = record.pdm_lookup_code
