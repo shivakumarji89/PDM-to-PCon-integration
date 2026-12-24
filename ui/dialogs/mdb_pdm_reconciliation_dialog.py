@@ -1,9 +1,10 @@
 """MDB <-> PDM reconciliation report: run summary + one traceable row per MDB article."""
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QDialogButtonBox, QHeaderView, QLabel, QProgressBar,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QHeaderView, QLabel,
+    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from models.mdb_pdm_reconciliation import FETCH_FAILED, MdbPdmReconciliation
@@ -153,3 +154,64 @@ class MdbPdmReconciliationDialog(QDialog):
         self._set_busy(False, message)
         self.progress_label.setStyleSheet("" if ok else "color: #b00020;")
         self.refresh()
+
+
+
+class PdmToMdbReviewDialog(QDialog):
+    """Field-level review of PDM proposals before applying them to the MDB working copy."""
+
+    def __init__(self, changes: list[dict], parent=None) -> None:
+        super().__init__(parent)
+        self._changes = list(changes or [])
+        self.setWindowTitle("Review PDM → MDB Changes")
+        self.resize(1050, 620)
+        layout = QVBoxLayout(self)
+        self.summary = QLabel(self)
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        self.table = QTableWidget(0, 4, self)
+        self.table.setHorizontalHeaderLabels(["Apply", "Article", "Change", "PDM values proposed"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.verticalHeader().hide()
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self._codes = []
+        for change in self._changes:
+            code = str(change.get("code") or "")
+            kind = str(change.get("kind") or "changed")
+            fields = change.get("fields") or {}
+            detail = "; ".join(
+                f"{name}: {values.get('mdb')!r} → {values.get('pdm')!r}"
+                for name, values in fields.items()
+            ) or ("New article from PDM" if kind == "new" else "No field-level detail")
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            check = QTableWidgetItem()
+            check.setFlags(check.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+            check.setCheckState(Qt.CheckState.Checked)
+            self.table.setItem(row, 0, check)
+            for col, value in ((1, code), (2, kind.title()), (3, detail)):
+                self.table.setItem(row, col, QTableWidgetItem(value))
+            self._codes.append(code)
+        self.summary.setText(
+            f"{len(self._changes)} article(s) have PDM data to review. "
+            "Only checked rows will be applied to the MDB working copy; the imported MDB baseline is unchanged."
+        )
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel, self)
+        buttons.button(QDialogButtonBox.StandardButton.Apply).setText("Apply Selected to MDB")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(self.table)
+        layout.addWidget(buttons)
+
+    def accepted_codes(self) -> list[str]:
+        return [
+            self._codes[row] for row in range(self.table.rowCount())
+            if self.table.item(row, 0) is not None
+            and self.table.item(row, 0).checkState() == Qt.CheckState.Checked
+        ]
