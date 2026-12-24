@@ -478,7 +478,18 @@ class ApplicationContext:
             str(value.id) for value in (source.property_values or [])
             if value.id and str(getattr(value, "property_id", "")) in property_ids
         )
-        merge_entities(target.property_values, source.property_values, property_value_ids)
+        target_property_value_by_id = merge_entities(
+            target.property_values, source.property_values, property_value_ids
+        )
+        for prop_id in property_ids:
+            prop = target_property_by_id.get(prop_id)
+            if prop is not None:
+                prop.values = [
+                    target_property_value_by_id[str(value.id)]
+                    for value in (prop.values or [])
+                    if getattr(value, "id", None)
+                    and str(value.id) in target_property_value_by_id
+                ]
 
         target_option_by_id = merge_entities(
             target.options, accepted_source_options, option_ids
@@ -487,7 +498,18 @@ class ApplicationContext:
             str(value.id) for option in accepted_source_options
             for value in (option.values or []) if value.id
         }
-        merge_entities(target.option_values, source.option_values, option_value_ids)
+        target_option_value_by_id = merge_entities(
+            target.option_values, source.option_values, option_value_ids
+        )
+        for option_id in option_ids:
+            option = target_option_by_id.get(option_id)
+            if option is not None:
+                option.values = [
+                    target_option_value_by_id[str(value.id)]
+                    for value in (option.values or [])
+                    if getattr(value, "id", None)
+                    and str(value.id) in target_option_value_by_id
+                ]
 
         # Rebind article/product relationships to the canonical flat-index
         # objects rather than leaving detached deep-copied duplicates.
