@@ -10,9 +10,10 @@ should read:
     PDM tab                               -> context.pdm_snapshot
     MDB tab                               -> context.mdb_working_snapshot
 
-The MDB tab is strictly read-only: ``snapshot_manager.mark_modified`` is a
-no-op for it, mutating page actions are disabled, and mutating handlers are
-skipped (see :func:`read_only_in_mdb`).
+The MDB working copy has an isolated snapshot manager so its dirty-state
+notifications cannot affect the global PDM snapshot. Until each editor is
+migrated to the working-copy workflow, current MDB mutation controls remain
+locked and guarded (see :func:`read_only_in_mdb`).
 """
 from __future__ import annotations
 
