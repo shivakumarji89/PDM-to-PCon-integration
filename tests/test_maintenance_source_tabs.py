@@ -223,7 +223,7 @@ def test_mdb_working_snapshot_dirty_state_is_isolated_from_global_manager(monkey
     assert global_calls == []
 
 
-def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
+def test_mdb_relation_edits_only_the_working_snapshot(monkeypatch):
     ctx = _context()
     page = _page(RelationPage, ctx)
     calls = []
@@ -235,11 +235,30 @@ def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
             monkeypatch.setattr(svc, name, lambda *a, _n=name, **k: calls.append(_n))
     _select(page, "mdb")
     page.on_enter()
+
+    assert page._table.isEnabled()
+    assert page._table not in page._lockable_widgets()
+    assert page._name_edit.isEnabled()
+    assert page._body_edit.isEnabled()
+    assert not page._value_table_btn.isEnabled()
+
+    relation = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_IMPORTED")
+    page._select_relation(relation)
+    page._name_edit.setText("PA_EDITED")
+    page._on_name_edited()
+    page._body_edit.setPlainText("edited = 1")
+    page._on_body_changed()
+
+    working = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_EDITED")
+    imported = next(r for r in ctx.mdb_import_snapshot.relation_objects if r.name == "PA_IMPORTED")
+    assert working.body == "edited = 1"
+    assert imported.body == "x"
+    assert imported.name == "PA_IMPORTED"
+    assert page._context.snapshot_manager.is_modified()
+
     page._on_rebuild()
-    page._on_new()
-    page._on_delete()
     assert calls == []
-    assert [r.name for r in page._all_relations] == ["PA_IMPORTED", "B_IMPORTED"]
+    assert [r.name for r in ctx.mdb_import_snapshot.relation_objects] == ["PA_IMPORTED", "B_IMPORTED"]
 
 
 def test_mdb_pricing_computes_from_imported_mdb_without_pdm_snapshot(monkeypatch):
