@@ -498,6 +498,28 @@ def test_grouped_base_rows_keep_individual_export_checkboxes():
     assert page.selected_export_article_ids() == set()
 
 
+
+def test_articles_page_uses_product_root_range_when_flattened_map_is_missing():
+    from types import SimpleNamespace
+    from core.modules import WorkbenchModule
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, snap = _page_ctx()
+    root_id = "root-product"
+    snap.product = SimpleNamespace(id=root_id, range_name="Nevi Desks")
+    snap.product_range = {}
+    for article in snap.articles:
+        article.product_id = root_id
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.MAINTENANCE
+    page.refresh()
+
+    groups = page._article_product_range_groups(page._rows)
+    assert len(groups) == 1
+    assert groups[0][0] == "Nevi Desks"
+    assert len(groups[0][1]) == len(page._rows)
+
+
 def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     from core.modules import WorkbenchModule
     from ui.pages.articles_page import ArticlesPage
