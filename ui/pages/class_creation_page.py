@@ -306,6 +306,8 @@ class _CollapsibleCard(QGroupBox):
     "_add_visual_value",
     "_remove_visual_value",
     "_apply_sliced",
+    "_on_item_changed",
+    "_delete_definition",
     "_on_attr_item_changed",
     "_commit_property_inferred",
     "_reload_options_from_pdm",
