@@ -152,10 +152,8 @@ class _ArticleTextDelegate(QStyledItemDelegate):
 
 
 @read_only_in_mdb(
-    "_auto_reduce_all_sets", "_on_copy_long_to_short",
-    "_on_filter_components", "_on_rebuild_from_class_creation",
-    "_on_apply_base_length",
-    "_on_clear_length", "_on_clear_long", "_on_clear_short",
+    "_auto_reduce_all_sets", "_on_filter_components",
+    "_on_rebuild_from_class_creation",
 )
 class ArticlesPage(MaintenanceSourceMixin, BasePage):
     """Engineering reduction workspace for the active snapshot's articles."""
@@ -1203,7 +1201,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, name, None)
             for name in (
-                "_components_btn", "_base_len_spin",
+                "_components_btn",
             )
         ]
 
@@ -1695,10 +1693,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _on_copy_long_to_short(self) -> None:
         """Copy each shown article's Long Text into its Short Text."""
         service = self._context.engineering_member_service
+        changed = False
         for _family, member, article in self._filtered:
-            service.set_short_description(
+            changed = service.set_short_description(
                 member, self._effective_long_text(member, article)
-            )
+            ) or changed
+        if changed and self.is_mdb_view():
+            self._context.snapshot_manager.mark_modified()
         self._apply_filter()
 
     def _on_filter_components(self) -> None:
@@ -2695,7 +2696,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._base_len_spin.setFocus()
             return
         value = int(raw_value)
-        self._apply_set(ids, value, persist_user_override=True)
+        self._apply_set(
+            ids, value, persist_user_override=not self.is_mdb_view()
+        )
         self._context.snapshot_manager.mark_modified()
 
     def _on_cell_double_clicked(self, row: int, column: int) -> None:
@@ -2891,6 +2894,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """Clear manual base-length overrides for the shown Article rows."""
         snapshot = self._context.active_snapshot
         member_service = self._context.engineering_member_service
+        if self.is_mdb_view():
+            changed = False
+            for _family, member, article in self._filtered:
+                self._base_len_by_member.pop(getattr(member, "id", ""), None)
+                if article is not None:
+                    code = str(getattr(article, "code", "") or "")
+                    if code and snapshot is not None:
+                        snapshot.base_length_overrides.pop(code, None)
+                if getattr(member, "reduced_article", ""):
+                    changed = member_service.set_reduced_article(member, "") or changed
+            if changed or self._filtered:
+                self._context.snapshot_manager.mark_modified()
+                self._invalidate_validation(snapshot)
+                self._apply_filter()
+            return
         is_development = (
             getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT
         )
@@ -2917,15 +2935,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """Clear the Long Text modification on the shown rows (revert to the
         default product name, not blank)."""
         service = self._context.engineering_member_service
+        changed = False
         for _family, member, _article in self._filtered:
-            service.set_long_description(member, "")
+            changed = service.set_long_description(member, "") or changed
+        if changed and self.is_mdb_view():
+            self._context.snapshot_manager.mark_modified()
         self._apply_filter()
 
     def _on_clear_short(self) -> None:
         """Clear the Short Text override on the shown rows (revert to default)."""
         service = self._context.engineering_member_service
+        changed = False
         for _family, member, _article in self._filtered:
-            service.set_short_description(member, "")
+            changed = service.set_short_description(member, "") or changed
+        if changed and self.is_mdb_view():
+            self._context.snapshot_manager.mark_modified()
         self._apply_filter()
 
     # -- details -----------------------------------------------------------
