@@ -397,6 +397,30 @@ def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
     assert not any("PDM.A_" in c.name for c in snap.engineering.classes)
 
 
+
+def test_articles_page_keeps_single_product_range_flat_like_pdm():
+    from PySide6.QtCore import Qt
+    from core.modules import WorkbenchModule
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, snap = _page_ctx()
+    for article in snap.articles:
+        article.product_id = "single-product"
+    snap.product_range = {"single-product": "Nevi Desks"}
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.MAINTENANCE
+    page.refresh()
+
+    headers = [
+        row for row in range(page._table.rowCount())
+        if page._table.item(row, 0) is not None
+        and page._table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        == "__product_range_header__"
+    ]
+    assert headers == []
+    assert page._table.rowCount() == len(page._rows)
+
+
 def test_articles_page_groups_by_product_range_not_class_creation_basis():
     from PySide6.QtCore import Qt
     from core.modules import WorkbenchModule
