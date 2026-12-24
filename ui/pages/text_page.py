@@ -69,7 +69,7 @@ _TEXT_TOOL_GROUPS = {
 
 
 @read_only_in_mdb(
-    "_on_item_changed", "_on_fill_from_en", "_on_rebuild",
+    "_on_fill_from_en", "_on_rebuild",
     "_show_reload_english_menu", "_reload_english_from_pdm",
 )
 class TextPage(MaintenanceSourceMixin, BasePage):
@@ -191,7 +191,6 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         return [
             getattr(self, "_fill_btn", None),
             getattr(self, "_scan_master_btn", None),
-            getattr(self, "_table", None),
         ]
 
     def reload_workflow(self) -> None:
