@@ -5,7 +5,9 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import (
+    QApplication, QAbstractItemView, QPushButton, QTableWidgetItem,
+)
 import shiboken6
 
 from core.application_context import ApplicationContext
@@ -273,6 +275,19 @@ def test_mdb_class_creation_skips_ensure_standard_classes(monkeypatch):
     assert calls == []
     _select(page, "pdm")
     assert calls == [1]  # PDM behaviour unchanged
+
+
+def test_mdb_articles_exposes_editable_working_table_but_keeps_bulk_controls_locked():
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+
+    assert page._table.isEnabled()
+    assert page._table not in page._lockable_widgets()
+    assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
+    assert not page._base_len_spin.isEnabled()
+    assert not page._components_btn.isEnabled()
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
 
 
 def test_mdb_articles_does_not_reduce(monkeypatch):
