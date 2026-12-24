@@ -1,6 +1,0 @@
-{
-  "nonce": "67fcc18ee3d04626bcdeb13ce82e686a",
-  "title": "Article Migration Required",
-  "message": "One or more articles require migration to match the current product data. During migration, pCon.basket CE attempts to map stored article variants to the current product data. Configuration deviations may still occur.",
-  "count_text": "Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result)."
-}

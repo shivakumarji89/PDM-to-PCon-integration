@@ -35,3 +35,16 @@ cache/
 
 # Temporary diagnostics and extracted files
 tmp/
+# pCon automation: authenticated browser profile (cookies, saved logins,
+# session storage) and generated run output. Source code stays tracked.
+integrations/pcon_automation/chrome_profile/
+integrations/pcon_automation/screenshots/
+integrations/pcon_automation/batch_runs/
+integrations/pcon_automation/batch_runs_step23/
+integrations/pcon_automation/batch_exports/
+integrations/pcon_automation/batch_exports_step23/
+integrations/pcon_automation/live_diagnostics/
+integrations/pcon_automation/trial_headless_1_evidence/
+integrations/pcon_automation/exports/
+integrations/pcon_automation/step25_test_input/
+integrations/pcon_automation/poc_click_test/evidence_*/
