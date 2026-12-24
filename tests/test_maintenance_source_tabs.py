@@ -338,7 +338,7 @@ def test_mdb_only_workspace_computes_from_default_mdb_tab(monkeypatch):
     ctx.register_mdb_import_snapshot(_snapshot("MDB"))
     assert ctx.pdm_snapshot is None
     page = _page(PricingPage, ctx)
-    assert page.current_source() == "mdb" and page._context.active_snapshot is ctx.mdb_import_snapshot
+    assert page.current_source() == "mdb" and page._context.active_snapshot is ctx.mdb_working_snapshot
     captured, dialogs = _capture_compute(monkeypatch, page)
     before = copy.deepcopy(ctx.mdb_import_snapshot)
     page._on_compute()
