@@ -152,6 +152,7 @@ class MaintenanceRepositoryLinkDialog(QDialog):
         state = MaintenanceSnapshot(
             pdm_snapshot=pdm_snapshot,
             mdb_import_snapshot=self._context.mdb_import_snapshot,
+            mdb_working_snapshot=self._context.mdb_working_snapshot,
         )
         self._context.register_maintenance_snapshot(state)
         alignment = MaintenanceAlignmentService(self._context).align(state)
