@@ -2198,6 +2198,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
                 product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
                 range_name = normalized_ranges.get(product_id, "")
+                root_product = getattr(pdm_snapshot, "product", None)
+                root_id = str(getattr(root_product, "id", "") or "").strip()
+                root_range = str(getattr(root_product, "range_name", "") or "").strip()
+                if not range_name and root_range and (
+                    not product_id or not root_id or product_id == root_id
+                ):
+                    range_name = root_range
                 if code and range_name:
                     range_by_mdb_code[code] = [range_name]
 
