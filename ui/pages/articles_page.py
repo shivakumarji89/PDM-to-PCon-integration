@@ -2139,57 +2139,68 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _article_product_range_groups(
         self, rows: list[tuple]
     ) -> list[tuple[str, list[tuple]]]:
-        """Bucket article rows by their Product Range assignment in the snapshot.
+        """Group the visible article rows using PDM's Product Range assignments.
 
-        This display grouping deliberately reads only snapshot.product_range
-        and article.product_id. Class Creation grouping basis, group renames,
-        and materialised Article Sets do not affect the Articles table headers.
-        Rows without a usable Product Range assignment remain visible as
-        "Unassigned".
+        In Product Studio the visible rows may come from the MDB working copy,
+        which does not contain PDM Product Range metadata. Therefore the PDM
+        snapshot is the authority for grouping: resolve each PDM article code
+        to its product ID, then resolve that product ID to its Product Range.
+        The MDB article rows are only the rows being displayed.
         """
         if not rows:
             return []
-        snapshot = self._context.active_snapshot
-        product_ranges = (
-            getattr(snapshot, "product_range", None) or {}
-            if snapshot is not None else {}
-        )
-        # ProductRange metadata is normally indexed by product ID. A
-        # single-product PDM load can also carry the range directly on the
-        # Product root (range_name) before the flattened map is materialised.
-        # Normalize IDs because MDB/PDM adapters may represent them as ints
-        # or strings depending on the source.
+
+        # Always read the PDM reference snapshot, even while the Articles page
+        # is displaying the MDB working copy.
+        pdm_snapshot = getattr(self._context, "pdm_snapshot", None)
+        if pdm_snapshot is None:
+            pdm_snapshot = (
+                self._context.active_snapshot
+                if not self.is_mdb_view() else None
+            )
+        if pdm_snapshot is None:
+            return [("Unassigned", rows)]
+
+        product_ranges = getattr(pdm_snapshot, "product_range", None) or {}
         normalized_ranges = {
             str(key).strip(): str(value).strip()
             for key, value in product_ranges.items()
             if key is not None and value is not None and str(value).strip()
         }
-        root_product = getattr(snapshot, "product", None) if snapshot is not None else None
+
+        # Build code -> range from the PDM articles. Do not depend on MDB
+        # article.product_id, since it is not guaranteed to contain PDM IDs.
+        pdm_range_by_code: dict[str, str] = {}
+        for pdm_article in (getattr(pdm_snapshot, "articles", None) or []):
+            code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
+            product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
+            range_name = normalized_ranges.get(product_id, "")
+            if code and range_name:
+                pdm_range_by_code[code] = range_name
+
+        # Some single-product PDM loads carry the range on the Product root
+        # rather than the flattened product_range map.
+        root_product = getattr(pdm_snapshot, "product", None)
         root_id = str(getattr(root_product, "id", "") or "").strip()
         root_range = str(getattr(root_product, "range_name", "") or "").strip()
-        if root_id and root_range:
-            normalized_ranges.setdefault(root_id, root_range)
+        if root_range:
+            for pdm_article in (getattr(pdm_snapshot, "articles", None) or []):
+                code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
+                product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
+                if code and (not product_id or not root_id or product_id == root_id):
+                    pdm_range_by_code.setdefault(code, root_range)
 
         buckets: dict[str, list[tuple]] = {}
         unassigned: list[tuple] = []
         for record in rows:
             article = record[2]
-            product_id = (
-                str(getattr(article, "product_id", "") or "").strip()
-                if article is not None else ""
-            )
-            range_name = normalized_ranges.get(product_id, "")
-            # Some single-product snapshots omit product_id on individual
-            # article rows; only use the root range when the row belongs to
-            # that root product or no product identity was supplied.
-            if not range_name and root_range and (
-                not product_id or not root_id or product_id == root_id
-            ):
-                range_name = root_range
+            code = str(getattr(article, "code", "") or "").strip().casefold()
+            range_name = pdm_range_by_code.get(code, "")
             if range_name:
                 buckets.setdefault(range_name, []).append(record)
             else:
                 unassigned.append(record)
+
         result = list(buckets.items())
         if unassigned:
             result.append(("Unassigned", unassigned))
