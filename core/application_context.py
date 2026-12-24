@@ -311,7 +311,7 @@ class ApplicationContext:
         target = self._mdb_working_snapshot
         if source is None or target is None:
             return []
-        fields = ("product_id", "name", "description", "status", "source", "notes",
+        fields = ("product_id", "name", "quantity", "description", "status", "source", "notes",
                   "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
         target_by_code = {
             str(article.code or "").strip().casefold(): article
@@ -443,18 +443,12 @@ class ApplicationContext:
         source_properties = list(source.properties or [])
         source_options = list(source.options or [])
         property_ids = {
-            str(prop.id) for prop in source_properties
-            if any(str(getattr(a, "id", "")) == str(getattr(article, "id", ""))
-                   for a in accepted_source_articles
-                   for prop in (getattr(article, "properties", []) or []))
+            str(prop.id)
+            for article in accepted_source_articles
+            for prop in (getattr(article, "properties", []) or [])
+            if getattr(prop, "id", None)
         }
-        option_ids = {
-            str(option.id) for option in source_options
-            if any(str(option.id) in {
-                str(getattr(o, "id", "")) for o in
-                (getattr(source.product, "options", []) or [])
-            } for _ in (0,))
-        }
+        option_ids = set()
         # Product options belong to the accepted products; their values are
         # retained together with the option object.
         accepted_source_options = [
@@ -494,6 +488,17 @@ class ApplicationContext:
             for value in (option.values or []) if value.id
         }
         merge_entities(target.option_values, source.option_values, option_value_ids)
+
+        # Rebind article/product relationships to the canonical flat-index
+        # objects rather than leaving detached deep-copied duplicates.
+        for incoming in accepted_source_articles:
+            current = target_by_code.get(str(incoming.code or "").strip().casefold())
+            if current is not None:
+                current.properties = [
+                    target_property_by_id[str(prop.id)]
+                    for prop in (getattr(incoming, "properties", []) or [])
+                    if getattr(prop, "id", None) and str(prop.id) in target_property_by_id
+                ]
 
         if target.product is None and source.product is not None:
             target.product = copy.deepcopy(source.product)
@@ -554,6 +559,7 @@ class ApplicationContext:
             if target.product is None:
                 target.product = copy.deepcopy(source.product)
             target.product.articles = list(target.articles)
+            target.product.options = list(target.options)
         return {"updated": updated, "added": added, "unchanged": unchanged}
 
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
