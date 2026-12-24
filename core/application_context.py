@@ -361,11 +361,12 @@ class ApplicationContext:
     def apply_pdm_to_mdb_working_copy(
         self, accepted_codes, pdm_snapshot: Snapshot | None = None
     ) -> dict:
-        """Apply explicitly accepted PDM article data to the MDB working copy.
+        """Apply explicitly accepted PDM data to the editable MDB working copy.
 
-        PDM is read-only. The imported MDB baseline is immutable, and only
-        article fields with a non-empty PDM value are copied. PDM product-range
-        metadata is attached so the unified Articles table can group records.
+        PDM is read-only. The imported MDB baseline is never mutated. In
+        addition to article fields, accepted records bring their related
+        properties, values, options and article/product lookup metadata into
+        the same working snapshot so downstream workflows see a coherent graph.
         """
         source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
         target = self._mdb_working_snapshot
@@ -374,52 +375,181 @@ class ApplicationContext:
         accepted = {str(code).strip().casefold() for code in accepted_codes}
         if not accepted:
             return {"updated": 0, "added": 0, "unchanged": 0}
-        import copy
-        fields = ("name", "description", "status", "source", "notes",
-                  "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
+
+        fields = (
+            "product_id", "name", "quantity", "description", "status", "source",
+            "notes", "is_super_item", "weight_kg", "volume_l", "height", "width", "depth",
+        )
         target_by_code = {
             str(article.code or "").strip().casefold(): article
             for article in (target.articles or []) if str(article.code or "").strip()
         }
+        source_by_code = {
+            str(article.code or "").strip().casefold(): article
+            for article in (source.articles or [])
+            if str(article.code or "").strip().casefold() in accepted
+        }
+        accepted_source_articles = list(source_by_code.values())
+        accepted_source_ids = {str(a.id) for a in accepted_source_articles if a.id}
+        accepted_product_ids = {str(a.product_id) for a in accepted_source_articles if a.product_id}
+
         updated = added = unchanged = 0
-        for incoming in (source.articles or []):
-            code = str(incoming.code or "").strip()
-            key = code.casefold()
-            if not code or key not in accepted:
-                continue
+        for key, incoming in source_by_code.items():
             current = target_by_code.get(key)
             if current is None:
-                clone = copy.deepcopy(incoming)
-                target.articles.append(clone)
-                target_by_code[key] = clone
+                current = copy.deepcopy(incoming)
+                target.articles.append(current)
+                target_by_code[key] = current
                 added += 1
                 continue
             changed = False
             for name in fields:
                 value = getattr(incoming, name, None)
+                # Empty PDM values are not destructive proposals.
                 if value in (None, ""):
                     continue
                 if getattr(current, name, None) != value:
                     setattr(current, name, value)
                     changed = True
-            if incoming.product_id:
-                current.product_id = incoming.product_id
+            # Keep the MDB article identity stable, but refresh its PDM property
+            # relationships for the explicitly accepted article.
+            incoming_properties = copy.deepcopy(getattr(incoming, "properties", []) or [])
+            if incoming_properties:
+                current.properties = incoming_properties
+                changed = True
             if changed:
                 updated += 1
             else:
                 unchanged += 1
-        accepted_product_ids = {
-            str(article.product_id) for article in (source.articles or [])
-            if str(article.code or "").strip().casefold() in accepted and article.product_id
+
+        # Merge flat entity indexes by stable PDM IDs. Existing target objects
+        # with the same ID are refreshed in place so all relationships stay valid.
+        def merge_entities(target_rows, source_rows, accepted_ids, id_attr="id"):
+            by_id = {str(getattr(row, id_attr, "")): row for row in target_rows}
+            for row in source_rows or []:
+                row_id = str(getattr(row, id_attr, "") or "")
+                if not row_id or row_id not in accepted_ids:
+                    continue
+                clone = copy.deepcopy(row)
+                existing = by_id.get(row_id)
+                if existing is None:
+                    target_rows.append(clone)
+                    by_id[row_id] = clone
+                else:
+                    for attr in getattr(clone, "__dataclass_fields__", {}):
+                        setattr(existing, attr, getattr(clone, attr))
+            return by_id
+
+        source_properties = list(source.properties or [])
+        source_options = list(source.options or [])
+        property_ids = {
+            str(prop.id) for prop in source_properties
+            if any(str(getattr(a, "id", "")) == str(getattr(article, "id", ""))
+                   for a in accepted_source_articles
+                   for prop in (getattr(article, "properties", []) or []))
         }
-        for name in ("product_range", "product_order_code_format"):
+        option_ids = {
+            str(option.id) for option in source_options
+            if any(str(option.id) in {
+                str(getattr(o, "id", "")) for o in
+                (getattr(source.product, "options", []) or [])
+            } for _ in (0,))
+        }
+        # Product options belong to the accepted products; their values are
+        # retained together with the option object.
+        accepted_source_options = [
+            option for option in (getattr(source.product, "options", []) or [])
+            if accepted_product_ids
+        ]
+        option_ids.update(str(o.id) for o in accepted_source_options if o.id)
+        source_properties_by_id = {str(p.id): p for p in source_properties if p.id}
+        for article in accepted_source_articles:
+            for prop in (getattr(article, "properties", []) or []):
+                if getattr(prop, "id", None):
+                    property_ids.add(str(prop.id))
+                    source_properties_by_id.setdefault(str(prop.id), prop)
+        property_ids.update(
+            str(value.property_id) for value in (source.property_values or [])
+            if getattr(value, "property_id", None) and
+            str(value.property_id) in source_properties_by_id
+        )
+        target_property_by_id = merge_entities(
+            target.properties, list(source_properties_by_id.values()), property_ids
+        )
+        property_value_ids = {
+            str(value.id) for prop in source_properties_by_id.values()
+            if str(prop.id) in property_ids for value in (prop.values or []) if value.id
+        }
+        property_value_ids.update(
+            str(value.id) for value in (source.property_values or [])
+            if value.id and str(getattr(value, "property_id", "")) in property_ids
+        )
+        merge_entities(target.property_values, source.property_values, property_value_ids)
+
+        target_option_by_id = merge_entities(
+            target.options, accepted_source_options, option_ids
+        )
+        option_value_ids = {
+            str(value.id) for option in accepted_source_options
+            for value in (option.values or []) if value.id
+        }
+        merge_entities(target.option_values, source.option_values, option_value_ids)
+
+        if target.product is None and source.product is not None:
+            target.product = copy.deepcopy(source.product)
+        elif target.product is not None and accepted_source_options:
+            existing_options = {str(o.id): o for o in (target.product.options or []) if o.id}
+            for option in accepted_source_options:
+                clone = copy.deepcopy(option)
+                if str(option.id) in existing_options:
+                    index = target.product.options.index(existing_options[str(option.id)])
+                    target.product.options[index] = clone
+                else:
+                    target.product.options.append(clone)
+
+        # Preserve the MDB article IDs for existing rows while carrying across
+        # PDM relationship indexes under the source IDs. Also retain text maps.
+        article_id_pairs = {}
+        for incoming in accepted_source_articles:
+            current = target_by_code.get(str(incoming.code or "").strip().casefold())
+            if current is not None and incoming.id:
+                article_id_pairs[str(incoming.id)] = str(current.id or incoming.id)
+        keyed_article_maps = (
+            "article_property_value_ids", "article_short_texts", "article_long_texts",
+            "article_components", "article_varcond_terms", "article_prefix_length",
+            "article_class_ids", "article_code_scheme_ids",
+        )
+        for name in keyed_article_maps:
+            src = getattr(source, name, {}) or {}
+            dst = getattr(target, name, {})
+            for source_id, value in src.items():
+                key = str(source_id)
+                if key in article_id_pairs:
+                    dst[article_id_pairs[key]] = copy.deepcopy(value)
+        for name in ("product_property_value_ids", "product_option_value_ids",
+                     "product_range", "product_order_code_format"):
             src = getattr(source, name, {}) or {}
             dst = getattr(target, name, {})
             for key, value in src.items():
                 if str(key) in accepted_product_ids:
                     dst[key] = copy.deepcopy(value)
-        # Product roots and their article links provide the product context for
-        # newly added records and for range grouping after PDM enrichment.
+
+        # These maps are keyed by article/item code or option/value IDs rather
+        # than product ID. Copy only records attributable to accepted articles.
+        accepted_codes_norm = set(source_by_code)
+        for name in ("article_varcond_terms", "article_components", "article_prefix_length"):
+            src = getattr(source, name, {}) or {}
+            dst = getattr(target, name, {})
+            for key, value in src.items():
+                if str(key).strip().casefold() in accepted_codes_norm:
+                    dst[key] = copy.deepcopy(value)
+        for name in ("option_increments",):
+            src = getattr(source, name, {}) or {}
+            dst = getattr(target, name, {})
+            for key, value in src.items():
+                if any(str(code).startswith(str(key)) for code in accepted_codes_norm):
+                    dst[key] = copy.deepcopy(value)
+
         if source.product is not None:
             if target.product is None:
                 target.product = copy.deepcopy(source.product)
