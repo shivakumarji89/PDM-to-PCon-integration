@@ -238,12 +238,13 @@ def test_mdb_relation_edits_only_the_working_snapshot(monkeypatch):
 
     assert page._table.isEnabled()
     assert page._table not in page._lockable_widgets()
-    assert page._name_edit.isEnabled()
-    assert page._body_edit.isEnabled()
     assert not page._value_table_btn.isEnabled()
 
+    # The detail editor is enabled only after a relation row is selected.
     relation = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_IMPORTED")
     page._select_relation(relation)
+    assert page._name_edit.isEnabled()
+    assert page._body_edit.isEnabled()
     page._name_edit.setText("PA_EDITED")
     page._on_name_edited()
     page._body_edit.setPlainText("edited = 1")
