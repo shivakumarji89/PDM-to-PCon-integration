@@ -437,6 +437,27 @@ def _workspace(ctx, mdb):
     return ws, done, populated
 
 
+def test_product_studio_uses_explicit_pdm_enrichment_choice(monkeypatch, qapp):
+    from core.modules import WorkbenchModule
+
+    ctx = _ctx(monkeypatch)
+    ws, _done, _populated = _workspace(ctx, _mdb(CODES))
+    monkeypatch.setattr(ws, "_active_module", lambda: WorkbenchModule.PRODUCT_STUDIO)
+
+    assert ws._auto_populate_pdm() is False
+    assert ctx.pdm_snapshot is None
+
+
+def test_other_modules_keep_existing_automatic_pdm_policy(monkeypatch, qapp):
+    from core.modules import WorkbenchModule
+
+    ctx = _ctx(monkeypatch)
+    ws, _done, _populated = _workspace(ctx, _mdb(CODES))
+    monkeypatch.setattr(ws, "_active_module", lambda: WorkbenchModule.QA_VALIDATION)
+
+    assert ws._auto_populate_pdm() is True
+
+
 def test_workspace_populates_pdm_snapshot_after_mdb_load(monkeypatch, qapp):
     ctx = _ctx(monkeypatch)
     ctx.activate_snapshot_source("mdb_import")
