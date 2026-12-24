@@ -960,9 +960,9 @@ class PriceMdbExportService(BaseService):
         region_default_updates: list[dict[str, Any]] = []
         if list_rows:
             # A new price list inherits the distribution-region routing of the
-            # newest existing list for the same currency. It becomes the default
-            # for every inherited region, so clear the previous default assignment
-            # for that region before inserting the new link.
+            # newest existing list for the same currency. EURO_2027 is the only
+            # newly created list that should become the default; other new lists
+            # remain linked but do not replace an existing default.
             link_proto_rows = mdb_service.read_table(
                 mdb, "SELECT TOP 1 * FROM [tCOMd_DistributionRegionPriceList]")
             link_proto = self._clean_prototype(link_proto_rows, "tCOMd_DistributionRegionPriceList")
@@ -996,15 +996,13 @@ class PriceMdbExportService(BaseService):
                     if str(link.get("com_PriceListID")) == str(source_id)
                 ]
 
-                # A newly created list is the active/default list for each
-                # region it inherits. Clear any existing default for that region
-                # (including defaults on lists of another currency) before adding
-                # the new default link. Deduplicate updates when multiple new lists
-                # share a distribution region.
+                # Only EURO_2027 is the default price list. Other newly
+                # created lists inherit region links without changing defaults.
+                is_default_list = _label_key(created_list.get("com_PriceListLabel")) == "EURO_2027"
                 for link in source_links:
                     region_id = link.get("com_DistributionRegionID")
                     region_key = str(region_id)
-                    if region_id is not None and region_key not in {
+                    if is_default_list and region_id is not None and region_key not in {
                         str(op["where"]["com_DistributionRegionID"])
                         for op in region_default_updates
                     }:
@@ -1019,7 +1017,7 @@ class PriceMdbExportService(BaseService):
                            "com_DistributionRegionPriceListID": next_region_link_id,
                            "com_DistributionRegionID": region_id,
                            "com_PriceListID": created_list["com_PriceListID"],
-                           "com_DefaultPriceList": True,
+                           "com_DefaultPriceList": is_default_list,
                            "com_StatusInfoID": None}
                     region_link_rows.append(row)
                     next_region_link_id += 1
