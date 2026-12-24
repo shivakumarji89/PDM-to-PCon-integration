@@ -32,6 +32,8 @@ from PySide6.QtWidgets import (
 
 from ui.components.dropdown import DropdownSelector as QComboBox
 from core.modules import WorkbenchModule
+from core.snapshot_manager import SnapshotManager
+from services.snapshot_service import SnapshotService
 from services.article_service import ArticleService
 from services.option_service import OptionService
 from services.option_value_service import OptionValueService
@@ -44,19 +46,6 @@ SOURCE_MDB = "mdb"
 MDB_NOT_LOADED_TEXT = "MDB repository not loaded."
 
 
-class _ReadOnlySnapshotManager:
-    """Snapshot manager facade for the MDB view: modification is never recorded."""
-
-    def __init__(self, manager) -> None:
-        self._manager = manager
-
-    def mark_modified(self) -> None:  # noqa: D401 - intentionally a no-op
-        return None
-
-    def __getattr__(self, name):
-        return getattr(self._manager, name)
-
-
 class SourceContext:
     """Page-local view of the ApplicationContext for one Maintenance source."""
 
@@ -64,6 +53,7 @@ class SourceContext:
         object.__setattr__(self, "_real", context)
         object.__setattr__(self, "source", None)
         object.__setattr__(self, "_bound_services", {})
+        object.__setattr__(self, "_mdb_snapshot_manager", SnapshotManager())
 
     @property
     def real(self):
@@ -80,9 +70,17 @@ class SourceContext:
 
     @property
     def snapshot_manager(self):
-        manager = self._real.snapshot_manager
-        if self.source == SOURCE_MDB:
-            return _ReadOnlySnapshotManager(manager)
+        if self.source != SOURCE_MDB:
+            return self._real.snapshot_manager
+        # Product Studio's working copy has its own lifecycle manager. Never
+        # route its dirty-state notifications through the global PDM/MDB manager.
+        manager = self._mdb_snapshot_manager
+        snapshot = self.active_snapshot
+        if manager.get_active_snapshot() is not snapshot:
+            if snapshot is None:
+                manager.clear_snapshot()
+            else:
+                manager.load_snapshot(snapshot)
         return manager
 
     def _bound(self, service_type):
@@ -100,6 +98,10 @@ class SourceContext:
             service = service_type(self)
             self._bound_services[service_type] = service
         return service
+
+    @property
+    def snapshot_service(self) -> SnapshotService:
+        return self._bound(SnapshotService)
 
     @property
     def article_service(self) -> ArticleService:
