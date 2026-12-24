@@ -90,19 +90,19 @@ class MaintenanceComparisonPage(BasePage):
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._table.setSortingEnabled(True)
         style_table(self._table)
-        # Show row-level comparison results below the summary.
-        self._table.setMinimumHeight(260)
+        # Keep the comparison view summary-only; detailed rows are not part of this workflow.
+        self._table.hide()
         # Match Product workflow's Engineering Context section: the title is
         # integrated into the top border using the shared QGroupBox styling.
         self._table_card = QGroupBox("Price Comparison", self)
         self._table_card.setObjectName("priceComparisonGroup")
-        self._table_card.setMinimumWidth(900)
+        self._table_card.setFixedWidth(350)
         self._table_card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         card_layout = QVBoxLayout(self._table_card)
         card_layout.setContentsMargins(8, 8, 8, 8)
         card_layout.setSpacing(8)
         table_content = QWidget(self)
-        table_content.setMinimumWidth(880)
+        table_content.setFixedWidth(334)
         table_layout = QVBoxLayout(table_content)
         table_layout.setContentsMargins(0, 0, 0, 0)
         table_layout.setSpacing(10)
@@ -172,7 +172,6 @@ class MaintenanceComparisonPage(BasePage):
         self._price_result.setStyleSheet("color: #263342; background: transparent; font-weight: 600; border-top: 1px solid #E4E8ED; padding-top: 8px;")
         summary_layout.addWidget(self._price_result)
         table_layout.addWidget(self._summary_card, 0, Qt.AlignmentFlag.AlignLeft)
-        table_layout.addWidget(self._table)
         card_layout.addWidget(table_content)
         self.add_content(self._table_card)
         # Keep this compact card anchored to the top-left of the workflow area;
@@ -511,28 +510,7 @@ class MaintenanceComparisonPage(BasePage):
                 "Price movement: NOT ASSESSABLE · no matching MDB/PDM price-line identities."
             )
         self._status.clear()
-        self._table.setSortingEnabled(False)
-        self._table.setRowCount(len(rows))
-        for row_index, row in enumerate(rows):
-            article_option = str(row.get("article") or "")
-            condition = str(row.get("condition") or "")
-            if condition:
-                article_option += f" / {condition}"
-            values = (
-                row.get("currency", ""),
-                article_option,
-                row.get("mdb", ""),
-                row.get("pdm", ""),
-                row.get("difference", ""),
-                row.get("status", ""),
-            )
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
-                if column in (2, 3, 4):
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                self._table.setItem(row_index, column, item)
-        self._table.setSortingEnabled(True)
-        self._table.resizeColumnsToContents()
+        self._table.setRowCount(0)
         self.refresh_readiness()
         self._fit_card_to_content()
         self._sync_presentation()
