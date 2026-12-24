@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QPushButton, QTableWidgetItem,
 )
@@ -434,17 +435,18 @@ def test_mdb_class_creation_edits_visual_property_vocabulary_only():
     _select(page, "mdb")
     before_import = copy.deepcopy(ctx.mdb_import_snapshot)
     before_pdm = copy.deepcopy(ctx.pdm_snapshot)
-    tree = page._misc_tree
+    table = page._visual_master
 
-    # The Visual/Misc tree is editable in MDB mode; PDM-derived Attribute and
-    # Option trees remain part of the source lock.
-    assert tree.isEnabled()
-    assert tree not in page._lockable_widgets()
-    assert page._attr_tree in page._lockable_widgets()
-    assert page._opt_tree in page._lockable_widgets()
+    # Only the property-name column is editable; class assignments and
+    # PDM-derived Attribute/Option controls remain locked.
+    assert table.isEnabled()
+    assert table not in page._lockable_widgets()
+    assert page._attr_master in page._lockable_widgets()
+    assert page._opt_master in page._lockable_widgets()
+    assert page._visual_values in page._lockable_widgets()
 
-    add_item = tree.topLevelItem(tree.topLevelItemCount() - 1)
-    add_item.setText(0, "MDB Visual Property")
+    add_item = table.item(table.rowCount() - 1, 0)
+    add_item.setText("MDB Visual Property")
 
     created = next(
         p for p in ctx.mdb_working_snapshot.engineering.properties
@@ -457,23 +459,16 @@ def test_mdb_class_creation_edits_visual_property_vocabulary_only():
     )
     assert page._context.snapshot_manager.is_modified()
 
-    renamed_item = next(
-        tree.topLevelItem(i)
-        for i in range(tree.topLevelItemCount())
-        if tree.topLevelItem(i).text(0) == "MDB Visual Property"
+    row = next(
+        row for row in range(table.rowCount())
+        if table.item(row, 0) is not None
+        and table.item(row, 0).text() == "MDB Visual Property"
     )
-    renamed_item.setText(0, "MDB Visual Renamed")
+    table.item(row, 0).setText("MDB Visual Renamed")
     assert created.name == "MDB Visual Renamed"
 
-    current_item = next(
-        tree.topLevelItem(i)
-        for i in range(tree.topLevelItemCount())
-        if tree.topLevelItem(i).text(0) == "MDB Visual Renamed"
-    )
-    assert page._delete_definition(current_item)
-    assert all(
-        p.name != "MDB Visual Renamed"
-        for p in ctx.mdb_working_snapshot.engineering.properties
-    )
+    # Width and text-block are class-assignment fields, not MDB vocabulary edits.
+    assert not (table.item(row, 1).flags() & Qt.ItemFlag.ItemIsEditable)
+    assert not (table.item(row, 5).flags() & Qt.ItemFlag.ItemIsEditable)
     assert ctx.mdb_import_snapshot == before_import
     assert ctx.pdm_snapshot == before_pdm
