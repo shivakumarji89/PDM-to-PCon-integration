@@ -324,8 +324,17 @@ class ApplicationContext:
                 continue
             current = target_by_code.get(code.casefold())
             if current is None:
+                proposed = {
+                    name: {"mdb": None, "pdm": getattr(incoming, name, None)}
+                    for name in fields
+                    if getattr(incoming, name, None) not in (None, "")
+                }
+                product_id = str(incoming.product_id or "")
+                pdm_range = (getattr(source, "product_range", {}) or {}).get(product_id, "")
+                if pdm_range:
+                    proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
                 changes.append({
-                    "code": code, "kind": "new", "fields": {},
+                    "code": code, "kind": "new", "fields": proposed,
                     "pdm_article_id": incoming.id,
                 })
                 continue
