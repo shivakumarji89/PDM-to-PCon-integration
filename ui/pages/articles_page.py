@@ -2172,14 +2172,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
         range_by_mdb_code: dict[str, list[str]] = {}
         for mdb_code, resolved in reconciliation_articles.items():
-            selected_pid = str(getattr(resolved, "selected_product_id", "") or "").strip()
             product_ids = [
                 str(pid).strip()
                 for pid in (getattr(resolved, "product_ids", []) or [])
                 if str(pid).strip()
             ]
-            if selected_pid:
-                product_ids = [selected_pid]
+            if not product_ids:
+                selected_pid = str(
+                    getattr(resolved, "selected_product_id", "") or ""
+                ).strip()
+                if selected_pid:
+                    product_ids = [selected_pid]
             names = list(dict.fromkeys(
                 normalized_ranges[pid] for pid in product_ids
                 if pid in normalized_ranges
