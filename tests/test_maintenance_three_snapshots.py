@@ -61,6 +61,39 @@ def test_loading_mdb_does_not_replace_pdm_snapshot():
     assert context.active_snapshot is pdm
     assert context.mdb_import_snapshot is imported
     assert context.mdb_import_snapshot is not pdm
+    working = context.mdb_working_snapshot
+    assert working is not None and working is not imported
+    assert working.id != imported.id
+    assert [article.code for article in working.articles] == ["AER1A11"]
+
+
+def test_mdb_working_snapshot_is_independent_and_import_replacement_reseeds_it():
+    context = ApplicationContext()
+    imported = _mdb("AER1A11")
+    context.register_mdb_import_snapshot(imported)
+    working = context.mdb_working_snapshot
+    working.articles[0].code = "WORKING-EDIT"
+
+    assert imported.articles[0].code == "AER1A11"
+    assert context.mdb_working_snapshot is working
+
+    replacement = _mdb("AER2B22")
+    context.register_mdb_import_snapshot(replacement)
+    assert context.mdb_import_snapshot is replacement
+    assert context.mdb_working_snapshot is not working
+    assert [a.code for a in context.mdb_working_snapshot.articles] == ["AER2B22"]
+    assert replacement.articles[0].code == "AER2B22"
+
+
+def test_clearing_mdb_import_clears_working_snapshot():
+    context = ApplicationContext()
+    context.register_mdb_import_snapshot(_mdb("AER1A11"))
+    assert context.mdb_working_snapshot is not None
+
+    context.register_mdb_import_snapshot(None)
+
+    assert context.mdb_import_snapshot is None
+    assert context.mdb_working_snapshot is None
 
 
 def test_bulk_and_qa_can_activate_mdb_import_without_replacing_pdm():
