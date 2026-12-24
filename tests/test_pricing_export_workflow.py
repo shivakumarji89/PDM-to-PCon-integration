@@ -173,7 +173,7 @@ def test_renamed_list_is_created_exactly_as_approved(wf):
                 target_names={"EUR": "EURO_2027", "GBP": "GBP_2027"})
     page._on_export_prices()
     assert not state["errors"], state["errors"]
-    created = next(op for op in fake.ops if op["table"] == "tCOMd_PriceList2")["rows"]
+    created = next(op for op in fake.ops if op["op"] == "insert" and op["table"] == "tCOMd_PriceList2")["rows"]
     assert {r["com_PriceListLabel"] for r in created} == {"EURO_2027", "GBP_2027"}
 
 
@@ -207,14 +207,14 @@ def test_target_dialog_validates_live_and_describes_the_plan():
                                    lists, {"21"}, "20261016")
     ok = dialog.buttons.button(dialog.buttons.StandardButton.Ok)
     assert ok.isEnabled()
-    assert "Reuse existing list id 21" in dialog.status["EUR"].text()
-    assert "NOT region-linked" in dialog.status["GBP"].text()
+    assert "Using existing list" in dialog.status["EUR"].text()
+    assert "Not linked to a distribution region" in dialog.status["GBP"].text()
     dialog.edits["GBP"].setText("bad/name")
-    assert not ok.isEnabled() and "BLOCKED" in dialog.status["GBP"].text()
+    assert not ok.isEnabled() and "Cannot use this list" in dialog.status["GBP"].text()
     dialog.edits["GBP"].setText("EURO 2026_2")               # same list name as EUR
     assert not ok.isEnabled()
     dialog.edits["GBP"].setText("GBP_2027")
-    assert ok.isEnabled() and "Create new GBP list" in describe_plan(dialog.plans["GBP"])
+    assert ok.isEnabled() and "New list" in describe_plan(dialog.plans["GBP"])
     assert dialog.names() == {"EUR": "EURO_2026_2", "GBP": "GBP_2027"}
 
 
@@ -241,6 +241,26 @@ def test_target_selectors_offer_currency_scoped_lists_and_create_new():
     assert dialog.plans["EUR"].action == "create"
     assert dialog.plans["EUR"].ok
 
+
+
+def test_target_dialog_exposes_editable_product_version_for_paired_databases():
+    dialog = PriceListTargetDialog(
+        ["EUR"], {"EUR": "EURO_2026_2"}, _strict_lists(), {"21"},
+        "20261016", product_version="1.34.0", version_available=True,
+    )
+    assert dialog.version_edit.isEnabled()
+    assert dialog.version_edit.text() == "1.34.0"
+    dialog.version_edit.setText("1.35.2")
+    assert dialog.product_version() == "1.35.2"
+
+
+def test_target_dialog_disables_product_version_when_odb_pair_is_missing():
+    dialog = PriceListTargetDialog(
+        ["EUR"], {"EUR": "EURO_2026_2"}, _strict_lists(), {"21"},
+        "20261016", product_version="", version_available=False,
+    )
+    assert not dialog.version_edit.isEnabled()
+    assert dialog.product_version() == ""
 
 
 def test_pricing_computes_eur_and_gbp_even_without_snapshot_price_lists():

@@ -1,0 +1,146 @@
+{
+  "hamburger_body_tail": "a | Konzert\n2,280.00\n2,280.00\n35\nStandard Storage Open\nKPOCTOCNNNN.650465LNN WL | Knoll International Spa | Konzert\n2,280.00\n2,280.00\n36\nStandard Storage Open\nKPOCTOCNNNN.450763LNN 98 | Knoll International Spa | Konzert\n2,269.00\n2,269.00\n37\nStandard Storage Open\nKPOCTOCNNNN.651063LNN OEK | Knoll International Spa | Konzert\n2,917.00\n2,917.00\n38\nStandard Storage Open\nKPOCTOCNNNN.650863LNN FRK | Knoll International Spa | Konzert\n2,677.00\n2,677.00\n39\nStandard Storage Open\nKPOCTOCNNNN.450465LNN WL | Knoll International Spa | Konzert\n2,055.00\n2,055.00\n40\nStandard Storage Open\nKPOCTOCNNNN.451063LNN OEK | Knoll International Spa | Konzert\n2,546.00\n2,546.00\nArticle List\nProperties\nNet Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00\nMenu\n󰚡\nHome\n󰅂\n󰠘\nSave\n󰳼\nSave As\n󰅂\n󰶮\nImport\n󰅂\n󰶭\nExport\n󰅂\n󰋽\nDocument Information\n󰢻\nSettings\n󰋖\nHelp\n󰅂\nTerms of Use\nPrivacy Policy\nLegal Notice",
+  "hamburger_items": [
+    {
+      "text": "󰠘",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰤃",
+      "role": "menuitem",
+      "disabled": "true"
+    },
+    {
+      "text": "󰩺",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰆐",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰆏",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰆒",
+      "role": "menuitem",
+      "disabled": "true"
+    },
+    {
+      "text": "󰇙 | 󰅀",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰤃",
+      "role": "menuitem",
+      "disabled": "true"
+    },
+    {
+      "text": "󰭣 | B2B Catalog",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰘎",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󱂫",
+      "role": "menuitem",
+      "disabled": null
+    }
+  ],
+  "nav_entries": [],
+  "export_matches": 1,
+  "after_export_click_tail": "l Spa | Konzert\n2,280.00\n2,280.00\n36\nStandard Storage Open\nKPOCTOCNNNN.450763LNN 98 | Knoll International Spa | Konzert\n2,269.00\n2,269.00\n37\nStandard Storage Open\nKPOCTOCNNNN.651063LNN OEK | Knoll International Spa | Konzert\n2,917.00\n2,917.00\n38\nStandard Storage Open\nKPOCTOCNNNN.650863LNN FRK | Knoll International Spa | Konzert\n2,677.00\n2,677.00\n39\nStandard Storage Open\nKPOCTOCNNNN.450465LNN WL | Knoll International Spa | Konzert\n2,055.00\n2,055.00\n40\nStandard Storage Open\nKPOCTOCNNNN.451063LNN OEK | Knoll International Spa | Konzert\n2,546.00\n2,546.00\nArticle List\nProperties\nNet Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00\nMenu\n󰚡\nHome\n󰅂\n󰠘\nSave\n󰳼\nSave As\n󰅂\n󰶮\nImport\n󰅂\n󰶭\nExport\n󰅂\n󰋽\nDocument Information\n󰢻\nSettings\n󰋖\nHelp\n󰅂\nTerms of Use\nPrivacy Policy\nLegal Notice\nProject (Excel)\nProject (CSV Archive)\nArticle list (CSV)\npCon Project (OBK)\npCon Article list (OBX)",
+  "export_submenu_items": [
+    {
+      "text": "󰠘",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰤃",
+      "role": "menuitem",
+      "disabled": "true"
+    },
+    {
+      "text": "󰩺",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰆐",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰆏",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰆒",
+      "role": "menuitem",
+      "disabled": "true"
+    },
+    {
+      "text": "󰇙 | 󰅀",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰤃",
+      "role": "menuitem",
+      "disabled": "true"
+    },
+    {
+      "text": "󰭣 | B2B Catalog",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󰘎",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "󱂫",
+      "role": "menuitem",
+      "disabled": null
+    },
+    {
+      "text": "Project (Excel)",
+      "role": "menuitem",
+      "disabled": "false"
+    },
+    {
+      "text": "Project (CSV Archive)",
+      "role": "menuitem",
+      "disabled": "false"
+    },
+    {
+      "text": "Article list (CSV)",
+      "role": "menuitem",
+      "disabled": "false"
+    },
+    {
+      "text": "pCon Project (OBK)",
+      "role": "menuitem",
+      "disabled": "false"
+    },
+    {
+      "text": "pCon Article list (OBX)",
+      "role": "menuitem",
+      "disabled": "false"
+    }
+  ],
+  "dialogs_after_export_click": []
+}

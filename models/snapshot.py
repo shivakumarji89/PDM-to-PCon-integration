@@ -67,6 +67,12 @@ class Snapshot:
     # PropertyValue/AttributeValueIds that specific article actually carries.
     article_property_value_ids: dict[str, list[str]] = field(default_factory=dict)
 
+    # Direct article text references imported from OCD MDB. Keyed by stable
+    # Snapshot Article id; values retain every language from tCOMd_Text even
+    # when com_TextName is not the article code.
+    article_short_texts: dict[str, dict[str, str]] = field(default_factory=dict)
+    article_long_texts: dict[str, dict[str, str]] = field(default_factory=dict)
+
     # Source link from PDM ``ProductAttributeValues``: product id -> the
     # AttributeValueIds assigned to that product (the product-level config,
     # always populated even when the per-article link is sparse).

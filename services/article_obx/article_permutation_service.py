@@ -21,6 +21,7 @@ from models.snapshot import Snapshot
 from services.article_obx import ocd_engine_adapter as adapter
 from services.article_obx.article_obx_models import (
     ArticleConfigurationValue,
+    ArticleFeatureText,
     ArticlePermutation,
 )
 from services.base_service import BaseService
@@ -28,6 +29,9 @@ from services.ocd_engine import diagnostics as dg
 from services.ocd_engine import model as ocd_model
 from services.ocd_engine.codescheme_engine import CodeSchemeEncoder
 from services.ocd_engine.configuration_engine import ConfigurationEngine, EnumerationLimits
+from services.engineering.engineering_text_service import text_block_name
+from services.engineering.class_naming import OPTION, class_kind
+from services.class_creation_selection_service import classes_for_article
 
 
 @dataclass(frozen=True)
@@ -214,7 +218,7 @@ class ArticlePermutationService(BaseService):
                         self._make_permutation(
                             article, base_code, properties, options, varconds,
                             encoded.final_article, encoded.variant_code, scheme_id,
-                            tuple(final.pricing_factors.items()),
+                            tuple(final.pricing_factors.items()), snapshot=snapshot,
                         )
                     )
                     count += 1
@@ -627,8 +631,8 @@ class ArticlePermutationService(BaseService):
                 return False
         return True
 
-    @staticmethod
     def _make_permutation(
+        self,
         article,
         base_code: str,
         properties: tuple[ArticleConfigurationValue, ...],
@@ -638,7 +642,164 @@ class ArticlePermutationService(BaseService):
         variant_code: str,
         scheme_id: str,
         pricing_factors: tuple[tuple[str, float], ...] = (),
+        *,
+        snapshot: Snapshot | None = None,
     ) -> ArticlePermutation:
+        text_blocks = tuple(getattr(snapshot, "text_blocks", ()) or ())
+        text_index = {
+            ((item.type_code or "").strip().casefold(), (item.name or "").strip().casefold()): item
+            for item in text_blocks
+        }
+        # The Clean reference uses the four OCD catalog languages. Do not
+        # derive this list only from TextBlock.translations: older snapshot
+        # loaders may populate the legacy de/en/fr/nl fields without the
+        # dynamic translations dictionary.
+        languages = ("de", "en", "fr", "nl")
+
+        def localized(type_code: str, key: str, fallback: str = "") -> tuple[tuple[str, str], ...]:
+            item = text_index.get((type_code.casefold(), str(key or "").strip().casefold()))
+            if item is None:
+                return tuple((language, fallback if language == "en" else "") for language in languages)
+            result = []
+            for language in languages:
+                value_text = item.get_language(language) if callable(getattr(item, "get_language", None)) else getattr(item, language, "")
+                result.append((language, str(value_text or (fallback if language == "en" else ""))))
+            return tuple(result)
+
+        class_service = getattr(self.context, "engineering_class_service", None)
+        all_classes = (
+            class_service.get_classes(snapshot)
+            if class_service is not None and callable(getattr(class_service, "get_classes", None))
+            else list(getattr(getattr(snapshot, "engineering", None), "classes", ()) or ())
+        )
+        article_classes = classes_for_article(snapshot, all_classes, str(article.id or ""))
+
+        def assignment_candidates(source_classes, value):
+            expected_kind = "option" if value.kind == "option" else "property"
+            candidates = []
+            for engineering_class in source_classes or ():
+                class_kind_value = class_kind(getattr(engineering_class, "name", ""))
+                actual_kind = "option" if class_kind_value == OPTION else "property"
+                if actual_kind != expected_kind:
+                    continue
+                for assignment in (getattr(engineering_class, "properties", ()) or ()):
+                    if str(getattr(assignment, "property_id", "") or "") == str(value.entity_id):
+                        candidates.append(assignment)
+            return candidates
+
+        def choose_assignment(value):
+            candidates = assignment_candidates(article_classes, value)
+            if not candidates:
+                # Some saved projects have class names that predate article
+                # grouping. Only use a global assignment when all candidates
+                # agree on the authored text-block key; never take the first.
+                candidates = assignment_candidates(all_classes, value)
+            keyed = {
+                str(getattr(item, "text_block", "") or "").strip()
+                for item in candidates
+                if str(getattr(item, "text_block", "") or "").strip()
+            }
+            if len(keyed) == 1:
+                key = next(iter(keyed))
+                return next(item for item in candidates if str(getattr(item, "text_block", "") or "").strip() == key)
+            return None
+
+        feature_texts = []
+        selected_keys = set()
+        for value in (*properties, *options):
+            assignment = choose_assignment(value)
+            parent_name = str(getattr(assignment, "text_block", "") or "").strip()
+            class_value = next(
+                (item for item in (getattr(assignment, "values", ()) or ())
+                 if str(getattr(item, "value_id", "") or "") == str(value.value_id)),
+                None,
+            ) if assignment is not None else None
+            value_name = str(getattr(class_value, "text_block", "") or "").strip()
+            if not parent_name or not value_name:
+                # Missing authored Class Creation keys must remain visible as
+                # unresolved data, not be silently converted into fake keys.
+                parent_name = parent_name or str(value.name or "")
+                value_name = value_name or str(value.value or "")
+            parent_type = "option" if value.kind == "option" else "property"
+            value_type = "optionvalue" if value.kind == "option" else "propvalue"
+            name_texts = localized(parent_type, parent_name, value.name)
+            value_texts = localized(value_type, value_name, value.value)
+            feature_texts.append(ArticleFeatureText(
+                name=value.name, value=value.value, code=value.code or value.value,
+                flags=1, name_texts=name_texts, value_texts=value_texts,
+            ))
+            selected_keys.add((value.kind, str(value.entity_id)))
+
+        # Clean retains class assignments which are not part of the selected
+        # permutation as inactive feature records. The class definition can
+        # contain values that do not belong to this base article, so use the
+        # article's PDM value links as the membership filter whenever available.
+        # This prevents unrelated class values from leaking into every article.
+        article_value_ids = {
+            str(value_id)
+            for value_id in (
+                (getattr(snapshot, "article_property_value_ids", {}) or {}).get(
+                    str(article.id or ""), []
+                )
+            )
+            if str(value_id or "")
+        }
+        for engineering_class in article_classes or ():
+            kind = "option" if class_kind(getattr(engineering_class, "name", "")) == OPTION else "property"
+            for assignment in (getattr(engineering_class, "properties", ()) or ()):
+                entity_id = str(getattr(assignment, "property_id", "") or "")
+                if not entity_id or (kind, entity_id) in selected_keys:
+                    continue
+                parent_name = str(getattr(assignment, "text_block", "") or "").strip()
+                if not parent_name:
+                    continue
+                parent_type = "option" if kind == "option" else "property"
+                value_type = "optionvalue" if kind == "option" else "propvalue"
+                for class_value in (getattr(assignment, "values", ()) or ()):
+                    class_value_id = str(getattr(class_value, "value_id", "") or "")
+                    # An empty link map is possible in older saved projects. Keep
+                    # their legacy authored values; otherwise require an exact
+                    # article-to-value link before emitting an inactive record.
+                    if article_value_ids and class_value_id not in article_value_ids:
+                        continue
+                    value_key = str(getattr(class_value, "text_block", "") or "").strip()
+                    if not value_key:
+                        continue
+                    feature_texts.append(ArticleFeatureText(
+                        name=str(getattr(assignment, "property_name", "") or parent_name),
+                        value=str(getattr(class_value, "value", "") or ""),
+                        code=str(getattr(class_value, "code", "") or getattr(class_value, "value", "") or ""),
+                        flags=0,
+                        name_texts=localized(parent_type, parent_name, parent_name),
+                        value_texts=localized(value_type, value_key, str(getattr(class_value, "value", "") or "")),
+                    ))
+
+        # Prefer the exact tCOMd_Article -> Short/LongTextID references
+        # captured by the MDB importer. Name-based lookup remains the fallback
+        # for older snapshots and non-MDB sources.
+        short_by_article = (getattr(snapshot, "article_short_texts", {}) or {}).get(
+            str(article.id or ""), {}
+        )
+        long_by_article = (getattr(snapshot, "article_long_texts", {}) or {}).get(
+            str(article.id or ""), {}
+        )
+        short_texts = (
+            tuple((language, str(text or "")) for language, text in short_by_article.items())
+            if short_by_article else
+            localized("artshort", base_code, article.description or article.name or "")
+        )
+        long_texts = (
+            tuple((language, str(text or "")) for language, text in long_by_article.items())
+            if long_by_article else
+            localized("artlong", base_code, article.description or article.name or "")
+        )
+        short_description = dict(short_texts).get("en", "")
+        long_description = dict(long_texts).get("en", "")
+        translated = [
+            f"{dict(item.name_texts).get('en') or item.name}={dict(item.value_texts).get('en') or item.value}"
+            for item in feature_texts
+        ]
+        variant_text = " | ".join(translated)
         return ArticlePermutation(
             article_id=str(article.id or ""),
             product_id=str(article.product_id or ""),
@@ -655,4 +816,10 @@ class ArticlePermutationService(BaseService):
             is_super_item=bool(getattr(article, "is_super_item", False)),
             properties=properties,
             options=options,
+            variant_text=variant_text,
+            short_description=short_description,
+            long_description=long_description,
+            feature_texts=tuple(feature_texts),
+            short_texts=short_texts,
+            long_texts=long_texts,
         )

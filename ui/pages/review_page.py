@@ -399,7 +399,11 @@ class ReviewPage(BasePage):
         signals.failed.connect(self._on_mdb_preview_task_finished)
         self._preview_task = task
         self._preview_signals = signals
-        QThreadPool.globalInstance().start(task)
+        try:
+            QThreadPool.globalInstance().start(task)
+        except Exception as error:
+            self._on_mdb_preview_failed(str(error))
+            self._on_mdb_preview_task_finished()
 
     def _update_preview_progress(self) -> None:
         """Show live elapsed progress while the background MDB build is running.
@@ -736,7 +740,13 @@ class ReviewPage(BasePage):
             self._recon_status.setText(f"Reconcile failed: {message}")
             self._recon_status.setStyleSheet(f"color: {theme.COLOR_WARNING};")
 
-        task.start(work, finished=finished, failed=failed, cancelled=failed, progress=popup.set_status)
+        try:
+            task.start(work, finished=finished, failed=failed, cancelled=failed,
+                       progress=popup.set_status)
+        except Exception as error:
+            end()
+            self._recon_status.setText(f"Reconcile could not start: {error}")
+            self._recon_status.setStyleSheet(f"color: {theme.COLOR_WARNING};")
 
     def _show_recon_dialog(self, folder, report) -> None:
         from PySide6.QtWidgets import (

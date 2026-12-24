@@ -90,7 +90,7 @@ class MaintenanceComparisonPage(BasePage):
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._table.setSortingEnabled(True)
         style_table(self._table)
-        # Summary-only view: prevent the unused detail table header floating at (0, 0).
+        # Keep the comparison view summary-only; detailed rows are not part of this workflow.
         self._table.hide()
         # Match Product workflow's Engineering Context section: the title is
         # integrated into the top border using the shared QGroupBox styling.
@@ -258,20 +258,40 @@ class MaintenanceComparisonPage(BasePage):
                 seen.add(id(candidate))
         latest_records = []
         for currency in self.CURRENCIES:
-            currency_records = [
-                record
-                for snapshot in unique
-                for record in (getattr(snapshot, "price_records", None) or [])
-                if not getattr(record, "is_global", False)
-                and str(getattr(record, "currency", "") or "").strip().upper() == currency
-                and int(getattr(record, "pricing_revision", 0) or 0) > 0
-            ]
-            if currency_records:
-                latest_date = max(str(getattr(record, "valid_from", "") or "") for record in currency_records)
-                latest_records.extend(
-                    record for record in currency_records
-                    if str(getattr(record, "valid_from", "") or "") == latest_date
+            # The same computed Pricing snapshot is often reachable through
+            # active_snapshot, pdm_snapshot and Maintenance state at once.
+            # Combining those references multiplies every article price line
+            # and makes the comparison report every line as a duplicate.
+            # Select one authoritative snapshot per currency; never concatenate
+            # copies of the same computed result from different Workbench slots.
+            candidates_for_currency = []
+            for candidate_index, snapshot in enumerate(unique):
+                currency_records = [
+                    record
+                    for record in (getattr(snapshot, "price_records", None) or [])
+                    if not getattr(record, "is_global", False)
+                    and str(getattr(record, "currency", "") or "").strip().upper() == currency
+                    and int(getattr(record, "pricing_revision", 0) or 0) > 0
+                ]
+                if currency_records:
+                    latest_date = max(
+                        str(getattr(record, "valid_from", "") or "")
+                        for record in currency_records
+                    )
+                    latest_rows = [
+                        record for record in currency_records
+                        if str(getattr(record, "valid_from", "") or "") == latest_date
+                    ]
+                    candidates_for_currency.append(
+                        (latest_date, len(latest_rows), -candidate_index, latest_rows)
+                    )
+            if candidates_for_currency:
+                # Prefer the freshest, most complete result. Candidate order is
+                # the stable tie-breaker (active/PDM/MDB/maintenance references).
+                _, _, _, selected_records = max(
+                    candidates_for_currency, key=lambda item: item[:3]
                 )
+                latest_records.extend(selected_records)
         computed_snapshot = SimpleNamespace(price_records=latest_records)
         mdb_snapshot = (
             state.mdb_import_snapshot if state and state.mdb_import_snapshot
@@ -408,21 +428,23 @@ class MaintenanceComparisonPage(BasePage):
             self._status.setText("Load an MDB baseline and compute prices in Workbench first.")
             self._sync_presentation()
             return
-        # Pass the latest computed snapshot through the service's PDM-side slot;
-        # the source tab used for computation is deliberately irrelevant.
+        # Retain Maintenance alignment so full PDM item codes can be
+        # compared with the base article codes stored in the released MDB.
+        maintenance_state = getattr(self._context, "maintenance_snapshot", None)
         comparison_state = SimpleNamespace(
             pdm_snapshot=self._computed_snapshot,
             mdb_import_snapshot=self._mdb_snapshot,
+            alignment=getattr(maintenance_state, "alignment", None),
         )
         selections = {}
         for ccy, mdb_list in self._selected_mdb_lists.items():
             computed_groups = self._computed_groups_for_list(self._computed_snapshot, mdb_list)
             if not computed_groups:
-                self._status.setText(f"No latest computed {ccy} prices match the selected MDB list validity dates.")
+                self._status.setText(f"No latest computed {ccy} prices are available for comparison.")
                 self._sync_presentation()
                 return
-            # Computed records are filtered by the selected MDB currency and
-            # validity window; no separate saved PDM price-list selector exists.
+            # Computed records are selected by currency; the MDB list is the
+            # explicit baseline and its own rows are filtered by its exact list identity.
             selections[ccy] = (mdb_list, mdb_list)
         if not selections:
             self._status.setText("Select at least one currency price list.")

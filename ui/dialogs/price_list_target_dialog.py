@@ -29,8 +29,12 @@ def describe_plan(plan: ListTargetPlan) -> str:
     if plan.errors:
         return "Cannot use this list: " + " ".join(plan.errors)
     window = f"{_day(plan.date_from)} – {_day(plan.date_to)}"
+    unlinked = any("not linked" in warning.casefold() for warning in plan.warnings)
     if plan.action == "reuse":
-        return f"Using existing list · {window}"
+        text = f"Using existing list · {window}"
+        if unlinked:
+            text += "\nNot linked to a distribution region; pCon will not read its prices."
+        return text
     text = f"New list · {window}"
     if any("overlap" in warning.casefold() for warning in plan.warnings):
         text += "\nExisting lists overlap; review the previous-list choice below."
@@ -48,7 +52,8 @@ class PriceListTargetDialog(QDialog):
 
     def __init__(self, currencies: Sequence[str], names: dict[str, str],
                  existing_lists: Sequence[dict[str, Any]], linked_ids: set[str],
-                 comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = ()) -> None:
+                 comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = (),
+                 product_version: str = "", version_available: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Target price lists")
         self.resize(500, 340)
@@ -57,7 +62,18 @@ class PriceListTargetDialog(QDialog):
         self._lists, self._linked, self._comp = list(existing_lists), set(linked_ids), comp_date
         self._region_links = list(region_links)
         self._currencies = list(currencies)
+        self.version_available = bool(version_available)
+        self.version_edit = QLineEdit(product_version, self)
+        self.version_edit.setPlaceholderText("Major.Minor.Build, e.g. 1.34.0")
+        self.version_edit.setMaximumWidth(180)
+        version_row = QGridLayout()
+        version_row.addWidget(QLabel("Product version (OCD + ODB):", self), 0, 0)
+        version_row.addWidget(self.version_edit, 0, 1)
+        if not self.version_available:
+            self.version_edit.setEnabled(False)
+            version_row.addWidget(QLabel("OCD/ODB pair unavailable; version will not be changed.", self), 0, 2)
         layout = QVBoxLayout(self)
+        layout.addLayout(version_row)
         intro = QLabel(
             f"Computed: {_day(comp_date) if comp_date else 'unknown date'}. "
             "Choose a price list for each currency. New lists require export approval.",
@@ -143,6 +159,10 @@ class PriceListTargetDialog(QDialog):
         for ccy in self._currencies:
             self._selection_changed(ccy)
         self._revalidate()
+
+    def product_version(self) -> str:
+        """User-approved product-line version; blank means leave unchanged."""
+        return self.version_edit.text().strip() if self.version_available else ""
 
     def validity_predecessors(self) -> dict[str, str]:
         """Selected predecessor id per currency; empty means no date change."""

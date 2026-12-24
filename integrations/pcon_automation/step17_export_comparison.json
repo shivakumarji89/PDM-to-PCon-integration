@@ -1,0 +1,2230 @@
+{
+  "summary": {
+    "file": "C:\\pcon_automation\\exports\\Konzert_NoTop_Euro_updated_export_test.obx",
+    "bytes": 1948716,
+    "non_empty": true,
+    "valid_xml": true,
+    "root_tag": "cutBuffer",
+    "root_children": [
+      "state",
+      "versionInfo",
+      "items",
+      "docCalculationChanges"
+    ],
+    "export_article_count": 216,
+    "source_article_count": 216,
+    "export_item_children": {
+      "bskArticle": 216
+    },
+    "article_numbers_match_in_order": true,
+    "article_numbers_match_as_multiset": true,
+    "missing_from_export": [],
+    "extra_in_export": [],
+    "export_root_attrib": {},
+    "export_versionInfo": "<versionInfo vendorKey=\"EasternGraphics\" appKey=\"EAI-Server\" appVersion=\"4.20.1\" bskXmlVersion=\"1.8.11\" />\n  ",
+    "source_versionInfo": "<versionInfo vendorKey=\"EasternGraphics\" appKey=\"pCon.planner_ME\" appVersion=\"8.15\" bskXmlVersion=\"1.8.9\" bskVersion=\"1.34.100\" sessionId=\"645a97e1-dd34-4c6e-80f9-fd9baec2009c\" />\n  ",
+    "itemType_export": {
+      "BasketAggregate": 216
+    },
+    "itemType_source": {
+      "BasketAggregate": 216
+    },
+    "updateState_export": {
+      "UpToDate": 1,
+      "Unknown": 215
+    },
+    "updateState_source": {
+      "UpToDate": 216
+    },
+    "priceDate_export_distinct": {
+      "{'value': '2026-11-12'}": 1,
+      "{'value': '2026-10-07'}": 215
+    },
+    "priceDate_source_distinct": {
+      "{'value': '2026-10-07'}": 216
+    },
+    "quantity_like_fields_export": [],
+    "quantity_like_fields_source": [],
+    "articles_with_any_difference": 216,
+    "articles_identical": 0,
+    "changed_paths": {
+      "/bskArticle/pdInfo/ocd": {
+        "count": 216,
+        "example_article": 1,
+        "source": "({}, '')",
+        "export": "({'orderUnit': 'C62'}, '')"
+      },
+      "/bskArticle/propVarCode": {
+        "count": 216,
+        "example_article": 1,
+        "source": "({}, 'CarcassSpecification=@C;DrawerConfiguration=@N;HandleOption=@N;LockOption=@N;HandingOption=@N;Depth=450;DepthCode=\"45\";Width=800;WidthCode=\"08\";Height=625;HeightCode=\"63\";CarcassMaterial=@H;Grai",
+        "export": "({}, 'GType_Storage_Unit=@G_STORAGE_OPEN;GTop=@GTop_No;GDoorMaterial=NULL;GDoorFinish=NULL;GHandleMaterial=NULL;GHandleFinish=NULL;GExtrudedHandleMaterial=NULL;GExtrudedHandleFinish=NULL;GCarcassSpeci"
+      },
+      "/bskArticle/features/feature[name=ExtrudedHandleFinishGraphic]": {
+        "count": 215,
+        "example_article": 2,
+        "source": "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'nameText': 'feature.17'}, '')",
+        "export": "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'nameText': 'feature.17'}, '')"
+      },
+      "/bskArticle": {
+        "count": 215,
+        "example_article": 2,
+        "source": "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "export": "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      },
+      "/bskArticle/features/feature[name=HandleFinishGraphic]": {
+        "count": 215,
+        "example_article": 2,
+        "source": "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'nameText': 'feature.16'}, '')",
+        "export": "({'name': 'HandleFinishGraphic', 'flags': '0', 'nameText': 'feature.16'}, '')"
+      },
+      "/bskArticle/features/feature[name=GrainDirection]": {
+        "count": 214,
+        "example_article": 2,
+        "source": "({'name': 'GrainDirection', 'value': 'N', 'flags': '1', 'nameText': 'feature.13', 'valueText': 'feature.20'}, '')",
+        "export": "({'name': 'GrainDirection', 'value': 'N', 'flags': '1', 'nameText': 'feature.13', 'valueText': 'feature.21'}, '')"
+      },
+      "/bskArticle/features/feature[name=HandleOption]": {
+        "count": 214,
+        "example_article": 3,
+        "source": "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.20'}, '')",
+        "export": "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.21'}, '')"
+      },
+      "/bskArticle/features/feature[name=CarcassSpecification]": {
+        "count": 214,
+        "example_article": 3,
+        "source": "({'name': 'CarcassSpecification', 'value': 'C', 'flags': '1', 'nameText': 'feature.0', 'valueText': 'feature.0', 'descrText': 'feature.0'}, '')",
+        "export": "({'name': 'CarcassSpecification', 'value': 'C', 'flags': '1', 'nameText': 'feature.0', 'valueText': 'feature.0', 'descrText': 'feature.19'}, '')"
+      },
+      "/bskArticle/features/feature[name=Depth]": {
+        "count": 213,
+        "example_article": 4,
+        "source": "({'name': 'Depth', 'value': '650', 'flags': '1', 'nameText': 'feature.5', 'valueText': 'feature.30', 'descrText': 'feature.30'}, '')",
+        "export": "({'name': 'Depth', 'value': '650', 'flags': '1', 'nameText': 'feature.5', 'valueText': 'feature.33', 'descrText': 'feature.33'}, '')"
+      },
+      "/bskArticle/features/feature[name=Height]": {
+        "count": 212,
+        "example_article": 4,
+        "source": "({'name': 'Height', 'value': '653', 'flags': '1', 'nameText': 'feature.9', 'valueText': 'feature.23', 'descrText': 'feature.23'}, '')",
+        "export": "({'name': 'Height', 'value': '653', 'flags': '1', 'nameText': 'feature.9', 'valueText': 'feature.25', 'descrText': 'feature.25'}, '')"
+      },
+      "/bskArticle/features/feature[name=Width]": {
+        "count": 209,
+        "example_article": 6,
+        "source": "({'name': 'Width', 'value': '600', 'flags': '1', 'nameText': 'feature.7', 'valueText': 'feature.21', 'descrText': 'feature.21'}, '')",
+        "export": "({'name': 'Width', 'value': '600', 'flags': '1', 'nameText': 'feature.7', 'valueText': 'feature.23', 'descrText': 'feature.23'}, '')"
+      },
+      "/bskArticle/features/feature[name=DrawerConfiguration]": {
+        "count": 179,
+        "example_article": 3,
+        "source": "({'name': 'DrawerConfiguration', 'value': 'N', 'flags': '1', 'nameText': 'feature.1', 'valueText': 'feature.20'}, '')",
+        "export": "({'name': 'DrawerConfiguration', 'value': 'N', 'flags': '1', 'nameText': 'feature.1', 'valueText': 'feature.21'}, '')"
+      },
+      "/bskArticle/features/feature[name=WidthCode]": {
+        "count": 175,
+        "example_article": 6,
+        "source": "({'name': 'WidthCode', 'value': '06', 'flags': '0', 'nameText': 'feature.8', 'valueText': 'feature.22'}, '')",
+        "export": "({'name': 'WidthCode', 'value': '06', 'flags': '0', 'nameText': 'feature.8', 'valueText': 'feature.24'}, '')"
+      },
+      "/bskArticle/features/feature[name=CarcassMaterial]": {
+        "count": 174,
+        "example_article": 3,
+        "source": "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText': 'feature.12'}, '')",
+        "export": "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText': 'feature.28'}, '')"
+      },
+      "/bskArticle/features/feature[name=HeightCode]": {
+        "count": 142,
+        "example_article": 4,
+        "source": "({'name': 'HeightCode', 'value': '65', 'flags': '0', 'nameText': 'feature.10', 'valueText': 'feature.24'}, '')",
+        "export": "({'name': 'HeightCode', 'value': '65', 'flags': '0', 'nameText': 'feature.10', 'valueText': 'feature.26'}, '')"
+      },
+      "/bskArticle/features/feature[name=DepthCode]": {
+        "count": 108,
+        "example_article": 3,
+        "source": "({'name': 'DepthCode', 'value': '65', 'flags': '0', 'nameText': 'feature.6', 'valueText': 'feature.24'}, '')",
+        "export": "({'name': 'DepthCode', 'value': '65', 'flags': '0', 'nameText': 'feature.6', 'valueText': 'feature.26'}, '')"
+      },
+      "/bskArticle/priceDate": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'value': '2026-10-07'}, '')",
+        "export": "({'value': '2026-11-12'}, '')"
+      },
+      "/bskArticle/features/feature[id=feature.16,name=HandleFinishGraphic]": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.16'}, '')",
+        "export": "({'name': 'HandleFinishGraphic', 'flags': '0', 'id': 'feature.16'}, '')"
+      },
+      "/bskArticle/features/feature[id=feature.17,name=ExtrudedHandleFinishGraphic]": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.17'}, '')",
+        "export": "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'id': 'feature.17'}, '')"
+      },
+      "/bskArticle/itemPrice[type=purchase]": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'type': 'purchase', 'pd': '1', 'currency': 'EUR', 'value': '1850.0'}, '')",
+        "export": "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')"
+      },
+      "/bskArticle/pdInfo": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ANY', 'salesOnly': 'false', 'aggrSalesOnly': 'false'}, '')",
+        "export": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ALLEURO', 'salesOnly': 'false', 'aggrSalesOnly': 'false'}, '')"
+      },
+      "/bskArticle/geometryChecksum": {
+        "count": 1,
+        "example_article": 1,
+        "source": "({'value': 'L4uROaB48GVMWXSEvsc4cA'}, '')",
+        "export": "({'value': 'A7B//FNZVVEtOOyTjyaF2w'}, '')"
+      }
+    },
+    "paths_missing_in_export": {
+      "/bskArticle/artCalc/itemDiscount": 432,
+      "/bskArticle/artCalc/purchasePrice": 216,
+      "/bskArticle/series[id=KONZERT]/name[lang=  ]": 1,
+      "/bskArticle/itemPrice[type=purchase]": 1,
+      "/bskArticle/manufacturer[id=KNO]/name[lang=  ]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=it]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.19,name=LockOption]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.25,name=CodeLowerStorage]/valueText[lang=en]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=de]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=en]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=it]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=fr]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.25,name=CodeLowerStorage]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.27,name=WoodFinishGraphic]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.24,name=HeightCode]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=fr]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Height]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[name=CarcassMaterial]": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=it]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.22,name=WidthCode]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=en]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.26,name=WoodFinish]/descrText[lang=de]": 1
+    },
+    "paths_new_in_export": {
+      "/bskArticle/itemPriceComponents[type=sale]": 216,
+      "/bskArticle/itemPriceComponents[type=purchase]": 216,
+      "/bskArticle/manufacturer[id=KNO]/name": 1,
+      "/bskArticle/gldfInfo": 1,
+      "/bskArticle/series[id=KONZERT]/name": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Width]/descrText[lang=fr]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.19,name=CarcassSpecification]/descrText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=it]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]/descrText[lang=en]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Width]/descrText[lang=de]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.27,name=CodeLowerStorage]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.20,name=LockOption]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.22,name=Depth]/descrText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=fr]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.20,name=LockOption]/valueText[lang=de]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=de]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.23,name=Width]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]": 1,
+      "/bskArticle/features/feature[id=feature.21,name=HandingOption]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.29,name=WoodFinish]/descrText[lang=de]/descrLine/descrField1": 1,
+      "/bskArticle/features/feature[id=feature.30,name=WoodFinishGraphic]": 1,
+      "/bskArticle/features/feature[id=feature.19,name=CarcassSpecification]/descrText[lang=it]/descrLine/descrField0": 1,
+      "/bskArticle/features/feature[id=feature.24,name=WidthCode]": 1,
+      "/bskArticle/features/feature[id=feature.29,name=WoodFinish]/valueText[lang=it]": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.30,name=WoodFinishGraphic]/valueText[lang=fr]": 1,
+      "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=it]/descrLine": 1,
+      "/bskArticle/features/feature[id=feature.25,name=Height]/descrText[lang=fr]/descrLine/descrField1": 1
+    },
+    "selected_article": {
+      "row": 1,
+      "source_final": "KPOCTOCNNNN.450863HNN FRK",
+      "export_final": "KPOCTOCNNNN.450863HNN FRK",
+      "difference_count": 19,
+      "differences": [
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/series[id=KONZERT]/name[lang=  ]",
+          "source": "({'lang': '  '}, 'Konzert')",
+          "export": "None"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/manufacturer[id=KNO]/name",
+          "source": "None",
+          "export": "({}, 'Knoll International Spa')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/priceDate",
+          "source": "({'value': '2026-10-07'}, '')",
+          "export": "({'value': '2026-11-12'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/features/feature[id=feature.16,name=HandleFinishGraphic]",
+          "source": "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.16'}, '')",
+          "export": "({'name': 'HandleFinishGraphic', 'flags': '0', 'id': 'feature.16'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/features/feature[id=feature.17,name=ExtrudedHandleFinishGraphic]",
+          "source": "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.17'}, '')",
+          "export": "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'id': 'feature.17'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/itemPrice[type=purchase]",
+          "source": "({'type': 'purchase', 'pd': '1', 'currency': 'EUR', 'value': '1850.0'}, '')",
+          "export": "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/itemPriceComponents[type=sale]",
+          "source": "None",
+          "export": "({'type': 'sale'}, '')"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/gldfInfo",
+          "source": "None",
+          "export": "({'available': 'false'}, '')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/pdInfo/ocd",
+          "source": "({}, '')",
+          "export": "({'orderUnit': 'C62'}, '')"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/artCalc/purchasePrice",
+          "source": "({}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/itemPriceComponents[type=purchase]",
+          "source": "None",
+          "export": "({'type': 'purchase'}, '')"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/artCalc/itemDiscount",
+          "source": "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/itemPrice[type=purchase]#2",
+          "source": "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/pdInfo",
+          "source": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ANY', 'salesOnly': 'false',",
+          "export": "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert', 'region': 'ALLEURO', 'salesOnly': 'fal"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/manufacturer[id=KNO]/name[lang=  ]",
+          "source": "({'lang': '  '}, 'Knoll International Spa')",
+          "export": "None"
+        },
+        {
+          "kind": "missing_in_export",
+          "path": "/bskArticle/artCalc/itemDiscount#2",
+          "source": "({'label': 'Discount 2', 'incr': '1', 'inOrderList': '1'}, '')",
+          "export": "None"
+        },
+        {
+          "kind": "new_in_export",
+          "path": "/bskArticle/series[id=KONZERT]/name",
+          "source": "None",
+          "export": "({}, 'Konzert')"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/propVarCode",
+          "source": "({}, 'CarcassSpecification=@C;DrawerConfiguration=@N;HandleOption=@N;LockOption=@N;HandingOption=@N;Depth=450;DepthCode=\"45\";Width=800;WidthCode=\"08\";Height=625",
+          "export": "({}, 'GType_Storage_Unit=@G_STORAGE_OPEN;GTop=@GTop_No;GDoorMaterial=NULL;GDoorFinish=NULL;GHandleMaterial=NULL;GHandleFinish=NULL;GExtrudedHandleMaterial=NULL;"
+        },
+        {
+          "kind": "changed",
+          "path": "/bskArticle/geometryChecksum",
+          "source": "({'value': 'L4uROaB48GVMWXSEvsc4cA'}, '')",
+          "export": "({'value': 'A7B//FNZVVEtOOyTjyaF2w'}, '')"
+        }
+      ]
+    },
+    "field_checks": {
+      "itemPrice": {
+        "articles_differing": 1
+      },
+      "purchasePrice": {
+        "articles_differing": 216
+      },
+      "short_desc": {
+        "articles_differing": 0
+      },
+      "manufacturer": {
+        "articles_differing": 1
+      },
+      "series": {
+        "articles_differing": 1
+      }
+    }
+  },
+  "per_article_differences_first_20": {
+    "1": [
+      [
+        "missing_in_export",
+        "/bskArticle/series[id=KONZERT]/name[lang=  ]",
+        "({'lang': '  '}, 'Konzert')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/manufacturer[id=KNO]/name",
+        "None",
+        "({}, 'Knoll International Spa')"
+      ],
+      [
+        "changed",
+        "/bskArticle/priceDate",
+        "({'value': '2026-10-07'}, '')",
+        "({'value': '2026-11-12'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[id=feature.16,name=HandleFinishGraphic]",
+        "({'name': 'HandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.16'}, '')",
+        "({'name': 'HandleFinishGraphic', 'flags': '0', 'id': 'feature.16'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[id=feature.17,name=ExtrudedHandleFinishGraphic]",
+        "({'name': 'ExtrudedHandleFinishGraphic', 'value': '', 'flags': '0', 'id': 'feature.17'}, '')",
+        "({'name': 'ExtrudedHandleFinishGraphic', 'flags': '0', 'id': 'feature.17'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/itemPrice[type=purchase]",
+        "({'type': 'purchase', 'pd': '1', 'currency': 'EUR', 'value': '1850.0'}, '')",
+        "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=sale]",
+        "None",
+        "({'type': 'sale'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/gldfInfo",
+        "None",
+        "({'available': 'false'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/pdInfo/ocd",
+        "({}, '')",
+        "({'orderUnit': 'C62'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/purchasePrice",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/itemPrice[type=purchase]#2",
+        "({'type': 'purchase', 'currency': 'EUR', 'value': '1850.0'}, '')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle/pdInfo",
+        "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert'",
+        "({'pdbType': 'ocd', 'pkgName': '::ofml::oi', 'manufacturerId': 'KNO', 'seriesId': 'KONZERT', 'progId': '@kno_os_konzert'"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/manufacturer[id=KNO]/name[lang=  ]",
+        "({'lang': '  '}, 'Knoll International Spa')",
+        "None"
+      ]
+    ],
+    "2": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.21,name=Width]/valueText[lang=fr]",
+        "({'lang': 'fr'}, '600 mm')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]",
+        "None",
+        "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'id': 'feature.28', 'nameText': 'feature.12', 'valueText': 'fea"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.23,name=Width]/descrText[lang=fr]/descrLine",
+        "None",
+        "({}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.21,name=Width]/descrText[lang=it]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.19,name=LockOption]/valueText[lang=it]",
+        "({'lang': 'it'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.25,name=CodeLowerStorage]/valueText[lang=en]",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.450665HNN 98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.19,name=CarcassSpecification]/descrText[lang=de]",
+        "None",
+        "({'lang': 'de'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.28,name=CarcassMaterial]/descrText[lang=it]/descrLine/descrField1",
+        "None",
+        "({}, 'Plain Melamine')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.25,name=Height]/descrText[lang=en]/descrLine/descrField0",
+        "None",
+        "({}, 'Height')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=de]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.23,name=Width]/descrText[lang=de]/descrLine/descrField0",
+        "None",
+        "({}, 'Width')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=en]/descrLine/descrField0",
+        "({}, 'Height')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.23,name=Height]/descrText[lang=it]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.27,name=CodeLowerStorage]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'KPOCTOCNNNN.450665HNN 98')"
+      ]
+    ],
+    "3": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.35,name=Height]/descrText[lang=fr]/descrLine/descrField0",
+        "None",
+        "({}, 'Height')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.38,name=WoodFinishGraphic]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'FRK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.33,name=Depth]/descrText[lang=fr]/descrLine/descrField1",
+        "None",
+        "({}, '650 mm')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.33,name=WoodFinishGraphic]/valueText[lang=en]",
+        "({'lang': 'en'}, 'FRK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.37,name=WoodFinish]/descrText[lang=it]",
+        "None",
+        "({'lang': 'it'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.32,name=HandingOption]",
+        "None",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.32', 'nameText': 'feature.4'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.34,name=Width]/descrText[lang=it]",
+        "None",
+        "({'lang': 'it'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.32,name=WoodFinish]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Warm Grey - FRK')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.33,name=WoodFinishGraphic]",
+        "({'name': 'WoodFinishGraphic', 'value': 'FRK', 'flags': '0', 'id': 'feature.33', 'nameText': 'feature.15'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.35,name=Height]/descrText[lang=de]/descrLine/descrField0",
+        "None",
+        "({}, 'Height')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.33,name=Depth]/descrText[lang=it]/descrLine/descrField1",
+        "None",
+        "({}, '650 mm')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.37,name=WoodFinish]/descrText[lang=de]/descrLine/descrField1",
+        "None",
+        "({}, 'Warm Grey - FRK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.33,name=Depth]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, '650 mm')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.30,name=Depth]/descrText[lang=de]",
+        "({'lang': 'de'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.33,name=WoodFinishGraphic]/valueText[lang=de]",
+        "({'lang': 'de'}, 'FRK')",
+        "None"
+      ]
+    ],
+    "4": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.42,name=WidthCode]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, '07')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.36,name=Width]/descrText[lang=fr]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.34,name=LockOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.36,name=Width]/descrText[lang=en]/descrLine/descrField0",
+        "({}, 'Width')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.39,name=WoodFinish]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.36,name=Width]/descrText[lang=de]/descrLine/descrField1",
+        "({}, '700 mm')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.38,name=CodeLowerStorage]/valueText[lang=en]",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.650765HNN 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.39,name=WoodFinish]",
+        "({'name': 'WoodFinish', 'value': '98', 'flags': '1', 'id': 'feature.39', 'nameText': 'feature.14', 'descrText': 'feature",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.42,name=WidthCode]",
+        "None",
+        "({'name': 'WidthCode', 'value': '07', 'flags': '0', 'id': 'feature.42', 'nameText': 'feature.8'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=CarcassMaterial]",
+        "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText",
+        "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.38,name=CodeLowerStorage]/valueText[lang=de]",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.650765HNN 98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.41,name=Width]/descrText[lang=en]",
+        "None",
+        "({'lang': 'en'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.34,name=LockOption]",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.34', 'nameText': 'feature.3'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.41,name=Width]/descrText[lang=en]/descrLine/descrField0",
+        "None",
+        "({}, 'Width')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.36,name=Width]/descrText[lang=it]",
+        "({'lang': 'it'}, '')",
+        "None"
+      ]
+    ],
+    "5": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.46,name=WoodFinish]/descrText[lang=it]/descrLine/descrField0",
+        "({}, 'Carcass Finish')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.46,name=WoodFinish]/descrText[lang=de]/descrLine/descrField1",
+        "({}, 'Warm Stone - WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.48,name=Width]/descrText[lang=de]/descrLine/descrField0",
+        "None",
+        "({}, 'Width')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.46,name=WoodFinish]/valueText[lang=it]",
+        "({'lang': 'it'}, 'Warm Stone - WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.51,name=WoodFinish]/descrText[lang=it]/descrLine/descrField0",
+        "None",
+        "({}, 'Carcass Finish')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.52,name=WoodFinishGraphic]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'WL')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.46,name=WoodFinish]/descrText[lang=en]/descrLine/descrField0",
+        "({}, 'Carcass Finish')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.42,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.46,name=WoodFinish]/descrText[lang=it]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.46,name=WoodFinish]/descrText[lang=fr]/descrLine/descrField1",
+        "({}, 'Warm Stone - WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.47,name=HandingOption]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.43,name=Width]/descrText[lang=it]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.47,name=WoodFinishGraphic]/valueText[lang=it]",
+        "({'lang': 'it'}, 'WL')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.43,name=Width]/descrText[lang=fr]/descrLine",
+        "({}, '')",
+        "None"
+      ]
+    ],
+    "6": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.48,name=LockOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.51,name=WoodFinish]/valueText[lang=it]",
+        "({'lang': 'it'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.56,name=WoodFinish]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Studio White - 98')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.42'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.47'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.52,name=WoodFinishGraphic]/valueText[lang=it]",
+        "({'lang': 'it'}, '98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.54,name=HandingOption]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.49,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.55,name=CodeLowerStorage]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.450663HNN 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.56,name=WoodFinish]",
+        "None",
+        "({'name': 'WoodFinish', 'value': '98', 'flags': '1', 'id': 'feature.56', 'nameText': 'feature.14', 'descrText': 'feature"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.56,name=WoodFinish]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'Studio White - 98')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.51,name=WoodFinish]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.57,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, '98')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.48,name=LockOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'No Lock')",
+        "None"
+      ]
+    ],
+    "7": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.59,name=HandingOption]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.55,name=Width]/descrText[lang=fr]/descrLine/descrField0",
+        "({}, 'Width')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.58,name=WoodFinish]/descrText[lang=de]",
+        "({'lang': 'de'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.55,name=Width]/descrText[lang=en]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.54,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.58,name=WoodFinish]",
+        "({'name': 'WoodFinish', 'value': 'VSK', 'flags': '1', 'id': 'feature.58', 'nameText': 'feature.14'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.58,name=WoodFinish]/valueText[lang=it]",
+        "({'lang': 'it'}, 'Dark Grey - VSK')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.58,name=WoodFinish]/descrText[lang=it]",
+        "({'lang': 'it'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.58,name=WoodFinish]/descrText[lang=en]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.55,name=Width]/valueText[lang=it]",
+        "({'lang': 'it'}, '900 mm')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.63,name=WoodFinish]/descrText[lang=de]/descrLine/descrField0",
+        "None",
+        "({}, 'Carcass Finish')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.58,name=WoodFinish]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Dark Grey - VSK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.63,name=WoodFinish]/descrText[lang=de]/descrLine/descrField1",
+        "None",
+        "({}, 'Dark Grey - VSK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.61,name=WidthCode]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, '09')"
+      ]
+    ],
+    "8": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.68,name=WoodFinish]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'Studio White - 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.67,name=CodeLowerStorage]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.450763HNN 98')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.54'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.59'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.66,name=HandingOption]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.60,name=LockOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.64,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "({'lang': 'fr'}, '98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.65,name=LockOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'No Lock')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.68,name=WoodFinish]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Studio White - 98')"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.61,name=HandingOption]",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.61', 'nameText': 'feature.4'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.68,name=WoodFinish]",
+        "None",
+        "({'name': 'WoodFinish', 'value': '98', 'flags': '1', 'id': 'feature.68', 'nameText': 'feature.14', 'descrText': 'feature"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.63,name=WoodFinish]",
+        "({'name': 'WoodFinish', 'value': '98', 'flags': '1', 'id': 'feature.63', 'nameText': 'feature.14', 'descrText': 'feature",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.65,name=LockOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'No Lock')"
+      ]
+    ],
+    "9": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.68,name=WoodFinish]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Warm Stone - WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.67,name=CodeLowerStorage]/valueText[lang=en]",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.450465HNN WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.74,name=WoodFinishGraphic]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'WL')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.61'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.66'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.74,name=WoodFinishGraphic]",
+        "None",
+        "({'name': 'WoodFinishGraphic', 'value': 'WL', 'flags': '0', 'id': 'feature.74', 'nameText': 'feature.15'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.72,name=CodeLowerStorage]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.450465HNN WL')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.66,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.71,name=HandingOption]",
+        "None",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.71', 'nameText': 'feature.4'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.73,name=WoodFinish]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Warm Stone - WL')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.65,name=LockOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.68,name=WoodFinish]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Warm Stone - WL')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.68,name=WoodFinish]",
+        "({'name': 'WoodFinish', 'value': 'WL', 'flags': '1', 'id': 'feature.68', 'nameText': 'feature.14', 'descrText': 'feature",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ]
+    ],
+    "10": [
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.74,name=WoodFinishGraphic]/valueText[lang=de]",
+        "({'lang': 'de'}, 'VSK')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.66'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.71'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.74,name=WoodFinishGraphic]",
+        "({'name': 'WoodFinishGraphic', 'value': 'VSK', 'flags': '0', 'id': 'feature.74', 'nameText': 'feature.15'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.75,name=LockOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'No Lock')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.72,name=CodeLowerStorage]/valueText[lang=de]",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.450965HNN VSK')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.71,name=HandingOption]",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.71', 'nameText': 'feature.4'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.73,name=WoodFinish]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Dark Grey - VSK')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.76,name=HandingOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.75,name=LockOption]",
+        "None",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.75', 'nameText': 'feature.3'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.76,name=HandingOption]",
+        "None",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.76', 'nameText': 'feature.4'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.77,name=CodeLowerStorage]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'KPOCTOCNNNN.450965HNN VSK')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.71,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ]
+    ],
+    "11": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.83,name=WoodFinish]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Studio White - 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.80,name=LockOption]",
+        "None",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.80', 'nameText': 'feature.3'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.71'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.76'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.75,name=LockOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.80,name=LockOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'No Lock')"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.76,name=HandingOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.84,name=WoodFinishGraphic]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, '98')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.80,name=LockOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'No Lock')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.84,name=WoodFinishGraphic]",
+        "None",
+        "({'name': 'WoodFinishGraphic', 'value': '98', 'flags': '0', 'id': 'feature.84', 'nameText': 'feature.15'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.83,name=WoodFinish]",
+        "None",
+        "({'name': 'WoodFinish', 'value': '98', 'flags': '1', 'id': 'feature.83', 'nameText': 'feature.14', 'descrText': 'feature"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.81,name=HandingOption]",
+        "None",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.81', 'nameText': 'feature.4'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.84,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, '98')"
+      ]
+    ],
+    "12": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.83,name=WoodFinish]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.87,name=CodeLowerStorage]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.450765HNN 98')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.80,name=LockOption]",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.80', 'nameText': 'feature.3'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.88,name=WoodFinish]",
+        "None",
+        "({'name': 'WoodFinish', 'value': '98', 'flags': '1', 'id': 'feature.88', 'nameText': 'feature.14', 'descrText': 'feature"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.76'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.81'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.87,name=CodeLowerStorage]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.450765HNN 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.89,name=WoodFinishGraphic]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, '98')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.80,name=LockOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.86,name=HandingOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'Not Applicable')"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.84,name=WoodFinishGraphic]/valueText[lang=en]",
+        "({'lang': 'en'}, '98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.80,name=LockOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.89,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, '98')"
+      ]
+    ],
+    "13": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.93,name=WidthCode]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, '10')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.90,name=WoodFinish]/descrText[lang=en]",
+        "({'lang': 'en'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.90,name=WoodFinish]/descrText[lang=it]/descrLine/descrField0",
+        "({}, 'Carcass Finish')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.96,name=WoodFinishGraphic]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'OEK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.95,name=WoodFinish]/descrText[lang=de]",
+        "None",
+        "({'lang': 'de'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.87,name=Width]/descrText[lang=en]/descrLine/descrField0",
+        "({}, 'Width')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.90,name=WoodFinish]/descrText[lang=de]/descrLine/descrField0",
+        "({}, 'Carcass Finish')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.93,name=WidthCode]",
+        "None",
+        "({'name': 'WidthCode', 'value': '10', 'flags': '0', 'id': 'feature.93', 'nameText': 'feature.8'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.90,name=WoodFinish]/descrText[lang=de]/descrLine",
+        "({}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.89,name=CodeLowerStorage]/valueText[lang=de]",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.451065HNN OEK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.90,name=LockOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'No Lock')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.87,name=Width]",
+        "({'name': 'Width', 'value': '1000', 'flags': '1', 'id': 'feature.87', 'nameText': 'feature.7'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.90,name=LockOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'No Lock')"
+      ]
+    ],
+    "14": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.96,name=WoodFinishGraphic]/valueText[lang=it]",
+        "({'lang': 'it'}, 'VSK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.86'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.91'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.93,name=HandingOption]",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.93', 'nameText': 'feature.4'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.93,name=HandingOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.98,name=HandingOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'Not Applicable')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.97,name=LockOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'No Lock')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.96,name=WoodFinishGraphic]/valueText[lang=en]",
+        "({'lang': 'en'}, 'VSK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]",
+        "None",
+        "({'name': 'WoodFinish', 'value': 'VSK', 'flags': '1', 'id': 'feature.100', 'nameText': 'feature.14', 'descrText': 'featu"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.95,name=WoodFinish]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Dark Grey - VSK')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Dark Grey - VSK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'Dark Grey - VSK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Dark Grey - VSK')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ]
+    ],
+    "15": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.104,name=CodeLowerStorage]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.450865HNN FRK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.103,name=HandingOption]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Not Applicable')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.106,name=WoodFinishGraphic]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'FRK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.105,name=WoodFinish]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'Warm Grey - FRK')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.93'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.98'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.98,name=HandingOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.97,name=LockOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.106,name=WoodFinishGraphic]",
+        "None",
+        "({'name': 'WoodFinishGraphic', 'value': 'FRK', 'flags': '0', 'id': 'feature.106', 'nameText': 'feature.15'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]",
+        "({'name': 'WoodFinish', 'value': 'FRK', 'flags': '1', 'id': 'feature.100', 'nameText': 'feature.14', 'descrText': 'featu",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]/valueText[lang=it]",
+        "({'lang': 'it'}, 'Warm Grey - FRK')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.100,name=WoodFinish]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Warm Grey - FRK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.102,name=LockOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'No Lock')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.103,name=HandingOption]",
+        "None",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.103', 'nameText': 'feature.4'}, '')"
+      ]
+    ],
+    "16": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.104,name=CodeLowerStorage]/valueText[lang=en]",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.650465HNN WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.110,name=WoodFinish]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'Warm Stone - WL')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.103,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.106,name=WoodFinishGraphic]/valueText[lang=en]",
+        "({'lang': 'en'}, 'WL')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.105,name=WoodFinish]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Warm Stone - WL')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.98'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.103'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.107,name=LockOption]",
+        "None",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.107', 'nameText': 'feature.3'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.106,name=WoodFinishGraphic]",
+        "({'name': 'WoodFinishGraphic', 'value': 'WL', 'flags': '0', 'id': 'feature.106', 'nameText': 'feature.15'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.109,name=CodeLowerStorage]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'KPOCTOCNNNN.650465HNN WL')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.102,name=LockOption]/valueText[lang=de]",
+        "({'lang': 'de'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.103,name=HandingOption]",
+        "({'name': 'HandingOption', 'value': 'N', 'flags': '1', 'id': 'feature.103', 'nameText': 'feature.4'}, '')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.110,name=WoodFinish]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Warm Stone - WL')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ]
+    ],
+    "17": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.110,name=WoodFinish]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Carbon - OEK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.116,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'OEK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.103'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.108'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.114,name=CodeLowerStorage]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.651063HNN OEK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.113,name=HandingOption]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'Not Applicable')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.112,name=LockOption]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'No Lock')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.107,name=LockOption]",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.107', 'nameText': 'feature.3'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.116,name=WoodFinishGraphic]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'OEK')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.115,name=WoodFinish]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Carbon - OEK')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.109,name=CodeLowerStorage]/valueText[lang=it]",
+        "({'lang': 'it'}, 'KPOCTOCNNNN.651063HNN OEK')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.115,name=WoodFinish]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'Carbon - OEK')"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.114,name=CodeLowerStorage]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'KPOCTOCNNNN.651063HNN OEK')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ]
+    ],
+    "18": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.116,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "({'lang': 'fr'}, '98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.120,name=WoodFinish]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Studio White - 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.120,name=WoodFinish]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Studio White - 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.117,name=LockOption]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'No Lock')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.117,name=LockOption]",
+        "None",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.117', 'nameText': 'feature.3'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.121,name=WoodFinishGraphic]",
+        "None",
+        "({'name': 'WoodFinishGraphic', 'value': '98', 'flags': '0', 'id': 'feature.121', 'nameText': 'feature.15'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.108'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.113'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.114,name=CodeLowerStorage]/valueText[lang=de]",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.650665HNN 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.113,name=HandingOption]/valueText[lang=it]",
+        "({'lang': 'it'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.112,name=LockOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.116,name=WoodFinishGraphic]/valueText[lang=de]",
+        "({'lang': 'de'}, '98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.115,name=WoodFinish]/valueText[lang=de]",
+        "({'lang': 'de'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.115,name=WoodFinish]/valueText[lang=it]",
+        "({'lang': 'it'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.119,name=CodeLowerStorage]/valueText[lang=fr]",
+        "None",
+        "({'lang': 'fr'}, 'KPOCTOCNNNN.650665HNN 98')"
+      ]
+    ],
+    "19": [
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.124,name=Height]/descrText[lang=it]/descrLine/descrField1",
+        "None",
+        "({}, '730 mm')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.123,name=WoodFinishGraphic]/valueText[lang=de]",
+        "({'lang': 'de'}, '98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.117,name=LockOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'No Lock')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.119,name=Height]/descrText[lang=fr]/descrLine/descrField0",
+        "({}, 'Height')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.123,name=HandingOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.122,name=WoodFinish]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.121,name=CodeLowerStorage]/valueText[lang=de]",
+        "({'lang': 'de'}, 'KPOCTOCNNNN.650773HNN 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.119,name=Height]/descrText[lang=fr]/descrLine/descrField1",
+        "({}, '730 mm')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.128,name=WoodFinishGraphic]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, '98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.126,name=CodeLowerStorage]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'KPOCTOCNNNN.650773HNN 98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.123,name=HandingOption]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, 'Not Applicable')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.119,name=Height]/valueText[lang=it]",
+        "({'lang': 'it'}, '730 mm')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.128,name=WoodFinishGraphic]/valueText[lang=it]",
+        "None",
+        "({'lang': 'it'}, '98')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.125,name=HeightCode]",
+        "None",
+        "({'name': 'HeightCode', 'value': '73', 'flags': '0', 'id': 'feature.125', 'nameText': 'feature.10'}, '')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=CarcassMaterial]",
+        "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText",
+        "({'name': 'CarcassMaterial', 'value': 'H', 'flags': '1', 'nameText': 'feature.12', 'valueText': 'feature.12', 'descrText"
+      ]
+    ],
+    "20": [
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.124,name=LockOption]",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.124', 'nameText': 'feature.3'}, '')",
+        "None"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/itemPriceComponents[type=purchase]",
+        "None",
+        "({'type': 'purchase'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.129,name=LockOption]",
+        "None",
+        "({'name': 'LockOption', 'value': 'N', 'flags': '1', 'id': 'feature.129', 'nameText': 'feature.3'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.130,name=HandingOption]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, 'Not Applicable')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.133,name=WoodFinishGraphic]/valueText[lang=de]",
+        "None",
+        "({'lang': 'de'}, '98')"
+      ],
+      [
+        "changed",
+        "/bskArticle/features/feature[name=HandleOption]",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.118'}, '')",
+        "({'name': 'HandleOption', 'value': 'N', 'flags': '1', 'nameText': 'feature.2', 'valueText': 'feature.123'}, '')"
+      ],
+      [
+        "new_in_export",
+        "/bskArticle/features/feature[id=feature.132,name=WoodFinish]/valueText[lang=en]",
+        "None",
+        "({'lang': 'en'}, 'Studio White - 98')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.126,name=CodeLowerStorage]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'KPOCTOCNNNN.650763HNN 98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.125,name=HandingOption]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.125,name=HandingOption]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Not Applicable')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.127,name=WoodFinish]/valueText[lang=fr]",
+        "({'lang': 'fr'}, 'Studio White - 98')",
+        "None"
+      ],
+      [
+        "changed",
+        "/bskArticle",
+        "({'itemType': 'BasketAggregate', 'updateState': 'UpToDate'}, '')",
+        "({'itemType': 'BasketAggregate', 'updateState': 'Unknown'}, '')"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.128,name=WoodFinishGraphic]/valueText[lang=fr]",
+        "({'lang': 'fr'}, '98')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/artCalc/itemDiscount",
+        "({'label': 'Discount 1', 'incr': '1', 'inOrderList': '1'}, '')",
+        "None"
+      ],
+      [
+        "missing_in_export",
+        "/bskArticle/features/feature[id=feature.127,name=WoodFinish]/valueText[lang=en]",
+        "({'lang': 'en'}, 'Studio White - 98')",
+        "None"
+      ]
+    ]
+  }
+}

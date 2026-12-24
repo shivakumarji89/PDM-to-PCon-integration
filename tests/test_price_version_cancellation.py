@@ -344,20 +344,44 @@ def test_rollover_mdb_cancel_at_transaction_return_and_retry(workspace):
 
 
 def test_version_cancel_after_first_series_reports_committed_count(workspace):
-    paths = [workspace / "one.mdb", workspace / "two.mdb"]
-    for path in paths:
-        path.write_bytes(b"original")
+    names = ["one_ocd.mdb", "one_odb.mdb", "two_ocd.mdb", "two_odb.mdb"]
+    for name in names:
+        (workspace / name).write_bytes(b"original")
     token = CancellationToken()
     bridge = _Bridge()
     svc = VersionUpdateService(SimpleNamespace(mdb_service=bridge))
-    series = [SeriesVersion(str(workspace), ocd_path=str(path)) for path in paths]
+    series = [SeriesVersion(str(workspace), ocd_path=str(workspace / f"{s}_ocd.mdb"),
+                            odb_path=str(workspace / f"{s}_odb.mdb")) for s in ("one", "two")]
 
     def progress(*_):
         token.request_cancel()
 
     with cancellation_scope(token), pytest.raises(OperationCancelled, match="1 series committed"):
         svc.update(series, 1, 2, 3, progress)
-    assert _contents(workspace) == {"one.mdb": b"updated", "two.mdb": b"original"}
+    assert _contents(workspace) == {"one_ocd.mdb": b"updated", "one_odb.mdb": b"updated",
+                                    "two_ocd.mdb": b"original", "two_odb.mdb": b"original"}
+
+
+@pytest.mark.parametrize("missing", ["ocd", "odb"])
+@pytest.mark.parametrize("reason", ["blank_path", "file_absent"])
+def test_version_missing_pair_file_publishes_neither(workspace, missing, reason):
+    ocd, odb = workspace / "ocd.mdb", workspace / "odb.mdb"
+    ocd.write_bytes(b"ocd")
+    odb.write_bytes(b"odb")
+    paths = {"ocd": str(ocd), "odb": str(odb)}
+    if reason == "blank_path":
+        paths[missing] = ""
+    else:
+        Path(paths[missing]).unlink()
+    original = _contents(workspace)
+    bridge = _Bridge()
+    svc = VersionUpdateService(SimpleNamespace(mdb_service=bridge))
+    sv = SeriesVersion(str(workspace), ocd_path=paths["ocd"], odb_path=paths["odb"])
+    result = svc.update([sv], 1, 2, 3)[0]
+    assert result.error and missing.upper() in result.error
+    assert not result.ocd_updated and not result.odb_updated
+    assert bridge.calls == []                       # nothing staged
+    assert _contents(workspace) == original          # nothing published
 
 
 def test_special_scan_cancellation_closes_connection(monkeypatch):

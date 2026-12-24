@@ -1,0 +1,33 @@
+﻿key,value
+headless,True
+imported_rows,216
+article_number_mismatches_vs_source,0
+auto_selected_after_import,216
+selected_rows_after_click,[1]
+selected_article,"{""row"": 1, ""article_number"": ""KPOCTOCNNNN.450863HNN FRK"", ""description"": ""Standard Storage Open""}"
+update_date_requested,11/12/2026
+options_verified,"{""dom"": [{""checked"": false, ""label"": ""Update quote default price date""}, {""checked"": false, ""label"": ""Reset quote tax rates""}, {""checked"": false, ""label"": ""Reset quote exchange rates""}], ""visual_min_inner_brightness"": [255.0, 255.0, 255.0], ""date_text"": ""11/12/2026"", ""date_radio_checked"": true, ""calendar_still_open"": false}"
+options_verified_pre_click,"{""dom"": [{""checked"": false, ""label"": ""Update quote default price date""}, {""checked"": false, ""label"": ""Reset quote tax rates""}, {""checked"": false, ""label"": ""Reset quote exchange rates""}], ""visual_min_inner_brightness"": [255.0, 255.0, 255.0], ""date_text"": ""11/12/2026"", ""date_radio_checked"": true, ""calendar_still_open"": false}"
+update_clicked_at,2026-11-13T17:41:17
+update_seconds_to_final_popup,3.2
+stages,"{""Updating articles"": {""first_seen_s"": 1.1, ""last_count"": 0, ""total"": 1, ""last_seen_s"": 1.1}}"
+stages_both_observed,False
+final_popup_text,"Update status
+󰅖
+󰗡
+Articles updated: 1
+Close"
+articles_updated_reported,1
+close_button_matches,1
+close_clicked_at,2026-11-13T17:41:20
+final_popup_closed,True
+after_update_captured,True
+rows_changed_count,0
+rows_unchanged_count,216
+rows_changed_vs_import,[]
+totals_after_import,"Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00"
+post_totals,"Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00"
+stage_results,"{""import_216"": ""PASS"", ""one_article_selected"": ""PASS"", ""settings_verified_twice"": ""PASS"", ""update_clicked_once"": ""PASS"", ""final_popup_captured_articles_updated_1"": ""PASS"", ""automatic_popup_close_verified"": ""PASS"", ""after_update_capture"": ""PASS"", ""progress_stages_observed"": ""only Updating articles"", ""safe_cleanup"": ""PASS""}"
+cleanup_ok,True
+headless_workflow_succeeded,True
+done,True

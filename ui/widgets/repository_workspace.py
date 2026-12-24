@@ -144,9 +144,10 @@ class RepositoryWorkspace(QWidget):
             repository_section,
         )
         self._repository_status.setObjectName("pageSubtitle")
-        self._repository_status.setWordWrap(not self._embedded)
-        if self._embedded:
-            self._repository_status.setMaximumHeight(24)
+        # Keep long status messages inside the embedded workspace instead of
+        # forcing the parent group to grow horizontally. Wrapped text may grow
+        # vertically as needed.
+        self._repository_status.setWordWrap(True)
         repository_layout.addWidget(self._repository_status)
 
         buttons = QHBoxLayout()

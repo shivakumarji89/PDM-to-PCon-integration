@@ -1,0 +1,63 @@
+2026-11-13 17:45:16,288 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 17:45:36,753 INFO close buttons: 0; dialogs: []
+2026-11-13 17:45:40,480 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 17:45:52,706 INFO import settled in 12.3s
+2026-11-13 17:45:52,761 INFO screenshot C:\pcon_automation\screenshots\174552_s14_after_import.png
+2026-11-13 17:45:52,768 INFO rows after import: totals=Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00
+2026-11-13 17:45:54,350 INFO screenshot C:\pcon_automation\screenshots\174554_s17a_hamburger.png
+2026-11-13 17:45:54,354 INFO hamburger body tail: 'a | Konzert\n2,280.00\n2,280.00\n35\nStandard Storage Open\nKPOCTOCNNNN.650465LNN WL | Knoll International Spa | Konzert\n2,280.00\n2,280.00\n36\nStandard Storage Open\nKPOCTOCNNNN.450763LNN 98 | Knoll International Spa | Konzert\n2,269.00\n2,269.00\n37\nStandard Storage Open\nKPOCTOCNNNN.651063LNN OEK | Knoll International Spa | Konzert\n2,917.00\n2,917.00\n38\nStandard Storage Open\nKPOCTOCNNNN.650863LNN FRK | Knoll International Spa | Konzert\n2,677.00\n2,677.00\n39\nStandard Storage Open\nKPOCTOCNNNN.450465LNN WL | Knoll International Spa | Konzert\n2,055.00\n2,055.00\n40\nStandard Storage Open\nKPOCTOCNNNN.451063LNN OEK | Knoll International Spa | Konzert\n2,546.00\n2,546.00\nArticle List\nProperties\nNet Value for Item:\xa0EUR\xa0571,804.00Net Value:\xa0EUR\xa0571,804.00Total:\xa0EUR\xa0571,804.00\nMenu\n\U000f06a1\nHome\n\U000f0142\n\U000f0818\nSave\n\U000f0cfc\nSave As\n\U000f0142\n\U000f0dae\nImport\n\U000f0142\n\U000f0dad\nExport\n\U000f0142\n\U000f02fd\nDocument Information\n\U000f08bb\nSettings\n\U000f02d6\nHelp\n\U000f0142\nTerms of Use\nPrivacy Policy\nLegal Notice'
+2026-11-13 17:45:54,502 INFO hamburger menu items: [{'text': '\U000f0818', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0903', 'role': 'menuitem', 'disabled': 'true'}, {'text': '\U000f0a7a', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0190', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f018f', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0192', 'role': 'menuitem', 'disabled': 'true'}, {'text': '\U000f01d9 | \U000f0140', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0903', 'role': 'menuitem', 'disabled': 'true'}, {'text': '\U000f0b63 | B2B Catalog', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f060e', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f10ab', 'role': 'menuitem', 'disabled': None}]
+2026-11-13 17:45:54,518 INFO nav-like entries: []
+2026-11-13 17:45:54,522 INFO 'Export' text matches: 1
+2026-11-13 17:45:56,115 INFO screenshot C:\pcon_automation\screenshots\174556_s17a_export_submenu.png
+2026-11-13 17:45:56,120 INFO after Export click tail: 'l Spa | Konzert\n2,280.00\n2,280.00\n36\nStandard Storage Open\nKPOCTOCNNNN.450763LNN 98 | Knoll International Spa | Konzert\n2,269.00\n2,269.00\n37\nStandard Storage Open\nKPOCTOCNNNN.651063LNN OEK | Knoll International Spa | Konzert\n2,917.00\n2,917.00\n38\nStandard Storage Open\nKPOCTOCNNNN.650863LNN FRK | Knoll International Spa | Konzert\n2,677.00\n2,677.00\n39\nStandard Storage Open\nKPOCTOCNNNN.450465LNN WL | Knoll International Spa | Konzert\n2,055.00\n2,055.00\n40\nStandard Storage Open\nKPOCTOCNNNN.451063LNN OEK | Knoll International Spa | Konzert\n2,546.00\n2,546.00\nArticle List\nProperties\nNet Value for Item:\xa0EUR\xa0571,804.00Net Value:\xa0EUR\xa0571,804.00Total:\xa0EUR\xa0571,804.00\nMenu\n\U000f06a1\nHome\n\U000f0142\n\U000f0818\nSave\n\U000f0cfc\nSave As\n\U000f0142\n\U000f0dae\nImport\n\U000f0142\n\U000f0dad\nExport\n\U000f0142\n\U000f02fd\nDocument Information\n\U000f08bb\nSettings\n\U000f02d6\nHelp\n\U000f0142\nTerms of Use\nPrivacy Policy\nLegal Notice\nProject (Excel)\nProject (CSV Archive)\nArticle list (CSV)\npCon Project (OBK)\npCon Article list (OBX)'
+2026-11-13 17:45:56,285 INFO export menu items: [{'text': '\U000f0818', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0903', 'role': 'menuitem', 'disabled': 'true'}, {'text': '\U000f0a7a', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0190', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f018f', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0192', 'role': 'menuitem', 'disabled': 'true'}, {'text': '\U000f01d9 | \U000f0140', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f0903', 'role': 'menuitem', 'disabled': 'true'}, {'text': '\U000f0b63 | B2B Catalog', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f060e', 'role': 'menuitem', 'disabled': None}, {'text': '\U000f10ab', 'role': 'menuitem', 'disabled': None}, {'text': 'Project (Excel)', 'role': 'menuitem', 'disabled': 'false'}, {'text': 'Project (CSV Archive)', 'role': 'menuitem', 'disabled': 'false'}, {'text': 'Article list (CSV)', 'role': 'menuitem', 'disabled': 'false'}, {'text': 'pCon Project (OBK)', 'role': 'menuitem', 'disabled': 'false'}, {'text': 'pCon Article list (OBX)', 'role': 'menuitem', 'disabled': 'false'}]
+Traceback (most recent call last):
+  File "C:\pcon_automation\step17a_explore_export.py", line 302, in <module>
+    dots.click()
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 11045, in click
+    self._sync(
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\locator.py", line 222, in click
+    return await self._frame.click(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\frame.py", line 587, in click
+    return await self._channel.click(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\pcon_automation\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("button.ms-CommandBarItem-link.ms-Button--hasMenu").filter(has=locator("i[data-icon-name=\"mdi-dots-vertical\"]"))
+    - locator resolved to <button type="button" tabindex="-1" role="menuitem" aria-haspopup="true" aria-expanded="false" data-is-focusable="true" class="ms-Button ms-Button--commandBar ms-Button--hasMenu ms-CommandBarItem-link root-353">…</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div class="ms-Overlay overlay-465"></div> from <div id="fluent-default-layer-host">…</div> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div class="ms-Overlay overlay-465"></div> from <div id="fluent-default-layer-host">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    58 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <div class="ms-Overlay overlay-465"></div> from <div id="fluent-default-layer-host">…</div> subtree intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+

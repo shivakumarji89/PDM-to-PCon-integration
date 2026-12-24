@@ -43,6 +43,7 @@ class MaintenanceParityDialog(QDialog):
 
         row = QHBoxLayout()
         self._path = QLineEdit(self)
+        self._path.textChanged.connect(lambda _text: self._sync_run_button())
         self._path.setPlaceholderText("Reference OCD MDB path")
         browse = QPushButton("Browse…", self)
         browse.clicked.connect(self._browse)
@@ -53,6 +54,7 @@ class MaintenanceParityDialog(QDialog):
         action = QHBoxLayout()
         self._run = QPushButton("Run Parity", self)
         self._run.clicked.connect(self._run_parity)
+        self._sync_run_button()
         self._status = QLabel("Select an MDB and run parity.", self)
         action.addWidget(self._run)
         action.addWidget(self._status, 1)
@@ -86,8 +88,15 @@ class MaintenanceParityDialog(QDialog):
         )
         if path:
             self._path.setText(path)
+            self._sync_run_button()
+
+    def _sync_run_button(self) -> None:
+        path = self._path.text().strip()
+        self._run.setEnabled(self._task is None and bool(path) and Path(path).is_file())
 
     def _run_parity(self) -> None:
+        if self._task is not None:
+            return
         path = self._path.text().strip()
         if not path:
             self._status.setText("Select a reference MDB first.")
@@ -111,6 +120,7 @@ class MaintenanceParityDialog(QDialog):
             return
 
         self._run.setEnabled(False)
+        self._path.setEnabled(False)
         self._progress.show()
         self._table.setRowCount(0)
         self._status.setText("Starting parity check...")
@@ -128,13 +138,17 @@ class MaintenanceParityDialog(QDialog):
         self._status.setText(message)
 
     def _on_finished(self, report) -> None:
+        self._task = None
         self._progress.hide()
-        self._run.setEnabled(True)
+        self._path.setEnabled(True)
+        self._run.setEnabled(bool(self._path.text().strip()) and Path(self._path.text().strip()).is_file())
         self._show_report(report)
 
     def _on_failed(self, message: str) -> None:
+        self._task = None
         self._progress.hide()
-        self._run.setEnabled(True)
+        self._path.setEnabled(True)
+        self._run.setEnabled(bool(self._path.text().strip()) and Path(self._path.text().strip()).is_file())
         self._status.setText(f"Parity failed: {message}")
 
     def _show_report(self, report) -> None:

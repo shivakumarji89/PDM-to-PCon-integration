@@ -251,7 +251,12 @@ class _RecordingMDB(_FakeMDB):
             SimpleNamespace(
                 ok=self.batch_ok, error=None,
                 inserted=len(op["rows"]) if op["op"] == "insert" else 0,
-                updated=0 if self.no_match else (1 if op["op"] == "update" else 0),
+                updated=(0 if self.no_match else (
+                    sum(1 for row in self.rows[_PRICE_SQL]
+                        if str(row.get("com_PriceListID")) == str(op["where"]["com_PriceListID"]))
+                    if op["op"] == "update" and op["table"] == "tCOMd_Price"
+                    and "com_PriceListID" in op.get("where", {})
+                    else 1 if op["op"] == "update" else 0)),
                 generated_ids=ids,
             )
             for op, ids in zip(self.ops, generated)
@@ -339,6 +344,13 @@ class PriceMdbExportRealWorldRegressionTests(unittest.TestCase):
         self.assertEqual(result["inserted_prices"], 0)
         self.assertEqual({op["where"]["com_PriceID"]: op["set"]["com_PriceValue"] for op in mdb.ops},
                          {1: 12.5, 2: 11.0})  # EUR -> EUR row, zero GBP row corrected, row 3 untouched
+        compared = {row["currency"]: row for row in result["text_rows"]}
+        self.assertEqual(compared["EUR"]["list_id"], 21)
+        self.assertEqual(compared["EUR"]["mdb_prices"], [10.0])
+        self.assertEqual(compared["EUR"]["computed_price"], 12.5)
+        self.assertEqual(compared["GBP"]["list_id"], 22)
+        self.assertEqual(compared["GBP"]["mdb_prices"], [0.0])
+        self.assertEqual(compared["GBP"]["computed_price"], 11.0)
         self.assertTrue(all(set(op["set"]) == {"com_PriceValue"} for op in mdb.ops))
 
     def test_global_price_matches_x_level_row_and_new_global_is_x_level(self):
@@ -574,6 +586,10 @@ class _OptimizedFake(_RecordingMDB):
                 out[name] = self.rows[_LISTS_SQL]
             elif name == "linked":
                 out[name] = self.rows[_LINKED_SQL]
+            elif name == "region_links":
+                out[name] = list(getattr(self, "region_link_rows", []))
+            elif name == "region_link_max":
+                out[name] = [{"max_id": 0}]
             elif name == "list_proto":
                 out[name] = self.list_proto_rows
             elif name in ("package", "group", "manufacturer"):
@@ -590,6 +606,15 @@ class _OptimizedFake(_RecordingMDB):
                 out[name] = self.rows[_GLOBAL_SQL]
             elif name == "texts":
                 out[name] = self.texts
+            elif name.startswith("validity:"):
+                rows = [{**r, "id": r["com_PriceListID"]} for r in self.rows[_LISTS_SQL]]
+                for op in self.ops:
+                    if op["op"] == "update" and op["table"] == "tCOMd_PriceList2":
+                        for row in rows:
+                            if str(row["com_PriceListID"]) == str(op["where"]["com_PriceListID"]):
+                                row.update(op["set"])
+                wanted = {int(x) for x in sql.split("IN (")[1].rstrip(")").split(",")}
+                out[name] = [row for row in rows if int(row["id"]) in wanted]
             elif name in ("price_max", "global_max"):
                 out[name] = [{"max_id": 100}]
             else:  # post-write read-back chunk: echo what the batch wrote
@@ -621,7 +646,23 @@ class _OptimizedFake(_RecordingMDB):
             for op in self.ops:
                 if op["op"] == "insert" and op["table"] == "tCOMd_PriceList2":
                     rows += [{**r, "id": r["com_PriceListID"]} for r in op["rows"]]
+                elif op["op"] == "update" and op["table"] == "tCOMd_PriceList2":
+                    for row in rows:
+                        if str(row["com_PriceListID"]) == str(op["where"]["com_PriceListID"]):
+                            row.update(op["set"])
             return [r for r in rows if r["id"] in wanted]
+        if kind == "article_validity":
+            wanted = {int(x) for x in sql.split("IN (")[1].rstrip(")").split(",")}
+            rows = []
+            for source in self.rows[_PRICE_SQL]:
+                row = {"id": source["com_PriceID"], **source}
+                for op in self.ops:
+                    if (op["op"] == "update" and op["table"] == "tCOMd_Price"
+                            and str(row["com_PriceListID"]) == str(op["where"]["com_PriceListID"])):
+                        row.update(op["set"])
+                if int(row["com_PriceListID"]) in wanted:
+                    rows.append(row)
+            return rows
         if kind == "links":
             wanted = {int(x) for x in sql.split("IN (")[1].rstrip(")").split(",")}
             return [{"id": g["com_GlobalPriceID"], "com_TextID": g.get("com_TextID")}
@@ -633,6 +674,8 @@ class _OptimizedFake(_RecordingMDB):
             if op["table"] != table:
                 continue
             if op["op"] == "update":
+                if pk not in op["where"]:
+                    continue  # list-scoped validity sync; verified via article_validity:*
                 rows.append({"id": op["where"][pk], "com_PriceValue": op["set"]["com_PriceValue"],
                              "com_PriceListID": None,
                              "com_VariantCondition": op["set"].get("com_VariantCondition")})
@@ -730,6 +773,31 @@ class PriceMdbExportPdmParityTests(unittest.TestCase):
         self.assertTrue(result["dry_run"])
         self.assertEqual((result["updated_prices"], result["inserted_prices"]), (1, 1))
         self.assertEqual((result["plan_updates"][0]["from"], result["plan_updates"][0]["to"]), (1.0, 9.0))
+
+    def test_predecessor_end_date_updates_price_list_and_all_its_article_prices(self):
+        prices = [
+            _eur_row(1, com_PriceValidTo="9999-12-31"),
+            _eur_row(2, com_PriceValidTo="9999-12-31", com_VariantCondition="OPT=A"),
+            {**_eur_row(3, com_PriceValidTo="9999-12-31"), "com_PriceListID": 22},
+        ]
+        mdb = _OptimizedFake(
+            _strict_lists(), prices=prices, linked=[21, 22])
+        result = _export_strict(
+            mdb, [_on("EUR", "2027-01-01")],
+            {"EUR": "EURO_2027"}, validity_predecessors={"EUR": "21"},
+        )
+        # Explicitly select the old EUR list as the predecessor.
+        if result["ok"] and not any(op["table"] == "tCOMd_Price" and
+                                    op["set"].get("com_PriceValidTo") for op in mdb.ops):
+            self.fail("Article price validity update was not planned")
+        article_update = next(
+            op for op in mdb.ops if op["op"] == "update" and op["table"] == "tCOMd_Price"
+            and "com_PriceValidTo" in op["set"])
+        self.assertEqual(article_update["where"], {"com_PriceListID": 21})
+        self.assertEqual(article_update["set"]["com_PriceValidTo"], "#2026-12-31 00:00:00#")
+        self.assertTrue(result["verified"], result)
+        self.assertEqual(result["updated_price_list_validities"], 1)
+        self.assertEqual(result["updated_article_price_validities"], 2)
 
     def test_readback_mismatch_is_reported_as_failure(self):
         mdb = _OptimizedFake(_eur_gbp_lists(), prices=[_eur_row()], linked=[21, 22], corrupt_readback=True)
@@ -886,7 +954,7 @@ class PriceMdbExportTextBlockTests(unittest.TestCase):
         mdb = _OptimizedFake(_eur_gbp_lists(), linked=[21, 22])
         result = _export(mdb, [_rec(9.0, "EUR")])
         self.assertIsNone(_texts_op(mdb))
-        self.assertIsNone(next(op for op in mdb.ops if op["table"] == "tCOMd_Price")["rows"][0]["com_TextID"])
+        self.assertIsNone(next(op for op in mdb.ops if op["op"] == "insert" and op["table"] == "tCOMd_Price")["rows"][0]["com_TextID"])
         self.assertEqual(result["text_rows"][0]["action"], "none")
 
     def test_dry_run_reports_text_operations_and_writes_nothing(self):
@@ -991,20 +1059,22 @@ class PriceMdbExportFarFutureValidityTests(unittest.TestCase):
                             com_PriceValidTo="/Date(253402194600000)/")
         mdb = _OptimizedFake(_eur_gbp_lists(), prices=[existing], linked=[21, 22])
         result = _export(mdb, [_rec(5.0, "EUR", variant_condition=" 99=ZZ", level="X")])
-        row = next(op for op in mdb.ops if op["table"] == "tCOMd_Price")["rows"][0]
+        row = next(op for op in mdb.ops if op["op"] == "insert" and op["table"] == "tCOMd_Price")["rows"][0]
         self.assertTrue(result["ok"])
         self.assertRegex(row["com_PriceValidFrom"], r"^#2026-09-0[67] 00:00:00#$")
         self.assertRegex(row["com_PriceValidTo"], r"^#9999-12-(30|31) 00:00:00#$")
 
 
-def _export_strict(mdb, records, targets, dry_run=False, expected_plan=None):
+def _export_strict(mdb, records, targets, dry_run=False, expected_plan=None,
+                   validity_predecessors=None):
     snapshot = Snapshot()
     snapshot.price_records = list(records)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "existing.mdb"
         path.touch()
         return PriceMdbExportService(SimpleNamespace(mdb_service=mdb)).export(
-            snapshot, path, dry_run=dry_run, list_targets=targets, expected_plan=expected_plan)
+            snapshot, path, dry_run=dry_run, list_targets=targets, expected_plan=expected_plan,
+            validity_predecessors=validity_predecessors)
 
 
 def _strict_lists():
@@ -1037,7 +1107,7 @@ class PriceMdbExportListTargetTests(unittest.TestCase):
         result = _export_strict(mdb, [_on("EUR", "2027-01-05", 10.0), _on("GBP", "2027-01-05", 9.0)],
                                 {"EUR": "EURO_2027", "GBP": "gbp_2027"})
         self.assertTrue(result["ok"] and result["verified"], result)
-        created = next(op for op in mdb.ops if op["table"] == "tCOMd_PriceList2")["rows"]
+        created = next(op for op in mdb.ops if op["op"] == "insert" and op["table"] == "tCOMd_PriceList2")["rows"]
         self.assertEqual({(r["com_PriceListLabel"], r["sys_ISOCurrencyCode"]) for r in created},
                          {("EURO_2027", "EUR"), ("gbp_2027", "GBP")})        # chosen spelling preserved
         self.assertEqual({r["com_PriceValidFrom"] for r in created}, {"#2027-01-05 00:00:00#"})
@@ -1046,7 +1116,7 @@ class PriceMdbExportListTargetTests(unittest.TestCase):
         plan = {p["currency"]: p for p in result["list_plan"]}
         self.assertEqual((plan["EUR"]["action"], plan["GBP"]["action"]), ("create", "create"))
         ids = {r["com_PriceListID"] for r in created}
-        prices = next(op for op in mdb.ops if op["table"] == "tCOMd_Price")["rows"]
+        prices = next(op for op in mdb.ops if op["op"] == "insert" and op["table"] == "tCOMd_Price")["rows"]
         self.assertEqual({r["com_PriceListID"] for r in prices}, ids)       # rows use the new ids
         self.assertEqual(sorted(ids), [1001, 1008])  # generated by the MDB, not MAX+1
 
@@ -1156,8 +1226,8 @@ class PriceMdbExportListTargetTests(unittest.TestCase):
         recs = [_on("EUR", "2027-01-05")]
         first = _OptimizedFake(_strict_lists(), linked=[21, 22])
         _export_strict(first, recs, {"EUR": "EURO_2027"})
-        new_list = next(op for op in first.ops if op["table"] == "tCOMd_PriceList2")["rows"][0]
-        row = next(op for op in first.ops if op["table"] == "tCOMd_Price")["rows"][0]
+        new_list = next(op for op in first.ops if op["op"] == "insert" and op["table"] == "tCOMd_PriceList2")["rows"][0]
+        row = next(op for op in first.ops if op["op"] == "insert" and op["table"] == "tCOMd_Price")["rows"][0]
         second = _OptimizedFake(_strict_lists() + [{**new_list, "com_PriceValidFrom": "2027-01-05",
                                                     "com_PriceValidTo": "9999-12-31"}],
                                 prices=[{**row, "com_PriceID": 5}], linked=[21, 22])
@@ -1395,7 +1465,7 @@ def _new_list_case():
 
 
 def _list_op_rows(mdb):
-    return next(op["rows"] for op in mdb.ops if op["table"] == "tCOMd_PriceList2")
+    return next(op["rows"] for op in mdb.ops if op["op"] == "insert" and op["table"] == "tCOMd_PriceList2")
 
 
 class PriceListManufacturerIdTests(unittest.TestCase):

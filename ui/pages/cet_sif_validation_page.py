@@ -54,6 +54,7 @@ class CetSifValidationPage(BasePage):
         self._results: list = []
         self._source_path = ""
         self._show_all = True
+        self._validation_running = False
         self.add_content(self._build_controls())
         self.add_content(self._build_results())
 
@@ -196,8 +197,8 @@ class CetSifValidationPage(BasePage):
         self._file_label.setText(
             f"{Path(label).name if len(paths) == 1 else label}  \u2014  "
             f"{len(lines)} line(s), currency {', '.join(c or '?' for c in currencies)}")
-        self._launch_btn.setEnabled(bool(lines))
         self._reset_results()
+        self._sync_validation_buttons()
 
     def _on_launch(self) -> None:
         if getattr(self, "_validation_run", None) is not None and self._validation_run.active:
@@ -206,6 +207,8 @@ class CetSifValidationPage(BasePage):
             return
         run = ReportedTask(self)
         self._validation_run = run
+        self._validation_running = True
+        self._sync_validation_buttons()
         reporter = run.reporter
         monitor = self._progress_monitor()
         monitor.bind(reporter)
@@ -217,9 +220,7 @@ class CetSifValidationPage(BasePage):
         
         service, currency, lines = self._context.sif_validation_service, self._currency, list(self._lines)
         reporter.begin(max(len(lines), 1), title="Validate SIF")
-        self._launch_btn.setEnabled(False)
-        self._load_btn.setEnabled(False)
-        self._folder_btn.setEnabled(False)
+        self._sync_validation_buttons()
 
         def work(emit):
             return service.validate(
@@ -240,15 +241,13 @@ class CetSifValidationPage(BasePage):
         return monitor
 
     def _on_failed(self, message: str) -> None:
-        self._launch_btn.setEnabled(bool(self._lines))
-        self._load_btn.setEnabled(True)
-        self._folder_btn.setEnabled(True)
+        self._validation_running = False
+        self._sync_validation_buttons()
         QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\n{message}")
 
     def _on_cancelled(self, message: str) -> None:
-        self._launch_btn.setEnabled(bool(self._lines))
-        self._load_btn.setEnabled(True)
-        self._folder_btn.setEnabled(True)
+        self._validation_running = False
+        self._sync_validation_buttons()
         self._file_label.setText(f"{message} {len(self._results)} completed line(s) retained.")
         self._export_btn.setEnabled(bool(self._results))
 
@@ -278,9 +277,8 @@ class CetSifValidationPage(BasePage):
             self._append_row(r)
 
     def _on_results(self, payload) -> None:
-        self._launch_btn.setEnabled(bool(self._lines))
-        self._load_btn.setEnabled(True)
-        self._folder_btn.setEnabled(True)
+        self._validation_running = False
+        self._sync_validation_buttons()
         sites, results = payload
         self._results = results
         ok = sum(1 for r in results if r.status == "ok")
@@ -298,6 +296,13 @@ class CetSifValidationPage(BasePage):
             QMessageBox.information(
                 self, "CET SIF Validation",
                 f"All {len(results)} line(s) match PDM ({site_text}).")
+
+    def _sync_validation_buttons(self) -> None:
+        running = self._validation_running
+        self._load_btn.setEnabled(not running)
+        self._folder_btn.setEnabled(not running)
+        self._launch_btn.setEnabled(bool(self._lines) and not running)
+        self._export_btn.setEnabled(bool(self._results) and not running)
 
     def _on_toggle_all(self, checked: bool) -> None:
         self._show_all = checked

@@ -1,0 +1,26 @@
+2026-11-13 16:49:23,655 INFO Source C:\Users\siaoca\Downloads\OBX\Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx: 1931218 bytes, 216 top-level articles expected
+2026-11-13 16:49:44,567 INFO close buttons: 0; dialogs: []
+2026-11-13 16:49:48,320 INFO drop dispatched: {'ok': True, 'files': 1, 'fileName': 'Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'size': 1931218}
+2026-11-13 16:50:04,637 INFO import settled in 16.4s
+2026-11-13 16:50:04,637 INFO quote totals: 'Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00'
+2026-11-13 16:50:04,730 INFO screenshot C:\pcon_automation\screenshots\165004_s13_after_import.png
+2026-11-13 16:50:04,732 INFO activeElement right after import: BODY.body-196 ms-Fabric--isFocusHidden
+2026-11-13 16:50:04,737 INFO scroller: {'i': 0, 'cls': 'ms-List list-422', 'sh': 7040, 'ch': 687, 'w': 235, 'pipes': 0, 'lead': '\U000f0625\n1\xa0Standard Storage Open\n\U000f0625\n2\xa0Standard Storage O'}
+2026-11-13 16:50:04,737 INFO scroller: {'i': 1, 'cls': 'ms-ScrollablePane--contentContainer contentContainer-498', 'sh': 12355, 'ch': 687, 'w': 873, 'pipes': 80, 'lead': '#\nImage\nDescription\nSP in EURQuantityTP in EUR\n1\nS'}
+2026-11-13 16:50:04,738 INFO selection text hints in body: []
+2026-11-13 16:50:34,995 INFO grid: scrolled in 49 steps, saw 216 distinct row numbers
+2026-11-13 16:50:49,879 INFO outline: scrolled in 27 steps, saw 216 distinct row numbers
+2026-11-13 16:50:50,000 INFO screenshot C:\pcon_automation\screenshots\165049_s13_after_scroll_back_top.png
+2026-11-13 16:50:50,002 INFO grid_signal_tally: {'count': 216, 'tag': 'DIV', 'role': None, 'cls': 'main-502 SelectedItem', 'ariaSelected': None, 'ariaChecked': None, 'bg': 'rgba(208, 231, 248, 0.5)', 'borderLeft': '0px rgb(51, 51, 51)'}
+2026-11-13 16:50:50,002 INFO grid_signal_tally: {'count': 216, 'tag': 'DIV', 'role': 'listitem', 'cls': 'ms-List-cell', 'ariaSelected': None, 'ariaChecked': None, 'bg': 'rgba(0, 0, 0, 0)', 'borderLeft': '0px rgb(51, 51, 51)'}
+2026-11-13 16:50:50,002 INFO grid_signal_tally: {'count': 216, 'tag': 'DIV', 'role': None, 'cls': 'wbk-listItem-itemNumber itemNumber-503 textNoWrap-509', 'ariaSelected': None, 'ariaChecked': None, 'bg': 'rgba(0, 0, 0, 0)', 'borderLeft': '0px rgb(51, 51, 51)'}
+2026-11-13 16:50:50,002 INFO grid_signal_tally: {'count': 216, 'tag': 'DIV', 'role': None, 'cls': 'itemNumberColumn-496', 'ariaSelected': None, 'ariaChecked': None, 'bg': 'rgba(0, 0, 0, 0)', 'borderLeft': '0px rgb(51, 51, 51)'}
+2026-11-13 16:50:50,002 INFO grid_signal_tally: {'count': 4, 'tag': 'DIV', 'role': None, 'cls': 'wbk-listItem-priceBlock priceBlock-416', 'ariaSelected': None, 'ariaChecked': None, 'bg': 'rgba(0, 0, 0, 0)', 'borderLeft': '0px rgb(51, 51, 51)'}
+2026-11-13 16:50:50,002 INFO outline_signal_tally: {'count': 216, 'tag': 'SPAN', 'role': None, 'cls': 'itemLabel-547', 'ariaSelected': None, 'ariaChecked': None, 'bg': 'rgba(0, 0, 0, 0)', 'borderLeft': '0px rgb(51, 51, 51)'}
+2026-11-13 16:50:50,002 INFO rows with aria-selected=true: 0
+2026-11-13 16:50:52,053 INFO Properties tab text: '\U000f035cpCon.basket CE\nUnnamed\n\U000f0013\nHeader Data\nArticle List\nCalculation\nReport\n\U000f0818\n\U000f0903\n\U000f0a7a\n\U000f0190\n\U000f018f\n\U000f0192\n\U000f01d9\n\U000f0140\n\U000f0903\n\U000f0b63\nB2B Catalog\n\U000f060e\n\U000f10ab\n\U000f0625\n1\xa0Standard Storage Open\n\U000f0625\n2\xa0Standard Storage Open\n\U000f0625\n3\xa0Standard Storage Open\n\U000f0625\n4\xa0Standard Storage Open\n\U000f0625\n5\xa0Standard Storage Open\n\U000f0625\n6\xa0Standard Storage Open\n\U000f0625\n7\xa0Standard Storage Open\n\U000f0625\n8\xa0Standard Storage Open\n\U000f0625\n9\xa0Standard Storage Open\n\U000f0625\n10\xa0Standard Storage Open\n\U000f0625\n11\xa0Standard Storage Open\n\U000f0625\n12\xa0Standard Storage Open\n\U000f0625\n13\xa0Standard Storage Open\n\U000f0625\n14\xa0Standard Storage Open\n\U000f0625\n15\xa0Standard Storage Open\n\U000f0625\n16\xa0Standard Storage Open\n\U000f0625\n17\xa0Standard Storage Open\n\U000f0625\n18\xa0Standard Storage Open\n\U000f0625\n19\xa0Standard Storage Open\n\U000f0625\n20\xa0Standard Storage Open\n\U000f0625\n21\xa0Standard Storage Open\n\U000f0625\n22\xa0Standard Storage Open\n\U000f0625\n23\xa0Standard Storage Open\n\U000f0625\n24\xa0Standard Storage Open\n\U000f0625\n25\xa0Standard Storage Open\n\U000f0625\n26\xa0Standard Storage Open\n\U000f0625'
+2026-11-13 16:50:52,201 INFO screenshot C:\pcon_automation\screenshots\165052_s13_properties_tab.png
+2026-11-13 16:50:53,782 INFO three-dot buttons: 1
+2026-11-13 16:50:55,386 INFO Update articles matches=1 enabled=True aria-disabled='false'
+2026-11-13 16:50:55,505 INFO screenshot C:\pcon_automation\screenshots\165055_s13_menu_open.png
+2026-11-13 16:50:56,027 INFO DONE. Nothing clicked in the lists; Update articles NOT clicked.

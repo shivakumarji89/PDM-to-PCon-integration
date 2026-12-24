@@ -175,9 +175,9 @@ class MaintenanceParityService:
         pdm_snapshot = maintenance_snapshot.pdm_snapshot
         mdb_snapshot = maintenance_snapshot.mdb_import_snapshot
 
-        def selected_records(snapshot, selected_list, *, computed=False):
+        def selected_records(snapshot, selected_list, *, computed=False, records=None):
             rows = {}
-            for record in snapshot.price_records:
+            for record in (snapshot.price_records if records is None else records):
                 if record.is_global:
                     continue
                 if computed:
@@ -207,7 +207,16 @@ class MaintenanceParityService:
             return rows
 
         mdb_rows = selected_records(mdb_snapshot, mdb_price_list)
-        pdm_rows = selected_records(pdm_snapshot, pdm_price_list, computed=True)
+
+        # Article PriceRecords are already normalized by PricingService:
+        # article_code is the base article, while variant_condition distinguishes
+        # each base variant and each option surcharge. Do not remap these records
+        # through Maintenance article alignment; doing so can collapse distinct
+        # article price lines. Global prices are excluded above and use a separate
+        # package/condition identity.
+        pdm_rows = selected_records(
+            pdm_snapshot, pdm_price_list, computed=True
+        )
         result = []
         for key in sorted(mdb_rows.keys() | pdm_rows.keys()):
             left = mdb_rows.get(key, [])

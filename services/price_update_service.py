@@ -23,6 +23,8 @@ from __future__ import annotations
 import csv
 import os
 import re
+import stat
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -111,6 +113,50 @@ def _write_mdb(service, path: Path, ops):
         return result
 
 
+def _replace_staged_file(stage: Path, destination: Path) -> None:
+    """Replace a published MDB, accommodating Windows read-only attributes.
+
+    SVN/workspace copies can carry the read-only bit even though the user has
+    write access to the containing folder. Windows then reports WinError 5 for
+    os.replace(). Clear only that file attribute for the duration of the
+    replacement. Retry short-lived sharing/antivirus locks; a persistent lock
+    is reported with an actionable message and is never worked around by
+    writing over the live database in place.
+    """
+    original_mode = destination.stat().st_mode if destination.exists() else None
+    was_read_only = bool(original_mode is not None and not (original_mode & stat.S_IWRITE))
+    if was_read_only:
+        os.chmod(destination, original_mode | stat.S_IWRITE)
+
+    delays = (0.25, 0.5, 1.0, 2.0)
+    try:
+        for attempt, delay in enumerate((*delays, None)):
+            try:
+                os.replace(stage, destination)
+                return
+            except PermissionError as error:
+                if attempt < len(delays) and getattr(error, "winerror", None) in (5, 32, 33):
+                    time.sleep(delay)
+                    continue
+                if getattr(error, "winerror", None) == 5:
+                    raise PermissionError(
+                        error.errno,
+                        "Windows denied replacement of the published MDB. "
+                        "Close pCon.planner, Access, Explorer preview panes, and any "
+                        "other process using this database; also verify that the "
+                        "repository folder grants Modify/Delete permission. "
+                        "The staged update was not published and the live MDB "
+                        "was not overwritten.",
+                        str(destination),
+                    ) from error
+                raise
+    finally:
+        # On a failed replace, put the original attribute back. A successful
+        # replace has already installed the writable staged file.
+        if was_read_only and destination.exists() and stage.exists():
+            os.chmod(destination, original_mode)
+
+
 def _publish_staged(staged) -> None:
     """Publish a package without cancellation between its atomic replacements."""
     backups = {}
@@ -125,14 +171,14 @@ def _publish_staged(staged) -> None:
         checkpoint()
         try:
             for path, stage in staged.items():
-                os.replace(stage, path)
+                _replace_staged_file(stage, path)
                 published.append(path)
         except OSError as error:
             recovery_errors = []
             for path in reversed(published):
                 try:
                     if path in backups:
-                        os.replace(backups[path], path)
+                        _replace_staged_file(backups[path], path)
                     else:
                         path.unlink(missing_ok=True)
                 except OSError as recovery_error:

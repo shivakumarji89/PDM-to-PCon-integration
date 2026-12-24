@@ -1,4 +1,4 @@
-"""Provider preflight for the 32-bit ACE OLEDB MDB bridge (no real ACE/MDB needed)."""
+"""Provider preflight for both ACE OLEDB architectures (no real ACE/MDB needed)."""
 import subprocess
 import tempfile
 import unittest
@@ -24,7 +24,9 @@ def _completed(code):
 class ProviderPreflightTests(unittest.TestCase):
     def setUp(self):
         MDBService._provider_ok = False
+        MDBService._provider_host = None
         self.addCleanup(setattr, MDBService, "_provider_ok", False)
+        self.addCleanup(setattr, MDBService, "_provider_host", None)
         self.svc = MDBService(SimpleNamespace())
         # Pretend the host and bridge exist so only the probe outcome varies.
         self.files = mock.patch.object(mod.os.path, "isfile", return_value=True)
@@ -35,6 +37,7 @@ class ProviderPreflightTests(unittest.TestCase):
 
     def test_hung_bridge_times_out_instead_of_blocking_forever(self):
         MDBService._provider_ok = True
+        MDBService._provider_host = mod._PS32
         expired = subprocess.TimeoutExpired(cmd="ps", timeout=1)
         with mock.patch.object(mod.subprocess, "run", side_effect=expired) as run:
             batch = self.svc.execute_batch("x.mdb", [{"op": "query", "sql": "SELECT 1"}])
@@ -57,6 +60,14 @@ class ProviderPreflightTests(unittest.TestCase):
             ok, reason = self.svc.check_provider()
         self.assertFalse(ok)
         self.assertIn("could not be initialized", reason)
+
+    def test_falls_back_to_64_bit_when_32_bit_provider_is_missing(self):
+        with mock.patch.object(mod.subprocess, "run", side_effect=[_completed(3), _completed(0)]) as run:
+            self.assertEqual(self.svc.check_provider(), (True, ""))
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[0].args[0][0], mod._PS32)
+        self.assertEqual(run.call_args_list[1].args[0][0], mod._PS64)
+        self.assertEqual(MDBService._provider_host, mod._PS64)
 
     def test_provider_not_registered(self):
         with mock.patch.object(mod.subprocess, "run", return_value=_completed(3)):
@@ -99,11 +110,12 @@ class ProviderPreflightTests(unittest.TestCase):
             with self.assertRaises(MDBProviderUnavailableError) as caught:
                 self.svc.read_tables("x.mdb", {"A": "SELECT 1", "B": "SELECT 2", "C": "SELECT 3"})
         batch.assert_not_called()                      # no per-table reads attempted
-        self.assertEqual(run.call_count, 1)            # only the probe ran
+        self.assertEqual(run.call_count, 2)            # both host bitnesses were probed
         self.assertEqual(str(caught.exception), PROVIDER_MISSING_MESSAGE)
         self.assertNotIn("no bridge result returned", str(caught.exception))
         self.assertIn("MDB Reader Dependency Missing", str(caught.exception))
-        self.assertIn("ACE OLEDB 16.0, 32-bit", str(caught.exception))
+        self.assertIn("ACE OLEDB 16.0", str(caught.exception))
+        self.assertIn("32-bit or 64-bit", str(caught.exception))
 
     def test_repository_read_surfaces_dependency_error_once(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -145,7 +157,9 @@ class _UnavailableMDB:
 class ExecuteBatchPreflightTests(unittest.TestCase):
     def setUp(self):
         MDBService._provider_ok = False
+        MDBService._provider_host = None
         self.addCleanup(setattr, MDBService, "_provider_ok", False)
+        self.addCleanup(setattr, MDBService, "_provider_host", None)
         self.svc = MDBService(SimpleNamespace())
         patches = (
             mock.patch.object(mod.os.path, "isfile", return_value=True),
@@ -162,7 +176,7 @@ class ExecuteBatchPreflightTests(unittest.TestCase):
         self.assertFalse(batch.ok)
         self.assertEqual([r.op for r in batch.results], ["provider"])
         self.assertEqual(batch.first_error(), PROVIDER_MISSING_MESSAGE)  # no provider(...) wrapping
-        self.assertEqual(run.call_count, 1)  # only the probe; the bridge never launched
+        self.assertEqual(run.call_count, 2)  # both probes; the bridge never launched
         self.assertNotIn("-File", run.call_args[0][0])
 
     def test_failed_provider_logs_the_reason_for_it_support(self):

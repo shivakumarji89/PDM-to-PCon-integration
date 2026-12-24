@@ -75,20 +75,26 @@ class ArticleObxService(BaseService):
         result.xml = self._render_xml(
             result.rows, manufacturer_id=manufacturer_id, series_id=sid,
             ofml_class_suffix=ofml_class_suffix, exclusions=exclusions,
-            final_mode=final_article_mode,
+            final_mode=final_article_mode, text_blocks=getattr(snapshot, "text_blocks", ()) or (),
         )
         return result
 
     def render(self, rows, *, manufacturer_id: str, series_id: str = "", ofml_class_suffix: str = "_OPT",
                exclude_features: set[str] | None = None,
-               final_article_mode: str = FINAL_PREDICTED) -> str:
-        """Serialize already generated and priced rows (no snapshot, no PDM)."""
+               final_article_mode: str = FINAL_PREDICTED, text_blocks=(), compact: bool = False) -> str:
+        """Serialize already generated and priced rows (no snapshot, no PDM).
+
+        ``compact`` writes features the way pCon does: a nameText/valueText/descrText group already
+        written earlier in the file becomes a reference attribute (``nameText="feature.N"``) to the
+        feature that wrote it, and only features writing a group inline get an ``id``.
+        """
         if final_article_mode not in {FINAL_PREDICTED, FINAL_OMIT, FINAL_SENTINEL}:
             raise ValueError(f"unknown final_article_mode {final_article_mode!r}")
         exclusions = set(exclude_features) if exclude_features is not None else set(_DEFAULT_EXCLUSIONS)
         return self._render_xml(
             rows, manufacturer_id=manufacturer_id, series_id=series_id,
             ofml_class_suffix=ofml_class_suffix, exclusions=exclusions, final_mode=final_article_mode,
+            text_blocks=text_blocks, compact=compact,
         )
 
     @staticmethod
@@ -99,18 +105,21 @@ class ArticleObxService(BaseService):
         return name.replace(" ", "_")
 
     def _render_xml(self, rows, *, manufacturer_id, series_id, ofml_class_suffix, exclusions,
-                    final_mode: str = FINAL_PREDICTED) -> str:
+                    final_mode: str = FINAL_PREDICTED, text_blocks=(), compact: bool = False) -> str:
         root = ET.Element("cutBuffer")
         add_session_state(root)
         version = ET.SubElement(root, "versionInfo")
         version.attrib.update({
             "vendorKey": "EasternGraphics", "appKey": "EAI-Server",
-            "appVersion": "4.18.3", "bskXmlVersion": "1.8.10",
+            "appVersion": "4.20.2", "bskXmlVersion": "1.8.11",
         })
         items = ET.SubElement(root, "items")
 
         default_series = series_id
         basket_ids: list[str] = []
+        named: set[tuple[str, str]] = set()      # pCon names a manufacturer/series on its first article only
+        written_groups: dict[tuple, str] = {}    # compact mode: text group -> id of the feature that wrote it
+        feature_ids = 0
         for row in rows:
             p = row.permutation
             price = row.price
@@ -118,57 +127,207 @@ class ArticleObxService(BaseService):
             # Basket rejects a paste whose articles lack a unique basketId; every article gets a fresh one.
             basket_id = new_basket_id()
             basket_ids.append(basket_id)
+            # This is an input catalog article intended for pCon Basket Update.
             bsk = ET.SubElement(items, "bskArticle", {
-                "basketId": basket_id, "itemType": "BasketAggregate", "updateState": "Migratable"})
-            ET.SubElement(bsk, "manufacturer", {"id": manufacturer_id})
-            ET.SubElement(bsk, "series", {"id": series_id})
+                "basketId": basket_id, "itemType": "BasketArticle", "updateState": "Outdated"})
+            extras = p.extras
+            manufacturer = ET.SubElement(bsk, "manufacturer", {"id": manufacturer_id})
+            series = ET.SubElement(bsk, "series", {"id": series_id})
+            if extras is not None:
+                if extras.manufacturer_name and ("m", manufacturer_id) not in named:
+                    named.add(("m", manufacturer_id))
+                    ET.SubElement(manufacturer, "name").text = extras.manufacturer_name
+                    for language, text in extras.manufacturer_names:
+                        ET.SubElement(manufacturer, "name", {"lang": language}).text = text
+                if extras.series_name and ("s", series_id) not in named:
+                    named.add(("s", series_id))
+                    ET.SubElement(series, "name").text = extras.series_name
 
             base = ET.SubElement(bsk, "artNr", {"type": "base"})
             base.text = p.base_code
             if final_mode != FINAL_OMIT:
-                final = ET.SubElement(bsk, "artNr", {"type": "final"})
+                final = ET.SubElement(bsk, "artNr", {"type": "final", "default": "1"})
                 final.text = OBX_SENTINEL if final_mode == FINAL_SENTINEL else p.final_article
 
-            varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
-            varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
+            # pCon distinguishes the article/variant lookup key from the
+            # OFML configuration expression. Keep both fields: Clean OBX uses
+            # FINAL_ARTICLE@VARIANT_CODE for type="varcode".
+            if final_mode != FINAL_OMIT and p.final_article and p.variant_code:
+                variant = ET.SubElement(bsk, "artNr", {"type": "varcode"})
+                variant.text = f"{p.final_article}@{p.variant_code}"
 
-            # pCon keeps article numbers as plain text and the label in sibling
-            # <description> elements; a child inside <artNr> corrupts the final
-            # number for parsers that read up to the next closing tag.
-            label = p.description or p.name
-            if label:
-                for kind, default in (("short", "0"), ("long", "1")):
-                    description = ET.SubElement(bsk, "description", {"type": kind, "default": default})
-                    ET.SubElement(description, "text", {"lang": "en"}).text = label
+            ofml_varcode = ET.SubElement(bsk, "artNr", {"type": "ofmlvarcode"})
+            ofml_varcode.text = self._varcode(p, series_id, ofml_class_suffix, exclusions)
 
-            # pCon exports purchase and sale, each with and without pd="1"; the
-            # Validator reads only the sale/pd="1" row. The engine prices one
-            # sale amount (purchase equals sale in every reference observed).
-            amount = f"{price.total_price:.2f}"
-            for kind, pd in (("purchase", True), ("purchase", False), ("sale", True), ("sale", False)):
-                attributes = {"type": kind}
-                if pd:
-                    attributes["pd"] = "1"
-                ET.SubElement(bsk, "itemPrice", {**attributes, "value": amount, "currency": price.currency})
-            ET.SubElement(bsk, "priceDate", {"value": price.effective_date})
-            ET.SubElement(bsk, "quantity", {"count": str(p.quantity)})
-
-            for value in p.all_values:
-                feature_name = self._pcon_name(value.name)
-                if feature_name in exclusions:
-                    continue
-                feature = ET.SubElement(bsk, "feature", {
-                    "name": feature_name, "value": value.code or value.value, "flags": "1",
+            def add_description(type_code, default, translations, fallback=""):
+                values = dict(translations or ())
+                if not values and fallback:
+                    values = {"en": fallback}
+                if not values:
+                    return
+                description = ET.SubElement(bsk, "description", {
+                    "type": type_code, "default": default,
                 })
-                ET.SubElement(feature, "descrField0").text = value.name
-                ET.SubElement(feature, "descrField1").text = value.value
+                for language, text in values.items():
+                    if text:
+                        ET.SubElement(description, "text", {"lang": language}).text = text
+
+            add_description("short", "0", p.short_texts, p.short_description or p.description or p.name)
+            add_description("long", "1", p.long_texts, p.long_description or p.description or p.name)
+
+            # Feature texts are the authoritative Class Creation records. They include
+            # inactive assignments (flags=0), which are not present in all_values.
+            # Add a fallback record only for an active configuration value that has no
+            # corresponding authored feature record.
+            feature_records = []
+            represented = set()
+            for record in (p.feature_texts or ()):
+                feature_name = self._pcon_name(record.name)
+                flags = int(record.flags)
+                if feature_name in exclusions:
+                    flags = 0
+                feature_records.append((
+                    feature_name, str(record.code or record.value or ""),
+                    str(record.name or ""), str(record.value or ""),
+                    tuple(record.name_texts or (("en", record.name),)),
+                    tuple(record.value_texts or (("en", record.value),)),
+                    flags,
+                ))
+                represented.add((record.name, record.code or record.value))
+            for value in p.all_values:
+                key = (value.name, value.code or value.value)
+                if key in represented:
+                    continue
+                feature_name = self._pcon_name(value.name)
+                feature_records.append((
+                    feature_name, str(value.code or value.value or ""),
+                    value.name, value.value,
+                    (("en", value.name),), (("en", value.value),),
+                    0 if feature_name in exclusions else 1,
+                ))
+
+            languages = []
+            for _, _, _, _, names, values, _ in feature_records:
+                for language, _ in (*names, *values):
+                    if language not in languages:
+                        languages.append(language)
+            variant_lines = {language: [] for language in languages}
+            for _, _, fallback_name, fallback_value, names, values, flags in feature_records:
+                if not flags:
+                    continue
+                name_map, value_map = dict(names), dict(values)
+                for language in languages:
+                    label = name_map.get(language) or name_map.get("en") or fallback_name
+                    selected_value = value_map.get(language) or value_map.get("en") or fallback_value
+                    if label and selected_value:
+                        variant_lines[language].append(f"{label}: {selected_value}")
+            variant_texts = tuple(
+                (language, "\n".join(lines))
+                for language, lines in variant_lines.items() if lines
+            )
+            add_description("features", "0", variant_texts)
+
+            features = ET.SubElement(bsk, "features")
+            for index, (feature_name, feature_code, fallback_name, fallback_value,
+                        name_texts, value_texts, flags) in enumerate(feature_records):
+                name_map, value_map = dict(name_texts), dict(value_texts)
+                descr = ()
+                if flags:
+                    descr = tuple(
+                        (language,
+                         name_map.get(language) or name_map.get("en") or fallback_name,
+                         value_map.get(language) or value_map.get("en") or fallback_value)
+                        for language, _ in name_texts)
+                groups = [("nameText", tuple((l, t) for l, t in name_texts if t)),
+                          ("valueText", tuple((l, t) for l, t in value_texts if t)),
+                          ("descrText", descr)]
+                attributes = {"name": feature_name, "value": feature_code, "flags": str(flags)}
+                inline = []
+                if compact:
+                    references = {}
+                    for kind, group in groups:
+                        if not group:
+                            continue
+                        if (kind, group) in written_groups:
+                            references[kind] = written_groups[(kind, group)]
+                        else:
+                            inline.append((kind, group))
+                    if inline:
+                        feature_id = f"feature.{feature_ids}"
+                        feature_ids += 1
+                        attributes["id"] = feature_id
+                        for kind, group in inline:
+                            written_groups[(kind, group)] = feature_id
+                    attributes.update(references)
+                else:
+                    attributes["id"] = f"feature.{index}"
+                    inline = [(kind, group) for kind, group in groups if group]
+                feature = ET.SubElement(features, "feature", attributes)
+                for kind, group in inline:
+                    if kind == "descrText":
+                        for language, label, selected_value in group:
+                            element = ET.SubElement(feature, "descrText", {"lang": language})
+                            line = ET.SubElement(element, "descrLine")
+                            ET.SubElement(line, "descrField0").text = label
+                            ET.SubElement(line, "descrField1").text = selected_value
+                    else:
+                        for language, text in group:
+                            ET.SubElement(feature, kind, {"lang": language}).text = text
+
+            # Raw input OBX price signature: purchase, sale/pd=1, and sale.
+            # Basket Update recalculates the catalog pricing.
+            amount = f"{price.total_price:.1f}"
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "purchase", "currency": price.currency, "value": amount,
+            })
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "sale", "pd": "1", "currency": price.currency, "value": amount,
+            })
+            ET.SubElement(bsk, "itemPrice", {
+                "type": "sale", "currency": price.currency, "value": amount,
+            })
 
             ET.SubElement(bsk, "itemPriceComponents", {"type": "purchase"})
-            ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
-            ET.SubElement(bsk, "pdInfo", {
-                "pdbType": "undef", "pkgName": "", "manufacturerId": manufacturer_id,
-                "seriesId": series_id, "progId": "",
-            })
+            sale_components = ET.SubElement(bsk, "itemPriceComponents", {"type": "sale"})
+            components = extras.price_components if extras is not None else ()
+
+            def add_component(parent, currency, value, names):
+                component = ET.SubElement(parent, "priceComponent", {"currency": currency, "value": value})
+                for language, text in names:
+                    ET.SubElement(component, "name", {"lang": language}).text = text
+
+            for component in components:
+                add_component(sale_components, price.currency, component.amount, component.names)
+            if any(c.percent for c in components):
+                shares = ET.SubElement(bsk, "priceComponents")
+                for component in components:
+                    add_component(shares, "%", component.percent, component.names)
+            ET.SubElement(bsk, "taxInfos")
+            pd_attributes = {"pdbType": "ocd"}
+            if extras is not None and extras.pkg_name:
+                pd_attributes["pkgName"] = extras.pkg_name
+            pd_attributes.update({"manufacturerId": manufacturer_id, "seriesId": series_id})
+            if extras is not None:
+                for key, value in (("progId", extras.prog_id), ("region", extras.region),
+                                   ("salesOnly", extras.sales_only)):
+                    if value:
+                        pd_attributes[key] = value
+            pd_info = ET.SubElement(bsk, "pdInfo", pd_attributes)
+            ET.SubElement(pd_info, "ocd", {"orderUnit": extras.order_unit}
+                          if extras is not None and extras.order_unit else {})
+            ET.SubElement(bsk, "packInfos")
+            ET.SubElement(bsk, "priceDate", {"value": price.effective_date})
+            if extras is not None:
+                # geometryChecksum is computed by pCon from the OFML geometry; it is never invented here.
+                ET.SubElement(bsk, "artCalc")
+                if extras.prop_varcode:
+                    ET.SubElement(bsk, "propVarCode").text = extras.prop_varcode
+                ET.SubElement(bsk, "gldfInfo", {"available": "false"})
+                if extras.catalog_id:
+                    ET.SubElement(bsk, "catalogInfo", {
+                        "id": extras.catalog_id, "version": extras.catalog_version,
+                        "artNr": p.base_code, "varCode": "",
+                    })
 
         add_calculation_changes(root, basket_ids)
         ET.indent(root, space="  ")

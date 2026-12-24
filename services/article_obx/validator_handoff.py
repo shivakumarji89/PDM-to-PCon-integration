@@ -96,7 +96,7 @@ class ValidatorHandoff:
             raise ObxExportError("There is no priced SKU to hand to the OBX Validator.")
         service = ArticleObxService(None)
         parts = _split_rows(
-            rows, lambda chunk: service.render(chunk, manufacturer_id=manufacturer_id, series_id=series_id),
+            rows, lambda chunk: service.render(chunk, manufacturer_id=manufacturer_id, series_id=series_id, compact=True),
             MAX_PART_BYTES)
 
         paths: list[Path] = []

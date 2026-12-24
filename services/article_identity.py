@@ -194,6 +194,7 @@ def build_report(
     notes_by_item: Mapping[str, str | None],
     stored_bases: Mapping[str, str] | None = None,
     fallback_by_item: Mapping[str, int | None] | None = None,
+    mdb_prefix_by_item: Mapping[str, int | None] | None = None,
 ) -> ArticleIdentityReport:
     """Resolve every distinct full item once; duplicates are counted, not reprocessed."""
     report = ArticleIdentityReport()
@@ -202,7 +203,8 @@ def build_report(
         if item in report.identities:
             report.duplicates.append(item)
             continue
-        report.identities[item] = resolve_article_identity(item, notes_by_item, stored.get(item, ""), fallback_by_item)
+        report.identities[item] = resolve_article_identity(item, notes_by_item, stored.get(item, ""), fallback_by_item,
+                                                     mdb_prefix_by_item)
     # Conflict: one base article claimed by items whose prefix lengths differ in a way that
     # makes the same full item resolve to two bases is impossible; flag a stored-vs-PDM clash.
     for i in report.identities.values():

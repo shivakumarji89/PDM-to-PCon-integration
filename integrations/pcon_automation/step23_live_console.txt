@@ -1,0 +1,130 @@
+2026-11-13 19:43:20,258 INFO inventory: 14 files, 4568 top-level articles, 64.29 MB
+2026-11-13 19:43:20,258 INFO   Knoll Studio Price Validation Passed OBX Files\Albini_MiniDesk_EURO.obx | cutBuffer | 18413 bytes | 4 articles | cur=EUR | manifest_sha_ok=True manifest_count=4 | shared_numbers=2 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Knoll Studio Price Validation Passed OBX Files\Albini_MiniDesk_GBP.obx | cutBuffer | 18415 bytes | 4 articles | cur=GBP | manifest_sha_ok=True manifest_count=4 | shared_numbers=2 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Albini_MiniDesk_EURO.obx']
+2026-11-13 19:43:20,258 INFO   Knoll Studio Price Validation Passed OBX Files\Biboni_EURO.obx | cutBuffer | 336689 bytes | 72 articles | cur=EUR | manifest_sha_ok=True manifest_count=72 | shared_numbers=72 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Biboni_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Knoll Studio Price Validation Passed OBX Files\Biboni_GBP.obx | cutBuffer | 336782 bytes | 72 articles | cur=GBP | manifest_sha_ok=True manifest_count=72 | shared_numbers=72 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Biboni_EURO.obx']
+2026-11-13 19:43:20,258 INFO   Knoll Studio Price Validation Passed OBX Files\Muecke_Tables_EURO.obx | cutBuffer | 45103 bytes | 12 articles | cur=EUR | manifest_sha_ok=True manifest_count=12 | shared_numbers=12 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Knoll Studio Price Validation Passed OBX Files\Muecke_Tables_GBP.obx | cutBuffer | 45095 bytes | 12 articles | cur=GBP | manifest_sha_ok=True manifest_count=12 | shared_numbers=12 | same_set_as=['Knoll Studio Price Validation Passed OBX Files\\Muecke_Tables_EURO.obx']
+2026-11-13 19:43:20,258 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_Euro.obx | cutBuffer | 1931218 bytes | 216 articles | cur=EUR | manifest_sha_ok=True manifest_count=216 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_NoTop_GBP.obx | cutBuffer | 1933506 bytes | 216 articles | cur=GBP | manifest_sha_ok=True manifest_count=216 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_WithTop_Euro.obx | cutBuffer | 3637973 bytes | 216 articles | cur=EUR | manifest_sha_ok=True manifest_count=432 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Lower_Storage_WithTop_GBP.obx | cutBuffer | 3640760 bytes | 216 articles | cur=GBP | manifest_sha_ok=True manifest_count=432 | shared_numbers=216 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_Euro.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_NoTop_GBP.obx', 'Konzert_Storage_OBX_Files\\Konzert_Storage_Lower_Storage_WithTop_Euro.obx']
+2026-11-13 19:43:20,258 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx | cutBuffer | 14044892 bytes | 882 articles | cur=EUR | manifest_sha_ok=True manifest_count=1666 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx']
+2026-11-13 19:43:20,258 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx | cutBuffer | 14056082 bytes | 882 articles | cur=GBP | manifest_sha_ok=True manifest_count=1666 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx']
+2026-11-13 19:43:20,260 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx | cutBuffer | 12120594 bytes | 882 articles | cur=EUR | manifest_sha_ok=True manifest_count=1372 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx']
+2026-11-13 19:43:20,260 INFO   Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx | cutBuffer | 12122264 bytes | 882 articles | cur=GBP | manifest_sha_ok=True manifest_count=1372 | shared_numbers=637 | same_set_as=['Konzert_Storage_OBX_Files\\Konzert_Storage_Overhead_No_UpDown_Lighting_Euro.obx']
+2026-11-13 19:43:20,260 INFO batch live_overhead_3files: migration decision will be asked at most once (first migration-required file)
+2026-11-13 19:43:20,637 INFO === [14/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx (882 articles, 12.12 MB) ===
+2026-11-13 19:43:21,609 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: open
+2026-11-13 19:43:44,256 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: import
+2026-11-13 19:44:06,794 INFO screenshot 01_after_import.png
+2026-11-13 19:44:06,803 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: verify_import
+2026-11-13 19:45:00,972 INFO IMPORTED harvest: 882 rows (186 steps), SelectedItem=882, rows still without article number=0 []
+2026-11-13 19:45:00,972 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] imported=882 expected=882 order_match=True selected=882 missing=0 unexpected=0
+2026-11-13 19:45:00,976 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: update_options
+2026-11-13 19:45:08,482 INFO screenshot 02_options_verified.png
+2026-11-13 19:45:08,749 INFO screenshot 03_options_pre_click.png
+2026-11-13 19:45:08,756 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: update_running
+2026-11-13 19:45:08,781 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] CLICKED Update once at 2026-11-13T19:45:08
+2026-11-13 19:45:08,793 INFO +0s [('other', 'Update articles')]
+2026-11-13 19:45:14,028 INFO screenshot 04_migration_dialog.png
+2026-11-13 19:45:14,028 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\nDo you want to migrate the articles now?\nYes\nNo'
+2026-11-13 19:45:14,046 INFO decision popup opened (pid 24528); waiting for the user - no timeout, nothing is clicked in pCon meanwhile
+2026-11-13 19:45:51,184 WARNING user decision: yes ({'nonce': '000ad903ccad4477b1e173c3274ff999', 'decision': 'yes', 'decided_at': '2026-11-13T19:45:50', 'method': 'user-click', 'waited_s': 37.1, 'count_text_shown': 'Articles requiring migration: not reported by pCon before you decide (the final Update status shows the result).', 'popup_shown': True, 'source': 'user popup (first migration dialog of the batch)'})
+2026-11-13 19:45:51,209 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:45:51
+2026-11-13 19:45:52,801 INFO screenshot 05_after_yes_click.png
+2026-11-13 19:45:52,822 INFO +44s [('progress1', 'Updating articles 0 of 882 Abort')]
+2026-11-13 19:46:08,105 INFO +59s [('progress1', 'Updating articles 96 of 882 Abort')]
+2026-11-13 19:46:23,359 INFO +75s [('progress1', 'Updating articles 181 of 882 Abort')]
+2026-11-13 19:46:38,625 INFO +90s [('progress1', 'Updating articles 262 of 882 Abort')]
+2026-11-13 19:46:53,886 INFO +105s [('progress1', 'Updating articles 343 of 882 Abort')]
+2026-11-13 19:47:09,143 INFO +120s [('progress1', 'Updating articles 471 of 882 Abort')]
+2026-11-13 19:47:24,400 INFO +136s [('progress1', 'Updating articles 568 of 882 Abort')]
+2026-11-13 19:47:39,676 INFO +151s [('progress1', 'Updating articles 704 of 882 Abort')]
+2026-11-13 19:47:54,940 INFO +166s [('progress1', 'Updating articles 856 of 882 Abort')]
+2026-11-13 19:48:02,209 INFO screenshot 06_final_status_popup.png
+2026-11-13 19:48:02,857 INFO screenshot 07_after_popup_closed.png
+2026-11-13 19:48:02,859 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: final_popup
+2026-11-13 19:48:02,859 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] phase: export
+2026-11-13 19:48:07,463 INFO screenshot 08_export_dialog_missing.png
+2026-11-13 19:48:07,476 ERROR [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] STOP: Export Options dialog not found: [('.ms-Dialog', 'pCon Article list (OBX)\n\U000f0156\nExport Options\nall items\nselection only\nExport\nCancel')]
+2026-11-13 19:48:07,563 INFO screenshot 09_stop_state.png
+2026-11-13 19:48:07,818 INFO [Konzert_Storage_Overhead_No_UpDown_Lighting_GBP] RESULT FAIL - failed checks: export_valid, export_count_and_numbers, export_descriptions_mfr_series_match, export_price_date_matches_reported_updates, export_price_date_all_updated | Export Options dialog not found: [('.ms-Dialog', 'pCon Article list (OBX)\n\U000f0156\nExport Options\nall items\nselection only\nExport\nCancel')]
+2026-11-13 19:48:07,829 INFO === [11/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_Euro.obx (882 articles, 14.04 MB) ===
+2026-11-13 19:48:08,649 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: open
+2026-11-13 19:48:28,942 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: import
+2026-11-13 19:48:51,760 INFO screenshot 01_after_import.png
+2026-11-13 19:48:51,770 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: verify_import
+2026-11-13 19:49:57,002 INFO IMPORTED harvest: 882 rows (226 steps), SelectedItem=882, rows still without article number=0 []
+2026-11-13 19:49:57,004 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] imported=882 expected=882 order_match=True selected=882 missing=0 unexpected=0
+2026-11-13 19:49:57,004 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: update_options
+2026-11-13 19:50:04,425 INFO screenshot 02_options_verified.png
+2026-11-13 19:50:04,655 INFO screenshot 03_options_pre_click.png
+2026-11-13 19:50:04,661 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: update_running
+2026-11-13 19:50:04,682 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] CLICKED Update once at 2026-11-13T19:50:04
+2026-11-13 19:50:04,693 INFO +0s [('other', 'Update articles')]
+2026-11-13 19:50:09,934 INFO screenshot 04_migration_dialog.png
+2026-11-13 19:50:09,935 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\nDo you want to migrate the articles now?\nYes\nNo'
+2026-11-13 19:50:09,937 WARNING migration dialog for Konzert_Storage_Overhead_LED_DownLighting_Euro.obx: applying the batch decision 'yes' automatically - NO popup
+2026-11-13 19:50:09,937 WARNING user decision: yes ({'decision': 'yes', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx'})
+2026-11-13 19:50:09,970 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:50:09
+2026-11-13 19:50:11,569 INFO screenshot 05_after_yes_click.png
+2026-11-13 19:50:19,773 INFO +15s [('progress1', 'Updating articles 38 of 882 Abort')]
+2026-11-13 19:50:35,130 INFO +30s [('progress1', 'Updating articles 114 of 882 Abort')]
+2026-11-13 19:50:50,401 INFO +46s [('progress1', 'Updating articles 221 of 882 Abort')]
+2026-11-13 19:51:05,849 INFO +61s [('progress1', 'Updating articles 316 of 882 Abort')]
+2026-11-13 19:51:21,240 INFO +77s [('progress1', 'Updating articles 414 of 882 Abort')]
+2026-11-13 19:51:36,519 INFO +92s [('progress1', 'Updating articles 514 of 882 Abort')]
+2026-11-13 19:51:51,791 INFO +107s [('progress1', 'Updating articles 614 of 882 Abort')]
+2026-11-13 19:52:07,099 INFO +122s [('progress1', 'Updating articles 716 of 882 Abort')]
+2026-11-13 19:52:22,434 INFO +138s [('progress1', 'Updating articles 817 of 882 Abort')]
+2026-11-13 19:52:38,138 INFO +153s [('other', 'Update status \U000f0156 \U000f002a Articles updated: 882  The price of one or more articles has c')]
+2026-11-13 19:52:38,241 INFO screenshot 06_final_status_popup.png
+2026-11-13 19:52:38,901 INFO screenshot 07_after_popup_closed.png
+2026-11-13 19:52:38,901 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: final_popup
+2026-11-13 19:52:38,901 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: export
+2026-11-13 19:52:43,534 INFO screenshot 08_export_options.png
+2026-11-13 19:52:45,355 INFO screenshot 09_after_export.png
+2026-11-13 19:52:45,355 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] export saved Konzert_Storage_Overhead_LED_DownLighting_Euro_updated.obx (14154033 bytes, 1.0s)
+2026-11-13 19:52:45,356 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: validate_export
+2026-11-13 19:52:47,020 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] phase: done
+2026-11-13 19:52:47,301 INFO [Konzert_Storage_Overhead_LED_DownLighting_Euro] RESULT FAIL - failed checks: export_count_and_numbers
+2026-11-13 19:52:47,312 INFO === [12/14] Konzert_Storage_OBX_Files\Konzert_Storage_Overhead_LED_DownLighting_GBP.obx (882 articles, 14.06 MB) ===
+2026-11-13 19:52:48,132 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: open
+2026-11-13 19:53:08,219 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: import
+2026-11-13 19:53:29,933 INFO screenshot 01_after_import.png
+2026-11-13 19:53:29,940 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: verify_import
+2026-11-13 19:54:34,989 INFO IMPORTED harvest: 882 rows (226 steps), SelectedItem=882, rows still without article number=0 []
+2026-11-13 19:54:34,989 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] imported=882 expected=882 order_match=True selected=882 missing=0 unexpected=0
+2026-11-13 19:54:34,991 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: update_options
+2026-11-13 19:54:42,419 INFO screenshot 02_options_verified.png
+2026-11-13 19:54:42,636 INFO screenshot 03_options_pre_click.png
+2026-11-13 19:54:42,641 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: update_running
+2026-11-13 19:54:42,673 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] CLICKED Update once at 2026-11-13T19:54:42
+2026-11-13 19:54:42,683 INFO +0s [('other', 'Update articles')]
+2026-11-13 19:54:47,922 INFO screenshot 04_migration_dialog.png
+2026-11-13 19:54:47,922 WARNING MIGRATION DIALOG detected: 'Article migration required\n\U000f0156\n\U000f04e6\nOne or more articles require migration to match the current product data. During migration, an attempt is made to map the stored article variant as exactly as possible to the current product data. However, deviations in the configuration may still occur.\n\nDo you want to migrate the articles now?\nYes\nNo'
+2026-11-13 19:54:47,928 WARNING migration dialog for Konzert_Storage_Overhead_LED_DownLighting_GBP.obx: applying the batch decision 'yes' automatically - NO popup
+2026-11-13 19:54:47,928 WARNING user decision: yes ({'decision': 'yes', 'source': 'global batch policy (decided earlier by the user)', 'popup_shown': False, 'decided_on_file': 'Konzert_Storage_Overhead_No_UpDown_Lighting_GBP.obx'})
+2026-11-13 19:54:47,960 WARNING clicked Yes on the pCon migration dialog (once) at 2026-11-13T19:54:47
+2026-11-13 19:54:49,558 INFO screenshot 05_after_yes_click.png
+2026-11-13 19:54:57,784 INFO +15s [('progress1', 'Updating articles 46 of 882 Abort')]
+2026-11-13 19:55:13,077 INFO +30s [('progress1', 'Updating articles 153 of 882 Abort')]
+2026-11-13 19:55:28,357 INFO +46s [('progress1', 'Updating articles 238 of 882 Abort')]
+2026-11-13 19:55:43,616 INFO +61s [('progress1', 'Updating articles 330 of 882 Abort')]
+2026-11-13 19:55:58,894 INFO +76s [('progress1', 'Updating articles 430 of 882 Abort')]
+2026-11-13 19:56:14,172 INFO +91s [('progress1', 'Updating articles 530 of 882 Abort')]
+2026-11-13 19:56:29,447 INFO +107s [('progress1', 'Updating articles 631 of 882 Abort')]
+2026-11-13 19:56:44,742 INFO +122s [('progress1', 'Updating articles 732 of 882 Abort')]
+2026-11-13 19:57:00,041 INFO +137s [('progress1', 'Updating articles 825 of 882 Abort')]
+2026-11-13 19:57:13,354 INFO screenshot 06_final_status_popup.png
+2026-11-13 19:57:13,986 INFO screenshot 07_after_popup_closed.png
+2026-11-13 19:57:13,987 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: final_popup
+2026-11-13 19:57:13,987 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: export
+2026-11-13 19:57:18,591 INFO screenshot 08_export_options.png
+2026-11-13 19:57:25,794 INFO screenshot 09_after_export.png
+2026-11-13 19:57:25,794 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] export saved Konzert_Storage_Overhead_LED_DownLighting_GBP_updated.obx (14168932 bytes, 1.1s)
+2026-11-13 19:57:25,794 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: validate_export
+2026-11-13 19:57:27,406 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] phase: done
+2026-11-13 19:57:27,648 INFO [Konzert_Storage_Overhead_LED_DownLighting_GBP] RESULT FAIL - failed checks: export_count_and_numbers
+2026-11-13 19:57:27,680 INFO BATCH SUMMARY {'files_discovered': 14, 'files_processed': 3, 'files_passed': 0, 'files_failed': 3, 'files_not_verified': 0, 'files_partial': 0, 'files_not_processed': 0, 'files_requiring_migration': 3, 'total_articles_requiring_migration_reported': 0, 'total_articles_not_updated_in_partial_files': 0, 'total_source_articles': 4568, 'total_imported_articles': 2646, 'total_selected_articles': 2646, 'total_updated_articles_reported_by_popup': 2646, 'total_exported_articles': 1764, 'export_failures': 1}

@@ -1,0 +1,29 @@
+{
+  "captured": "2026-11-13T17:08:11",
+  "expected": 216,
+  "import_seconds": 12.3,
+  "pre_rows": 216,
+  "pre_selected_item": 216,
+  "pre_totals": "Net Value for Item: EUR 571,804.00Net Value: EUR 571,804.00Total: EUR 571,804.00",
+  "update_date_requested": "11/12/2026",
+  "options_verified": {
+    "date_value": "11/12/2026",
+    "date_radio_checked": true,
+    "checkboxes": {
+      "Update quote default price date": false,
+      "Reset quote tax rates": false,
+      "Reset quote exchange rates": false
+    }
+  },
+  "result_dialog_buttons": [],
+  "stages": {},
+  "timeline": [
+    {
+      "t": 0.0,
+      "dialog": [
+        "Update articles"
+      ]
+    }
+  ],
+  "hold": "result dialog has non-trivial buttons []; captured, not clicked"
+}

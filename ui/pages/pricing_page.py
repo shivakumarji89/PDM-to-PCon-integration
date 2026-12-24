@@ -408,12 +408,44 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         } if snapshot else {}
         self._populate()
         self._update_summary(unresolved=0)
-        self._restore_export_buttons()
+        self._sync_pricing_button_states()
         if self.is_mdb_view() and snapshot is not None:
             self._summary.setText(
                 f"Imported MDB: {len(self._records):,} price record(s), "
                 f"{len(snapshot.price_lists):,} price list(s)."
             )
+
+    def _sync_export_mdb_button(self) -> None:
+        """Keep the shared Maintenance header in sync with Pricing's own state.
+
+        The generic source mixin only knows whether a snapshot exists. Pricing
+        has stricter readiness rules (computed records and an idle worker), so
+        allowing the generic implementation to write the shared button after a
+        pricing refresh can leave Export enabled/disabled incorrectly.
+        """
+        self._sync_pricing_button_states()
+
+    def _sync_pricing_button_states(self) -> None:
+        """Single authority for Pricing's Compute and shared Export actions."""
+        # The page-level flag is set before the worker starts and cleared in
+        # every terminal callback. _PricingRun.active can remain true until its
+        # reporter teardown, so it must not be used to gate the UI after the
+        # finished/failed/cancelled callback has restored the page.
+        running = bool(getattr(self, "_pricing_running", False))
+        snapshot = self._context.active_snapshot
+        if self.is_mdb_view():
+            compute_ready = bool(snapshot is not None and getattr(snapshot, "articles", None))
+        else:
+            compute_ready = bool(snapshot is not None and getattr(snapshot, "product", None))
+        compute_button = getattr(self, "_compute_btn", None)
+        if compute_button is not None:
+            compute_button.setEnabled(not running and compute_ready)
+        export_ready = (
+            bool(self._records)
+            and not running
+            and not pricing_requires_recompute(snapshot)
+        )
+        self._set_header_export_enabled(export_ready)
 
     def _lockable_widgets(self) -> list:
         # Unlike the other Maintenance source pages, Pricing is intentionally
@@ -552,8 +584,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(False)
         self._table.clearContents()
         self._table.setRowCount(0)
-        self._compute_btn.setEnabled(False)
-        self._set_header_export_enabled(False)
+        self._sync_pricing_button_states()
 
         self._price_params = params
         self._pricing_snapshot = display_snapshot
@@ -634,8 +665,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 f"{ts['without_text']} without (unresolved {ts['unresolved']}, "
                 f"conflicts {ts['conflicts']})"
             )
-        self._compute_btn.setEnabled(True)
-        self._restore_export_buttons()
+        self._sync_pricing_button_states()
         if result.warnings:
             QMessageBox.information(
                 self, "Compute Prices", "\n".join(result.warnings)
@@ -645,8 +675,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._pricing_running = False
         self._pricing_currencies = set()
         self._pricing_baseline = []
-        self._compute_btn.setEnabled(True)
         self.refresh()
+        self._sync_pricing_button_states()
         QMessageBox.critical(
             self, "Compute Prices", f"Price computation failed:\n\n{message}"
         )
@@ -670,15 +700,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._start_export_workflow(write=False)
 
     def _restore_export_buttons(self) -> None:
-        # Pricing is writable in both source views: PDM computes against the
-        # selected snapshot, while MDB mode exports only price tables back to
-        # the exact imported MDB. The article inventory remains untouched.
-        enabled = (
-            bool(self._records)
-            and not getattr(self, "_pricing_running", False)
-            and not pricing_requires_recompute(self._context.active_snapshot)
-        )
-        self._set_header_export_enabled(enabled)
+        # Backward-compatible entry point used by export workflow callbacks.
+        self._sync_pricing_button_states()
 
     def _set_header_export_enabled(self, enabled: bool) -> None:
         """Enable the shared workflow-header export action for Pricing."""
@@ -813,8 +836,27 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             return
 
         def read_lists(emit):
-            emit("Reading price lists from the MDB...")
-            return WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
+            emit("Reading price lists and product version from the MDB pair...")
+            info = WorkflowMdbExportService(self._context).read_price_lists(mdb_path)
+            info["_product_version"] = ""
+            info["_version_available"] = False
+            # Read the current version from the OCD + sibling ODB product-line files.
+            from services.version_update_service import SeriesVersion
+            folder = Path(mdb_path).resolve().parent
+            ocd_path = Path(mdb_path).resolve()
+            odb_path = folder / "pcr_data_geo_odb.mdb"
+            if ocd_path.is_file() and odb_path.is_file():
+                version_service = self._context.version_update_service
+                sv = SeriesVersion(folder=str(folder), ocd_path=str(ocd_path), odb_path=str(odb_path))
+                try:
+                    _, sv.ocd_version = version_service._read_version(str(ocd_path), "ocd")
+                    _, sv.odb_version = version_service._read_version(str(odb_path), "odb")
+                except Exception:
+                    sv.ocd_version = sv.odb_version = ""
+                info["_product_version"] = sv.ocd_version or sv.odb_version
+                info["_version_available"] = bool(sv.ocd_version and sv.odb_version)
+                info["_version_series"] = sv if info["_version_available"] else None
+            return info
 
         runner.run(read_lists, finished=self._on_lists_read, failed=self._on_price_export_failed)
 
@@ -837,13 +879,28 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         # already present in a legacy snapshot so strict export can route them too.
         currencies = ["EUR", "GBP"] + sorted(record_currencies - {"EUR", "GBP"})
         names = default_names(currencies, comp, info["lists"], snapshot.price_lists)
-        dialog = PriceListTargetDialog(currencies, names, info["lists"], info["linked"], comp, self, region_links=info.get("region_links", []))
+        dialog = PriceListTargetDialog(
+            currencies, names, info["lists"], info["linked"], comp, self,
+            region_links=info.get("region_links", []),
+            product_version=info.get("_product_version", ""),
+            version_available=bool(info.get("_version_available")),
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._summary.setText("Export cancelled; nothing was written.")
             self._restore_export_buttons()
             return
         targets = dialog.names()
+        selected_version = dialog.product_version()
+        if selected_version and self._context.version_update_service.parse_version(selected_version) is None:
+            QMessageBox.warning(
+                self, "Product Version",
+                "Enter the version as Major.Minor.Build (for example, 1.34.0).",
+            )
+            self._restore_export_buttons()
+            return
         self._wf["targets"] = targets
+        self._wf["product_version"] = selected_version
+        self._wf["_version_series"] = info.get("_version_series")
         validity_predecessors = dialog.validity_predecessors()
         self._wf["validity_predecessors"] = validity_predecessors
         self._summary.setText("Building export preview (nothing is written)...")
@@ -888,9 +945,27 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
         def write_prices(emit):
             emit("Writing price records and verifying the MDB...")
-            return WorkflowMdbExportService(self._context).export_to_path(
-                snapshot, mdb_path, "pricing", list_targets=targets, validity_predecessors=self._wf.get("validity_predecessors", {}), expected_plan=digest,
-                progress=emit)
+            exported = WorkflowMdbExportService(self._context).export_to_path(
+                snapshot, mdb_path, "pricing", list_targets=targets,
+                validity_predecessors=self._wf.get("validity_predecessors", {}),
+                expected_plan=digest, progress=emit)
+            # Version writes happen only after the price export has succeeded,
+            # and run on this same worker rather than blocking the GUI thread.
+            version_text = str(self._wf.get("product_version") or "").strip()
+            version_series = self._wf.get("_version_series")
+            if exported.get("ok") and version_text and version_series is not None:
+                version_tuple = self._context.version_update_service.parse_version(version_text)
+                if version_tuple is not None:
+                    emit("Updating product version in OCD and ODB...")
+                    try:
+                        outcomes = self._context.version_update_service.update([version_series], *version_tuple)
+                        exported["_product_version_result"] = outcomes[0] if outcomes else None
+                        exported["_product_version"] = ".".join(map(str, version_tuple))
+                    except Exception as exc:
+                        # The price export is already committed; report the separate
+                        # version failure without misclassifying the price export.
+                        exported["_product_version_error"] = str(exc)
+            return exported
 
         runner.run(
             write_prices,
@@ -934,6 +1009,23 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                     self, "Price Export Session",
                     f"Price rows were exported, but workflow status could not be saved: {exc}",
                 )
+        version_message = ""
+        if result.get("_product_version_error"):
+            version_message = (
+                "\n\nPrice export succeeded, but product version update failed: "
+                + str(result["_product_version_error"])
+            )
+        version_outcome = result.get("_product_version_result")
+        if version_outcome is not None:
+            if (version_outcome.error is None and version_outcome.ocd_updated
+                    and version_outcome.odb_updated):
+                version_message = (
+                    f"\n\nProduct version {result.get('_product_version', '')} "
+                    "updated in both OCD and ODB."
+                )
+            else:
+                detail = version_outcome.error or "Both OCD and ODB were not updated."
+                version_message = f"\n\nPrice export succeeded, but product version update failed: {detail}"
         self._summary.setText(
             f"Export complete: {result.get('inserted_prices', 0) + result.get('inserted_global_prices', 0):,} "
             f"rows added, {result.get('updated_prices', 0) + result.get('updated_global_prices', 0):,} corrected."
@@ -956,7 +1048,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             f"Writes that changed nothing: {result.get('failed', 0):,}\n\n"
             + "\n".join(list_lines(result) + _text_result_lines(result)) + "\n\n"
             f"File: {result.get('mdb_path', mdb_path)}"
-            + (f"\n\n{warnings}" if warnings else ""),
+            + (f"\n\n{warnings}" if warnings else "")
+            + version_message,
         )
 
     def _on_price_export_failed(self, error: str) -> None:

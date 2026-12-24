@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
 
 from services.price_text_blocks import ACTION_LABELS, STATUS_CREATED, text_block_cells
 
-_HEADERS = ["Table", "Article", "Variant Condition", "Currency", "List", "Price",
+_HEADERS = ["Table", "Article", "Variant Condition", "Currency", "List",
+            "MDB Price", "Computed Price", "Price Action",
             "Text action", "Text Block ID", "Text Block"]
 
 
@@ -129,7 +130,12 @@ class PriceExportPreviewDialog(QDialog):
                 entry.get("currency", ""),
                 f"{entry.get('list', '')} (id {entry['list_id']})" if entry.get("list_id") is not None
                 and not str(entry["list_id"]).startswith("new:")
-                else entry.get("list", ""), operation,
+                else entry.get("list", ""),
+                ", ".join("—" if value is None else f"{float(value):,.4f}".rstrip("0").rstrip(".")
+                          for value in (entry.get("mdb_prices") or [])) or "—",
+                "—" if entry.get("computed_price") is None
+                else f"{float(entry['computed_price']):,.4f}".rstrip("0").rstrip("."),
+                operation,
                 ACTION_LABELS.get(entry.get("action"), ""),
             ]
             record = _EntryRecord(entry)
