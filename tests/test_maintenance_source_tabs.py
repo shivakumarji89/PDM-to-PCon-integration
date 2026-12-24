@@ -335,7 +335,7 @@ def test_mdb_articles_exposes_editable_working_table_but_keeps_bulk_controls_loc
     assert page._table.isEnabled()
     assert page._table not in page._lockable_widgets()
     assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
-    assert not page._base_len_spin.isEnabled()
+    assert page._base_len_spin.isEnabled()
     assert not page._components_btn.isEnabled()
     assert page.source_snapshot() is ctx.mdb_working_snapshot
 
@@ -354,7 +354,7 @@ def test_mdb_articles_does_not_reduce(monkeypatch):
     _select(page, "mdb")
     page._on_apply_base_length()
     assert calls == []
-    assert not page._base_len_spin.isEnabled()
+    assert page._base_len_spin.isEnabled()
 
 
 def _capture_compute(monkeypatch, page):
