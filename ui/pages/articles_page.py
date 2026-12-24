@@ -2047,44 +2047,39 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         identities = self._identities() if self._group_by_base else None
         full_groups = self._article_product_range_groups(self._rows)
         full_counts = {name: len(items) for name, items in full_groups}
-        # Match PDM's Articles grouping convention: a single Product Range
-        # stays flat; range headers are introduced only when the loaded scope
-        # spans multiple ranges.
-        show_range_headers = len(range_groups) > 1
         for group_name, group_rows in range_groups:
-            if show_range_headers:
-                header_row = self._table.rowCount()
-                self._table.insertRow(header_row)
-                if self._group_by_base:
-                    visible_count = len({
-                        self._canonical_base(identities, member, article)[0]
-                        or self._split_base(
-                            article.code if article is not None else "",
-                            self._applied_length(member) or self._default_base_len(),
-                        )[0]
-                        for _family, member, article in group_rows
-                    })
-                else:
-                    visible_count = len(group_rows)
-                full_count = full_counts.get(group_name, 0)
-                range_article_ids = {
-                    str(article.id) for _family, _member, article in group_rows
-                    if article is not None and getattr(article, "id", None) is not None
-                }
-                range_checkbox = QTableWidgetItem(
-                    f"{group_name}  {visible_count:,} ({full_count:,})"
-                )
-                font = range_checkbox.font()
-                font.setBold(True)
-                range_checkbox.setFont(font)
-                range_checkbox.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
-                self._set_export_checkbox_item(
-                    range_checkbox, range_article_ids, group_header=True
-                )
-                self._table.setItem(header_row, _COL_SOURCE, range_checkbox)
-                self._table.setSpan(
-                    header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
-                )
+            header_row = self._table.rowCount()
+            self._table.insertRow(header_row)
+            if self._group_by_base:
+                visible_count = len({
+                    self._canonical_base(identities, member, article)[0]
+                    or self._split_base(
+                        article.code if article is not None else "",
+                        self._applied_length(member) or self._default_base_len(),
+                    )[0]
+                    for _family, member, article in group_rows
+                })
+            else:
+                visible_count = len(group_rows)
+            full_count = full_counts.get(group_name, 0)
+            range_article_ids = {
+                str(article.id) for _family, _member, article in group_rows
+                if article is not None and getattr(article, "id", None) is not None
+            }
+            # Product Range selection shares the leading Source Article cell;
+            # no separate checkbox column is reserved.
+            range_checkbox = QTableWidgetItem(
+                f"{group_name}  {visible_count:,} ({full_count:,})"
+            )
+            font = range_checkbox.font()
+            font.setBold(True)
+            range_checkbox.setFont(font)
+            range_checkbox.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
+            self._set_export_checkbox_item(range_checkbox, range_article_ids, group_header=True)
+            self._table.setItem(header_row, _COL_SOURCE, range_checkbox)
+            self._table.setSpan(
+                header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
+            )
             if self._group_by_base:
                 self._populate_grouped(group_rows)
             else:
@@ -2139,91 +2134,32 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _article_product_range_groups(
         self, rows: list[tuple]
     ) -> list[tuple[str, list[tuple]]]:
-        """Group MDB rows by the PDM Product IDs resolved for each MDB base article.
+        """Bucket article rows by their Product Range assignment in the snapshot.
 
-        MDB article.product_id is not a reliable PDM relationship. The
-        enrichment reconciliation is the authoritative bridge: its key is the
-        MDB base article code and each record carries the PDM Product IDs
-        assigned from matching PDM Items. Product Range names then come from
-        the fetched PDM snapshot.
+        This display grouping deliberately reads only snapshot.product_range
+        and article.product_id. Class Creation grouping basis, group renames,
+        and materialised Article Sets do not affect the Articles table headers.
+        Rows without a usable Product Range assignment remain visible as
+        "Unassigned".
         """
         if not rows:
             return []
-
-        real_context = getattr(self._context, "real", self._context)
-        pdm_snapshot = (
-            getattr(real_context, "mdb_pdm_snapshot", None)
-            or getattr(real_context, "pdm_snapshot", None)
+        snapshot = self._context.active_snapshot
+        product_ranges = (
+            getattr(snapshot, "product_range", None) or {}
+            if snapshot is not None else {}
         )
-        reconciliation = getattr(real_context, "mdb_pdm_reconciliation", None)
-        product_ranges = getattr(pdm_snapshot, "product_range", None) or {}
-        normalized_ranges = {
-            str(product_id).strip(): str(range_name).strip()
-            for product_id, range_name in product_ranges.items()
-            if product_id is not None and range_name is not None
-            and str(range_name).strip()
-        }
-
-        # The reconciliation bridges MDB base codes to PDM Product IDs. Prefer
-        # the catalogue-selected product when available; otherwise retain all
-        # resolved Product Range memberships for that article.
-        reconciliation_articles = (
-            getattr(reconciliation, "articles", None) or {}
-        )
-        range_by_mdb_code: dict[str, list[str]] = {}
-        for mdb_code, resolved in reconciliation_articles.items():
-            product_ids = [
-                str(pid).strip()
-                for pid in (getattr(resolved, "product_ids", []) or [])
-                if str(pid).strip()
-            ]
-            if not product_ids:
-                selected_pid = str(
-                    getattr(resolved, "selected_product_id", "") or ""
-                ).strip()
-                if selected_pid:
-                    product_ids = [selected_pid]
-            names = list(dict.fromkeys(
-                normalized_ranges[pid] for pid in product_ids
-                if pid in normalized_ranges
-            ))
-            if names:
-                range_by_mdb_code[str(mdb_code).strip().casefold()] = names
-
-        # PDM and non-Product-Studio pages display native PDM article records.
-        # Keep their original article.product_id -> Product Range mapping.
-        # MDB-backed Product Studio rows must use the reconciliation bridge.
-        if not self.is_mdb_view() and not range_by_mdb_code:
-            for pdm_article in (getattr(pdm_snapshot, "articles", None) or []):
-                code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
-                product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
-                range_name = normalized_ranges.get(product_id, "")
-                root_product = getattr(pdm_snapshot, "product", None)
-                root_id = str(getattr(root_product, "id", "") or "").strip()
-                root_range = str(getattr(root_product, "range_name", "") or "").strip()
-                if not range_name and root_range and (
-                    not product_id or not root_id or product_id == root_id
-                ):
-                    range_name = root_range
-                if code and range_name:
-                    range_by_mdb_code[code] = [range_name]
-
         buckets: dict[str, list[tuple]] = {}
         unassigned: list[tuple] = []
         for record in rows:
             article = record[2]
-            code = str(getattr(article, "code", "") or "").strip().casefold()
-            names = range_by_mdb_code.get(code, [])
-            if not names:
+            product_id = str(getattr(article, "product_id", "") or "") if article is not None else ""
+            range_name = product_ranges.get(product_id)
+            range_name = str(range_name).strip() if range_name is not None else ""
+            if range_name:
+                buckets.setdefault(range_name, []).append(record)
+            else:
                 unassigned.append(record)
-                continue
-            # A base article can resolve to multiple PDM Product IDs. When
-            # those IDs span ranges, show the MDB row in each corresponding
-            # PDM range, matching the PDM family membership rather than
-            # guessing from MDB metadata.
-            for name in names:
-                buckets.setdefault(name, []).append(record)
-
         result = list(buckets.items())
         if unassigned:
             result.append(("Unassigned", unassigned))
