@@ -957,10 +957,12 @@ class PriceMdbExportService(BaseService):
                 existing_price_keys.add(row_key)
 
         region_link_rows: list[dict[str, Any]] = []
+        region_default_updates: list[dict[str, Any]] = []
         if list_rows:
-            # A new price list must inherit the distribution-region routing of the
-            # newest existing list for the same currency. Preserve each default flag
-            # exactly; do not promote a region merely because this is a new list.
+            # A new price list inherits the distribution-region routing of the
+            # newest existing list for the same currency. It becomes the default
+            # for every inherited region, so clear the previous default assignment
+            # for that region before inserting the new link.
             link_proto_rows = mdb_service.read_table(
                 mdb, "SELECT TOP 1 * FROM [tCOMd_DistributionRegionPriceList]")
             link_proto = self._clean_prototype(link_proto_rows, "tCOMd_DistributionRegionPriceList")
@@ -999,20 +1001,30 @@ class PriceMdbExportService(BaseService):
                         return value.strip().casefold() in {"1", "true", "yes", "y"}
                     return bool(value)
 
-                # In this MDB, a default price-list selection applies to the
-                # complete distribution-region assignment. If the source list
-                # is marked default, preserve that state on every copied region
-                # (e.g. both ANY and EURO); if it is not default, keep all false.
-                source_is_default = any(
-                    _is_default_region(link.get("com_DefaultPriceList"))
-                    for link in source_links
-                )
+                # A newly created list is the active/default list for each
+                # region it inherits. Clear any existing default for that region
+                # (including defaults on lists of another currency) before adding
+                # the new default link. Deduplicate updates when multiple new lists
+                # share a distribution region.
                 for link in source_links:
+                    region_id = link.get("com_DistributionRegionID")
+                    region_key = str(region_id)
+                    if region_id is not None and region_key not in {
+                        str(op["where"]["com_DistributionRegionID"])
+                        for op in region_default_updates
+                    }:
+                        region_default_updates.append({
+                            "op": "update",
+                            "table": "tCOMd_DistributionRegionPriceList",
+                            "set": {"com_DefaultPriceList": False},
+                            "where": {"com_DistributionRegionID": region_id,
+                                      "com_DefaultPriceList": True},
+                        })
                     row = {**link_proto,
                            "com_DistributionRegionPriceListID": next_region_link_id,
-                           "com_DistributionRegionID": link.get("com_DistributionRegionID"),
+                           "com_DistributionRegionID": region_id,
                            "com_PriceListID": created_list["com_PriceListID"],
-                           "com_DefaultPriceList": source_is_default,
+                           "com_DefaultPriceList": True,
                            "com_StatusInfoID": None}
                     region_link_rows.append(row)
                     next_region_link_id += 1
@@ -1133,6 +1145,7 @@ class PriceMdbExportService(BaseService):
         ops.extend(value_updates)
         ops.extend(validity_updates)
         ops.extend(article_validity_updates)
+        ops.extend(region_default_updates)
         if list_rows:
             ops.append({"op": "insert", "table": "tCOMd_PriceList2", "rows": list_rows})
         if region_link_rows:
