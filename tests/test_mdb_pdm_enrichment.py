@@ -873,7 +873,9 @@ def test_pdm_to_mdb_review_applies_only_accepted_article_data(monkeypatch):
 
     changes = ctx.preview_pdm_to_mdb_changes(pdm)
     by_code = {item["code"]: item for item in changes}
-    assert set(by_code) == {"VALID1", "NEW001"}
+    assert set(by_code) == {"VALID1", "NEW001", "MISSN1"}
+    # MDB articles without PDM data are reported, never proposed for deletion.
+    assert by_code["MISSN1"]["kind"] == "missing_in_pdm"
     assert by_code["VALID1"]["fields"]["name"] == {
         "mdb": "Locally edited MDB text", "pdm": "PDM short text"}
     assert by_code["NEW001"]["kind"] == "new"

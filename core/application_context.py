@@ -301,130 +301,197 @@ class ApplicationContext:
         self._mdb_pdm_reconciliation = reconciliation
         self._mdb_pdm_snapshot = published_snapshot
 
-    def preview_pdm_to_mdb_changes(self, pdm_snapshot: Snapshot | None = None) -> list[dict]:
-        """Describe PDM article changes against the editable MDB working copy.
+    _PDM_TO_MDB_FIELDS = (
+        "name", "description", "status", "source", "notes",
+        "is_super_item", "weight_kg", "volume_l", "height", "width", "depth",
+    )
+    #: Per-article maps keyed by article id that travel with a newly added PDM article.
+    _PDM_ARTICLE_ID_MAPS = (
+        "article_property_value_ids", "article_short_texts", "article_long_texts",
+        "article_class_ids", "article_code_scheme_ids",
+    )
 
-        The imported MDB baseline is never read as a mutation target. Existing
-        MDB values are retained until an explicit apply call accepts a proposal.
-        """
+    def _pdm_to_mdb_pair(self, pdm_snapshot: Snapshot | None):
         source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
-        target = self._mdb_working_snapshot
+        return source, self._mdb_working_snapshot
+
+    def preview_pdm_to_mdb_changes(self, pdm_snapshot: Snapshot | None = None) -> list[dict]:
+        """Compare PDM (read-only) against the editable MDB working copy.
+
+        MDB articles are related to PDM articles by exact code or through the
+        MDB -> PDM enrichment reconciliation (MDB base code -> PDM items). Each
+        returned entry has ``kind``:
+
+        * ``matched``        - related to PDM, no field differences
+        * ``changed``        - field / Product Range differences (``fields``: mdb vs pdm)
+        * ``new``            - PDM article not related to any MDB article
+        * ``missing_in_pdm`` - MDB article with no PDM relation (informational;
+          it is never deleted)
+
+        Nothing is mutated; the imported MDB baseline is not read at all.
+        """
+        from services.pdm_mdb_relations import (
+            code_key, pdm_articles_by_code, range_name, reconciliation_by_code,
+            resolve_pdm_articles, resolve_pdm_product_ids,
+        )
+        source, target = self._pdm_to_mdb_pair(pdm_snapshot)
         if source is None or target is None:
             return []
-        fields = ("product_id", "name", "description", "status", "source", "notes",
-                  "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
-        target_by_code = {
-            str(article.code or "").strip().casefold(): article
-            for article in (target.articles or []) if str(article.code or "").strip()
-        }
+        pdm_index = pdm_articles_by_code(source)
+        recon_index = reconciliation_by_code(self._mdb_pdm_reconciliation)
+        mdb_ranges = getattr(target, "product_range", {}) or {}
+        related_pdm: set[int] = set()
         changes: list[dict] = []
-        for incoming in (source.articles or []):
-            code = str(incoming.code or "").strip()
+        for current in (target.articles or []):
+            code = str(current.code or "").strip()
             if not code:
                 continue
-            current = target_by_code.get(code.casefold())
-            if current is None:
-                proposed = {
-                    name: {"mdb": None, "pdm": getattr(incoming, name, None)}
-                    for name in fields
-                    if getattr(incoming, name, None) not in (None, "")
-                }
-                product_id = str(incoming.product_id or "")
-                pdm_range = (getattr(source, "product_range", {}) or {}).get(product_id, "")
-                if pdm_range:
-                    proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
+            related = resolve_pdm_articles(code, pdm_index, recon_index)
+            related_pdm.update(id(article) for article in related)
+            product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index)
+            if not product_ids:
+                record = recon_index.get(code_key(code))
                 changes.append({
-                    "code": code, "kind": "new", "fields": proposed,
-                    "pdm_article_id": incoming.id,
+                    "code": code, "kind": "missing_in_pdm", "fields": {},
+                    "reason": (getattr(record, "reason", "") or getattr(record, "status", "")
+                               if record is not None else "No PDM article with this code"),
                 })
                 continue
-            proposed = {}
-            for name in fields:
-                new_value = getattr(incoming, name, None)
-                old_value = getattr(current, name, None)
-                if new_value in (None, "") or new_value == old_value:
-                    continue
-                proposed[name] = {"mdb": old_value, "pdm": new_value}
-            product_id = str(incoming.product_id or current.product_id or "")
-            if product_id:
-                mdb_range = (getattr(target, "product_range", {}) or {}).get(product_id, "")
-                pdm_range = (getattr(source, "product_range", {}) or {}).get(product_id, "")
-                if pdm_range and pdm_range != mdb_range:
-                    proposed["product_range"] = {"mdb": mdb_range, "pdm": pdm_range}
-            if proposed:
-                changes.append({
-                    "code": code, "kind": "changed", "fields": proposed,
-                    "pdm_article_id": incoming.id,
-                })
+            proposed: dict = {}
+            exact = next((a for a in related if code_key(a.code) == code_key(code)), None)
+            if exact is not None:
+                for name in self._PDM_TO_MDB_FIELDS:
+                    new_value = getattr(exact, name, None)
+                    old_value = getattr(current, name, None)
+                    if new_value in (None, "") or new_value == old_value:
+                        continue
+                    proposed[name] = {"mdb": old_value, "pdm": new_value}
+            pdm_ranges = list(dict.fromkeys(
+                name for name in (range_name(source, pid) for pid in product_ids) if name))
+            mdb_range = str(mdb_ranges.get(str(current.product_id or ""), "") or "").strip()
+            if pdm_ranges and mdb_range not in pdm_ranges:
+                proposed["product_range"] = {"mdb": mdb_range or None,
+                                             "pdm": ", ".join(pdm_ranges)}
+            changes.append({
+                "code": code, "kind": "changed" if proposed else "matched",
+                "fields": proposed,
+                "pdm_article_id": getattr(exact, "id", None) if exact is not None else None,
+                "pdm_product_ids": product_ids,
+            })
+        seen_new: set[str] = set()
+        for incoming in (source.articles or []):
+            code = str(incoming.code or "").strip()
+            if not code or id(incoming) in related_pdm or code_key(code) in seen_new:
+                continue
+            seen_new.add(code_key(code))
+            proposed = {
+                name: {"mdb": None, "pdm": getattr(incoming, name, None)}
+                for name in self._PDM_TO_MDB_FIELDS
+                if getattr(incoming, name, None) not in (None, "")
+            }
+            pdm_range = range_name(source, incoming.product_id)
+            if pdm_range:
+                proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
+            changes.append({
+                "code": code, "kind": "new", "fields": proposed,
+                "pdm_article_id": incoming.id,
+                "pdm_product_ids": [str(incoming.product_id or "")],
+            })
         return changes
 
     def apply_pdm_to_mdb_working_copy(
-        self, accepted_codes, pdm_snapshot: Snapshot | None = None
+        self, accepted, pdm_snapshot: Snapshot | None = None
     ) -> dict:
-        """Apply explicitly accepted PDM article data to the MDB working copy.
+        """Apply explicitly accepted PDM proposals to the MDB working copy.
 
-        PDM is read-only. The imported MDB baseline is immutable, and only
-        article fields with a non-empty PDM value are copied. PDM product-range
-        metadata is attached so the unified Articles table can group records.
+        ``accepted`` is either an iterable of article codes (all proposed
+        fields) or a mapping ``code -> iterable of field names``. PDM is
+        read-only and the imported MDB baseline is never touched. Existing MDB
+        article identities (id, code, product_id) are kept; only accepted
+        fields with a non-empty PDM value are written. New PDM articles are
+        copied in and given an engineering member so the Articles workspace
+        shows them. Nothing is ever deleted.
         """
-        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
-        target = self._mdb_working_snapshot
+        from services.pdm_mdb_relations import code_key
+        source, target = self._pdm_to_mdb_pair(pdm_snapshot)
         if source is None or target is None:
             raise ValueError("Both PDM reference data and an MDB working copy are required.")
-        accepted = {str(code).strip().casefold() for code in accepted_codes}
-        if not accepted:
-            return {"updated": 0, "added": 0, "unchanged": 0}
-        import copy
-        fields = ("name", "description", "status", "source", "notes",
-                  "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
-        target_by_code = {
-            str(article.code or "").strip().casefold(): article
-            for article in (target.articles or []) if str(article.code or "").strip()
-        }
-        updated = added = unchanged = 0
-        for incoming in (source.articles or []):
-            code = str(incoming.code or "").strip()
-            key = code.casefold()
-            if not code or key not in accepted:
+        if target is self._mdb_import_snapshot:
+            raise RuntimeError("Refusing to modify the imported MDB baseline.")
+        if isinstance(accepted, dict):
+            selection = {code_key(code): (None if fields is None else set(fields))
+                         for code, fields in accepted.items()}
+        else:
+            selection = {code_key(code): None for code in (accepted or [])}
+        selection = {key: fields for key, fields in selection.items() if key}
+        result = {"updated": 0, "added": 0, "unchanged": 0}
+        if not selection:
+            return result
+        proposals = {code_key(c["code"]): c for c in self.preview_pdm_to_mdb_changes(source)}
+        target_by_code = {code_key(a.code): a for a in (target.articles or []) if code_key(a.code)}
+        source_by_id = {str(a.id): a for a in (source.articles or []) if a.id}
+        used_ids = {str(a.id) for a in (target.articles or []) if a.id}
+        touched_products: set[str] = set()
+        added_any = False
+        for key, fields in selection.items():
+            proposal = proposals.get(key)
+            if proposal is None or proposal["kind"] not in ("changed", "new"):
+                continue
+            wanted = set(proposal["fields"]) if fields is None else (fields & set(proposal["fields"]))
+            if proposal["kind"] == "new":
+                incoming = source_by_id.get(str(proposal.get("pdm_article_id")))
+                if incoming is None or key in target_by_code:
+                    continue
+                clone = copy.deepcopy(incoming)
+                if not clone.id or str(clone.id) in used_ids:
+                    clone.id = uuid4().hex
+                used_ids.add(str(clone.id))
+                target.articles.append(clone)
+                target_by_code[key] = clone
+                for name in self._PDM_ARTICLE_ID_MAPS:
+                    src = getattr(source, name, None) or {}
+                    dst = getattr(target, name, None)
+                    if isinstance(dst, dict) and str(incoming.id) in src:
+                        dst[str(clone.id)] = copy.deepcopy(src[str(incoming.id)])
+                touched_products.update(p for p in proposal.get("pdm_product_ids", []) if p)
+                result["added"] += 1
+                added_any = True
                 continue
             current = target_by_code.get(key)
             if current is None:
-                clone = copy.deepcopy(incoming)
-                target.articles.append(clone)
-                target_by_code[key] = clone
-                added += 1
                 continue
             changed = False
-            for name in fields:
-                value = getattr(incoming, name, None)
-                if value in (None, ""):
+            for name in wanted - {"product_range"}:
+                value = proposal["fields"][name]["pdm"]
+                if value in (None, "") or getattr(current, name, None) == value:
                     continue
-                if getattr(current, name, None) != value:
-                    setattr(current, name, value)
-                    changed = True
-            if incoming.product_id:
-                current.product_id = incoming.product_id
-            if changed:
-                updated += 1
-            else:
-                unchanged += 1
-        accepted_product_ids = {
-            str(article.product_id) for article in (source.articles or [])
-            if str(article.code or "").strip().casefold() in accepted and article.product_id
-        }
+                setattr(current, name, value)
+                changed = True
+            if "product_range" in wanted:
+                touched_products.update(p for p in proposal.get("pdm_product_ids", []) if p)
+                changed = True
+            result["updated" if changed else "unchanged"] += 1
+        # PDM product metadata is added under PDM product ids only; existing
+        # MDB product entries are never overwritten.
         for name in ("product_range", "product_order_code_format"):
-            src = getattr(source, name, {}) or {}
-            dst = getattr(target, name, {})
-            for key, value in src.items():
-                if str(key) in accepted_product_ids:
-                    dst[key] = copy.deepcopy(value)
-        # Product roots and their article links provide the product context for
-        # newly added records and for range grouping after PDM enrichment.
-        if source.product is not None:
-            if target.product is None:
+            src = getattr(source, name, None) or {}
+            dst = getattr(target, name, None)
+            if not isinstance(dst, dict):
+                continue
+            for pid in touched_products:
+                if pid in src and pid not in dst:
+                    dst[pid] = copy.deepcopy(src[pid])
+        if added_any:
+            if target.product is None and source.product is not None:
                 target.product = copy.deepcopy(source.product)
-            target.product.articles = list(target.articles)
-        return {"updated": updated, "added": added, "unchanged": unchanged}
+            if target.product is not None:
+                target.product.articles = list(target.articles)
+            try:
+                self.engineering_initialization_service.sync(target)
+            except Exception:  # pragma: no cover - engineering is a view aid only
+                import logging
+                logging.getLogger(__name__).exception("Engineering sync after PDM -> MDB apply failed")
+        return result
 
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
         """Store imported MDB state and invalidate PDM data enriched for an older MDB.

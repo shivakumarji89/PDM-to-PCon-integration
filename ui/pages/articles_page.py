@@ -2144,7 +2144,88 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """
         if not rows:
             return []
-        snapshot = self._context.active_snapshot
+        if self._mdb_view_with_pdm():
+            return self._mdb_rows_grouped_by_pdm_ranges(rows)
+        return self._native_product_range_groups(self._context.active_snapshot, rows)
+
+    _NOT_IN_PDM_GROUP = "Not found in PDM"
+
+    def _mdb_view_with_pdm(self) -> bool:
+        is_mdb_view = getattr(self, "is_mdb_view", None)
+        if not callable(is_mdb_view) or not is_mdb_view():
+            return False
+        return self._pdm_relation_snapshot() is not None
+
+    def _pdm_relation_snapshot(self):
+        context = getattr(self._context, "real", self._context)
+        return (getattr(context, "mdb_pdm_snapshot", None)
+                or getattr(context, "pdm_snapshot", None))
+
+    def _pdm_view_range_order(self, pdm_snapshot) -> list[str]:
+        """Product Range names in the order the PDM Articles view shows them."""
+        cache = getattr(self, "_pdm_range_order_cache", None)
+        if cache is not None and cache[0] is pdm_snapshot and cache[1] == len(pdm_snapshot.articles or []):
+            return cache[2]
+        engineering = getattr(pdm_snapshot, "engineering", None)
+        pdm_rows: list[tuple] = []
+        if engineering is not None and getattr(engineering, "families", None):
+            member_service = self._context.engineering_member_service
+            index = member_service.index_articles(pdm_snapshot)
+            for family in engineering.families:
+                for member in family.members:
+                    pdm_rows.append((family, member, member_service.get_article(
+                        pdm_snapshot, member, index=index)))
+        else:
+            pdm_rows = [(None, None, article) for article in (pdm_snapshot.articles or [])]
+        order = [name for name, _ in self._native_product_range_groups(pdm_snapshot, pdm_rows)]
+        self._pdm_range_order_cache = (pdm_snapshot, len(pdm_snapshot.articles or []), order)
+        return order
+
+    def _mdb_rows_grouped_by_pdm_ranges(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
+        """Group MDB working-copy rows exactly as their PDM articles group in the PDM view.
+
+        Relationships come from PDM only: MDB article code -> PDM article(s)
+        (exact code, or the enrichment reconciliation's items) -> PDM product
+        id(s) -> PDM Product Range. A row related to several PDM products in
+        different ranges appears in each range. MDB product_id and MDB range
+        metadata are never consulted.
+        """
+        from services.pdm_mdb_relations import (
+            pdm_articles_by_code, range_name, reconciliation_by_code,
+            resolve_pdm_product_ids,
+        )
+        pdm_snapshot = self._pdm_relation_snapshot()
+        context = getattr(self._context, "real", self._context)
+        pdm_index = pdm_articles_by_code(pdm_snapshot)
+        recon_index = reconciliation_by_code(getattr(context, "mdb_pdm_reconciliation", None))
+        buckets: dict[str, list[tuple]] = {}
+        for record in rows:
+            article = record[2]
+            code = getattr(article, "code", "") if article is not None else ""
+            product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index) if code else []
+            if not product_ids:
+                buckets.setdefault(self._NOT_IN_PDM_GROUP, []).append(record)
+                continue
+            names = list(dict.fromkeys(
+                range_name(pdm_snapshot, pid) or "Unassigned" for pid in product_ids))
+            for name in names:
+                buckets.setdefault(name, []).append(record)
+        order = self._pdm_view_range_order(pdm_snapshot)
+        rank = {name: position for position, name in enumerate(order)}
+        tail = {"Unassigned": len(order) + 1, self._NOT_IN_PDM_GROUP: len(order) + 2}
+
+        def sort_key(item):
+            name = item[0]
+            if name in tail:
+                return (tail[name], "")
+            return (rank.get(name, len(order)), name.casefold())
+
+        return sorted(buckets.items(), key=sort_key)
+
+    def _native_product_range_groups(
+        self, snapshot, rows: list[tuple]
+    ) -> list[tuple[str, list[tuple]]]:
+        """The PDM Articles view rule: article.product_id -> snapshot.product_range."""
         product_ranges = (
             getattr(snapshot, "product_range", None) or {}
             if snapshot is not None else {}

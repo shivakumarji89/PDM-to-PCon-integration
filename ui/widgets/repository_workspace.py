@@ -14,6 +14,8 @@ from pathlib import Path
 
 import shiboken6
 
+from ui.widgets.maintenance_source_tabs import SOURCE_MDB
+
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -677,27 +679,31 @@ class RepositoryWorkspace(QWidget):
         if not changes:
             QMessageBox.information(
                 self, "Review PDM → MDB",
-                "No new or changed article fields were found between PDM and the MDB working copy.")
+                "No PDM articles or MDB working-copy articles are available to compare.")
             return
         from ui.dialogs.mdb_pdm_reconciliation_dialog import PdmToMdbReviewDialog
         dialog = PdmToMdbReviewDialog(changes, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        accepted = dialog.accepted_codes()
+        accepted = dialog.accepted_changes()
         if not accepted:
             return
         result = context.apply_pdm_to_mdb_working_copy(accepted)
+        # Show the refreshed MDB working copy in each page's existing MDB tab.
         window = self.window()
         for page in (getattr(window, "_pages", {}) or {}).values():
-            source_context = getattr(page, "_context", None)
-            if source_context is not None and hasattr(source_context, "source"):
-                source_context.source = "mdb"
+            tabs = getattr(page, "_source_tabs", None)
+            if tabs is None or not shiboken6.isValid(tabs) or tabs.isHidden():
+                continue
+            if tabs.source != SOURCE_MDB:
+                tabs.set_source(SOURCE_MDB)  # emits source_changed -> page refresh
+            else:
                 refresh = getattr(page, "refresh", None)
                 if callable(refresh):
                     refresh()
         self._set_pdm_status(
             f"PDM → MDB applied: {result['updated']} updated, {result['added']} added, "
-            f"{result['unchanged']} already current. Imported MDB baseline unchanged.")
+            f"{result['unchanged']} already current. Imported MDB baseline and PDM unchanged.")
 
     def show_pdm_report(self) -> None:
         recon = self._context.mdb_pdm_reconciliation

@@ -158,60 +158,103 @@ class MdbPdmReconciliationDialog(QDialog):
 
 
 class PdmToMdbReviewDialog(QDialog):
-    """Field-level review of PDM proposals before applying them to the MDB working copy."""
+    """Field-level review of PDM proposals before applying them to the MDB working copy.
+
+    One checkable row per proposed field change and per new PDM article. MDB
+    articles without a PDM relation are listed for information only and can
+    never be applied (nothing is deleted).
+    """
+
+    _KIND_LABELS = {
+        "changed": "Changed", "new": "New in PDM", "missing_in_pdm": "Missing in PDM",
+    }
 
     def __init__(self, changes: list[dict], parent=None) -> None:
         super().__init__(parent)
         self._changes = list(changes or [])
         self.setWindowTitle("Review PDM → MDB Changes")
-        self.resize(1050, 620)
+        self.resize(1150, 640)
         layout = QVBoxLayout(self)
         self.summary = QLabel(self)
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
-        self.table = QTableWidget(0, 4, self)
-        self.table.setHorizontalHeaderLabels(["Apply", "Article", "Change", "PDM values proposed"])
+        self.table = QTableWidget(0, 6, self)
+        self.table.setHorizontalHeaderLabels(
+            ["Apply", "Article", "Status", "Field", "MDB value (current)", "PDM value (proposed)"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.verticalHeader().hide()
         header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        self._codes = []
-        for change in self._changes:
-            code = str(change.get("code") or "")
-            kind = str(change.get("kind") or "changed")
-            fields = change.get("fields") or {}
-            detail = "; ".join(
-                f"{name}: {values.get('mdb')!r} → {values.get('pdm')!r}"
-                for name, values in fields.items()
-            ) or ("New article from PDM" if kind == "new" else "No field-level detail")
+        for col in range(4):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        #: Per table row: (code, field name or None for a whole new article) or None.
+        self._row_keys: list = []
+        counts = {"matched": 0, "changed": 0, "new": 0, "missing_in_pdm": 0}
+
+        def text(value) -> str:
+            return "" if value is None else str(value)
+
+        def add_row(key, code, kind, field_name, mdb_value, pdm_value, checkable):
             row = self.table.rowCount()
             self.table.insertRow(row)
             check = QTableWidgetItem()
-            check.setFlags(check.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
-            check.setCheckState(Qt.CheckState.Checked)
+            if checkable:
+                check.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+                check.setCheckState(Qt.CheckState.Checked)
+            else:
+                check.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(row, 0, check)
-            for col, value in ((1, code), (2, kind.title()), (3, detail)):
+            for col, value in ((1, code), (2, self._KIND_LABELS.get(kind, kind)),
+                               (3, field_name), (4, mdb_value), (5, pdm_value)):
                 self.table.setItem(row, col, QTableWidgetItem(value))
-            self._codes.append(code)
+            self._row_keys.append(key if checkable else None)
+
+        for change in self._changes:
+            code = str(change.get("code") or "")
+            kind = str(change.get("kind") or "changed")
+            counts[kind] = counts.get(kind, 0) + 1
+            fields = change.get("fields") or {}
+            if kind == "changed":
+                for name, values in fields.items():
+                    add_row((code, name), code, kind, name,
+                            text(values.get("mdb")), text(values.get("pdm")), True)
+            elif kind == "new":
+                detail = "; ".join(
+                    f"{name}: {values.get('pdm')}" for name, values in fields.items())
+                add_row((code, None), code, kind, "(whole article)", "", detail, True)
+            elif kind == "missing_in_pdm":
+                add_row(None, code, kind, "", "kept unchanged",
+                        text(change.get("reason")) or "No PDM relation", False)
         self.summary.setText(
-            f"{len(self._changes)} article(s) have PDM data to review. "
-            "Only checked rows will be applied to the MDB working copy; the imported MDB baseline is unchanged."
+            f"Matching: {counts['matched']:,}   Changed: {counts['changed']:,}   "
+            f"New in PDM: {counts['new']:,}   MDB articles missing in PDM: "
+            f"{counts['missing_in_pdm']:,}.\n"
+            "Only checked rows are applied to the MDB working copy. The imported MDB "
+            "baseline and PDM are never modified, and no MDB article is deleted."
         )
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel, self)
         buttons.button(QDialogButtonBox.StandardButton.Apply).setText("Apply Selected to MDB")
-        buttons.accepted.connect(self.accept)
+        buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(self.table)
         layout.addWidget(buttons)
 
+    def accepted_changes(self) -> dict[str, set[str] | None]:
+        """``code -> accepted field names`` (``None`` = whole new article)."""
+        accepted: dict[str, set[str] | None] = {}
+        for row, key in enumerate(self._row_keys):
+            item = self.table.item(row, 0)
+            if key is None or item is None or item.checkState() != Qt.CheckState.Checked:
+                continue
+            code, field_name = key
+            if field_name is None:
+                accepted[code] = None
+            else:
+                accepted.setdefault(code, set()).add(field_name)
+        return accepted
+
     def accepted_codes(self) -> list[str]:
-        return [
-            self._codes[row] for row in range(self.table.rowCount())
-            if self.table.item(row, 0) is not None
-            and self.table.item(row, 0).checkState() == Qt.CheckState.Checked
-        ]
+        return list(self.accepted_changes())
