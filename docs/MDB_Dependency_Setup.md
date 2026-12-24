@@ -52,8 +52,8 @@ binary is not included in this repository.
 
 ## Build output
 
-The Phase 4 build script copies `setup_mdb_dependency.ps1` and this document
-into `dist` beside `MK_Workbench_Phase4.exe`. If an IT-approved installer is
+The Phase 7 build script copies `setup_mdb_dependency.ps1` and this document
+into `dist` beside `MK_Workbench_Phase7.exe`. If an IT-approved installer is
 present at `installers/AccessDatabaseEngine.exe` before building, it is also
 copied into `dist` as `AccessDatabaseEngine.exe`. The binary installer is
 intentionally not stored in Git.
