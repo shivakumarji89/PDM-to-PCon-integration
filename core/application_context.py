@@ -336,6 +336,12 @@ class ApplicationContext:
                 if new_value in (None, "") or new_value == old_value:
                     continue
                 proposed[name] = {"mdb": old_value, "pdm": new_value}
+            product_id = str(incoming.product_id or current.product_id or "")
+            if product_id:
+                mdb_range = (getattr(target, "product_range", {}) or {}).get(product_id, "")
+                pdm_range = (getattr(source, "product_range", {}) or {}).get(product_id, "")
+                if pdm_range and pdm_range != mdb_range:
+                    proposed["product_range"] = {"mdb": mdb_range, "pdm": pdm_range}
             if proposed:
                 changes.append({
                     "code": code, "kind": "changed", "fields": proposed,
