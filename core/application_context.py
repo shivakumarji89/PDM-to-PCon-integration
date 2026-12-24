@@ -311,7 +311,7 @@ class ApplicationContext:
         target = self._mdb_working_snapshot
         if source is None or target is None:
             return []
-        fields = ("name", "description", "status", "source", "notes",
+        fields = ("product_id", "name", "description", "status", "source", "notes",
                   "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
         target_by_code = {
             str(article.code or "").strip().casefold(): article
@@ -393,19 +393,22 @@ class ApplicationContext:
                 updated += 1
             else:
                 unchanged += 1
-        for name in ("product_range", "product_order_code_format",
-                     "attribute_range", "value_range"):
+        accepted_product_ids = {
+            str(article.product_id) for article in (source.articles or [])
+            if str(article.code or "").strip().casefold() in accepted and article.product_id
+        }
+        for name in ("product_range", "product_order_code_format"):
             src = getattr(source, name, {}) or {}
             dst = getattr(target, name, {})
             for key, value in src.items():
-                dst[key] = copy.deepcopy(value)
+                if str(key) in accepted_product_ids:
+                    dst[key] = copy.deepcopy(value)
         # Product roots and their article links provide the product context for
         # newly added records and for range grouping after PDM enrichment.
         if source.product is not None:
             if target.product is None:
                 target.product = copy.deepcopy(source.product)
-            else:
-                target.product.articles = list(target.articles)
+            target.product.articles = list(target.articles)
         return {"updated": updated, "added": added, "unchanged": unchanged}
 
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
