@@ -154,7 +154,7 @@ class _ArticleTextDelegate(QStyledItemDelegate):
 @read_only_in_mdb(
     "_apply_set", "_auto_reduce_all_sets", "_on_copy_long_to_short",
     "_on_filter_components", "_on_rebuild_from_class_creation",
-    "_on_apply_base_length", "_on_item_changed", "_on_base_length_cell_changed",
+    "_on_apply_base_length", "_on_base_length_cell_changed",
     "_on_clear_length", "_on_clear_long", "_on_clear_short",
 )
 class ArticlesPage(MaintenanceSourceMixin, BasePage):
@@ -1197,7 +1197,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             getattr(self, name, None)
             for name in (
                 "_components_btn", "_base_len_spin",
-                "_table",
             )
         ]
 
