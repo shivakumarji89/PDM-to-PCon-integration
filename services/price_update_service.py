@@ -145,7 +145,7 @@ def _replace_staged_file(stage: Path, destination: Path) -> None:
                         "Close pCon.planner, Access, Explorer preview panes, and any "
                         "other process using this database; also verify that the "
                         "repository folder grants Modify/Delete permission. "
-                        "The staged update was retained for cleanup and the live MDB "
+                        "The staged update was not published and the live MDB "
                         "was not overwritten.",
                         str(destination),
                     ) from error
