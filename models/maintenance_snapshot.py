@@ -50,11 +50,13 @@ class MaintenanceSnapshot:
     """Maintenance workflow state; it does not own or copy source snapshots.
 
     * ``pdm_snapshot`` references the shared PDM source.
-    * ``mdb_import_snapshot`` references the existing MDB comparison state.
+    * ``mdb_import_snapshot`` references the immutable imported MDB baseline.
+    * ``mdb_working_snapshot`` references the editable Product Studio copy.
     """
 
     pdm_snapshot: Snapshot | None = None
     mdb_import_snapshot: Snapshot | None = None
+    mdb_working_snapshot: Snapshot | None = None
     alignment: MaintenanceAlignment = field(default_factory=MaintenanceAlignment)
 
     def clear_alignment(self) -> None:
