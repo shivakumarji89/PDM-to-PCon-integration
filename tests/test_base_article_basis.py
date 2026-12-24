@@ -429,6 +429,62 @@ def test_product_studio_mdb_rows_are_grouped_from_pdm_article_ranges():
         ("PDM Range B", 1),
     ]
 
+
+def test_product_studio_grouping_uses_reconciliation_mdb_code_to_pdm_product_bridge():
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from core.modules import WorkbenchModule
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, pdm = _page_ctx()
+    pdm.product_range = {
+        "pdm-product-a": "PDM Range A",
+        "pdm-product-b": "PDM Range B",
+    }
+    # PDM snapshot contains fetched item/article records, not necessarily the
+    # MDB base article codes shown in the unified table.
+    pdm.articles = []
+    ctx.register_pdm_snapshot(pdm)
+
+    mdb = deepcopy(pdm)
+    mdb.articles = [
+        Article(id="mdb-1", code="NOATE1", name="MDB row 1"),
+        Article(id="mdb-2", code="NOATE2", name="MDB row 2"),
+        Article(id="mdb-3", code="NOATE3", name="MDB row 3"),
+    ]
+    mdb.product_range = {}
+    ctx.register_mdb_import_snapshot(mdb)
+    ctx.prepare_mdb_working_snapshot()
+
+    reconciliation = SimpleNamespace(
+        articles={
+            "NOATE1": SimpleNamespace(
+                selected_product_id="pdm-product-a",
+                product_ids=["pdm-product-a"],
+            ),
+            "NOATE2": SimpleNamespace(
+                selected_product_id="pdm-product-a",
+                product_ids=["pdm-product-a"],
+            ),
+            "NOATE3": SimpleNamespace(
+                selected_product_id="pdm-product-b",
+                product_ids=["pdm-product-b"],
+            ),
+        }
+    )
+    ctx.register_mdb_pdm_reconciliation(reconciliation, pdm)
+
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.PRODUCT_STUDIO
+    page._context.source = "mdb"
+    page.refresh()
+
+    groups = page._article_product_range_groups(page._rows)
+    assert [(name, [row[2].code for row in rows]) for name, rows in groups] == [
+        ("PDM Range A", ["NOATE1", "NOATE2"]),
+        ("PDM Range B", ["NOATE3"]),
+    ]
+
 def test_articles_page_keeps_single_product_range_flat_like_pdm():
     from PySide6.QtCore import Qt
     from core.modules import WorkbenchModule
