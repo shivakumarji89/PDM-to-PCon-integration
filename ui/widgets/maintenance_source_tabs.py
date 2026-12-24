@@ -8,7 +8,7 @@ should read:
 
     no tabs (Development, other modules) -> context.active_snapshot (unchanged)
     PDM tab                               -> context.pdm_snapshot
-    MDB tab                               -> context.mdb_import_snapshot
+    MDB tab                               -> context.mdb_working_snapshot
 
 The MDB tab is strictly read-only: ``snapshot_manager.mark_modified`` is a
 no-op for it, mutating page actions are disabled, and mutating handlers are
@@ -75,7 +75,7 @@ class SourceContext:
         if source == SOURCE_PDM:
             return self._real.pdm_snapshot
         if source == SOURCE_MDB:
-            return self._real.mdb_import_snapshot
+            return self._real.mdb_working_snapshot
         return self._real.active_snapshot
 
     @property
@@ -869,7 +869,7 @@ class MaintenanceSourceMixin:
             if self._context.active_snapshot is None:
                 text = MDB_NOT_LOADED_TEXT
             else:
-                text = "Source: MDB repository snapshot (read-only)"
+                text = "Source: MDB working snapshot (import baseline preserved)"
         elif source == SOURCE_PDM:
             text = "Source: PDM snapshot"
         else:
@@ -911,7 +911,7 @@ class MaintenanceSourceMixin:
         """Sync source/lock state. Return True when the refresh can be skipped.
 
         PDM and non-Maintenance refreshes always run (behaviour unchanged). The
-        MDB view is immutable, so it is rendered once per MDB snapshot.
+        MDB working view is rendered once per working snapshot.
         """
         self._sync_source()
         self._ensure_pdm_scope()
