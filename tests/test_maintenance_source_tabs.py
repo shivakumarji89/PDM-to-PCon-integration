@@ -425,3 +425,54 @@ def test_pdm_workflow_still_computes_from_pdm_snapshot(monkeypatch):
     page._on_compute()
     assert dialogs == [] and "task" in captured and not page.is_mdb_view()
     assert page._pricing_snapshot is ctx.pdm_snapshot
+
+
+
+def test_mdb_class_creation_edits_visual_property_vocabulary_only():
+    ctx = _context()
+    page = _page(ClassCreationPage, ctx)
+    _select(page, "mdb")
+    before_import = copy.deepcopy(ctx.mdb_import_snapshot)
+    tree = page._misc_tree
+
+    # The Visual/Misc tree is editable in MDB mode, but its class-value rows
+    # and PDM-derived Attribute/Option controls remain locked.
+    assert tree.isEnabled()
+    assert tree not in page._lockable_widgets()
+    assert not page._attr_tree.isEnabled() or page._attr_tree in page._lockable_widgets()
+    assert not page._opt_tree.isEnabled() or page._opt_tree in page._lockable_widgets()
+
+    add_item = tree.topLevelItem(tree.topLevelItemCount() - 1)
+    add_item.setText(0, "MDB Visual Property")
+
+    created = next(
+        p for p in ctx.mdb_working_snapshot.engineering.properties
+        if p.name == "MDB Visual Property"
+    )
+    assert created is not None
+    assert not any(
+        p.name == "MDB Visual Property"
+        for p in ctx.mdb_import_snapshot.engineering.properties
+    )
+    assert page._context.snapshot_manager.is_modified()
+
+    renamed_item = next(
+        tree.topLevelItem(i)
+        for i in range(tree.topLevelItemCount())
+        if tree.topLevelItem(i).text(0) == "MDB Visual Property"
+    )
+    renamed_item.setText(0, "MDB Visual Renamed")
+    assert created.name == "MDB Visual Renamed"
+
+    current_item = next(
+        tree.topLevelItem(i)
+        for i in range(tree.topLevelItemCount())
+        if tree.topLevelItem(i).text(0) == "MDB Visual Renamed"
+    )
+    assert page._delete_definition(current_item)
+    assert all(
+        p.name != "MDB Visual Renamed"
+        for p in ctx.mdb_working_snapshot.engineering.properties
+    )
+    assert ctx.mdb_import_snapshot == before_import
+    assert ctx.pdm_snapshot == _snapshot("PDM")
