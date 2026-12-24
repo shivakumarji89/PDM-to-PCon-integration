@@ -207,6 +207,32 @@ class MaintenanceParityService:
             return rows
 
         mdb_rows = selected_records(mdb_snapshot, mdb_price_list)
+
+        # Pricing records are calculated against full PDM item codes, while
+        # released MDB price rows are stored against aligned base article codes.
+        # Normalize only the computed side through Maintenance alignment before
+        # building business identities; otherwise valid lines appear New/Missing.
+        alignment = getattr(maintenance_snapshot, "alignment", None)
+        code_to_base = {
+            _norm(row.pdm_article_code): row.base_code
+            for row in (getattr(alignment, "relations", None) or [])
+            if str(getattr(row, "pdm_article_code", "") or "").strip()
+            and str(getattr(row, "base_code", "") or "").strip()
+        }
+        if code_to_base:
+            pdm_snapshot = replace(
+                pdm_snapshot,
+                price_records=[
+                    replace(
+                        record,
+                        article_code=code_to_base.get(
+                            _norm(str(record.article_code or "")),
+                            record.article_code,
+                        ),
+                    )
+                    for record in pdm_snapshot.price_records
+                ],
+            )
         pdm_rows = selected_records(pdm_snapshot, pdm_price_list, computed=True)
         result = []
         for key in sorted(mdb_rows.keys() | pdm_rows.keys()):
