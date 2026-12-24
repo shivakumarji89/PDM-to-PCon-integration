@@ -317,6 +317,20 @@ class ApplicationContext:
             str(article.code or "").strip().casefold(): article
             for article in (target.articles or []) if str(article.code or "").strip()
         }
+        def property_signature(article):
+            return sorted(
+                (
+                    str(getattr(prop, "code", "") or ""),
+                    str(getattr(prop, "name", "") or ""),
+                    tuple(sorted(
+                        (str(getattr(value, "value", "") or ""),
+                         str(getattr(value, "code", "") or ""))
+                        for value in (getattr(prop, "values", []) or [])
+                    )),
+                )
+                for prop in (getattr(article, "properties", []) or [])
+            )
+
         changes: list[dict] = []
         for incoming in (source.articles or []):
             code = str(incoming.code or "").strip()
@@ -333,6 +347,9 @@ class ApplicationContext:
                 pdm_range = (getattr(source, "product_range", {}) or {}).get(product_id, "")
                 if pdm_range:
                     proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
+                incoming_properties = property_signature(incoming)
+                if incoming_properties:
+                    proposed["properties"] = {"mdb": [], "pdm": incoming_properties}
                 changes.append({
                     "code": code, "kind": "new", "fields": proposed,
                     "pdm_article_id": incoming.id,
@@ -346,6 +363,12 @@ class ApplicationContext:
                     continue
                 proposed[name] = {"mdb": old_value, "pdm": new_value}
             product_id = str(incoming.product_id or current.product_id or "")
+            incoming_properties = property_signature(incoming)
+            current_properties = property_signature(current)
+            if incoming_properties and incoming_properties != current_properties:
+                proposed["properties"] = {
+                    "mdb": current_properties, "pdm": incoming_properties
+                }
             if product_id:
                 mdb_range = (getattr(target, "product_range", {}) or {}).get(product_id, "")
                 pdm_range = (getattr(source, "product_range", {}) or {}).get(product_id, "")
