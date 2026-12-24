@@ -2047,39 +2047,44 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         identities = self._identities() if self._group_by_base else None
         full_groups = self._article_product_range_groups(self._rows)
         full_counts = {name: len(items) for name, items in full_groups}
+        # Match PDM's Articles grouping convention: a single Product Range
+        # stays flat; range headers are introduced only when the loaded scope
+        # spans multiple ranges.
+        show_range_headers = len(range_groups) > 1
         for group_name, group_rows in range_groups:
-            header_row = self._table.rowCount()
-            self._table.insertRow(header_row)
-            if self._group_by_base:
-                visible_count = len({
-                    self._canonical_base(identities, member, article)[0]
-                    or self._split_base(
-                        article.code if article is not None else "",
-                        self._applied_length(member) or self._default_base_len(),
-                    )[0]
-                    for _family, member, article in group_rows
-                })
-            else:
-                visible_count = len(group_rows)
-            full_count = full_counts.get(group_name, 0)
-            range_article_ids = {
-                str(article.id) for _family, _member, article in group_rows
-                if article is not None and getattr(article, "id", None) is not None
-            }
-            # Product Range selection shares the leading Source Article cell;
-            # no separate checkbox column is reserved.
-            range_checkbox = QTableWidgetItem(
-                f"{group_name}  {visible_count:,} ({full_count:,})"
-            )
-            font = range_checkbox.font()
-            font.setBold(True)
-            range_checkbox.setFont(font)
-            range_checkbox.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
-            self._set_export_checkbox_item(range_checkbox, range_article_ids, group_header=True)
-            self._table.setItem(header_row, _COL_SOURCE, range_checkbox)
-            self._table.setSpan(
-                header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
-            )
+            if show_range_headers:
+                header_row = self._table.rowCount()
+                self._table.insertRow(header_row)
+                if self._group_by_base:
+                    visible_count = len({
+                        self._canonical_base(identities, member, article)[0]
+                        or self._split_base(
+                            article.code if article is not None else "",
+                            self._applied_length(member) or self._default_base_len(),
+                        )[0]
+                        for _family, member, article in group_rows
+                    })
+                else:
+                    visible_count = len(group_rows)
+                full_count = full_counts.get(group_name, 0)
+                range_article_ids = {
+                    str(article.id) for _family, _member, article in group_rows
+                    if article is not None and getattr(article, "id", None) is not None
+                }
+                range_checkbox = QTableWidgetItem(
+                    f"{group_name}  {visible_count:,} ({full_count:,})"
+                )
+                font = range_checkbox.font()
+                font.setBold(True)
+                range_checkbox.setFont(font)
+                range_checkbox.setData(Qt.ItemDataRole.UserRole, "__product_range_header__")
+                self._set_export_checkbox_item(
+                    range_checkbox, range_article_ids, group_header=True
+                )
+                self._table.setItem(header_row, _COL_SOURCE, range_checkbox)
+                self._table.setSpan(
+                    header_row, _COL_SOURCE, 1, self._table.columnCount() - _COL_SOURCE
+                )
             if self._group_by_base:
                 self._populate_grouped(group_rows)
             else:
