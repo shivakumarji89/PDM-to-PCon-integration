@@ -253,7 +253,7 @@ def test_mdb_relation_edits_only_the_working_snapshot(monkeypatch):
     working = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_EDITED")
     imported = next(r for r in ctx.mdb_import_snapshot.relation_objects if r.name == "PA_IMPORTED")
     assert working.body == "edited = 1"
-    assert imported.body == "x"
+    assert imported.body == "x = 1"
     assert imported.name == "PA_IMPORTED"
     assert page._context.snapshot_manager.is_modified()
 
