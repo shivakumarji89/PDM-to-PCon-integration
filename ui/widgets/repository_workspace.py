@@ -162,9 +162,9 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.setEnabled(False)
         self._clear_repository_btn.clicked.connect(self.clear_repository)
         buttons.addWidget(self._clear_repository_btn)
-        self._refresh_pdm_btn = QPushButton("Refresh PDM", repository_section)
+        self._refresh_pdm_btn = QPushButton("Fetch PDM", repository_section)
         self._refresh_pdm_btn.setToolTip(
-            "Retrieve (or retry retrieving) the PDM records for the loaded MDB's articles")
+            "Optionally retrieve PDM records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(False)
         self._refresh_pdm_btn.clicked.connect(lambda: self.refresh_pdm(force=True))
         buttons.addWidget(self._refresh_pdm_btn)
@@ -493,8 +493,11 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.setEnabled(True)
         self._refresh_pdm_btn.setEnabled(True)
         self.repository_loaded.emit(snapshot)
-        # The MDB import is complete and usable; PDM enrichment is a separate, failure-isolated step.
-        if self._auto_populate_pdm():
+        # Product Studio is MDB-first: let the user decide whether to enrich it
+        # from PDM. Other modules retain their established automatic behaviour.
+        if self._active_module() == WorkbenchModule.PRODUCT_STUDIO:
+            self._offer_pdm_enrichment(snapshot)
+        elif self._auto_populate_pdm():
             QTimer.singleShot(0, lambda: shiboken6.isValid(self) and self.refresh_pdm(
                 force=False, mdb_snapshot=snapshot))
 
@@ -510,13 +513,26 @@ class RepositoryWorkspace(QWidget):
         return getattr(self.window(), "_active_module", None)
 
     def _auto_populate_pdm(self) -> bool:
-        """Populate PDM for every module that opens an MDB workspace.
+        """Keep legacy automatic enrichment outside the MDB-first Product Studio."""
+        return self._active_module() != WorkbenchModule.PRODUCT_STUDIO
 
-        The PDM and MDB source tabs must describe the same currently opened
-        workspace. Module-specific scope preparation remains in ``refresh_pdm``;
-        the retrieval/publishing lifecycle itself is shared.
-        """
-        return True
+    def _offer_pdm_enrichment(self, mdb_snapshot) -> None:
+        """Ask before retrieving PDM for a newly loaded Product Studio MDB."""
+        name = (self._context.maintenance_repository_info or {}).get("name", "")
+        subject = name or Path(self._repository_path_value).name or "the loaded MDB"
+        self._set_pdm_status(
+            f"{subject} loaded. You can continue MDB-only or fetch matching PDM data.")
+        prompt = QMessageBox(QMessageBox.Icon.Question, "MDB Loaded", 
+            f"{subject} is ready to use. Would you like to fetch corresponding PDM data?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        prompt.setButtonText(QMessageBox.StandardButton.Yes, "Fetch PDM")
+        prompt.setButtonText(QMessageBox.StandardButton.No, "Continue MDB-only")
+        prompt.setDefaultButton(QMessageBox.StandardButton.No)
+        if prompt.exec() == QMessageBox.StandardButton.Yes:
+            self.refresh_pdm(force=True, mdb_snapshot=mdb_snapshot)
+        else:
+            self._set_pdm_status(
+                f"{subject} loaded. Working in MDB-only mode; PDM can be fetched later.")
 
     def _set_pdm_status(self, text: str) -> None:
         self._repository_status.setText(text)
@@ -606,6 +622,9 @@ class RepositoryWorkspace(QWidget):
         recon = outcome.reconciliation
         reporter.log("success" if recon.complete else "warning", recon.status_line())
         self._set_pdm_status(recon.status_line())
+        self._refresh_pdm_btn.setText("Refresh PDM")
+        self._refresh_pdm_btn.setToolTip(
+            "Refresh the PDM reference records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(True)
         self._pdm_report_btn.setEnabled(bool(recon.articles))
         self.pdm_retrieval_finished.emit(recon)
