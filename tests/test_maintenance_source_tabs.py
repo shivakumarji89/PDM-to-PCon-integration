@@ -73,7 +73,7 @@ def test_tab_resolves_to_matching_snapshot(cls):
     page = _page(cls, ctx)
     assert page.source_snapshot() is ctx.pdm_snapshot
     _select(page, "mdb")
-    assert page.source_snapshot() is ctx.mdb_import_snapshot
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
     _select(page, "pdm")
     assert page.source_snapshot() is ctx.pdm_snapshot
 
@@ -297,7 +297,7 @@ def test_mdb_only_workspace_defaults_to_loaded_mdb(cls):
     assert ctx.pdm_snapshot is None
     page = _page(cls, ctx)
     assert page.current_source() == "mdb"
-    assert page.source_snapshot() is ctx.mdb_import_snapshot
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
 
 
 def test_mdb_only_workspace_computes_from_default_mdb_tab(monkeypatch):
