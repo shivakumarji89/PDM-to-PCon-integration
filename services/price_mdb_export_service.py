@@ -996,11 +996,6 @@ class PriceMdbExportService(BaseService):
                     if str(link.get("com_PriceListID")) == str(source_id)
                 ]
 
-                def _is_default_region(value: Any) -> bool:
-                    if isinstance(value, str):
-                        return value.strip().casefold() in {"1", "true", "yes", "y"}
-                    return bool(value)
-
                 # A newly created list is the active/default list for each
                 # region it inherits. Clear any existing default for that region
                 # (including defaults on lists of another currency) before adding
