@@ -835,6 +835,17 @@ class MaintenanceSourceMixin:
         tabs = self._source_tabs
         if self.is_maintenance_module():
             tabs.setVisible(True)
+            # Product Studio is MDB-first. When a repository is loaded without
+            # a PDM reference, select the only available source instead of
+            # leaving every workflow page pointed at an empty PDM snapshot.
+            if (
+                self._context.real.pdm_snapshot is None
+                and self._context.real.mdb_import_snapshot is not None
+                and tabs.source != SOURCE_MDB
+            ):
+                tabs.blockSignals(True)
+                tabs.set_source(SOURCE_MDB)
+                tabs.blockSignals(False)
             self._context.source = tabs.source
         else:
             tabs.setVisible(False)
