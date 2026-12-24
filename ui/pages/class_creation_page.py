@@ -1676,9 +1676,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     # -- data --------------------------------------------------------------
     def _lockable_widgets(self) -> list:
         views = self._page_item_views()
+        # The Visual/Misc tree edits only the engineering property vocabulary
+        # in MDB mode. Its value rows remain guarded in _on_item_changed.
+        misc_tree = getattr(self, "_misc_tree", None)
         return [
             getattr(self, "_group_mode_combo", None),
-            *views,
+            *(view for view in views if view is not misc_tree),
         ]
 
     def _lock_embedded_editors(self) -> None:
@@ -4688,11 +4691,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     )
                     child.setData(_COL_NAME, Qt.ItemDataRole.UserRole + 1, {_COL_NAME})
                     child.setData(_COL_CODE, Qt.ItemDataRole.UserRole + 1, {_COL_CODE})
-                    child.setFlags(
-                        Qt.ItemFlag.ItemIsEnabled
-                        | Qt.ItemFlag.ItemIsSelectable
-                        | Qt.ItemFlag.ItemIsEditable
+                    child_flags = (
+                        Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                     )
+                    if not self.is_mdb_view():
+                        child_flags |= Qt.ItemFlag.ItemIsEditable
+                    child.setFlags(child_flags)
                 if cls_prop and cls_prop.values:
                     item.setExpanded(True)
         # Trailing "type to add" row (no buttons).
@@ -4717,6 +4721,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if not data:
             return
         kind, obj = data
+
+        # In the MDB working copy, Class Creation exposes only the independent
+        # Visual/Misc property vocabulary. Attribute/option selection and class
+        # value editing still depend on PDM-derived data and remain read-only.
+        if self.is_mdb_view() and not (
+            (kind == _KIND_DEFINITION and column == _COL_NAME)
+            or (kind == _KIND_ADD and column == _COL_NAME)
+        ):
+            return
 
         if kind == _KIND_GROUP and column == _COL_NAME:
             self._rename_group_inline(obj, item.text(_COL_NAME))
@@ -4807,10 +4820,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if kind == _KIND_DEFINITION:
             if column == _COL_NAME:
                 new_name = item.text(_COL_NAME).strip()
-                if new_name:
-                    self._context.engineering_property_service.rename_property(
-                        self._context.active_snapshot, obj.id, new_name
-                    )
+                if new_name and self._context.engineering_property_service.rename_property(
+                    self._context.active_snapshot, obj.id, new_name
+                ):
+                    self._context.snapshot_manager.mark_modified()
                 self.refresh()
             elif column == _COL_TEXTBLOCK:
                 cls = self._visual_class()
@@ -4825,9 +4838,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if kind == _KIND_ADD and column == _COL_NAME:
             name = item.text(_COL_NAME).strip()
             if name and name != _ADD_HINT:
-                self._context.engineering_property_service.create_property(
+                created = self._context.engineering_property_service.create_property(
                     self._context.active_snapshot, name
                 )
+                if created is not None:
+                    self._context.snapshot_manager.mark_modified()
             self.refresh()
             return
 
@@ -4835,9 +4850,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         """Remove the engineered property (or a value row) under ``item``."""
         data = item.data(_COL_NAME, Qt.ItemDataRole.UserRole)
         if data and data[0] == _KIND_DEFINITION:
-            self._context.engineering_property_service.delete_property(
+            if self._context.engineering_property_service.delete_property(
                 self._context.active_snapshot, data[1].id
-            )
+            ):
+                self._context.snapshot_manager.mark_modified()
             self.refresh()
             return True
         if data and data[0] == _KIND_CLASS_VALUE:
