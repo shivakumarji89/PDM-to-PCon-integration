@@ -98,6 +98,9 @@ class ApplicationContext:
         self.snapshot_manager: SnapshotManager = SnapshotManager()
         self._pdm_snapshot: Snapshot | None = None
         self._mdb_import_snapshot: Snapshot | None = None
+        # Mutable Product Studio working copy; the imported repository snapshot
+        # remains the immutable baseline used for reconciliation and provenance.
+        self._mdb_working_snapshot: Snapshot | None = None
         self._mdb_export_snapshot: Snapshot | None = None
         self._qa_snapshot: Snapshot | None = None
         #: Reconciliation of the last MDB -> PDM retrieval, and the PDM snapshot it published.
@@ -258,6 +261,24 @@ class ApplicationContext:
         return self._mdb_import_snapshot
 
     @property
+    def mdb_working_snapshot(self) -> Snapshot | None:
+        """Mutable Product Studio copy, kept separate from the imported MDB baseline."""
+        return self._mdb_working_snapshot
+
+    def prepare_mdb_working_snapshot(self, source: Snapshot | None = None) -> Snapshot:
+        """Create an independent working copy from the imported MDB baseline."""
+        source = source or self._mdb_import_snapshot
+        if source is None:
+            raise ValueError("An MDB Import Snapshot is required to prepare the working snapshot")
+        snapshot = copy.deepcopy(source)
+        snapshot.id = uuid4().hex
+        # Keep the MDB source marker so existing MDB-aware services continue
+        # to recognize the working copy; identity, not the marker, separates roles.
+        snapshot.metadata.source = "MDB"
+        self._mdb_working_snapshot = snapshot
+        return snapshot
+
+    @property
     def mdb_export_snapshot(self) -> Snapshot | None:
         return self._mdb_export_snapshot
 
@@ -292,6 +313,9 @@ class ApplicationContext:
         if snapshot is not self._mdb_import_snapshot:
             self._mdb_pdm_reconciliation = None  # describes the previous MDB
             self._mdb_pdm_snapshot = None
+            self._mdb_working_snapshot = (
+                self.prepare_mdb_working_snapshot(snapshot) if snapshot is not None else None
+            )
         self._mdb_import_snapshot = snapshot
         if self._snapshot_source == "mdb_import":
             if snapshot is None:
@@ -376,6 +400,7 @@ class ApplicationContext:
             self._mdb_export_snapshot = None
         else:
             self._mdb_import_snapshot = None
+            self._mdb_working_snapshot = None
         self.snapshot_manager.clear_snapshot()
 
     def set_product_registry(self, products) -> None:
