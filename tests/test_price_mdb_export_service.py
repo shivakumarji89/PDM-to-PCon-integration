@@ -344,6 +344,13 @@ class PriceMdbExportRealWorldRegressionTests(unittest.TestCase):
         self.assertEqual(result["inserted_prices"], 0)
         self.assertEqual({op["where"]["com_PriceID"]: op["set"]["com_PriceValue"] for op in mdb.ops},
                          {1: 12.5, 2: 11.0})  # EUR -> EUR row, zero GBP row corrected, row 3 untouched
+        compared = {row["currency"]: row for row in result["text_rows"]}
+        self.assertEqual(compared["EUR"]["list_id"], 21)
+        self.assertEqual(compared["EUR"]["mdb_prices"], [10.0])
+        self.assertEqual(compared["EUR"]["computed_price"], 12.5)
+        self.assertEqual(compared["GBP"]["list_id"], 22)
+        self.assertEqual(compared["GBP"]["mdb_prices"], [0.0])
+        self.assertEqual(compared["GBP"]["computed_price"], 11.0)
         self.assertTrue(all(set(op["set"]) == {"com_PriceValue"} for op in mdb.ops))
 
     def test_global_price_matches_x_level_row_and_new_global_is_x_level(self):
