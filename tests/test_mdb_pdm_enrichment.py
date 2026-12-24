@@ -921,6 +921,8 @@ def test_pdm_to_mdb_review_carries_accepted_article_property_graph(monkeypatch):
     pdm.option_values = list(option.values)
     pdm.product = Product(id="10", code="P10", options=[option])
 
+    changes = ctx.preview_pdm_to_mdb_changes(pdm)
+    assert changes[0]["fields"]["properties"]["pdm"][0][:2] == ("WIDTH", "Width")
     result = ctx.apply_pdm_to_mdb_working_copy(["VALID1"], pdm)
 
     target = ctx.mdb_working_snapshot
