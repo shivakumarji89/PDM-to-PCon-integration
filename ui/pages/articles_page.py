@@ -2187,6 +2187,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if names:
                 range_by_mdb_code[str(mdb_code).strip().casefold()] = names
 
+        # PDM and non-Product-Studio pages display native PDM article records.
+        # Keep their original article.product_id -> Product Range mapping.
+        # MDB-backed Product Studio rows must use the reconciliation bridge.
+        if not self.is_mdb_view() and not range_by_mdb_code:
+            for pdm_article in (getattr(pdm_snapshot, "articles", None) or []):
+                code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
+                product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
+                range_name = normalized_ranges.get(product_id, "")
+                if code and range_name:
+                    range_by_mdb_code[code] = [range_name]
+
         buckets: dict[str, list[tuple]] = {}
         unassigned: list[tuple] = []
         for record in rows:
