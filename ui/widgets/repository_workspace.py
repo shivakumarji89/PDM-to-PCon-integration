@@ -181,6 +181,7 @@ class RepositoryWorkspace(QWidget):
         self._pdm_to_mdb_btn.setEnabled(False)
         self._pdm_to_mdb_btn.clicked.connect(self.show_pdm_to_mdb_review)
         buttons.addWidget(self._pdm_to_mdb_btn)
+        self.sync_pdm_to_mdb_action()
 
         # These are compact action buttons, not equal-width toolbar segments.
         # The shared stylesheet can give QPushButton a broad minimum width;
@@ -501,6 +502,7 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.setEnabled(True)
         self._refresh_pdm_btn.setEnabled(True)
         self.repository_loaded.emit(snapshot)
+        self.sync_pdm_to_mdb_action()
         # Product Studio is MDB-first: let the user decide whether to enrich it
         # from PDM. Other modules retain their established automatic behaviour.
         if self._active_module() == WorkbenchModule.PRODUCT_STUDIO:
@@ -635,8 +637,7 @@ class RepositoryWorkspace(QWidget):
             "Refresh the PDM reference records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(True)
         self._pdm_report_btn.setEnabled(bool(recon.articles))
-        self._pdm_to_mdb_btn.setVisible(self._active_module() == WorkbenchModule.PRODUCT_STUDIO)
-        self._pdm_to_mdb_btn.setEnabled(bool(outcome.snapshot and self._context.mdb_working_snapshot))
+        self.sync_pdm_to_mdb_action()
         self.pdm_retrieval_finished.emit(recon)
         if published:
             self.pdm_populated.emit(outcome.snapshot)
@@ -654,6 +655,19 @@ class RepositoryWorkspace(QWidget):
         self._pdm_to_mdb_btn.setEnabled(False)
         self.pdm_retrieval_finished.emit(recon)
 
+
+
+    def sync_pdm_to_mdb_action(self) -> None:
+        """Keep the PDM → MDB review action available for both empty and populated MDBs."""
+        button = getattr(self, "_pdm_to_mdb_btn", None)
+        if button is None:
+            return
+        visible = self._active_module() == WorkbenchModule.PRODUCT_STUDIO
+        has_pdm = self._context.mdb_pdm_snapshot is not None or self._context.pdm_snapshot is not None
+        button.setVisible(visible)
+        button.setEnabled(
+            visible and self._context.mdb_working_snapshot is not None and has_pdm
+        )
 
     def show_pdm_to_mdb_review(self) -> None:
         """Review PDM proposals and apply only accepted article rows to MDB working copy."""
