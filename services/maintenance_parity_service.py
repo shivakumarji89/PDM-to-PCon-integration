@@ -175,9 +175,9 @@ class MaintenanceParityService:
         pdm_snapshot = maintenance_snapshot.pdm_snapshot
         mdb_snapshot = maintenance_snapshot.mdb_import_snapshot
 
-        def selected_records(snapshot, selected_list, *, computed=False):
+        def selected_records(snapshot, selected_list, *, computed=False, records=None):
             rows = {}
-            for record in snapshot.price_records:
+            for record in (snapshot.price_records if records is None else records):
                 if record.is_global:
                     continue
                 if computed:
@@ -219,21 +219,21 @@ class MaintenanceParityService:
             if str(getattr(row, "pdm_article_code", "") or "").strip()
             and str(getattr(row, "base_code", "") or "").strip()
         }
+        computed_records = list(pdm_snapshot.price_records)
         if code_to_base:
-            pdm_snapshot = replace(
-                pdm_snapshot,
-                price_records=[
-                    replace(
-                        record,
-                        article_code=code_to_base.get(
-                            _norm(str(record.article_code or "")),
-                            record.article_code,
-                        ),
-                    )
-                    for record in pdm_snapshot.price_records
-                ],
-            )
-        pdm_rows = selected_records(pdm_snapshot, pdm_price_list, computed=True)
+            computed_records = [
+                replace(
+                    record,
+                    article_code=code_to_base.get(
+                        _norm(str(record.article_code or "")),
+                        record.article_code,
+                    ),
+                )
+                for record in computed_records
+            ]
+        pdm_rows = selected_records(
+            pdm_snapshot, pdm_price_list, computed=True, records=computed_records
+        )
         result = []
         for key in sorted(mdb_rows.keys() | pdm_rows.keys()):
             left = mdb_rows.get(key, [])
