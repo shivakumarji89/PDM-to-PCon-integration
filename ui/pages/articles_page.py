@@ -2139,72 +2139,69 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _article_product_range_groups(
         self, rows: list[tuple]
     ) -> list[tuple[str, list[tuple]]]:
-        """Group the visible article rows using PDM's Product Range assignments.
+        """Group MDB rows by the PDM Product IDs resolved for each MDB base article.
 
-        In Product Studio the visible rows may come from the MDB working copy,
-        which does not contain PDM Product Range metadata. Therefore the PDM
-        snapshot is the authority for grouping: resolve each PDM article code
-        to its product ID, then resolve that product ID to its Product Range.
-        The MDB article rows are only the rows being displayed.
+        MDB article.product_id is not a reliable PDM relationship. The
+        enrichment reconciliation is the authoritative bridge: its key is the
+        MDB base article code and each record carries the PDM Product IDs
+        assigned from matching PDM Items. Product Range names then come from
+        the fetched PDM snapshot.
         """
         if not rows:
             return []
 
-        # Always read the PDM reference snapshot, even while the Articles page
-        # is displaying the MDB working copy.
-        # Product Studio's MDB enrichment publishes the fetched PDM
-        # reference as mdb_pdm_snapshot; in that workflow it may be available
-        # even when the general-purpose pdm_snapshot slot is empty.
-        pdm_snapshot = getattr(self._context, "pdm_snapshot", None)
-        if pdm_snapshot is None:
-            pdm_snapshot = getattr(self._context, "mdb_pdm_snapshot", None)
-        if pdm_snapshot is None:
-            pdm_snapshot = (
-                self._context.active_snapshot
-                if not self.is_mdb_view() else None
-            )
-        if pdm_snapshot is None:
-            return [("Unassigned", rows)]
-
+        real_context = getattr(self._context, "real", self._context)
+        pdm_snapshot = (
+            getattr(real_context, "mdb_pdm_snapshot", None)
+            or getattr(real_context, "pdm_snapshot", None)
+        )
+        reconciliation = getattr(real_context, "mdb_pdm_reconciliation", None)
         product_ranges = getattr(pdm_snapshot, "product_range", None) or {}
         normalized_ranges = {
-            str(key).strip(): str(value).strip()
-            for key, value in product_ranges.items()
-            if key is not None and value is not None and str(value).strip()
+            str(product_id).strip(): str(range_name).strip()
+            for product_id, range_name in product_ranges.items()
+            if product_id is not None and range_name is not None
+            and str(range_name).strip()
         }
 
-        # Build code -> range from the PDM articles. Do not depend on MDB
-        # article.product_id, since it is not guaranteed to contain PDM IDs.
-        pdm_range_by_code: dict[str, str] = {}
-        for pdm_article in (getattr(pdm_snapshot, "articles", None) or []):
-            code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
-            product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
-            range_name = normalized_ranges.get(product_id, "")
-            if code and range_name:
-                pdm_range_by_code[code] = range_name
-
-        # Some single-product PDM loads carry the range on the Product root
-        # rather than the flattened product_range map.
-        root_product = getattr(pdm_snapshot, "product", None)
-        root_id = str(getattr(root_product, "id", "") or "").strip()
-        root_range = str(getattr(root_product, "range_name", "") or "").strip()
-        if root_range:
-            for pdm_article in (getattr(pdm_snapshot, "articles", None) or []):
-                code = str(getattr(pdm_article, "code", "") or "").strip().casefold()
-                product_id = str(getattr(pdm_article, "product_id", "") or "").strip()
-                if code and (not product_id or not root_id or product_id == root_id):
-                    pdm_range_by_code.setdefault(code, root_range)
+        # The reconciliation bridges MDB base codes to PDM Product IDs. Prefer
+        # the catalogue-selected product when available; otherwise retain all
+        # resolved Product Range memberships for that article.
+        reconciliation_articles = (
+            getattr(reconciliation, "articles", None) or {}
+        )
+        range_by_mdb_code: dict[str, list[str]] = {}
+        for mdb_code, resolved in reconciliation_articles.items():
+            selected_pid = str(getattr(resolved, "selected_product_id", "") or "").strip()
+            product_ids = [
+                str(pid).strip()
+                for pid in (getattr(resolved, "product_ids", []) or [])
+                if str(pid).strip()
+            ]
+            if selected_pid:
+                product_ids = [selected_pid]
+            names = list(dict.fromkeys(
+                normalized_ranges[pid] for pid in product_ids
+                if pid in normalized_ranges
+            ))
+            if names:
+                range_by_mdb_code[str(mdb_code).strip().casefold()] = names
 
         buckets: dict[str, list[tuple]] = {}
         unassigned: list[tuple] = []
         for record in rows:
             article = record[2]
             code = str(getattr(article, "code", "") or "").strip().casefold()
-            range_name = pdm_range_by_code.get(code, "")
-            if range_name:
-                buckets.setdefault(range_name, []).append(record)
-            else:
+            names = range_by_mdb_code.get(code, [])
+            if not names:
                 unassigned.append(record)
+                continue
+            # A base article can resolve to multiple PDM Product IDs. When
+            # those IDs span ranges, show the MDB row in each corresponding
+            # PDM range, matching the PDM family membership rather than
+            # guessing from MDB metadata.
+            for name in names:
+                buckets.setdefault(name, []).append(record)
 
         result = list(buckets.items())
         if unassigned:
