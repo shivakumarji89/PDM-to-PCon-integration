@@ -510,6 +510,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_header_checkbox.setFixedSize(18, 18)
         self._export_header_checkbox.clicked.connect(self._on_export_header_checkbox_clicked)
         def position_export_header_checkbox(*_args):
+            # A queued geometry signal can arrive after Qt has destroyed this
+            # page's header during workspace navigation.
+            if (
+                not shiboken6.isValid(header)
+                or not shiboken6.isValid(self._export_header_checkbox)
+            ):
+                return
             section_x = header.sectionViewportPosition(_COL_SOURCE)
             self._export_header_checkbox.move(
                 section_x + 4,
