@@ -74,3 +74,23 @@ def resolve_pdm_product_ids(code, pdm_index: dict, recon_index: dict) -> list[st
             if pid and pid not in ids:
                 ids.append(pid)
     return ids
+
+
+def pdm_articles_by_base(pdm_snapshot, price_base_of=None) -> dict[str, list]:
+    """PDM articles keyed by the base article the PDM Articles view groups them under.
+
+    Uses the canonical base-identity rule (member ``reduced_article``, then
+    ``base_length_overrides``), so an MDB base article such as ``NOATE1``
+    relates to exactly the PDM variant items shown under that base in PDM.
+    """
+    from services.engineering.base_identity import resolve_base_identities
+
+    by_id = {str(a.id): a for a in (getattr(pdm_snapshot, "articles", None) or [])
+             if getattr(a, "id", None) is not None}
+    index: dict[str, list] = {}
+    identities = resolve_base_identities(pdm_snapshot, price_base_of)
+    for article_id, base in identities.by_article.items():
+        article = by_id.get(article_id)
+        if article is not None and code_key(base):
+            index.setdefault(code_key(base), []).append(article)
+    return index
