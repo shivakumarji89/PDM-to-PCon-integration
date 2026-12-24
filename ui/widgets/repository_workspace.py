@@ -525,8 +525,8 @@ class RepositoryWorkspace(QWidget):
         prompt = QMessageBox(QMessageBox.Icon.Question, "MDB Loaded", 
             f"{subject} is ready to use. Would you like to fetch corresponding PDM data?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
-        prompt.setButtonText(QMessageBox.StandardButton.Yes, "Fetch PDM")
-        prompt.setButtonText(QMessageBox.StandardButton.No, "Continue MDB-only")
+        prompt.button(QMessageBox.StandardButton.Yes).setText("Fetch PDM")
+        prompt.button(QMessageBox.StandardButton.No).setText("Continue MDB-only")
         prompt.setDefaultButton(QMessageBox.StandardButton.No)
         if prompt.exec() == QMessageBox.StandardButton.Yes:
             self.refresh_pdm(force=True, mdb_snapshot=mdb_snapshot)
