@@ -433,14 +433,15 @@ def test_mdb_class_creation_edits_visual_property_vocabulary_only():
     page = _page(ClassCreationPage, ctx)
     _select(page, "mdb")
     before_import = copy.deepcopy(ctx.mdb_import_snapshot)
+    before_pdm = copy.deepcopy(ctx.pdm_snapshot)
     tree = page._misc_tree
 
-    # The Visual/Misc tree is editable in MDB mode, but its class-value rows
-    # and PDM-derived Attribute/Option controls remain locked.
+    # The Visual/Misc tree is editable in MDB mode; PDM-derived Attribute and
+    # Option trees remain part of the source lock.
     assert tree.isEnabled()
     assert tree not in page._lockable_widgets()
-    assert not page._attr_tree.isEnabled() or page._attr_tree in page._lockable_widgets()
-    assert not page._opt_tree.isEnabled() or page._opt_tree in page._lockable_widgets()
+    assert page._attr_tree in page._lockable_widgets()
+    assert page._opt_tree in page._lockable_widgets()
 
     add_item = tree.topLevelItem(tree.topLevelItemCount() - 1)
     add_item.setText(0, "MDB Visual Property")
@@ -475,4 +476,4 @@ def test_mdb_class_creation_edits_visual_property_vocabulary_only():
         for p in ctx.mdb_working_snapshot.engineering.properties
     )
     assert ctx.mdb_import_snapshot == before_import
-    assert ctx.pdm_snapshot == _snapshot("PDM")
+    assert ctx.pdm_snapshot == before_pdm
