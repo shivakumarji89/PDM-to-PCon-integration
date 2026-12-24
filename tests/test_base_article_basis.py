@@ -398,6 +398,37 @@ def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
 
 
 
+
+def test_product_studio_mdb_rows_are_grouped_from_pdm_article_ranges():
+    from copy import deepcopy
+    from core.modules import WorkbenchModule
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, pdm = _page_ctx()
+    for index, article in enumerate(pdm.articles):
+        article.product_id = f"pdm-product-{index}"
+    pdm.product_range = {
+        "pdm-product-0": "PDM Range A",
+        "pdm-product-1": "PDM Range A",
+        "pdm-product-2": "PDM Range B",
+    }
+
+    mdb = deepcopy(pdm)
+    for index, article in enumerate(mdb.articles):
+        article.product_id = f"unrelated-mdb-id-{index}"
+    ctx.register_mdb_import_snapshot(mdb)
+
+    page = ArticlesPage(ctx)
+    page._active_module = WorkbenchModule.PRODUCT_STUDIO
+    page._context.source = "mdb"
+    page.refresh()
+
+    groups = page._article_product_range_groups(page._rows)
+    assert [(name, len(rows)) for name, rows in groups] == [
+        ("PDM Range A", 2),
+        ("PDM Range B", 1),
+    ]
+
 def test_articles_page_keeps_single_product_range_flat_like_pdm():
     from PySide6.QtCore import Qt
     from core.modules import WorkbenchModule
