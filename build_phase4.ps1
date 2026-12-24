@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-Write-Host "=== MK Product Workbench - Phase 4 EXE Build ===" -ForegroundColor Cyan
+Write-Host "=== MK Product Workbench - Phase 7 EXE Build ===" -ForegroundColor Cyan
 
 $python = "C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe"
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
@@ -10,8 +10,8 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
 if (-not (Test-Path ".\main.py")) {
     throw "Run this script from the repository root (main.py was not found)."
 }
-if (-not (Test-Path ".\MK_Workbench_Phase4.spec" -PathType Leaf)) {
-    throw "Build spec was not found: .\MK_Workbench_Phase4.spec"
+if (-not (Test-Path ".\MK_Workbench_Phase7.spec" -PathType Leaf)) {
+    throw "Build spec was not found: .\MK_Workbench_Phase7.spec"
 }
 
 $environmentCheck = @'
@@ -72,7 +72,7 @@ Write-Host "Checking the supported interpreter and installed dependencies..." -F
 if ($LASTEXITCODE -ne 0) { throw "Python environment validation failed; no packages were installed." }
 
 $scratchRoot = [System.IO.Path]::GetTempPath()
-$scratchDirectory = Join-Path $scratchRoot ("MK_Workbench_Phase4-" + [Guid]::NewGuid().ToString("N"))
+$scratchDirectory = Join-Path $scratchRoot ("MK_Workbench_Phase7-" + [Guid]::NewGuid().ToString("N"))
 $workPath = Join-Path $scratchDirectory "work"
 $distPath = Join-Path $scratchDirectory "dist"
 New-Item -ItemType Directory -Path $workPath, $distPath -Force | Out-Null
@@ -82,7 +82,7 @@ $pyinstallerArgs = @(
     "--noconfirm",
     "--workpath", $workPath,
     "--distpath", $distPath,
-    ".\MK_Workbench_Phase4.spec"
+    ".\MK_Workbench_Phase7.spec"
 )
 & $python -m PyInstaller @pyinstallerArgs
 
@@ -90,7 +90,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed."
 }
 
-$exe = Join-Path $distPath "MK_Workbench_Phase4.exe"
+$exe = Join-Path $distPath "MK_Workbench_Phase7.exe"
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw "Build completed without producing the expected executable: $exe"
 }
@@ -100,7 +100,7 @@ if ((Get-Item -LiteralPath $exe).Length -le 0) {
 
 $finalDirectory = Join-Path (Get-Location) "dist"
 New-Item -ItemType Directory -Path $finalDirectory -Force | Out-Null
-$final = Join-Path $finalDirectory "MK_Workbench_Phase4.exe"
+$final = Join-Path $finalDirectory "MK_Workbench_Phase7.exe"
 Copy-Item -LiteralPath $exe -Destination $final -Force
 
 # Ship the MDB provider preflight/setup helper beside the EXE. The actual ACE
@@ -126,6 +126,6 @@ if (Test-Path -LiteralPath $approvedInstaller -PathType Leaf) {
 Write-Host ""
 Write-Host "BUILD COMPLETE" -ForegroundColor Green
 Write-Host "Package: $finalDirectory" -ForegroundColor Green
-Write-Host "Contents: MK_Workbench_Phase4.exe, setup_mdb_dependency.ps1, MDB_Dependency_Setup.md" -ForegroundColor Cyan
+Write-Host "Contents: MK_Workbench_Phase7.exe, setup_mdb_dependency.ps1, MDB_Dependency_Setup.md" -ForegroundColor Cyan
 Write-Host "Run setup_mdb_dependency.ps1 on a target PC to check both ACE provider architectures." -ForegroundColor Cyan
 Write-Host "Published: $final" -ForegroundColor Green
