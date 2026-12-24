@@ -289,13 +289,23 @@ def _capture_compute(monkeypatch, page):
     return captured, dialogs
 
 
-def test_mdb_only_workspace_computes_from_default_pdm_tab(monkeypatch):
-    """Regression: MDB loaded, no PDM product, PDM tab selected -> no 'Load a product first'."""
+@pytest.mark.parametrize("cls", PAGES)
+def test_mdb_only_workspace_defaults_to_loaded_mdb(cls):
+    """MDB-first Product Studio pages must not open on an empty PDM source."""
+    ctx = ApplicationContext()
+    ctx.register_mdb_import_snapshot(_snapshot("MDB"))
+    assert ctx.pdm_snapshot is None
+    page = _page(cls, ctx)
+    assert page.current_source() == "mdb"
+    assert page.source_snapshot() is ctx.mdb_import_snapshot
+
+
+def test_mdb_only_workspace_computes_from_default_mdb_tab(monkeypatch):
     ctx = ApplicationContext()
     ctx.register_mdb_import_snapshot(_snapshot("MDB"))
     assert ctx.pdm_snapshot is None
     page = _page(PricingPage, ctx)
-    assert page.current_source() == "pdm" and page._context.active_snapshot is None
+    assert page.current_source() == "mdb" and page._context.active_snapshot is ctx.mdb_import_snapshot
     captured, dialogs = _capture_compute(monkeypatch, page)
     before = copy.deepcopy(ctx.mdb_import_snapshot)
     page._on_compute()
