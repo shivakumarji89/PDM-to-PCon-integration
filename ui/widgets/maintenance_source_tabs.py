@@ -836,22 +836,6 @@ class MaintenanceSourceMixin:
     def _sync_source(self) -> None:
         """Align the page-local source with the active module."""
         tabs = self._source_tabs
-        active_module = getattr(self.window(), "_active_module", None)
-        if active_module == WorkbenchModule.PRODUCT_STUDIO:
-            # Product Studio has one unified Articles workspace. Prefer its
-            # editable MDB working copy whenever one exists; before an MDB
-            # workspace is created, show the loaded PDM product as the source.
-            tabs.setVisible(False)
-            real = self._context.real
-            selected = (
-                SOURCE_MDB if real.mdb_working_snapshot is not None
-                else SOURCE_PDM if real.pdm_snapshot is not None
-                else None
-            )
-            self._context.source = selected
-            self._update_indicator()
-            self._sync_export_mdb_button()
-            return
         if self.is_maintenance_module():
             tabs.setVisible(True)
             # Product Studio is MDB-first. When a repository is loaded without
