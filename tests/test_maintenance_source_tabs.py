@@ -472,3 +472,48 @@ def test_mdb_class_creation_edits_visual_property_vocabulary_only():
     assert not (table.item(row, 5).flags() & Qt.ItemFlag.ItemIsEditable)
     assert ctx.mdb_import_snapshot == before_import
     assert ctx.pdm_snapshot == before_pdm
+
+def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
+    from types import SimpleNamespace
+
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+    before_import = copy.deepcopy(ctx.mdb_import_snapshot)
+    before_pdm = copy.deepcopy(ctx.pdm_snapshot)
+
+    assert page._base_len_spin.isEnabled()
+    assert not page._components_btn.isEnabled()
+
+    page._base_len_spin.setText("3")
+    page._export_selected_article_ids = {"MDB:1"}
+    monkeypatch.setattr(page, "_visible_export_article_ids", lambda: {"MDB:1"})
+    monkeypatch.setattr(page, "_selected_removal_article_ids", lambda: set())
+    applied = {}
+    monkeypatch.setattr(
+        page, "_apply_set",
+        lambda ids, value, **kwargs: applied.update(
+            ids=set(ids), value=value, persist_user_override=kwargs.get("persist_user_override")
+        ),
+    )
+    page._on_apply_base_length()
+    assert applied == {
+        "ids": {"MDB:1"}, "value": 3, "persist_user_override": False
+    }
+
+    member = SimpleNamespace(id="member-1", reduced_article="ABC")
+    article = SimpleNamespace(id="MDB:1", code="ABC123")
+    page._filtered = [(None, member, article)]
+    monkeypatch.setattr(
+        ctx.engineering_member_service, "set_reduced_article",
+        lambda target, value: (setattr(target, "reduced_article", value) or True),
+    )
+    monkeypatch.setattr(page, "_apply_filter", lambda: None)
+    page._on_clear_length()
+
+    assert member.reduced_article == ""
+    assert "ABC123" not in ctx.mdb_working_snapshot.base_length_overrides
+    assert page._context.snapshot_manager.is_modified()
+    assert ctx.mdb_import_snapshot == before_import
+    assert ctx.pdm_snapshot == before_pdm
+
