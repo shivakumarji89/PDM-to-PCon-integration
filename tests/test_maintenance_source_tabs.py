@@ -157,21 +157,50 @@ def test_text_page_can_derive_text_blocks_on_refresh():
     assert page._all_blocks == ctx.pdm_snapshot.text_blocks
 
 
-def test_mdb_text_is_read_only(monkeypatch):
+def test_mdb_text_edits_only_the_working_snapshot(monkeypatch):
     ctx = _context()
     page = _page(TextPage, ctx)
     _select(page, "mdb")
-    calls = []
-    monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
-    before = copy.deepcopy(ctx.mdb_import_snapshot)
+    global_calls = []
+    monkeypatch.setattr(
+        ctx.snapshot_manager, "mark_modified", lambda: global_calls.append(True)
+    )
+
+    assert page._table.isEnabled()
+    assert page._table not in page._lockable_widgets()
+    assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
     assert not page._fill_btn.isEnabled()
-    page._fill_btn.setEnabled(True)  # page code re-enabling must not stick
-    assert not page._fill_btn.isEnabled()
+    assert not page._scan_master_btn.isEnabled()
+
+    english_column = next(
+        column for column, language in page._language_columns.items()
+        if language == "en"
+    )
+    english_item = next(
+        page._table.item(row, english_column)
+        for row in range(page._table.rowCount())
+        if page._table.item(row, 1) is not None
+        and page._table.item(row, 1).text() == "MDB_text"
+    )
+    english_item.setText("edited in working copy")
+
+    working_block = next(
+        block for block in ctx.mdb_working_snapshot.text_blocks
+        if block.name == "MDB_text"
+    )
+    imported_block = next(
+        block for block in ctx.mdb_import_snapshot.text_blocks
+        if block.name == "MDB_text"
+    )
+    assert working_block.en == "edited in working copy"
+    assert imported_block.en == "x"
+    assert ctx.mdb_working_snapshot != ctx.mdb_import_snapshot
+    assert page._context.snapshot_manager.is_modified()
+    assert global_calls == []
+
     page._on_fill_from_en()
     page._on_rebuild()
-    page._on_item_changed(QTableWidgetItem("edited"))
-    assert calls == []
-    assert ctx.mdb_import_snapshot == before
+    assert imported_block.en == "x"
     _select(page, "pdm")
     assert page._fill_btn.isEnabled()
 
