@@ -216,14 +216,19 @@ def test_replacing_pdm_does_not_replace_qa_snapshot():
     assert [article.code for article in qa.articles] == ["AER1A11"]
 
 
-def test_maintenance_snapshot_holds_pdm_and_mdb_import_references():
+def test_maintenance_snapshot_holds_pdm_import_and_working_references():
     pdm, mdb_import = _pdm(), _mdb("AER1A11")
+    mdb_working = _mdb("AER1A11")
     state = MaintenanceSnapshot(
-        pdm_snapshot=pdm, mdb_import_snapshot=mdb_import
+        pdm_snapshot=pdm,
+        mdb_import_snapshot=mdb_import,
+        mdb_working_snapshot=mdb_working,
     )
 
     assert state.pdm_snapshot is pdm
     assert state.mdb_import_snapshot is mdb_import
+    assert state.mdb_working_snapshot is mdb_working
+    assert state.mdb_working_snapshot is not state.mdb_import_snapshot
     assert not hasattr(state, "repository_snapshot")
     assert isinstance(state.alignment, MaintenanceAlignment)
 
