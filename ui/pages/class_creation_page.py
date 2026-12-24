@@ -312,7 +312,6 @@ class _CollapsibleCard(QGroupBox):
     "_on_option_value_changed",
     "_on_option_master_changed",
     "_add_selected_option_value",
-    "_on_visual_master_changed",
     "_on_visual_value_changed",
     "_add_selected_visual_value",
     "_sync_development_article_sets",
@@ -1674,12 +1673,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     # -- data --------------------------------------------------------------
     def _lockable_widgets(self) -> list:
         views = self._page_item_views()
-        # The Visual/Misc tree edits only the engineering property vocabulary
-        # in MDB mode. Its value rows remain guarded in _on_item_changed.
-        misc_tree = getattr(self, "_misc_tree", None)
+        # Only the Visual/Misc property-name table is editable in MDB mode.
+        # Attribute/Option tables, visual values and hidden backing trees stay locked.
+        visual_master = getattr(self, "_visual_master", None)
         return [
             getattr(self, "_group_mode_combo", None),
-            *(view for view in views if view is not misc_tree),
+            *(view for view in views if view is not visual_master),
         ]
 
     def _lock_embedded_editors(self) -> None:
@@ -4120,6 +4119,32 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
+        if self.is_mdb_view():
+            # MDB-only editing is deliberately limited to the engineering
+            # property vocabulary; width/type/usage/text-block and values are
+            # class assignments and remain PDM-only.
+            if item.column() != 0 or not meta:
+                return
+            if meta == ("__add__",):
+                name = item.text().strip()
+                if name and name != "Type to add a property...":
+                    created = self._context.engineering_property_service.create_property(
+                        self._context.active_snapshot, name
+                    )
+                    if created is not None:
+                        self._context.snapshot_manager.mark_modified()
+                self.refresh()
+                return
+            definition = meta[0]
+            if isinstance(definition, str):
+                return
+            new_name = item.text().strip()
+            if new_name and self._context.engineering_property_service.rename_property(
+                self._context.active_snapshot, definition.id, new_name
+            ):
+                self._context.snapshot_manager.mark_modified()
+            self.refresh()
+            return
         if meta == ("__add__",) and item.column() == 0:
             name = item.text().strip()
             if name and name != "Type to add a property...":
@@ -4230,6 +4255,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_master.setItem(row, 0, item)
             wi = QTableWidgetItem(str(int(getattr(cls_prop, "width", 0) or 0)))
             wi.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            if self.is_mdb_view():
+                wi.setFlags(wi.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._visual_master.setItem(row, 1, wi)
             ignore = QCheckBox()
             ignore.setChecked(self._ignore_state_for_property(definition.id))
@@ -4280,6 +4307,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "Text-block key used by the Text exporter. Value text keys are generated "
                 "from this key plus the effective value code."
             )
+            if self.is_mdb_view():
+                text_block_item.setFlags(text_block_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._visual_master.setItem(row, 5, text_block_item)
             self._visual_master.setItem(row, 6, QTableWidgetItem(self._relation_object(definition.name)))
         add_row = self._visual_master.rowCount()
@@ -4289,7 +4318,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         add_item.setForeground(Qt.GlobalColor.gray)
         self._visual_master.setItem(add_row, 0, add_item)
         for col in range(1, 7):
-            self._visual_master.setItem(add_row, col, QTableWidgetItem(""))
+            blank = QTableWidgetItem("")
+            blank.setFlags(blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self._visual_master.setItem(add_row, col, blank)
         self._visual_master.resizeRowsToContents()
         self._visual_values.setRowCount(0)
         self._populating = False
