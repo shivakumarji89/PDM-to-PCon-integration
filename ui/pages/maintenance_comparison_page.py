@@ -259,20 +259,40 @@ class MaintenanceComparisonPage(BasePage):
                 seen.add(id(candidate))
         latest_records = []
         for currency in self.CURRENCIES:
-            currency_records = [
-                record
-                for snapshot in unique
-                for record in (getattr(snapshot, "price_records", None) or [])
-                if not getattr(record, "is_global", False)
-                and str(getattr(record, "currency", "") or "").strip().upper() == currency
-                and int(getattr(record, "pricing_revision", 0) or 0) > 0
-            ]
-            if currency_records:
-                latest_date = max(str(getattr(record, "valid_from", "") or "") for record in currency_records)
-                latest_records.extend(
-                    record for record in currency_records
-                    if str(getattr(record, "valid_from", "") or "") == latest_date
+            # The same computed Pricing snapshot is often reachable through
+            # active_snapshot, pdm_snapshot and Maintenance state at once.
+            # Combining those references multiplies every article price line
+            # and makes the comparison report every line as a duplicate.
+            # Select one authoritative snapshot per currency; never concatenate
+            # copies of the same computed result from different Workbench slots.
+            candidates_for_currency = []
+            for candidate_index, snapshot in enumerate(unique):
+                currency_records = [
+                    record
+                    for record in (getattr(snapshot, "price_records", None) or [])
+                    if not getattr(record, "is_global", False)
+                    and str(getattr(record, "currency", "") or "").strip().upper() == currency
+                    and int(getattr(record, "pricing_revision", 0) or 0) > 0
+                ]
+                if currency_records:
+                    latest_date = max(
+                        str(getattr(record, "valid_from", "") or "")
+                        for record in currency_records
+                    )
+                    latest_rows = [
+                        record for record in currency_records
+                        if str(getattr(record, "valid_from", "") or "") == latest_date
+                    ]
+                    candidates_for_currency.append(
+                        (latest_date, len(latest_rows), -candidate_index, latest_rows)
+                    )
+            if candidates_for_currency:
+                # Prefer the freshest, most complete result. Candidate order is
+                # the stable tie-breaker (active/PDM/MDB/maintenance references).
+                _, _, _, selected_records = max(
+                    candidates_for_currency, key=lambda item: item[:3]
                 )
+                latest_records.extend(selected_records)
         computed_snapshot = SimpleNamespace(price_records=latest_records)
         mdb_snapshot = (
             state.mdb_import_snapshot if state and state.mdb_import_snapshot
