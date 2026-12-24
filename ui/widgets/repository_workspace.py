@@ -175,6 +175,13 @@ class RepositoryWorkspace(QWidget):
         self._pdm_report_btn.clicked.connect(self.show_pdm_report)
         buttons.addWidget(self._pdm_report_btn)
 
+        self._pdm_to_mdb_btn = QPushButton("Review PDM → MDB", repository_section)
+        self._pdm_to_mdb_btn.setToolTip(
+            "Review article differences and apply selected PDM values to the MDB working copy")
+        self._pdm_to_mdb_btn.setEnabled(False)
+        self._pdm_to_mdb_btn.clicked.connect(self.show_pdm_to_mdb_review)
+        buttons.addWidget(self._pdm_to_mdb_btn)
+
         # These are compact action buttons, not equal-width toolbar segments.
         # The shared stylesheet can give QPushButton a broad minimum width;
         # pin each button to its style-aware size hint so its width follows
@@ -184,6 +191,7 @@ class RepositoryWorkspace(QWidget):
             self._clear_repository_btn,
             self._refresh_pdm_btn,
             self._pdm_report_btn,
+            self._pdm_to_mdb_btn,
         ):
             button.ensurePolished()
             button.setMinimumWidth(0)
@@ -627,6 +635,7 @@ class RepositoryWorkspace(QWidget):
             "Refresh the PDM reference records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(True)
         self._pdm_report_btn.setEnabled(bool(recon.articles))
+        self._pdm_to_mdb_btn.setEnabled(bool(outcome.snapshot and self._context.mdb_working_snapshot))
         self.pdm_retrieval_finished.emit(recon)
         if published:
             self.pdm_populated.emit(outcome.snapshot)
@@ -641,7 +650,39 @@ class RepositoryWorkspace(QWidget):
         self._set_pdm_status(recon.message)
         self._refresh_pdm_btn.setEnabled(self._context.mdb_import_snapshot is not None)
         self._pdm_report_btn.setEnabled(False)
+        self._pdm_to_mdb_btn.setEnabled(False)
         self.pdm_retrieval_finished.emit(recon)
+
+
+    def show_pdm_to_mdb_review(self) -> None:
+        """Review PDM proposals and apply only accepted article rows to MDB working copy."""
+        from PySide6.QtWidgets import QDialog, QMessageBox
+        context = self._context
+        changes = context.preview_pdm_to_mdb_changes()
+        if not changes:
+            QMessageBox.information(
+                self, "Review PDM → MDB",
+                "No new or changed article fields were found between PDM and the MDB working copy.")
+            return
+        from ui.dialogs.mdb_pdm_reconciliation_dialog import PdmToMdbReviewDialog
+        dialog = PdmToMdbReviewDialog(changes, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        accepted = dialog.accepted_codes()
+        if not accepted:
+            return
+        result = context.apply_pdm_to_mdb_working_copy(accepted)
+        window = self.window()
+        for page in (getattr(window, "_pages", {}) or {}).values():
+            source_context = getattr(page, "_context", None)
+            if source_context is not None and hasattr(source_context, "source"):
+                source_context.source = "mdb"
+                refresh = getattr(page, "refresh", None)
+                if callable(refresh):
+                    refresh()
+        self._set_pdm_status(
+            f"PDM → MDB applied: {result['updated']} updated, {result['added']} added, "
+            f"{result['unchanged']} already current. Imported MDB baseline unchanged.")
 
     def show_pdm_report(self) -> None:
         recon = self._context.mdb_pdm_reconciliation
