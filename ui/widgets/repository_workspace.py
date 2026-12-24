@@ -635,6 +635,7 @@ class RepositoryWorkspace(QWidget):
             "Refresh the PDM reference records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(True)
         self._pdm_report_btn.setEnabled(bool(recon.articles))
+        self._pdm_to_mdb_btn.setVisible(self._active_module() == WorkbenchModule.PRODUCT_STUDIO)
         self._pdm_to_mdb_btn.setEnabled(bool(outcome.snapshot and self._context.mdb_working_snapshot))
         self.pdm_retrieval_finished.emit(recon)
         if published:
@@ -749,6 +750,7 @@ class RepositoryWorkspace(QWidget):
         self._pdm_token += 1  # drop a retrieval still running for the cleared MDB
         self._refresh_pdm_btn.setEnabled(False)
         self._pdm_report_btn.setEnabled(False)
+        self._pdm_to_mdb_btn.setEnabled(False)
         run = getattr(self, "_repository_run", None)
         if run is not None and run.active:
             run.reporter.request_cancel()
