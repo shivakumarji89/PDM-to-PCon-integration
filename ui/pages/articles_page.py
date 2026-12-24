@@ -2152,7 +2152,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
         # Always read the PDM reference snapshot, even while the Articles page
         # is displaying the MDB working copy.
+        # Product Studio's MDB enrichment publishes the fetched PDM
+        # reference as mdb_pdm_snapshot; in that workflow it may be available
+        # even when the general-purpose pdm_snapshot slot is empty.
         pdm_snapshot = getattr(self._context, "pdm_snapshot", None)
+        if pdm_snapshot is None:
+            pdm_snapshot = getattr(self._context, "mdb_pdm_snapshot", None)
         if pdm_snapshot is None:
             pdm_snapshot = (
                 self._context.active_snapshot
