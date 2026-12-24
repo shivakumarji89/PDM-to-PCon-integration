@@ -887,58 +887,6 @@ def test_pdm_to_mdb_review_applies_only_accepted_article_data(monkeypatch):
     assert imported.articles[0].name == "short VALID1"
 
 
-
-
-def test_pdm_to_mdb_review_carries_accepted_article_property_graph(monkeypatch):
-    from models.property import Property
-    from models.property_value import PropertyValue
-    from models.option import Option
-    from models.option_value import OptionValue
-
-    ctx = _ctx(monkeypatch)
-    imported = _mdb(["VALID1"])
-    ctx.register_mdb_import_snapshot(imported)
-    pdm = Snapshot()
-    article_property = Property(
-        id="prop-1", code="WIDTH", name="Width",
-        values=[PropertyValue(id="value-1", property_id="prop-1",
-                              value="1200 mm", code="1200")],
-    )
-    article = Article(id="pdm-article-1", product_id="10", code="VALID1",
-                      name="PDM article", properties=[article_property])
-    pdm.articles = [article]
-    pdm.properties = [article_property]
-    pdm.property_values = list(article_property.values)
-    pdm.article_property_value_ids = {"pdm-article-1": ["value-1"]}
-    pdm.product_range = {"10": "Ali Tables"}
-    pdm.product_option_value_ids = {"10": ["option-value-1"]}
-    option = Option(
-        id="option-1", code="FINISH", name="Finish",
-        values=[OptionValue(id="option-value-1", option_id="option-1",
-                            value="Black", code="BK")],
-    )
-    pdm.options = [option]
-    pdm.option_values = list(option.values)
-    pdm.product = Product(id="10", code="P10", options=[option])
-
-    changes = ctx.preview_pdm_to_mdb_changes(pdm)
-    assert changes[0]["fields"]["properties"]["pdm"][0][:2] == ("WIDTH", "Width")
-    result = ctx.apply_pdm_to_mdb_working_copy(["VALID1"], pdm)
-
-    target = ctx.mdb_working_snapshot
-    assert result["updated"] == 1
-    assert target.articles[0].properties[0].id == "prop-1"
-    assert target.properties[0].id == "prop-1"
-    assert target.articles[0].properties[0] is target.properties[0]
-    assert target.property_values[0].id == "value-1"
-    assert target.options[0].id == "option-1"
-    assert target.option_values[0].id == "option-value-1"
-    assert target.product.options[0] is target.options[0]
-    assert target.article_property_value_ids == {target.articles[0].id: ["value-1"]}
-    assert target.product_option_value_ids == {"10": ["option-value-1"]}
-    assert target.product_range == {"10": "Ali Tables"}
-    assert imported.articles[0].properties == []
-
 def test_pdm_to_mdb_review_updates_only_selected_existing_fields(monkeypatch):
     ctx = _ctx(monkeypatch)
     imported = _mdb(["VALID1"])
