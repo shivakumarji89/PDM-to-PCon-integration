@@ -132,7 +132,9 @@ class VersionUpdateService(BaseService):
                     progress(i, len(series), sv.program or Path(sv.folder).name)
             checkpoint()
         except OperationCancelled as exc:
-            completed = sum(r.error is None for r in results)
+            # "Committed" means a database was actually published, even if a
+            # later check (read-back, OCD/ODB pairing) marked the series failed.
+            completed = sum(bool(r.ocd_updated or r.odb_updated) for r in results)
             raise OperationCancelled(
                 f"Cancelled. {completed} series committed; "
                 f"{len(results)} series completed.") from exc
@@ -147,6 +149,14 @@ class VersionUpdateService(BaseService):
         }
         release = {"reg_ReleaseDate": _mdb_date_literal(datetime.now().strftime("%Y%m%d"))}
         svc = self.context.mdb_service
+        # A product line needs both files: validate the pair up front so a
+        # missing OCD or ODB never leaves the other one published on its own.
+        missing = [db.upper() for db, path in (("ocd", sv.ocd_path), ("odb", sv.odb_path))
+                   if not path or not Path(path).is_file()]
+        if missing:
+            result.error = (f"Both OCD and ODB product-line files must be present; "
+                            f"missing {' and '.join(missing)}. Nothing was changed.")
+            return result
         # Both databases are staged before publishing either. Separate update
         # ops avoid ADODB's mixed int/datetime recordset cast failure, while one
         # transaction per staged MDB keeps the version and date together.
