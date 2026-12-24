@@ -932,7 +932,7 @@ def test_pdm_to_mdb_review_carries_accepted_article_property_graph(monkeypatch):
     assert target.options[0].id == "option-1"
     assert target.option_values[0].id == "option-value-1"
     assert target.product.options[0] is target.options[0]
-    assert target.article_property_value_ids == {"pdm-article-1": ["value-1"]}
+    assert target.article_property_value_ids == {target.articles[0].id: ["value-1"]}
     assert target.product_option_value_ids == {"10": ["option-value-1"]}
     assert target.product_range == {"10": "Ali Tables"}
     assert imported.articles[0].properties == []
