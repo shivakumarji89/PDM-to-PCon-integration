@@ -852,3 +852,55 @@ def test_bom_component_items_kept_out_of_the_article_list_count_as_retrieved():
     MdbPdmEnrichmentService._verify_article(art, set(), {"SUB1"}, {"1"})
     assert art.retrieved_items == 1 and art.status == FETCH_FAILED
     assert "GONE1" in art.reason and "SUB1" not in art.reason
+
+
+
+def test_pdm_to_mdb_review_applies_only_accepted_article_data(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    imported = _mdb(["VALID1", "MISSN1"])
+    ctx.register_mdb_import_snapshot(imported)
+    working = ctx.mdb_working_snapshot
+    working.articles[0].name = "Locally edited MDB text"
+    pdm = Snapshot()
+    pdm.metadata.source = "PDM"
+    pdm.articles = [
+        Article(id="p1", product_id="10", code="VALID1", name="PDM short text",
+                description="PDM description", source="PDM"),
+        Article(id="p2", product_id="10", code="NEW001", name="New PDM article",
+                description="New article description", source="PDM"),
+    ]
+    pdm.product_range = {"10": "Ali Tables"}
+
+    changes = ctx.preview_pdm_to_mdb_changes(pdm)
+    by_code = {item["code"]: item for item in changes}
+    assert set(by_code) == {"VALID1", "NEW001"}
+    assert by_code["VALID1"]["fields"]["name"] == {
+        "mdb": "Locally edited MDB text", "pdm": "PDM short text"}
+    assert by_code["NEW001"]["kind"] == "new"
+
+    result = ctx.apply_pdm_to_mdb_working_copy(["NEW001"], pdm)
+    assert result == {"updated": 0, "added": 1, "unchanged": 0}
+    assert {article.code for article in working.articles} == {"VALID1", "MISSN1", "NEW001"}
+    assert next(a for a in working.articles if a.code == "VALID1").name == "Locally edited MDB text"
+    assert next(a for a in working.articles if a.code == "NEW001").name == "New PDM article"
+    assert working.product_range == {"10": "Ali Tables"}
+    assert imported.articles[0].name == "short VALID1"
+
+
+def test_pdm_to_mdb_review_updates_only_selected_existing_fields(monkeypatch):
+    ctx = _ctx(monkeypatch)
+    imported = _mdb(["VALID1"])
+    ctx.register_mdb_import_snapshot(imported)
+    pdm = Snapshot()
+    pdm.articles = [
+        Article(id="p1", product_id="10", code="VALID1",
+                name="PDM name", description="PDM description", source="PDM")
+    ]
+    changes = ctx.preview_pdm_to_mdb_changes(pdm)
+    assert [item["code"] for item in changes] == ["VALID1"]
+    result = ctx.apply_pdm_to_mdb_working_copy(["VALID1"], pdm)
+    assert result["updated"] == 1
+    article = ctx.mdb_working_snapshot.articles[0]
+    assert article.name == "PDM name"
+    assert article.description == "PDM description"
+    assert imported.articles[0].name == "short VALID1"
