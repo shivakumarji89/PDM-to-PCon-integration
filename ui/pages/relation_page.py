@@ -284,6 +284,9 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         self._current = None
         self._entity_names = {}
         self._value_texts = {}
+        # _begin_refresh caches the rendered MDB working snapshot. Re-entry
+        # clears this page's derived rows, so force the next refresh to render.
+        self._mdb_render_key = None
 
     def on_enter(self) -> None:
         """Start each visit from the active snapshot, not stale page-local caches."""
