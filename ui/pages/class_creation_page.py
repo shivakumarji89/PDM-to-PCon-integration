@@ -4135,6 +4135,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     )
                     if created is not None:
                         self._context.snapshot_manager.mark_modified()
+                self._mdb_render_key = None
                 self.refresh()
                 return
             definition = meta[0]
@@ -4145,6 +4146,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 self._context.active_snapshot, definition.id, new_name
             ):
                 self._context.snapshot_manager.mark_modified()
+            self._mdb_render_key = None
             self.refresh()
             return
         if meta == ("__add__",) and item.column() == 0:
