@@ -421,11 +421,11 @@ class MaintenanceComparisonPage(BasePage):
         for ccy, mdb_list in self._selected_mdb_lists.items():
             computed_groups = self._computed_groups_for_list(self._computed_snapshot, mdb_list)
             if not computed_groups:
-                self._status.setText(f"No latest computed {ccy} prices match the selected MDB list validity dates.")
+                self._status.setText(f"No latest computed {ccy} prices are available for comparison.")
                 self._sync_presentation()
                 return
-            # Computed records are filtered by the selected MDB currency and
-            # validity window; no separate saved PDM price-list selector exists.
+            # Computed records are selected by currency; the MDB list is the
+            # explicit baseline and its own rows are filtered by its exact list identity.
             selections[ccy] = (mdb_list, mdb_list)
         if not selections:
             self._status.setText("Select at least one currency price list.")
