@@ -301,6 +301,113 @@ class ApplicationContext:
         self._mdb_pdm_reconciliation = reconciliation
         self._mdb_pdm_snapshot = published_snapshot
 
+    def preview_pdm_to_mdb_changes(self, pdm_snapshot: Snapshot | None = None) -> list[dict]:
+        """Describe PDM article changes against the editable MDB working copy.
+
+        The imported MDB baseline is never read as a mutation target. Existing
+        MDB values are retained until an explicit apply call accepts a proposal.
+        """
+        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
+        target = self._mdb_working_snapshot
+        if source is None or target is None:
+            return []
+        fields = ("name", "description", "status", "source", "notes",
+                  "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
+        target_by_code = {
+            str(article.code or "").strip().casefold(): article
+            for article in (target.articles or []) if str(article.code or "").strip()
+        }
+        changes: list[dict] = []
+        for incoming in (source.articles or []):
+            code = str(incoming.code or "").strip()
+            if not code:
+                continue
+            current = target_by_code.get(code.casefold())
+            if current is None:
+                changes.append({
+                    "code": code, "kind": "new", "fields": {},
+                    "pdm_article_id": incoming.id,
+                })
+                continue
+            proposed = {}
+            for name in fields:
+                new_value = getattr(incoming, name, None)
+                old_value = getattr(current, name, None)
+                if new_value in (None, "") or new_value == old_value:
+                    continue
+                proposed[name] = {"mdb": old_value, "pdm": new_value}
+            if proposed:
+                changes.append({
+                    "code": code, "kind": "changed", "fields": proposed,
+                    "pdm_article_id": incoming.id,
+                })
+        return changes
+
+    def apply_pdm_to_mdb_working_copy(
+        self, accepted_codes, pdm_snapshot: Snapshot | None = None
+    ) -> dict:
+        """Apply explicitly accepted PDM article data to the MDB working copy.
+
+        PDM is read-only. The imported MDB baseline is immutable, and only
+        article fields with a non-empty PDM value are copied. PDM product-range
+        metadata is attached so the unified Articles table can group records.
+        """
+        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
+        target = self._mdb_working_snapshot
+        if source is None or target is None:
+            raise ValueError("Both PDM reference data and an MDB working copy are required.")
+        accepted = {str(code).strip().casefold() for code in accepted_codes}
+        if not accepted:
+            return {"updated": 0, "added": 0, "unchanged": 0}
+        import copy
+        fields = ("name", "description", "status", "source", "notes",
+                  "is_super_item", "weight_kg", "volume_l", "height", "width", "depth")
+        target_by_code = {
+            str(article.code or "").strip().casefold(): article
+            for article in (target.articles or []) if str(article.code or "").strip()
+        }
+        updated = added = unchanged = 0
+        for incoming in (source.articles or []):
+            code = str(incoming.code or "").strip()
+            key = code.casefold()
+            if not code or key not in accepted:
+                continue
+            current = target_by_code.get(key)
+            if current is None:
+                clone = copy.deepcopy(incoming)
+                target.articles.append(clone)
+                target_by_code[key] = clone
+                added += 1
+                continue
+            changed = False
+            for name in fields:
+                value = getattr(incoming, name, None)
+                if value in (None, ""):
+                    continue
+                if getattr(current, name, None) != value:
+                    setattr(current, name, value)
+                    changed = True
+            if incoming.product_id:
+                current.product_id = incoming.product_id
+            if changed:
+                updated += 1
+            else:
+                unchanged += 1
+        for name in ("product_range", "product_order_code_format",
+                     "attribute_range", "value_range"):
+            src = getattr(source, name, {}) or {}
+            dst = getattr(target, name, {})
+            for key, value in src.items():
+                dst[key] = copy.deepcopy(value)
+        # Product roots and their article links provide the product context for
+        # newly added records and for range grouping after PDM enrichment.
+        if source.product is not None:
+            if target.product is None:
+                target.product = copy.deepcopy(source.product)
+            else:
+                target.product.articles = list(target.articles)
+        return {"updated": updated, "added": added, "unchanged": unchanged}
+
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
         """Store imported MDB state and invalidate PDM data enriched for an older MDB.
 
