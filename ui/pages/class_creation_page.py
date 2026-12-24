@@ -315,8 +315,6 @@ class _CollapsibleCard(QGroupBox):
     "_on_visual_master_changed",
     "_on_visual_value_changed",
     "_add_selected_visual_value",
-    "_on_item_changed",
-    "_delete_definition",
     "_sync_development_article_sets",
 )
 class ClassCreationPage(MaintenanceSourceMixin, BasePage):
