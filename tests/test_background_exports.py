@@ -261,7 +261,7 @@ def test_full_mdb_export_runs_in_the_background_on_an_isolated_copy(window, monk
     assert seen["on_gui"] is False
     assert seen["snapshot"] is not live, "the worker must get the isolated copy"
     assert seen["snapshot"].id != live.id and len(seen["snapshot"].articles) == len(live.articles)
-    assert seen["directory"] == str(tmp_path) and seen["kind"] is None and seen["ids"] == {"a1", "a2"}
+    assert seen["directory"] == tmp_path / "pcr_data_com_ocd.mdb" and seen["kind"] is None and seen["ids"] == {"a1", "a2"}
     assert window._context.mdb_export_snapshot is seen["snapshot"]          # registered as before
     assert window.calls == [("apply_registry", True)]                       # standardised on the GUI thread
     kind, title, text = dialogs.last()
@@ -376,14 +376,15 @@ def test_full_mdb_export_reuses_opened_series_workspace_without_folder_picker(
     _install(monkeypatch, window, "ocd_export_service", SimpleNamespace(export=export))
 
     window._on_export_mdb()
-    assert len(prompts) == 1 and "currently opened workspace database" in prompts[0]
+    assert prompts == []
     assert destinations == [] and not window._exports().busy
-
-    answers[0] = QMessageBox.StandardButton.Yes
-    window._on_export_mdb()
-    assert pump(lambda: destinations and not window._exports().busy)
-    assert destinations == [(str(opened_mdb), {"overwrite": True})]
-    assert dialogs.last()[0] == "information"
+    assert dialogs.last() == (
+        "warning",
+        "Export MDB",
+        "Full MDB export is disabled for the currently opened workspace.\\n\\n"
+        "Use workflow-specific incremental exports to compare and update MDB "
+        "data without replacing unrelated workspace content.",
+    )
 
 
 def test_full_mdb_export_does_not_reuse_a_shared_template_workspace(
@@ -592,13 +593,19 @@ def test_article_export_stops_when_preparing_the_mdb_fails(window, monkeypatch, 
 def test_article_export_reports_an_export_failure(window, monkeypatch, tmp_path):
     dialogs = Dialogs(monkeypatch)
     events, session = _articles_window(window, monkeypatch, tmp_path, template=False)
-    window._context.article_mdb_export_service.export_to_session = lambda *a: {"ok": False, "error": "locked"}
+
+    def fail_write(snapshot, active_session, ids=None, selected_article_ids=None, dry_run=False, **options):
+        if dry_run:
+            return {"ok": True, "articles": 1, "existing": 0, "inserted": 1}
+        return {"ok": False, "error": "locked"}
+
+    window._context.article_mdb_export_service.export_to_session = fail_write
 
     window._on_export_articles_to_mdb({"a1"})
     assert pump(lambda: dialogs.messages and not window._exports().busy)
 
     kind, title, text = dialogs.last()
-    assert kind == "critical" and "The MDB was not changed by this export." in text and "locked" in text
+    assert kind == "critical" and "Article export did not complete." in text and "locked" in text
 
 
 def test_article_export_needs_ticked_articles(window, monkeypatch):
