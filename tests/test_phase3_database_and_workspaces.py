@@ -318,12 +318,13 @@ def test_other_computer_without_the_paths_shows_unavailable_not_connected(app, t
     from ui.pages.module_home_page import ModuleHomePage
 
     config = AppConfig(
-        manufacturer_workspaces={"HM": str(tmp_path / "nope" / "HM"), "Knoll": str(tmp_path / "nope" / "Knoll")},
+        hm_repository_workspace=str(tmp_path / "nope" / "HM"),
+        knoll_repository_workspace=str(tmp_path / "nope" / "Knoll"),
         metatype_repository_root=str(tmp_path / "nope" / "HM" / "_repository"),
         knoll_repository_workspace=str(tmp_path / "nope" / "Knoll" / "_repository"),
     )
     page = ModuleHomePage(ApplicationContext(config))
-    page._on_manufacturer_repository_scan_finished(0, {
+    page._on_manufacturer_repository_scan_finished(page._repository_scan_generation, {
         "HM": (False, config.manufacturer_workspaces["HM"], "Folder not found", "(0/0)", ""),
         "Knoll": (False, config.manufacturer_workspaces["Knoll"], "Folder not found", "(0/0)", ""),
     })
@@ -338,7 +339,8 @@ def test_repository_status_reports_available_manufacturer_workspace(app, tmp_pat
     hm = tmp_path / "HM"
     hm.mkdir()
     config = AppConfig(
-        manufacturer_workspaces={"HM": str(hm), "Knoll": str(tmp_path / "gone" / "Knoll")},
+        hm_repository_workspace=str(hm),
+        knoll_repository_workspace=str(tmp_path / "gone" / "Knoll"),
         metatype_repository_root=str(hm),
         knoll_repository_workspace=str(tmp_path / "gone" / "Knoll" / "_repository"),
     )
@@ -381,7 +383,8 @@ def test_permission_error_is_not_reported_as_connected_in_status_strip(app, tmp_
 
     hm = tmp_path / "HM"
     config = AppConfig(
-        manufacturer_workspaces={"HM": str(hm), "Knoll": str(tmp_path / "Knoll")},
+        hm_repository_workspace=str(hm),
+        knoll_repository_workspace=str(tmp_path / "Knoll"),
         metatype_repository_root=str(hm),
         knoll_repository_workspace=str(tmp_path / "Knoll" / "_repository"),
     )
