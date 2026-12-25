@@ -574,10 +574,21 @@ def test_articles_adoption_is_pdm_only_and_survives_source_switching():
 
 def test_development_does_not_adopt_mdb_lengths():
     ctx = _adopt_context()
+    # Development expects Class Creation to have already materialised each
+    # member's reduced_article. Seed that persisted state explicitly; an
+    # ArticleSet.base_length alone is only set metadata, not member reduction.
+    articles_by_id = {article.id: article for article in ctx.pdm_snapshot.articles}
+    member_service = ctx.engineering_member_service
+    for family in ctx.pdm_snapshot.engineering.families:
+        for member in family.members:
+            article = articles_by_id.get(member.article_id)
+            if article is not None:
+                member_service.set_reduced_article(member, article.code[:4])
+
     page = ArticlesPage(ctx)
     page._active_module = WorkbenchModule.DEVELOPMENT
-    # This fixture starts with an already-materialised legacy Article Set.
-    # Refresh in Development must use that set-level length, not the MDB mapping.
+    # Refresh must preserve the pre-materialised Development reductions and
+    # must not replace them with the loaded MDB's different base lengths.
     page.refresh()
     assert page._mdb_mapping is None
     assert ctx.pdm_snapshot.article_sets[0].base_length == 4
