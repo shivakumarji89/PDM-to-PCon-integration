@@ -132,9 +132,9 @@ def test_new_colour_family_preview_and_result_show_option_label_and_real_generat
     dialog = PriceExportPreviewDialog(preview, allow_export=True)
     assert dialog.export_button.isEnabled()
     for i in range(4):
-        assert dialog.table.item(i, 5).text() == "insert"
-        assert dialog.table.item(i, 7).text() == "New (not written)"
-        assert "Surcharge 28" in dialog.table.item(i, 8).text()
+        assert dialog.table.item(i, 7).text() == "insert"  # Price Action
+        assert dialog.table.item(i, 8).text() == "New (not written)"  # Text action
+        assert "Surcharge 28" in dialog.table.item(i, 10).text()  # Text Block
     result = _export(mdb, computed)
     page._apply_text_results(result)
     assert {r[4] for r in _rows(page)} == {"501"}
@@ -365,8 +365,9 @@ def test_preview_dialog_reports_planned_totals_and_rows():
         assert needle in text
     dialog = PriceExportPreviewDialog(result)
     assert dialog.table.rowCount() == 3
-    ids = [dialog.table.item(r, 7).text() for r in range(3)]
-    assert "New (not written)" in ids and "88" in ids
+    text_actions = [dialog.table.item(r, 8).text() for r in range(3)]
+    text_ids = [dialog.table.item(r, 9).text() for r in range(3)]
+    assert "New (not written)" in text_actions and "88" in text_ids
 
 
 def test_export_result_dialog_reports_actual_counts():
