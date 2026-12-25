@@ -341,11 +341,11 @@ def test_mdb_articles_exposes_editable_working_table_but_keeps_bulk_controls_loc
 
 
 def test_mdb_articles_does_not_reduce(monkeypatch):
+    # This test checks MDB behavior, not the unrelated live PDM validation worker.
+    # Prevent the page's initial refresh from launching that background task.
+    monkeypatch.setattr(ArticlesPage, "_start_auto_reduce_validation", lambda *a, **k: None)
     ctx = _context()
     page = _page(ArticlesPage, ctx)
-    # Page construction may start PDM validation on a worker; let it finish before patching.
-    from PySide6.QtCore import QThreadPool
-    QThreadPool.globalInstance().waitForDone()
     calls = []
     monkeypatch.setattr(
         ctx.engineering_reduction_service, "validate_article_sets",
