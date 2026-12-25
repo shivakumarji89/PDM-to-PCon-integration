@@ -199,9 +199,27 @@ def _usable_template_tables():
     return {
         "mf": [{"com_ManufacturerID": 7, "reg_ManufacturerCode": "hmx"}],
         "grp": [{"com_ComGroupID": 70, "com_ManufacturerID": 7, "com_ComGroupCode": "BASE"}],
-        "pkg": [{"com_PackageID": 700, "com_ComGroupID": 70, "com_DistributionRegionID": 5}],
-        "region": [{"com_DistributionRegionID": 5}],
-        "ofml": [{"com_OfmlTypeID": 900, "com_PackageID": 700, "com_OfmlTypeLabel": "ANY"}],
+        "pkg": [{
+            "com_PackageID": 700, "com_ComGroupID": 70, "com_DistributionRegionID": 5,
+            "reg_ProgramCode": "donor", "reg_ProgramLabel": "Donor",
+            "com_DataValidFrom": "2020-01-01", "com_DataValidTo": "2099-12-31",
+            "com_RelLanguageCode": "en", "com_ExportOAMVersion": "1",
+            "com_ExportOCDVersion": "1", "com_ExportProgInfo": "1",
+            "com_ExportEpdfProductdb": "1", "com_PlaceHolderOn": True,
+            "com_NeedsAddPrices": False, "com_NeedSumOrder": False,
+            "com_ArtSpecMode": "1", "com_MaterialMF": "hmx", "com_MaterialPK": "basics",
+        }],
+        "region": [{
+            "com_DistributionRegionID": 5, "com_ManufacturerID": 7,
+            "reg_DistributionRegionCode": "EURO", "reg_DistributionRegionLabel": "Europe",
+            "com_TextCat1": "cat1", "com_TextUseCat2": "cat2",
+            "sys_ISOLanguageCode": "en",
+        }],
+        "ofml": [{
+            "com_OfmlTypeID": 900, "com_PackageID": 700, "com_OfmlTypeLabel": "ANY",
+            "com_OfmlTypeMF": "ofml", "com_OfmlTypePK": "common",
+            "com_OfmlTypeName": "xOiAnyArticle",
+        }],
     }
 
 
@@ -233,7 +251,7 @@ def test_default_template_resolves_configured_manufacturer_template(tmp_path):
     assert service.default_template(snapshot, None) == str(template)
 
 
-def test_default_template_rejects_category_template_without_package_defaults_and_uses_manufacturer_template(tmp_path):
+def test_default_template_preserves_explicitly_selected_category_template_even_when_incomplete(tmp_path):
     from services.product_mdb_export_service import ProductMdbExportService
 
     root = tmp_path / "Herman Miller Templates"
@@ -265,7 +283,9 @@ def test_default_template_rejects_category_template_without_package_defaults_and
         generation_template="",
     )
     service = ProductMdbExportService(context)
-    assert service.default_template(snapshot, {"ocd_path": str(bad), "is_template": True}) == str(good)
+    assert service.default_template(snapshot, {"ocd_path": str(bad), "is_template": True}) == str(bad)
+    assert service.donor_resolution.source == "selected Open Repository template"
+    assert service.donor_resolution.package_id is None  # incomplete defaults are reported, not silently substituted
 
 
 def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path):
