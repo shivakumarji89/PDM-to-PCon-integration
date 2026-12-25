@@ -15,6 +15,7 @@ def _page(repo_path, selected, loaded):
         _selected_product=lambda: selected,
         _loaded_product=loaded,
         _context=MagicMock(),
+        _refresh_engineering_context_from_available_source=MagicMock(),
     )
     page._repository_link_product = lambda: ProductPage._repository_link_product(page)
     page._refresh_export_metadata = MagicMock()
