@@ -188,6 +188,7 @@ def _build_service(snap, captured):
         _value_code_map=lambda s: {"pv1": "R", "pv2": "B", "pv3": "S", "ov1": "F1"},
         _value_lengths=lambda s: {"p1": 1, "p2": 1, "o1": 2},
         _base_codes=lambda s, ids=None: ["AAA"],
+        base_code_entries=lambda s: ENTRIES,
         _group_token_by_base=lambda s, classes: {},
     )
     ctx = SimpleNamespace(
