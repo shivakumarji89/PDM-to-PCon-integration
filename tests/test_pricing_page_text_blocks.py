@@ -133,7 +133,8 @@ def test_new_colour_family_preview_and_result_show_option_label_and_real_generat
     assert dialog.export_button.isEnabled()
     for i in range(4):
         assert dialog.table.item(i, 7).text() == "insert"  # Price Action
-        assert dialog.table.item(i, 8).text() == "Create new text block"  # Text action
+        expected_action = "Create new text block" if i == 0 else "Link to text block created in this export"
+        assert dialog.table.item(i, 8).text() == expected_action  # Text action
         assert "Surcharge 28" in dialog.table.item(i, 10).text()  # Text Block
     result = _export(mdb, computed)
     page._apply_text_results(result)
