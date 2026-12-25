@@ -67,66 +67,60 @@ def config_for(hm, knoll, tmp_path=None) -> AppConfig:
 
 
 # ------------------------------------------------------------------ home page
-def shown(item) -> str:
-    """The status text without its manufacturer label (the compact widget renders "<label>  <status>")."""
-    return item._text.text().split("  ", 1)[1]
-
-
 def home(config: AppConfig) -> ModuleHomePage:
     return ModuleHomePage(ApplicationContext(config))
 
 
+def repository_detail(page: ModuleHomePage) -> str:
+    drain()
+    return page._active_repository_group._second.text()
+
+
 def test_both_repositories_connected(workspaces):
     page = home(config_for(*workspaces))
-    assert shown(page._hm_repository_status) == "Connected"
-    assert shown(page._knoll_repository_status) == "Connected"
-    assert page._hm_repository_status._dot.styleSheet().startswith(GREEN)
-    assert page._knoll_repository_status._dot.styleSheet().startswith(GREEN)
-    assert page._hm_repository_status._text.text().startswith("HM  ")
-    assert page._knoll_repository_status._text.text().startswith("Knoll  ")
+    detail = repository_detail(page)
+    assert "HM" in detail and "Knoll" in detail
+    assert page._active_repository_group._first.text() == "Repository"
+    assert page._active_repository_group._dot.styleSheet().startswith(GREEN)
+    assert "Metatypes built / total series" in page._active_repository_group.toolTip()
 
 
 @pytest.mark.parametrize("down", ["hm", "knoll"])
-def test_one_unavailable_repository_does_not_affect_the_other(workspaces, tmp_path, down):
+def test_one_unavailable_repository_is_reported_without_hiding_the_other(workspaces, tmp_path, down):
     hm, knoll = workspaces
     gone = tmp_path / "gone" / "_repository"
     page = home(config_for(gone if down == "hm" else hm, gone if down == "knoll" else knoll))
-    bad, good = ((page._hm_repository_status, page._knoll_repository_status) if down == "hm"
-                 else (page._knoll_repository_status, page._hm_repository_status))
-    assert shown(bad).startswith("Not connected")
-    assert not bad._dot.styleSheet().startswith(GREEN)
-    assert "Folder not found" in bad.toolTip() and str(gone) in bad.toolTip()
-    assert shown(good) == "Connected" and good._dot.styleSheet().startswith(GREEN)
+    detail = repository_detail(page)
+    assert "unavailable" in detail.casefold()
+    assert ("HM" if down == "hm" else "Knoll") in page._active_repository_group.toolTip()
+    assert str(gone) in page._active_repository_group.toolTip()
+    assert not page._active_repository_group._dot.styleSheet().startswith(GREEN)
+    assert ("Knoll" if down == "hm" else "HM") in detail
 
 
-def test_both_unavailable_each_reports_its_own_reason(tmp_path):
-    page = home(config_for(tmp_path / "no_hm", tmp_path / "no_knoll"))
-    assert str(tmp_path / "no_hm") in page._hm_repository_status.toolTip()
-    assert str(tmp_path / "no_knoll") in page._knoll_repository_status.toolTip()
-    assert shown(page._hm_repository_status).startswith("Not connected")
-    assert shown(page._knoll_repository_status).startswith("Not connected")
+def test_both_unavailable_repositories_report_their_own_reason(tmp_path):
+    hm, knoll = tmp_path / "no_hm", tmp_path / "no_knoll"
+    page = home(config_for(hm, knoll))
+    repository_detail(page)
+    tooltip = page._active_repository_group.toolTip()
+    assert str(hm) in tooltip and str(knoll) in tooltip
+    assert "HM" in tooltip and "Knoll" in tooltip
 
 
-def test_status_is_independent_of_active_repository_and_pdm(workspaces, tmp_path):
+def test_manufacturer_status_is_independent_of_active_repository_and_pdm(workspaces, tmp_path):
     hm, knoll = workspaces
     config = config_for(hm, knoll)
-    config.repository_browser_roots = {"Seating": str(tmp_path / "no_seating")}      # Active Repository unavailable
+    config.repository_browser_roots = {"Seating": str(tmp_path / "no_seating")}
     page = home(config)
-    # Not linked: the status line carries the reason, which names the unavailable Active Repository folder.
-    assert "Folder not found" in page._repository_status._second.text()
-    assert str(tmp_path / "no_seating") in page._repository_status._second.text()
-    assert shown(page._hm_repository_status) == "Connected"
-    assert shown(page._knoll_repository_status) == "Connected"
-    assert page._pdm_status._first.text() == "PDM Database"                           # separate item, untouched
+    detail = repository_detail(page)
+    assert "HM" in detail and "Knoll" in detail
+    assert page._pdm_status._first.text() == "PDM Database"
 
 
-def test_hm_and_knoll_are_grouped_under_active_repository_ahead_of_pdm(workspaces):
+def test_manufacturer_status_is_grouped_before_pdm(workspaces):
     page = home(config_for(*workspaces))
     items = page._status_strip._items
-    group = page._active_repository_group
-    assert items.index(group) < items.index(page._pdm_group)
-    assert page._repository_status.parent() is group
-    assert page._hm_repository_status.parent() is group and page._knoll_repository_status.parent() is group
+    assert items.index(page._active_repository_group) < items.index(page._pdm_group)
     assert page._mdb_status in items and page._application_status in items
 
 
@@ -134,10 +128,13 @@ def test_refresh_status_notices_a_repository_coming_and_going(workspaces, tmp_pa
     hm, knoll = workspaces
     config = config_for(hm, knoll)
     page = home(config)
-    config.knoll_repository_workspace = str(tmp_path / "unplugged")
+    repository_detail(page)
+    unplugged = tmp_path / "unplugged"
+    config.knoll_repository_workspace = str(unplugged)
     page.refresh_status()
-    assert shown(page._knoll_repository_status).startswith("Not connected")
-    assert shown(page._hm_repository_status) == "Connected"
+    detail = repository_detail(page)
+    assert "Knoll unavailable" in detail
+    assert str(unplugged) in page._active_repository_group.toolTip()
 
 
 def test_configured_paths_come_from_config_and_can_be_overridden(tmp_path, monkeypatch):
