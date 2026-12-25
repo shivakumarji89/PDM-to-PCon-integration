@@ -462,8 +462,10 @@ def test_setting_column_shows_only_the_control_of_the_rows_mode(mt):
     assert not row.setting_button.isVisible() and not row.source_box.isVisible()
     _set_mode(row, MODE_SHARED)
     assert row.setting_button.isVisible() and not row.source_box.isVisible()
-    other = _row(dialog, "Depth")                                           # other rows are not affected
-    assert other.stack.currentWidget() is other.setting_button.parentWidget()
+    other = _row(dialog, "Depth")                                           # Attribute rows default to Vary independently
+    assert dialog.mode_of(other) == MODE_VARY
+    assert other.stack.currentWidget() not in (other.setting_button.parentWidget(), other.source_box)
+    assert not other.setting_button.isVisible() and not other.source_box.isVisible()
     dialog.close()
 
 
