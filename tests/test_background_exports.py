@@ -381,7 +381,7 @@ def test_full_mdb_export_reuses_opened_series_workspace_without_folder_picker(
     assert dialogs.last() == (
         "warning",
         "Export MDB",
-        "Full MDB export is disabled for the currently opened workspace.\\n\\n"
+        "Full MDB export is disabled for the currently opened workspace.\n\n"
         "Use workflow-specific incremental exports to compare and update MDB "
         "data without replacing unrelated workspace content.",
     )
