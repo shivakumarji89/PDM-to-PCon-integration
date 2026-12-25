@@ -308,7 +308,7 @@ class ObxXmlTests(unittest.TestCase):
         xml = ArticleObxService(context).generate(currency="EUR", effective_date="20260101", series_id="T").xml
         feature = ET.fromstring(xml).find("./items/bskArticle/features/feature")
         self.assertEqual(feature.get("value"), 'C"D')
-        self.assertEqual(feature.find("descrField1").text, "A & B <1>")
+        self.assertEqual(feature.find("descrText/descrLine/descrField1").text, "A & B <1>")
 
 
 # ---------------------------------------------------------------- real Dalby through the Snapshot path
