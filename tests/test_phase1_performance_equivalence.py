@@ -229,7 +229,7 @@ def test_grouped_export_checkbox_ids_match_the_original_quadratic_expression(qap
         group_members = meta[2]
         seen_members += len(group_members)
         expected = _reference_export_ids(rows, group_members)
-        assert set(table.item(row, _COL_SOURCE).data(0x0101) or ()) == expected
+        assert set(table.item(row, _COL_SOURCE).data(0x0101) or ()) == set(expected)
     assert seen_members == len(rows)
 
 
@@ -357,7 +357,16 @@ def test_class_creation_value_panel_links_match_the_original_scan(qapp):
         _prop, value, _cv, _group = item.data(0x0100)
         linked = _reference_linked_articles(snapshot, value)
         assert item.text() == (value.value or "-") + (" (linked)" if linked else " (remaining)")
-        assert item.toolTip() == ("Linked articles: " + ", ".join(linked) if linked else "")
+        expected_link_tooltip = "Linked articles: " + ", ".join(linked) if linked else ""
+        tooltip_lines = item.toolTip().splitlines()
+        if expected_link_tooltip:
+            assert tooltip_lines[0] == expected_link_tooltip
+            assert len(tooltip_lines) == 2
+        else:
+            assert len(tooltip_lines) == 1
+        assert tooltip_lines[-1] in {
+            "PDM", "Corrected", "Needs Sliced code", "Missing value description."
+        } or tooltip_lines[-1].startswith("Invalid width:")
     assert any("DUPLICATE-OF-A3" in table.item(r, 0).toolTip() for r in range(table.rowCount()))
 
 
