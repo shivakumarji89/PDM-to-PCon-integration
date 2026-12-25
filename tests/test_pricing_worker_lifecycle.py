@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication
 
 from core.progress import ProgressReporter
 from services.pricing_service import PriceComputeResult, PricingService
+from models.product import Product
 from ui.pages import pricing_page as pp
 from ui.workers.background_task import BackgroundTask, BackgroundTaskSignals, task_host
 
@@ -199,6 +200,10 @@ class _Fake:
 @pytest.fixture
 def pricing(monkeypatch, errors):
     page = _page([_rec(1.0, "EUR")])
+    # The shared text-block page helper builds a display-only snapshot. Lifecycle
+    # tests exercise a ready PDM pricing workspace, so provide its required product.
+    page._context.active_snapshot.product = Product(catalogue_id="658")
+    page.refresh()
     monkeypatch.setattr(PricingService, "target_currencies", lambda self, s, p: ["EUR"])
     dialogs = {"critical": [], "information": []}
     monkeypatch.setattr(pp.QMessageBox, "critical", lambda *a: dialogs["critical"].append(a[-1]))
