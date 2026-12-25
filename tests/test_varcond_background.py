@@ -65,7 +65,7 @@ GOLDEN_LIVE = {
     "all_parents": (dict(article_codes=ALL),
                     "62eda23c4f6f6a7ae1ac64fc9fb8b9edcbeb78641837c79196f19658818c89e8", 31, 7),
     "prefix_exclusion_substitution": (
-        dict(article_codes=ALL, prefix="Cls", property_exclusions="Overall_width",
+        dict(article_codes=ALL, prefix="Cls", property_exclusions="Overall_Width",
              property_substitutions="Fabric_Type=FT,Chair_type=Seat"),
         "3884090191b7d6eb07f375e62fce75ffb6b7d0cb53d9ef90c86cf54f64d0ea84", 31, 7),
     "subset_unknown_and_no_bom": (
@@ -97,6 +97,8 @@ def test_generate_live_output_is_unchanged_and_asks_for_each_prefix_once(monkeyp
         # Canonical property-name matching intentionally maps Chair_Type to Seat.
         assert any("Seat = 'C'" in rule.rule for rule in result.rules)
         assert not any("Chair_Type = 'C'" in rule.rule for rule in result.rules)
+        assert "Overall_Width" in result.excluded
+        assert not any("Overall_Width =" in rule.rule for rule in result.rules)
     assert len(result.rules) == rule_count
     assert fakes.increment_queries() == increment_queries     # 13 / 13 / 3 / 6 before
 
@@ -159,7 +161,7 @@ def test_base_codes_from_entries_equal_base_codes_for_any_selection():
 # --------------------------------------------------------------------------------------
 GOLDEN_EXPORT = {
     "default": (None, "", "", "ec1e632e5d3bc948f815528cbfdf64cced589100f58384c7c393ea7639e52280", 2),
-    "len6_excl_subst": (6, "Overall_width", "Fabric_Type=FT",
+    "len6_excl_subst": (6, "Overall_Width", "Fabric_Type=FT",
                         "2ee11954f6a704d4639c8e6c0d60946c660f2e19719ec16c966d5850eaa2ec61", 2),
 }
 
