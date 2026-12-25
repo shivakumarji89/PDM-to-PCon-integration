@@ -29,8 +29,10 @@ def app():
 
 
 def flush():
-    QCoreApplication.processEvents()
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    # Avoid pumping the Windows Qt event loop from this test module. Unrelated
+    # COM-backed events can trigger RPC_E_CANTCALLOUT_ININPUTSYNCCALL (0x8001010d).
+    # Tests that start workers explicitly wait for them before calling flush.
+    assert QThreadPool.globalInstance().waitForDone(5000)
 
 
 def outcomes(task):
