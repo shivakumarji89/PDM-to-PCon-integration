@@ -95,7 +95,8 @@ def test_split_dropdown_uses_grouped_selector_construction(app):
     assert button.text() == "Reload"
     assert button.menu() is menu
     assert button.height() == DROPDOWN_HEIGHT
-    assert button._arrow.width() == 24
+    assert isinstance(button, QComboBox)
+    assert button.property("sharedDropdown") is True
     assert button.width() == button.sizeHint().width() or button.width() > 0
 
 def test_split_dropdown_is_the_same_shared_selector_type(app):
@@ -123,14 +124,14 @@ def test_numeric_stepper_buttons_use_twelve_pixel_height():
     assert "QSpinBox::down-button" in qss
 
 
-def test_articles_base_length_uses_native_in_field_spinbox_arrows():
+def test_articles_base_length_uses_compact_numeric_text_input():
     from pathlib import Path
 
     source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
-    qss = Path("resources/styles.qss").read_text(encoding="utf-8")
-    assert "ButtonSymbols.UpDownArrows" in source
-    assert "_base_len_stepper" not in source
-    assert "QSpinBox::up-arrow" in qss
+    assert "self._base_len_spin = QLineEdit(box)" in source
+    assert "QIntValidator(0, 999, self._base_len_spin)" in source
+    assert "self._base_len_spin.setMaxLength(3)" in source
+    assert "self._base_len_spin.setFixedWidth(60)" in source
 
 
 def test_articles_apply_button_is_sixty_pixels_wide():
@@ -158,48 +159,22 @@ def test_spinbox_keeps_native_clickable_arrows():
     assert "QSpinBox::up-arrow" not in qss
 
 
-def test_inline_articles_stepper_buttons_are_inside_spinbox(app):
-    from ui.pages.articles_page import _InlineStepperSpinBox
+def test_articles_base_length_input_has_enter_to_apply_hint():
+    from pathlib import Path
 
-    spin = _InlineStepperSpinBox()
-    spin.setRange(0, 999)
-    spin.setValue(0)
-    spin.resize(72, DROPDOWN_HEIGHT)
-    spin.show()
-    app.processEvents()
-
-    assert spin._up_button.parent() is spin
-    assert spin._down_button.parent() is spin
-    assert spin._up_button.geometry().right() < spin.width()
-    assert spin._down_button.geometry().right() < spin.width()
-    spin._up_button.click()
-    assert spin.value() == 1
-    spin._down_button.click()
-    assert spin.value() == 0
+    source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
+    assert "press Enter" in source
+    assert "self._base_len_spin.returnPressed.connect(self._on_apply_base_length)" in source
 
 
-def test_inline_stepper_arrows_are_positioned_inside_line_edit(app):
-    from ui.pages.articles_page import _InlineStepperSpinBox
+def test_articles_base_length_handler_reads_validated_text_on_apply():
+    from pathlib import Path
 
-    spin = _InlineStepperSpinBox()
-    spin.setRange(0, 999)
-    spin.setValue(0)
-    spin.resize(90, 28)
-    spin.show()
-    app.processEvents()
-
-    edit = spin.lineEdit()
-    for button in (spin._up_button, spin._down_button):
-        assert button.parent() is edit
-        assert button.isVisible()
-        assert button.geometry().right() <= edit.width()
-        assert button.geometry().left() >= edit.width() - 20
-    assert edit.textMargins().right() == 20
-
-    spin._up_button.click()
-    assert spin.value() == 1
-    spin._down_button.click()
-    assert spin.value() == 0
+    source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
+    handler = source.split("def _on_apply_base_length(self)", 1)[1].split("\n    def ", 1)[0]
+    assert "raw_value = self._base_len_spin.text().strip()" in handler
+    assert "value = int(raw_value)" in handler
+    assert "self._apply_set(" in handler
 
 
 def test_articles_base_length_uses_editable_numeric_input_and_compact_apply():
