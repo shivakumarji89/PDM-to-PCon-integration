@@ -37,6 +37,11 @@ def app():
 class _Ctx:
     def __init__(self, snapshot=None):
         self.maintenance_snapshot = snapshot
+        # Match the snapshot slots exposed by ApplicationContext. The page
+        # inspects these independently of the maintenance comparison state.
+        self.active_snapshot = None
+        self.pdm_snapshot = getattr(snapshot, "pdm_snapshot", None)
+        self.mdb_import_snapshot = getattr(snapshot, "mdb_import_snapshot", None)
 
 
 def _loaded_context(aligned=True):
