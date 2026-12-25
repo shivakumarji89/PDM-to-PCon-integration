@@ -77,14 +77,14 @@ def test_nothing_is_invented_when_no_pdm_text_exists():
 
 
 def test_case_insensitive_key_reuses_the_block_and_other_bases_are_not_borrowed():
-    snap = _Snap([TextBlock(name="b1", type_code="artshort", en="")], bases=["B1"])
+    existing = TextBlock(name="b1", type_code="artshort", en="")
+    snap = _Snap([existing], bases=["B1"])
     svc = _svc()
     batch = svc.begin_artshort_batch(snap)
-    svc.ensure_artshort_block(snap, "B1", ["One"], batch=batch)
-    svc.ensure_artshort_block(snap, "B2", [], batch=batch)
-    by = {b.name.casefold(): b.en for b in snap.text_blocks}
-    assert by["b1"] == "One"
-    assert by["b2"] == ""                                      # B2 did not copy B1's text
+    b1 = svc.ensure_artshort_block(snap, "B1", ["One"], batch=batch)
+    b2 = svc.ensure_artshort_block(snap, "B2", [], batch=batch)
+    assert b1 is existing and b1.en == "One"  # case-insensitive lookup reuses the original block
+    assert b2.en == ""                         # B2 does not borrow B1's text
 
 
 def test_cleared_cell_is_not_reseeded_when_seed_disabled():
