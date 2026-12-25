@@ -393,6 +393,12 @@ def test_permission_error_is_not_reported_as_connected_in_status_strip(app, tmp_
     assert _status_text(page._active_repository_group) == "HM unavailable · Knoll unavailable"
     assert "Access denied" in page._active_repository_group.toolTip()
 
+    # ModuleHomePage starts a real background scan during construction. Keep the
+    # page and its worker alive until that scan has emitted its completion signal.
+    from PySide6.QtCore import QThreadPool
+    assert QThreadPool.globalInstance().waitForDone(5000)
+    app.processEvents()
+
 
 # ------------------------------------------------------------------ Issue 3: Knoll workspace
 def _knoll_workspace(base, *, nested=True):
