@@ -844,6 +844,7 @@ _REAL_OUT = Path.home() / "Downloads" / "Project_191226-223930.obx"
 _REAL_MID = Path.home() / "Downloads" / "Project_191226-223230.obx"
 
 
+@pytest.mark.skipif(os.environ.get("RUN_REAL_PCON_TESTS") != "1", reason="opt-in real pCon data test; set RUN_REAL_PCON_TESTS=1 to run")
 @pytest.mark.skipif(not (_REAL_SRC.is_file() and _REAL_OUT.is_file() and _REAL_MID.is_file()), reason="real pCon round-trip files not available")
 def test_real_1414_article_round_trip_reconciles_unambiguously(env):
     tmp, base = env
