@@ -539,8 +539,9 @@ def test_prewarm_is_ignored_when_the_snapshot_state_changed_or_differs():
 def test_prewarm_failure_is_not_fatal_and_leaves_the_live_path_intact():
     service = _reduction_service([])
     service.validate_article_sets = MagicMock(side_effect=RuntimeError("pdm down"))
-    service.prewarm_article_set_validation(Snapshot(product=Product(id="1", code="P")))
-    assert service._prewarmed_validation is None
+    snapshot = Snapshot(product=Product(id="1", code="P"))
+    service.prewarm_article_set_validation(snapshot)
+    assert service.take_prewarmed_validation(snapshot) is None
 
 
 def test_prewarm_propagates_cancellation():
@@ -548,9 +549,10 @@ def test_prewarm_propagates_cancellation():
 
     service = _reduction_service([])
     service.validate_article_sets = MagicMock(side_effect=OperationCancelled("Cancelled by user."))
+    snapshot = Snapshot(product=Product(id="1", code="P"))
     with pytest.raises(OperationCancelled):
-        service.prewarm_article_set_validation(Snapshot(product=Product(id="1", code="P")))
-    assert service._prewarmed_validation is None
+        service.prewarm_article_set_validation(snapshot)
+    assert service.take_prewarmed_validation(snapshot) is None
 
 
 @pytest.mark.parametrize("entry", ["load_family", "add_family_to_session"])
