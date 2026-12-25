@@ -32,10 +32,27 @@ def _svc():
     return EngineeringTextService(_Ctx())
 
 
-def _Snap(blocks=None):
+def _Snap(blocks=None, bases=()):
+    from models.article import Article
     from models.engineering import Engineering
+    from models.engineering_family import EngineeringFamily
+    from models.member_article import MemberArticle
     from models.snapshot import Snapshot
-    snap = Snapshot(engineering=Engineering())
+
+    articles = [
+        Article(id=str(i), product_id="p", code=base, description="")
+        for i, base in enumerate(bases, 1)
+    ]
+    members = [
+        MemberArticle(article_id=str(i), reduced_article=base)
+        for i, base in enumerate(bases, 1)
+    ]
+    snap = Snapshot(
+        engineering=Engineering(
+            families=[EngineeringFamily(id="f", members=members)] if members else []
+        )
+    )
+    snap.articles = articles
     snap.text_blocks = blocks if blocks is not None else []
     return snap
 
@@ -47,7 +64,10 @@ def test_blank_existing_block_is_filled_from_pdm_text_of_its_own_base():
 
 
 def test_existing_english_is_never_overwritten():
-    snap = _Snap([TextBlock(name="B1", type_code="artshort", en="Edited by user")])
+    snap = _Snap(
+        [TextBlock(name="B1", type_code="artshort", en="Edited by user")],
+        bases=["B1"],
+    )
     assert _svc().ensure_artshort_block(snap, "B1", ["PDM text"]).en == "Edited by user"
 
 
@@ -57,7 +77,7 @@ def test_nothing_is_invented_when_no_pdm_text_exists():
 
 
 def test_case_insensitive_key_reuses_the_block_and_other_bases_are_not_borrowed():
-    snap = _Snap([TextBlock(name="b1", type_code="artshort", en="")])
+    snap = _Snap([TextBlock(name="b1", type_code="artshort", en="")], bases=["B1"])
     svc = _svc()
     svc.ensure_artshort_block(snap, "B1", ["One"])
     svc.ensure_artshort_block(snap, "B2", [])
