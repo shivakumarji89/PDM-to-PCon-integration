@@ -386,7 +386,7 @@ def test_permission_error_is_not_reported_as_connected_in_status_strip(app, tmp_
         knoll_repository_workspace=str(tmp_path / "Knoll" / "_repository"),
     )
     page = ModuleHomePage(ApplicationContext(config))
-    page._on_manufacturer_repository_scan_finished(0, {
+    page._on_manufacturer_repository_scan_finished(page._repository_scan_generation, {
         "HM": (False, str(hm), "Access denied", "(0/0)", ""),
         "Knoll": (False, str(tmp_path / "Knoll"), "Folder not found", "(0/0)", ""),
     })
