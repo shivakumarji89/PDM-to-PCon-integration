@@ -62,6 +62,10 @@ def drain_run(widget) -> None:
 def _make_page(monkeypatch, tmp_path, **build_kw):
     # The Property Selection popup is modal; these tests are about the fabric option, so every property varies.
     monkeypatch.setattr(PconArticleObxGeneratorPage, "_ask_property_rules", lambda self, d, n, resolved=None: [])
+    # This test drives catalogue loading explicitly. Disable the constructor's unrelated
+    # zero-delay fingerprint check so it cannot start a second filesystem worker while
+    # the test drains Qt events on Windows.
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_check_catalogue", lambda self: None)
     monkeypatch.setattr(page_module.QMessageBox, "information", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "warning", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())
