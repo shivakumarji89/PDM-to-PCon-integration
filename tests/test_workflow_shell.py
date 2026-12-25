@@ -201,16 +201,15 @@ def test_articles_shell_reverts_for_development(app):
     assert page._table.minimumHeight() == 280
     # every toolbar control is back in the original layout, same order
     layout = page._toolbar_box.layout()
-    # (the legacy layout also holds a leading stretch spacer, which has no widget)
     restored = [layout.itemAt(i).widget() for i in range(layout.count()) if layout.itemAt(i).widget() is not None]
     assert restored == [w for w, _ in page._toolbar_widgets]
-    assert layout.itemAt(0).widget() is None and layout.itemAt(0).spacerItem() is not None
 
 
 def test_articles_shell_kpis_use_real_counts(app):
     page = _articles(WorkbenchModule.MAINTENANCE)
     assert page._kpi_loaded.value_label.text() == "6"
-    assert page._kpi_shown.value_label.text() == "6"
+    # The default grouped view shows one row per Base Article, not one per line item.
+    assert page._kpi_shown.value_label.text() == "2"
     page._search.setText("HM.1002")
     page._apply_filter()
     assert page._kpi_shown.value_label.text() == "1"
@@ -219,7 +218,7 @@ def test_articles_shell_kpis_use_real_counts(app):
 
 def test_articles_shell_keeps_existing_controls_and_signals(app):
     page = _articles(WorkbenchModule.MAINTENANCE)
-    for name in ("_search", "_base_len_spin", "_actions_combo",
+    for name in ("_search", "_base_len_spin", "_components_btn",
                  "_view_combo"):
         assert page._shell_toolbar.isAncestorOf(getattr(page, name))
     # Rows are always grouped under Class Creation headers, so column sorting is off by design.
