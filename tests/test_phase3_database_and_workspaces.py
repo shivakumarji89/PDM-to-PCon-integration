@@ -347,7 +347,7 @@ def test_repository_status_reports_available_manufacturer_workspace(app, tmp_pat
         "HM": (True, str(hm), "", "(2/3)", ""),
         "Knoll": (False, config.manufacturer_workspaces["Knoll"], "Folder not found", "(0/0)", ""),
     })
-    assert _status_text(page._active_repository_group) == "Not connected · HM  (2/3) · Knoll unavailable"
+    assert _status_text(page._active_repository_group) == "HM (2/3) · Knoll unavailable"
     assert str(hm) in page._active_repository_group.toolTip()
 
 
