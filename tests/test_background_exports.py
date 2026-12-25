@@ -193,8 +193,12 @@ class Dialogs:
 
 @pytest.fixture
 def window(app, monkeypatch, tmp_path):
+    # Export tests do not exercise the PDM navigator. Prevent ProductPage's
+    # constructor from starting a real database-backed hierarchy request.
+    from ui.pages.product_page import ProductPage
     from ui.main_window import MainWindow
 
+    monkeypatch.setattr(ProductPage, "_load_navigator", lambda self, *args, **kwargs: None)
     window = MainWindow()
     window._active_module = WorkbenchModule.DEVELOPMENT
     snapshot = build_class_creation_snapshot(30, structures=2, members_per_family=15)
