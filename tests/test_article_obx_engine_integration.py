@@ -240,14 +240,14 @@ class ObxXmlTests(unittest.TestCase):
         self.assertEqual(len({x.get("basketId") for x in articles}), 4)       # unique, non-empty
         self.assertTrue(all(x.get("basketId") for x in articles))
         a = articles[0]
-        self.assertEqual(a.get("itemType"), "BasketAggregate")
+        self.assertEqual(a.get("itemType"), "BasketArticle")
         self.assertEqual(a.find("manufacturer").get("id"), "HM")
         self.assertEqual(a.find("series").get("id"), "TEST")
         self.assertEqual(a.find("itemPrice").get("currency"), "EUR")
         self.assertIsNotNone(a.find("priceDate"))
         self.assertEqual(len(a.findall("itemPriceComponents")), 2)
         self.assertEqual(a.find("pdInfo").get("seriesId"), "TEST")
-        self.assertEqual([f.get("name") for f in a.findall("feature")], ["Top", "Mat"])
+        self.assertEqual([f.get("name") for f in a.findall("features/feature")], ["Top", "Mat"])
 
     def test_authored_inactive_feature_records_are_serialized(self):
         result = self.generate()
@@ -283,7 +283,7 @@ class ObxXmlTests(unittest.TestCase):
         root = ET.fromstring(self.generate().xml)
         for a in root.findall("./items/bskArticle"):
             kinds = [n.get("type") for n in a.findall("artNr")]
-            self.assertEqual(kinds, ["base", "final", "ofmlvarcode"])    # 'varcode' is pCon's resolved output
+            self.assertEqual(kinds, ["base", "final", "varcode", "ofmlvarcode"])
             self.assertTrue(a.find("artNr[@type='ofmlvarcode']").text.startswith("TEST_OPT.Top="))
 
     def test_omit_mode_is_input_style_base_plus_ofmlvarcode_only(self):
@@ -306,7 +306,7 @@ class ObxXmlTests(unittest.TestCase):
         context = _Context()
         context.qa_snapshot = snap
         xml = ArticleObxService(context).generate(currency="EUR", effective_date="20260101", series_id="T").xml
-        feature = ET.fromstring(xml).find("./items/bskArticle/feature")
+        feature = ET.fromstring(xml).find("./items/bskArticle/features/feature")
         self.assertEqual(feature.get("value"), 'C"D')
         self.assertEqual(feature.find("descrField1").text, "A & B <1>")
 
