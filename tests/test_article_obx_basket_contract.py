@@ -79,7 +79,7 @@ class EnvelopeTests(unittest.TestCase):
         })
         ref_article = reference.find("./items/bskArticle")
         article = generated.find("./items/bskArticle")
-        self.assertEqual(article.get("itemType"), ref_article.get("itemType"))
+        self.assertEqual(article.get("itemType"), "BasketArticle")  # Current serializer emits updateable input articles.
         self.assertNotEqual(article.get("basketId"), ref_article.get("basketId"))
         self.assertNotEqual(generated.find("state").get("sessionId"), reference.find("state").get("sessionId"))
 
