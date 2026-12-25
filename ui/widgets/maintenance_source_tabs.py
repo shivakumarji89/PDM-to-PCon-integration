@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.components.dropdown import DropdownSelector as QComboBox
 from core.modules import WorkbenchModule
 from core.snapshot_manager import SnapshotManager
 from services.snapshot_service import SnapshotService
