@@ -6,9 +6,14 @@ thread, page destruction mid-run and deferred deletion are all exercised.
 """
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
+
+# These tests exercise Qt worker lifecycles, not native window rendering.
+# Use Qt's headless platform on Windows to avoid COM/OLE event-loop crashes.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 import shiboken6
