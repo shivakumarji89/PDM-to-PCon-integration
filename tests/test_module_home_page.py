@@ -299,7 +299,10 @@ def test_manufacturer_repository_status_shows_built_metatype_progress(page, monk
 
     page._refresh_manufacturer_repository_status(config)
 
-    assert page._hm_repository_status._text.text() == "HM  (12/52)"
-    assert page._knoll_repository_status._text.text() == "Knoll  (8/35)"
-    assert "Metatypes built / total series" in page._hm_repository_status.toolTip()
+    assert QThreadPool.globalInstance().waitForDone(10000)
+    QCoreApplication.processEvents()
+    detail = page._active_repository_group._second.text()
+    assert "HM (12/52)" in detail
+    assert "Knoll (8/35)" in detail
+    assert "Metatypes built / total series" in page._active_repository_group.toolTip()
 
