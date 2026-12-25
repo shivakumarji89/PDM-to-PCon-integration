@@ -120,12 +120,17 @@ def _page_view_triggers(page):
 
 
 def _lockable_tree(page):
-    """Return a real page-owned Class Creation tree, not a combo popup view."""
-    lockable = page._lockable_widgets()
-    return next(
-        view for view in page.findChildren(QTreeWidget)
-        if view in lockable
-    )
+    """Install a disposable page-owned tree as the lock manager's test target.
+
+    Class Creation's own trees are backing models required by refresh(); deleting
+    one while the page is alive is not a valid widget-replacement scenario.
+    """
+    view = QTreeWidget(page)
+    view.setObjectName("sourceLockLifecycleTestTree")
+    view.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
+    page._source_lock_test_widgets = [view]
+    page._lockable_widgets = lambda: list(page._source_lock_test_widgets)
+    return view
 
 
 # -- which widgets are lockable -------------------------------------------------
@@ -199,6 +204,7 @@ def test_replacement_view_is_registered_with_its_own_default_and_restored(except
     old.setParent(None)
     old.deleteLater()
     _flush_deletes()
+    page._source_lock_test_widgets = [replacement]
     page._apply_lock_state()
     assert replacement in page._locked_widgets
     assert replacement.editTriggers() == NO_EDIT
