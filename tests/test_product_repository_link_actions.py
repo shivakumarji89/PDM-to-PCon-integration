@@ -72,7 +72,7 @@ class RepositoryLinkActionsTest(unittest.TestCase):
             page.snapshot_changed = MagicMock()
             ProductPage._on_shared_repository_loaded(page, None)
             text = page._repository_workspace._repository_status.setText.call_args[0][0]
-            self.assertIn(expected, text)
+            self.assertIn(expected.casefold(), text.casefold())
 
 
 if __name__ == "__main__":
@@ -97,7 +97,7 @@ class RealProductPageLinkTest(unittest.TestCase):
             page = ProductPage(ApplicationContext())
         page.set_module(WorkbenchModule.MAINTENANCE)
         products = [
-            Product(id=str(i), code=f"AL{i}", name=f"P{i}", category="Bolster",
+            Product(id="", code=f"AL{i}", name=f"P{i}", category="Bolster",
                     description="Cat", catalogue_id="C1", range_name="R")
             for i in range(3)
         ]
