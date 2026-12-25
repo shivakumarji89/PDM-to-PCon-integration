@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import xml.etree.ElementTree as ET
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from unittest.mock import Mock
@@ -407,8 +408,14 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
     assert "Exported 3 SKU(s)" in widget._generation_status.text()
     assert "3 article line(s) read back" in widget._generation_status.text()
     assert widget._validation_label.text() == ""
-    text = (tmp_path / "page.obx").read_text(encoding="utf-8")
-    assert "DEMO_OPT.Material=W;DEMO_OPT.Size=L" in text and 'value="125.00"' in text
+    root = ET.fromstring((tmp_path / "page.obx").read_text(encoding="utf-8"))
+    articles = root.findall("./items/bskArticle")
+    assert any(article.findtext("./artNr[@type='ofmlvarcode']") ==
+               "DEMO_OPT.Material=W;DEMO_OPT.Size=L" for article in articles)
+    sale_prices = [float(price.get("value")) for article in articles
+                   for price in article.findall("./itemPrice")
+                   if price.get("type") == "sale" and price.get("pd") == "1"]
+    assert 125.0 in sale_prices
 
 
 def test_selected_program_series_and_articles_reach_the_generator(tmp_path, monkeypatch, generation_root, no_plugin):
@@ -578,8 +585,13 @@ def test_only_priced_skus_are_exported(gen_page, tmp_path):
     widget._export_obx()
     drain()
     assert "Exported 2 SKU(s)" in widget._generation_status.text()
-    text = (tmp_path / "page.obx").read_text(encoding="utf-8")
-    assert 'value="100.00"' in text and 'value="125.00"' not in text
+    root = ET.fromstring((tmp_path / "page.obx").read_text(encoding="utf-8"))
+    articles = root.findall("./items/bskArticle")
+    assert len(articles) == 2
+    sale_prices = [float(price.get("value")) for article in articles
+                   for price in article.findall("./itemPrice")
+                   if price.get("type") == "sale" and price.get("pd") == "1"]
+    assert sale_prices == [100.0, 100.0]
 
 
 def test_prepare_for_validator_requires_priced_skus_and_writes_a_temporary_obx(gen_page, tmp_path):
