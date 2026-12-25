@@ -231,6 +231,10 @@ def _wire_page(monkeypatch, env, cls):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
+    # The successful combined Class Creation callback opens this application-modal
+    # summary. Tests only need to verify that export proceeds, not interact with UI.
+    from ui.dialogs.export_completion_dialog import ExportCompletionDialog
+    monkeypatch.setattr(ExportCompletionDialog, "exec", lambda self: 0)
     return page
 
 
