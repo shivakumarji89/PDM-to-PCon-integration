@@ -130,6 +130,9 @@ def _lockable_tree(page):
     view.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
     page._source_lock_test_widgets = [view]
     page._lockable_widgets = lambda: list(page._source_lock_test_widgets)
+    # The page entered MDB before this disposable widget existed. Reconcile
+    # immediately so the lifecycle tests start with the new widget locked.
+    page._apply_lock_state()
     return view
 
 
