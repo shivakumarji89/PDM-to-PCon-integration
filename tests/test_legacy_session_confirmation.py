@@ -249,13 +249,36 @@ def _record_exports(monkeypatch, module_path, cls):
     import importlib
     calls = []
 
-    def fake(self, snapshot, session, *args, **kwargs):
-        calls.append({"dry": bool(kwargs.get("dry_run")), "known": session.attached_flag_known})
+    def record(snapshot, session, workflow=None, **kwargs):
+        calls.append({
+            "dry": bool(kwargs.get("dry_run")),
+            "known": session.attached_flag_known,
+            "workflow": workflow,
+        })
         return {"ok": True, "counts": {}, "warnings": []}
 
-    monkeypatch.setattr(getattr(importlib.import_module(module_path), cls), "export_to_session", fake)
-    return calls
+    if module_path in {
+        "services.class_creation_mdb_export_service",
+        "services.text_mdb_export_service",
+        "services.relation_mdb_export_service",
+    }:
+        # These Maintenance entry points now use the combined workflow coordinator.
+        coordinator = importlib.import_module(
+            "services.workflow_mdb_export_service"
+        ).WorkflowMdbExportService
 
+        def fake_export(self, snapshot, session, workflow, *args, **kwargs):
+            return record(snapshot, session, workflow, **kwargs)
+
+        monkeypatch.setattr(coordinator, "export", fake_export)
+    else:
+        service_cls = getattr(importlib.import_module(module_path), cls)
+
+        def fake_export_to_session(self, snapshot, session, *args, **kwargs):
+            return record(snapshot, session, kwargs.get("workflow"), **kwargs)
+
+        monkeypatch.setattr(service_cls, "export_to_session", fake_export_to_session)
+    return calls
 
 ENTRY_POINTS = [
     ("Class Creation", ClassCreationPage, "_on_export_component_mdb",
@@ -331,7 +354,7 @@ def test_articles_varcond_and_pricing_entry_points_resolve_before_acting():
 
     order(MainWindow._on_export_articles_to_mdb, "prepare = None", "runner.begin(", "export_step")
     order(MainWindow._on_export_varcond_relations_session,
-          "prepare_relation_export(", "runner.begin(", "RelationMdbExportService(")
+          "prepare_relation_export(", "runner.begin(", "WorkflowMdbExportService(")
     order(PricingPage._start_export_workflow, "selected_export_article_ids", "mdb_path = session.mdb_path")
 
 
