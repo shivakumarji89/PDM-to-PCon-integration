@@ -268,15 +268,19 @@ def test_articles_mdb_stays_read_only():
     page = _page(ArticlesPage, ctx)
     page._source_tabs.set_source("mdb")
     assert not page._dot_base_btn.isEnabled()
-    before = [(m.reduced_article, m.short_description)
-              for f in ctx.mdb_import_snapshot.engineering.families for m in f.members]
+    # Both the editable working copy and imported baseline must remain untouched
+    # while the Maintenance MDB controls are locked.
+    working = ctx.mdb_working_snapshot
+    imported = ctx.mdb_import_snapshot
+    working_before = copy.deepcopy(working)
+    imported_before = copy.deepcopy(imported)
     page._base_len_spin.setText("3")
     page._on_apply_base_length()
     page._on_clear_short()
-    after = [(m.reduced_article, m.short_description)
-             for f in ctx.mdb_import_snapshot.engineering.families for m in f.members]
-    assert before == after
-    assert ctx.mdb_import_snapshot.status != SnapshotStatus.MODIFIED
+    assert working == working_before
+    assert imported == imported_before
+    assert working.status != SnapshotStatus.MODIFIED
+    assert imported.status != SnapshotStatus.MODIFIED
 
 
 def test_development_articles_does_not_apply_maintenance_mdb_mapping():
@@ -315,7 +319,8 @@ def test_class_creation_reads_properties_of_the_selected_source():
     assert page.source_snapshot() is ctx.pdm_snapshot
     assert [p.id for p in page._context.property_service.get_properties()] == ["PDM:P"]
     page._source_tabs.set_source("mdb")
-    assert page.source_snapshot() is ctx.mdb_import_snapshot
+    # Maintenance's MDB tab reads the isolated working copy, never the imported baseline.
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
     assert [p.id for p in page._context.property_service.get_properties()] == ["MDB:P"]
     page._source_tabs.set_source("pdm")
     assert [p.id for p in page._context.property_service.get_properties()] == ["PDM:P"]
