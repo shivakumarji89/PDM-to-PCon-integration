@@ -254,54 +254,62 @@ def test_basepage_workflow_layout_routes_add_content(app):
     assert page.wf.header.title_label.text() == "T"
 
 
-# ---- pilot: Maintenance comparison -------------------------------------------
-def test_pilot_empty_state(app):
+# ---- PDM ↔ MDB price comparison -----------------------------------------------
+def test_price_comparison_empty_state_waits_for_pricing_and_mdb(app):
     page = MaintenanceComparisonPage(_Ctx(None))
     page.resize(1100, 700)
     page.show()
-    assert page._status.text() == "Load a Maintenance PDM scope first."
-    assert page._alignment.text() == "Not loaded"
+
+    assert page._status.text().startswith("Waiting for")
+    assert "most recent computed EUR/GBP prices" in page._status.text()
     assert page.is_ready() is False
     assert isinstance(page._table, QTableWidget) and page._table.rowCount() == 0
-    assert page._alignment_card.tone == "neutral"
+    assert page._table.isHidden()
+    assert page._table_card.width() == 350
 
 
-def test_pilot_blocked_when_not_aligned(app):
+def test_price_comparison_waits_for_computed_prices_when_sources_are_loaded(app):
     page = MaintenanceComparisonPage(_loaded_context(aligned=False))
-    assert page._pdm.text() == "3" and page._mdb.text() == "2"
-    assert page._status.text().startswith("Comparison blocked")
-    assert page._alignment_card.tone == "danger"
-    assert page.wf.header.status_pill.text() == "Blocked"
-    assert "P1" in page._pdm_identity.text()
+
+    assert "most recent computed EUR/GBP prices" in page._status.text()
+    assert "MDB data" not in page._status.text()
+    assert page.is_ready() is False
+    assert not page._compare_button.isEnabled()
+    assert page._table.isHidden()
 
 
-def test_pilot_results_render_and_tone(app, monkeypatch):
+def test_price_comparison_results_summarize_status_rows_and_failure(app):
     page = MaintenanceComparisonPage(_Ctx(None))
-    report = ParityReport(
-        differences=[
-            ParityDifference("Class", MATCH, "k1", "a", "a"),
-            ParityDifference("Class", DIFFERENT, "k2", "a", "b"),
-        ]
-    )
-    page._on_finished(report)
-    assert page._table.rowCount() == 2
-    assert page._counts.text().startswith("1 match")
-    assert page._status.text() == "PDM ↔ MDB comparison found differences."
-    assert page.wf.header.status_pill.text() == "Differences"
-    page._on_finished(ParityReport(differences=[ParityDifference("Class", MATCH, "k", "a", "a")]))
-    assert page.wf.header.status_pill.text() == "Pass"
-    assert page._results_card.tone == "success"
+    page._comparison_currencies = ("EUR",)
+    rows = [
+        {"status": "Changed"},
+        {"status": "Unchanged"},
+        {"status": "New"},
+        {"status": "Missing in PDM"},
+        {"status": "Duplicate"},
+    ]
+
+    page._on_finished(rows)
+
+    assert page._status_donut._counts == {
+        "New": 1, "Missing": 1, "Changed": 1, "Unchanged": 1, "Duplicates": 1,
+    }
+    assert "Total price lines:</b> 5" in page._breakdown_label.text()
+    assert page._price_result.text() == "Price movement: CHANGED across 2 matched lines."
+    assert page._table.rowCount() == 0
+
     page._on_failed("boom")
-    assert page._status.text() == "Comparison failed: boom"
+    assert page._status.text() == "Price comparison failed: boom"
     assert page.wf.header.status_pill.text() == "Failed"
 
 
 @pytest.mark.parametrize("size", [(1500, 900), (1000, 640), (700, 500)])
-def test_pilot_resizes_without_error(app, size):
+def test_price_comparison_resizes_without_clipping(app, size):
     page = MaintenanceComparisonPage(_loaded_context(aligned=False))
     page.resize(*size)
     page.show()
     app.processEvents()
-    assert page.width() == size[0]
+    assert page.width() >= size[0]
+    assert page.width() >= page.minimumWidth()
     assert page._table_card.isVisible()
     page.close()
