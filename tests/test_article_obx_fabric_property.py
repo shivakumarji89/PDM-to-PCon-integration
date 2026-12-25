@@ -27,9 +27,10 @@ def app():
 
 
 def drain(timeout_ms: int = 10000) -> None:
+    # All page jobs are synchronous in this module. Do not pump the Windows Qt
+    # event loop here: processing unrelated COM-backed events triggers
+    # RPC_E_CANTCALLOUT_ININPUTSYNCCALL (0x8001010d) in this test process.
     assert QThreadPool.globalInstance().waitForDone(timeout_ms)
-    for _ in range(20):
-        QCoreApplication.processEvents()
 
 
 def dispose(widget) -> None:
