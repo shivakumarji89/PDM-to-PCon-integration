@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import re
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -51,7 +52,13 @@ def excepthook():
     """Collect exceptions raised inside Qt slots (they would otherwise only log)."""
     errors = []
     previous = sys.excepthook
-    sys.excepthook = lambda kind, value, tb: errors.append(value)
+
+    def capture(kind, value, tb):
+        errors.append(
+            (value, "".join(traceback.format_exception(kind, value, tb)))
+        )
+
+    sys.excepthook = capture
     yield errors
     sys.excepthook = previous
 
