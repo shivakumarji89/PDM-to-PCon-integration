@@ -489,9 +489,9 @@ def test_status_and_footer_show_concise_text_and_flag_problems(mt):
     assert dialog.error.isHidden()                                          # no empty red box when all is fine
     width, depth = _row(dialog, "Width"), _row(dialog, "Depth")
     _set_mode(width, MODE_SHARED)                                      # Attribute defaults to Vary; exercise Shared first
-    assert width.item.text(3) == "distributed · 3 value(s)"
+    assert width.item.text(3) == "distributed · 3 valid value(s)"
     _set_mode(width, MODE_VARY)
-    assert width.item.text(3) == "varies · 3 value(s)"
+    assert width.item.text(3) == "varies · 3 valid value(s)"
     _set_mode(depth, MODE_MATCH)                                            # incomplete match: flagged, Generate blocked
     assert "choose the property" in depth.item.text(3) and depth.item.font(3).bold()
     dialog.generate_button.click()
