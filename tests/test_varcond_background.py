@@ -4,8 +4,8 @@
   the fixed fake PDM in ``tests/varcond_fakes.py``) but asks PDM for each component prefix's option increments
   once instead of once per component occurrence.
 * The relation export is split into ``prepare_relation_export`` (GUI thread) and ``build_relation_objects``
-  (worker-safe); the result equals the original implementation (copied below as an oracle) and the golden
-  digests, and the base codes are computed once instead of once per relation.
+  (worker-safe); rule generation is checked against a reference builder, while relation grouping follows the
+  current canonical base identity. Base codes are computed once instead of once per relation.
 * The Development panel debounces the filter, coalesces repeated requests, generates on a worker thread, drops
   stale results and still shows only the selected relation's rules. The Maintenance path is untouched.
 """
@@ -172,7 +172,7 @@ def _with_price_relation_names(relations):
 
 
 def _reference_relation_objects_for_export(self):
-    """Verbatim copy of ``VarCondGenerationPanel.relation_objects_for_export`` before the change."""
+    """Reference builder for current canonical-base grouping and legacy rule-generation semantics."""
     from models.relation_object import RelationObject
 
     if self._maintenance_load_task is not None:
@@ -258,7 +258,7 @@ def _maintenance_panel(monkeypatch):
 
 
 @pytest.mark.parametrize("case", sorted(GOLDEN_EXPORT))
-def test_relation_export_equals_the_original_and_asks_for_each_prefix_once(app, monkeypatch, case):
+def test_relation_export_matches_reference_and_asks_for_each_prefix_once(app, monkeypatch, case):
     length, exclusions, substitutions, digest, count = GOLDEN_EXPORT[case]
     fakes.install(monkeypatch)
     panel = _panel()
@@ -275,6 +275,8 @@ def test_relation_export_equals_the_original_and_asks_for_each_prefix_once(app, 
 
     assert fakes.relation_digest(relations) == digest and len(relations) == count
     assert fakes.relation_digest(reference) == digest
+    if case == "default":
+        assert [relation.name for relation in relations] == ["P_GESCRN", "P_RYTWKR"]
     assert shared_queries == 7                                   # one per distinct component prefix (13 before)
 
 
