@@ -1,6 +1,11 @@
+import os
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
+
+# These cancellation tests exercise widget behavior, not the native Windows window.
+# The offscreen Qt platform avoids COM calls during queued worker-signal delivery.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QThreadPool
