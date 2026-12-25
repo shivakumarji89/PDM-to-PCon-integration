@@ -106,7 +106,8 @@ def test_repository_cancel_waits_for_mdb_bridge_then_skips_mapping_and_publicati
         return SimpleNamespace(table_counts={})
 
     context = SimpleNamespace(
-        mdb_import_snapshot=old, register_mdb_import_snapshot=register,
+        mdb_import_snapshot=old, mdb_pdm_snapshot=None,
+        register_mdb_import_snapshot=register,
         maintenance_repository_link_service=SimpleNamespace(inspect_repository=inspector),
         mdb_reverse_engineering_service=SimpleNamespace(read=read, import_snapshot=mapper),
     )
