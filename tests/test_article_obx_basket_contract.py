@@ -69,7 +69,14 @@ class EnvelopeTests(unittest.TestCase):
         reference = ET.parse(TESTSUITE_REFERENCE).getroot()
         generated = ET.fromstring(_xml())
         self.assertEqual([c.tag for c in generated], [c.tag for c in reference])
-        self.assertEqual(generated.find("versionInfo").attrib, reference.find("versionInfo").attrib)
+        version_info = generated.find("versionInfo").attrib
+        reference_info = reference.find("versionInfo").attrib
+        self.assertEqual({k: v for k, v in version_info.items() if k not in {"appVersion", "bskXmlVersion"}},
+                         {k: v for k, v in reference_info.items() if k not in {"appVersion", "bskXmlVersion"}})
+        self.assertEqual(version_info, {
+            "vendorKey": "EasternGraphics", "appKey": "EAI-Server",
+            "appVersion": "4.20.2", "bskXmlVersion": "1.8.11",
+        })
         ref_article = reference.find("./items/bskArticle")
         article = generated.find("./items/bskArticle")
         self.assertEqual(article.get("itemType"), ref_article.get("itemType"))
