@@ -390,7 +390,7 @@ def test_permission_error_is_not_reported_as_connected_in_status_strip(app, tmp_
         "HM": (False, str(hm), "Access denied", "(0/0)", ""),
         "Knoll": (False, str(tmp_path / "Knoll"), "Folder not found", "(0/0)", ""),
     })
-    assert _status_text(page._active_repository_group).startswith("Not connected")
+    assert _status_text(page._active_repository_group) == "HM unavailable · Knoll unavailable"
     assert "Access denied" in page._active_repository_group.toolTip()
 
 
