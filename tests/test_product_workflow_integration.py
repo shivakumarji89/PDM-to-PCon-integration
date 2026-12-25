@@ -224,7 +224,7 @@ def test_default_template_resolves_configured_manufacturer_template(tmp_path):
         mdb_service=Mdb(),
     )
     snapshot = SimpleNamespace(
-        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        product=SimpleNamespace(category="Tables", range_name="Ratio Desks", name="Desk", code="RD"),
         generation_program="", generation_series="", export_manufacturer_override="",
         material_manufacturer_code="hmx", material_package_code="basics",
         generation_template="",
@@ -259,7 +259,7 @@ def test_default_template_rejects_category_template_without_package_defaults_and
         mdb_service=Mdb(),
     )
     snapshot = SimpleNamespace(
-        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        product=SimpleNamespace(category="Tables", range_name="Ratio Desks", name="Desk", code="RD"),
         generation_program="", generation_series="", export_manufacturer_override="",
         material_manufacturer_code="hmx", material_package_code="basics",
         generation_template="",
@@ -286,7 +286,7 @@ def test_default_template_does_not_choose_an_arbitrary_manufacturer_mdb(tmp_path
         mdb_service=Mdb(),
     )
     snapshot = SimpleNamespace(
-        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        product=SimpleNamespace(category="Tables", range_name="Ratio Desks", name="Desk", code="RD"),
         generation_program="", generation_series="", export_manufacturer_override="",
         material_manufacturer_code="hmx", material_package_code="basics",
         generation_template="",
@@ -350,7 +350,7 @@ def test_selected_generic_category_template_can_supply_package_defaults(tmp_path
         mdb_service=Mdb(),
     )
     snapshot = SimpleNamespace(
-        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        product=SimpleNamespace(category="Tables", range_name="Ratio Desks", name="Desk", code="RD"),
         generation_program="", generation_series="", export_manufacturer_override="",
         material_manufacturer_code="hmx", material_package_code="basics",
         generation_template="",
@@ -374,7 +374,7 @@ def test_selected_template_is_not_discarded_when_package_defaults_are_incomplete
         mdb_service=SimpleNamespace(read_table=lambda *_args: []),
     )
     snapshot = SimpleNamespace(
-        product=SimpleNamespace(range_name="Ratio Desks", name="Desk", code="RD"),
+        product=SimpleNamespace(category="Tables", range_name="Ratio Desks", name="Desk", code="RD"),
         generation_program="", generation_series="", export_manufacturer_override="",
         material_manufacturer_code="hmx", material_package_code="basics",
         generation_template="",
