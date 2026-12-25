@@ -271,7 +271,7 @@ def test_price_comparison_empty_state_waits_for_pricing_and_mdb(app):
 def test_price_comparison_waits_for_computed_prices_when_sources_are_loaded(app):
     page = MaintenanceComparisonPage(_loaded_context(aligned=False))
 
-    assert "active Workbench snapshot" in page._status.text()
+    assert page._status.text() == "Waiting for most recent computed EUR/GBP prices."
     assert "MDB data" not in page._status.text()
     assert page.is_ready() is False
     assert not page._compare_button.isEnabled()
