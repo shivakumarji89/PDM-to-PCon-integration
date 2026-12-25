@@ -46,7 +46,7 @@ class FakeOdbc:
         self.connection_strings: list[str] = []
         self.closed = 0
 
-    def connect(self, connection_string):
+    def connect(self, connection_string, **kwargs):
         self.connection_strings.append(connection_string)
         fields = dict(part.split("=", 1) for part in connection_string.split(";") if "=" in part)
         if fields["DATABASE"] in self.unreachable:
@@ -318,28 +318,37 @@ def test_other_computer_without_the_paths_shows_unavailable_not_connected(app, t
     from ui.pages.module_home_page import ModuleHomePage
 
     config = AppConfig(
-        repository_browser_roots={"Seating": str(tmp_path / "nope" / "Seating"), "Tables": str(tmp_path / "nope" / "Tables")},
-        repository_workspaces=[str(tmp_path / "nope" / "_repository")],
+        manufacturer_workspaces={"HM": str(tmp_path / "nope" / "HM"), "Knoll": str(tmp_path / "nope" / "Knoll")},
+        metatype_repository_root=str(tmp_path / "nope" / "HM" / "_repository"),
+        knoll_repository_workspace=str(tmp_path / "nope" / "Knoll" / "_repository"),
     )
-    context = ApplicationContext(config)
-    page = ModuleHomePage(context)
-    text = _status_text(page._repository_status)
-    assert text.startswith("Folder not found")             # Not linked: the line carries the reason
-    assert not page._repository_status._dot.styleSheet().startswith("background:#27A032")
-    assert "Folder not found" in page._repository_status.toolTip()
-    # configured paths are reported, never rewritten
-    assert config.repository_browser_roots["Seating"] == str(tmp_path / "nope" / "Seating")
+    page = ModuleHomePage(ApplicationContext(config))
+    page._on_manufacturer_repository_scan_finished(0, {
+        "HM": (False, config.manufacturer_workspaces["HM"], "Folder not found", "(0/0)", ""),
+        "Knoll": (False, config.manufacturer_workspaces["Knoll"], "Folder not found", "(0/0)", ""),
+    })
+    assert _status_text(page._active_repository_group) == "HM unavailable · Knoll unavailable"
+    assert "Folder not found" in page._active_repository_group.toolTip()
+    assert config.manufacturer_workspaces["HM"] == str(tmp_path / "nope" / "HM")
 
 
-def test_connected_only_after_the_location_is_validated(app, tmp_path):
+def test_repository_status_reports_available_manufacturer_workspace(app, tmp_path):
     from ui.pages.module_home_page import ModuleHomePage
 
-    (tmp_path / "Seating").mkdir()
-    config = AppConfig(repository_browser_roots={"Seating": str(tmp_path / "Seating"), "Tables": str(tmp_path / "gone")},
-                       repository_workspaces=[])
+    hm = tmp_path / "HM"
+    hm.mkdir()
+    config = AppConfig(
+        manufacturer_workspaces={"HM": str(hm), "Knoll": str(tmp_path / "gone" / "Knoll")},
+        metatype_repository_root=str(hm),
+        knoll_repository_workspace=str(tmp_path / "gone" / "Knoll" / "_repository"),
+    )
     page = ModuleHomePage(ApplicationContext(config))
-    assert _status_text(page._repository_status) == "Seating"
-    assert page._repository_status._dot.styleSheet().startswith("background:#27A032")
+    page._on_manufacturer_repository_scan_finished(0, {
+        "HM": (True, str(hm), "", "(2/3)", ""),
+        "Knoll": (False, config.manufacturer_workspaces["Knoll"], "Folder not found", "(0/0)", ""),
+    })
+    assert _status_text(page._active_repository_group) == "Not connected · HM  (2/3) · Knoll unavailable"
+    assert str(hm) in page._active_repository_group.toolTip()
 
 
 def test_location_states(tmp_path, monkeypatch):
@@ -367,14 +376,22 @@ def test_location_states(tmp_path, monkeypatch):
     assert rw.check_location(r"\\server\share\_repository").state == rw.UNREACHABLE
 
 
-def test_permission_error_is_not_reported_as_connected_in_status_strip(app, tmp_path, monkeypatch):
+def test_permission_error_is_not_reported_as_connected_in_status_strip(app, tmp_path):
     from ui.pages.module_home_page import ModuleHomePage
 
-    (tmp_path / "Seating").mkdir()
-    config = AppConfig(repository_browser_roots={"Seating": str(tmp_path / "Seating")}, repository_workspaces=[])
-    monkeypatch.setattr(rw.os, "scandir", lambda _p: (_ for _ in ()).throw(PermissionError(13, "Access is denied")))
+    hm = tmp_path / "HM"
+    config = AppConfig(
+        manufacturer_workspaces={"HM": str(hm), "Knoll": str(tmp_path / "Knoll")},
+        metatype_repository_root=str(hm),
+        knoll_repository_workspace=str(tmp_path / "Knoll" / "_repository"),
+    )
     page = ModuleHomePage(ApplicationContext(config))
-    assert "Access denied" in _status_text(page._repository_status)
+    page._on_manufacturer_repository_scan_finished(0, {
+        "HM": (False, str(hm), "Access denied", "(0/0)", ""),
+        "Knoll": (False, str(tmp_path / "Knoll"), "Folder not found", "(0/0)", ""),
+    })
+    assert _status_text(page._active_repository_group).startswith("Not connected")
+    assert "Access denied" in page._active_repository_group.toolTip()
 
 
 # ------------------------------------------------------------------ Issue 3: Knoll workspace
