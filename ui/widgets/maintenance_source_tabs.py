@@ -943,24 +943,18 @@ class MaintenanceSourceMixin:
         the cell editors, which are destroyed whenever the page rebuilds its
         views, so they must never be registered as lockable.
         """
-        # QComboBox popup views are top-level popup widgets on some Qt
-        # styles, so walking parentWidget() is not sufficient to identify
-        # them. Compare against the combo's actual view and all item views
-        # owned below the combo instead.
-        editor_views = set()
-        for combo in self.findChildren(QComboBox):
-            if not shiboken6.isValid(combo):
-                continue
-            try:
-                editor_views.add(combo.view())
-            except RuntimeError:
-                continue
-            editor_views.update(combo.findChildren(QAbstractItemView))
-
-        return [
-            view for view in self.findChildren(QAbstractItemView)
-            if view not in editor_views
-        ]
+        views = []
+        for view in self.findChildren(QAbstractItemView):
+            ancestor = view.parentWidget()
+            inside_editor = False
+            while ancestor is not None and ancestor is not self:
+                if isinstance(ancestor, QComboBox):
+                    inside_editor = True
+                    break
+                ancestor = ancestor.parentWidget()
+            if not inside_editor:
+                views.append(view)
+        return views
 
     def _apply_lock_state(self) -> None:
         """Re-assert the lock for the current source (call after a rebuild)."""
