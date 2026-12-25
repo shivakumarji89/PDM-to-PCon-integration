@@ -26,7 +26,7 @@ ap.add_argument("--only", nargs="*")
 args = ap.parse_args()
 
 # the mock page is the one used (and validated) in step20
-_s20 = Path(r"C:\pcon_automation\step20_migration_test.py").read_text(encoding="utf-8")
+_s20 = Path(r"C:\pcon_automation\step20_mock_validation.py").read_text(encoding="utf-8")
 MOCK = re.search(r'MOCK = r"""(.*?)"""\n\nSCENARIOS', _s20, re.S).group(1)
 
 BATCHES = {
