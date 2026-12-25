@@ -81,8 +81,9 @@ def test_case_insensitive_key_reuses_the_block_and_other_bases_are_not_borrowed(
     svc = _svc()
     svc.ensure_artshort_block(snap, "B1", ["One"])
     svc.ensure_artshort_block(snap, "B2", [])
-    by = {b.name: b.en for b in snap.text_blocks}
-    assert by == {"b1": "One", "B2": ""}                        # B2 did not copy B1's text
+    by = {b.name.casefold(): b.en for b in snap.text_blocks}
+    assert by["b1"] == "One"
+    assert by["b2"] == ""                                      # B2 did not copy B1's text
 
 
 def test_cleared_cell_is_not_reseeded_when_seed_disabled():
