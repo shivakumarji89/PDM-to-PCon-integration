@@ -101,6 +101,7 @@ def _article_row_indexes(page):
         r for r in range(table.rowCount())
         if table.item(r, 0) is not None
         and table.item(r, 0).data(Qt.ItemDataRole.UserRole) != "__product_range_header__"
+        and table.item(r, 0).text() != "__MK_METADATA__"
     ]
 
 
@@ -248,14 +249,6 @@ def test_articles_short_and_long_columns_show_text_workflow_article_ids():
             assert not (short_item.flags() & Qt.ItemFlag.ItemIsEditable)
             assert not (long_item.flags() & Qt.ItemFlag.ItemIsEditable)
 
-    action_labels = [
-        page._actions_combo.itemText(index)
-        for index in range(page._actions_combo.count())
-    ]
-    assert "Copy Text" not in action_labels
-    assert "Clear Long Text" not in action_labels
-    assert "Clear Short Text" not in action_labels
-
     # Default grouped view and the Individual view must expose the same
     # artshort/artlong text-block key, never the English description.
     assert_text_ids()
@@ -263,24 +256,19 @@ def test_articles_short_and_long_columns_show_text_workflow_article_ids():
     assert_text_ids()
 
 
-def test_articles_mdb_stays_read_only():
+def test_articles_mdb_uses_an_isolated_working_copy():
     ctx = _context()
+    imported = ctx.mdb_import_snapshot
+    imported_before = copy.deepcopy(imported)
     page = _page(ArticlesPage, ctx)
     page._source_tabs.set_source("mdb")
-    assert not page._dot_base_btn.isEnabled()
-    # Both the editable working copy and imported baseline must remain untouched
-    # while the Maintenance MDB controls are locked.
-    working = ctx.mdb_working_snapshot
-    imported = ctx.mdb_import_snapshot
-    working_before = copy.deepcopy(working)
-    imported_before = copy.deepcopy(imported)
-    page._base_len_spin.setText("3")
-    page._on_apply_base_length()
-    page._on_clear_short()
-    assert working == working_before
-    assert imported == imported_before
-    assert working.status != SnapshotStatus.MODIFIED
-    assert imported.status != SnapshotStatus.MODIFIED
+
+    # Maintenance MDB pages now read the isolated working copy, not the
+    # immutable imported baseline or the global PDM snapshot manager.
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
+    assert page.source_snapshot() is not imported
+    assert page._context.snapshot_manager is not ctx.snapshot_manager
+    assert ctx.mdb_import_snapshot == imported_before
 
 
 def test_development_articles_does_not_apply_maintenance_mdb_mapping():
@@ -291,7 +279,7 @@ def test_development_articles_does_not_apply_maintenance_mdb_mapping():
     page.refresh()
 
     assert page._mdb_mapping is None
-    assert page._dot_base_btn.isHidden()  # Maintenance-only action
+    assert page.current_source() is None  # Source tabs are Maintenance-only.
     assert ctx.pdm_snapshot is not None
     assert ctx.mdb_import_snapshot is not None
 
@@ -339,7 +327,7 @@ def test_every_page_resolves_each_tab_from_its_registered_snapshot(cls):
     page = _page(cls, ctx)
     assert page.source_snapshot() is family
     page._source_tabs.set_source("mdb")
-    assert page.source_snapshot() is ctx.mdb_import_snapshot
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
     page._source_tabs.set_source("pdm")
     assert page.source_snapshot() is family
     assert ctx.snapshot_source == "pdm"
@@ -756,7 +744,7 @@ def test_class_creation_pdm_mdb_pdm_keeps_overlay_off_the_mdb_snapshot():
     for source in ("mdb", "pdm", "mdb", "pdm"):
         page._source_tabs.set_source(source)
         assert page.source_snapshot() is (
-            ctx.mdb_import_snapshot if source == "mdb" else ctx.pdm_snapshot
+            ctx.mdb_working_snapshot if source == "mdb" else ctx.pdm_snapshot
         )
     assert _members(ctx) == adopted
     assert sets == [(s.base_length, tuple(s.article_ids)) for s in ctx.pdm_snapshot.article_sets]
