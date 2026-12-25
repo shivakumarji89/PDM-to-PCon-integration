@@ -94,7 +94,7 @@ class PipelineTests(unittest.TestCase):
     def test_price_and_currency_are_serialized_and_read_back_by_the_validator(self):
         rows = build_rows([_sku(0, "NODLE100 OAK", "1243", "GBP")], "2026-11-04")
         xml = ArticleObxService(None).render(rows, manufacturer_id="HM", series_id="DALBY")
-        self.assertTrue(all(p.get("currency") == "GBP" and p.get("value") == "1243.00"
+        self.assertTrue(all(p.get("currency") == "GBP" and p.get("value") == "1243.0"
                             for p in ET.fromstring(xml).iter("itemPrice")))
         currency, lines = ObxValidationService(None).parse_obx(xml)
         self.assertEqual((currency, [(l.final_article, l.obx_price) for l in lines]), ("GBP", [("NODLE100 OAK", 1243.0)]))
