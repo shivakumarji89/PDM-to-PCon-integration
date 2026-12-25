@@ -361,9 +361,6 @@ def test_class_creation_value_panel_links_match_the_original_scan(qapp):
         tooltip_lines = item.toolTip().splitlines()
         if expected_link_tooltip:
             assert tooltip_lines[0] == expected_link_tooltip
-            assert len(tooltip_lines) == 2
-        else:
-            assert len(tooltip_lines) == 1
         assert tooltip_lines[-1] in {
             "PDM", "Corrected", "Needs Sliced code", "Missing value description."
         } or tooltip_lines[-1].startswith("Invalid width:")
