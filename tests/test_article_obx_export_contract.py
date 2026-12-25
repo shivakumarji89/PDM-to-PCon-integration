@@ -141,7 +141,7 @@ class FinalArticleTests(unittest.TestCase):
             [(item.get("type"), item.findtext("text")) for item in descriptions],
             [("short", "Short article label"),
              ("long", "Actual detailed long description"),
-             ("features", "Frame Finish: Natural Oak")],
+             ("features", "Frame Finish: Natural Oak\nTop_Finish: BRC")],
         )
 
     def test_variant_text_uses_resolved_repository_labels(self):
@@ -154,6 +154,10 @@ class FinalArticleTests(unittest.TestCase):
                                    (("en", "Frame Finish"),), (("en", "Jet black"),)),
                 ArticleFeatureText("Top_Finish", "BRC", "BRC", 1,
                                    (("en", "Top Finish"),), (("en", "Brushed Chrome"),)),
+            ),
+            properties=tuple(
+                replace(value, value="R00", code="R00") if value.name == "Frame_Finish" else value
+                for value in original.permutation.properties
             ),
         ))
         article = _article(_render(row))
