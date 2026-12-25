@@ -576,7 +576,9 @@ def test_development_does_not_adopt_mdb_lengths():
     ctx = _adopt_context()
     page = ArticlesPage(ctx)
     page._active_module = WorkbenchModule.DEVELOPMENT
-    page.refresh()
+    # Entering Development materialises the legacy Article Sets before refresh.
+    # A plain refresh intentionally does not run this navigation lifecycle.
+    page.on_enter()
     assert page._mdb_mapping is None
     # Legacy set-level length (4) applies, never the MDB per-variant length.
     reduced = _reduced(ctx)
