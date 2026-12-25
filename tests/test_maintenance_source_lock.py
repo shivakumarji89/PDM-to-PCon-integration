@@ -222,6 +222,7 @@ def test_replaced_but_alive_view_gets_its_state_back_and_is_dropped():
     original = page._locked_widgets[old]
     replacement = QTableWidget(0, 3, page)
     old.setParent(None)  # alive, but no longer owned by the page
+    page._source_lock_test_widgets = [replacement]
     page._apply_lock_state()
     assert old not in page._locked_widgets
     assert old.editTriggers() == original
