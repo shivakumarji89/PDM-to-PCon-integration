@@ -268,7 +268,8 @@ def test_real_build_keeps_visual_definitions_when_overrides_exist():
     snap.mdb_export_property_overrides = {"p2": False}
     sequence, _ = _run_build(snap)
     names = _names(sequence["tCOMd_Property"])
-    assert names == ["Colour", "Fabric", "Visual_Def"] and "Size" not in names and any("isual" in n for n in names)
+    assert names == ["Colour", "Fabric", "VisualDef"]
+    assert "Size" not in names
 
 
 # -- 5. Article Export checkbox vs full series ------------------------------------
@@ -278,12 +279,18 @@ def test_article_export_checkbox_feeds_only_the_incremental_article_export():
 
     calls = []
     window = SimpleNamespace(
-        _on_export_articles_to_mdb=lambda selected_article_ids=None: calls.append(("articles", selected_article_ids)),
-        _on_export_mdb=lambda selected_article_ids=None: calls.append(("full", selected_article_ids)),
+        _on_export_articles_to_mdb=lambda selected_article_ids=None, odb_values_by_base=None: calls.append(
+            ("articles", selected_article_ids, odb_values_by_base)),
+        _on_export_mdb=lambda selected_article_ids=None, odb_values_by_base=None: calls.append(
+            ("full", selected_article_ids, odb_values_by_base)),
     )
-    page = SimpleNamespace(selected_export_article_ids=lambda: {"a1", "a2"}, window=lambda: window)
+    page = SimpleNamespace(
+        selected_export_article_ids=lambda: {"a1", "a2"},
+        selected_export_odb_values=lambda: {},
+        window=lambda: window,
+    )
     ArticlesPage._on_export_component_mdb(page)
-    assert calls == [("articles", {"a1", "a2"})]
+    assert calls == [("articles", {"a1", "a2"}, {})]
 
 
 def test_full_series_export_defaults_to_all_articles():
