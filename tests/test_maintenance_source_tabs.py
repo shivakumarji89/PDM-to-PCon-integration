@@ -344,6 +344,8 @@ def test_mdb_articles_does_not_reduce(monkeypatch):
     # This test checks MDB behavior, not the unrelated live PDM validation worker.
     # Prevent the page's initial refresh from launching that background task.
     monkeypatch.setattr(ArticlesPage, "_start_auto_reduce_validation", lambda *a, **k: None)
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
     ctx = _context()
     page = _page(ArticlesPage, ctx)
     calls = []
