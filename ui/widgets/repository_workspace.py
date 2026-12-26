@@ -177,13 +177,7 @@ class RepositoryWorkspace(QWidget):
         self._pdm_report_btn.clicked.connect(self.show_pdm_report)
         buttons.addWidget(self._pdm_report_btn)
 
-        self._pdm_to_mdb_btn = QPushButton("Review PDM → MDB", repository_section)
-        self._pdm_to_mdb_btn.setToolTip(
-            "Review article differences and apply selected PDM values to the MDB working copy")
-        self._pdm_to_mdb_btn.setEnabled(False)
-        self._pdm_to_mdb_btn.clicked.connect(self.show_pdm_to_mdb_review)
-        buttons.addWidget(self._pdm_to_mdb_btn)
-        self.sync_pdm_to_mdb_action()
+        # PDM reconciliation and PDM → MDB review share the PDM Report entry point.
 
         # These are compact action buttons, not equal-width toolbar segments.
         # The shared stylesheet can give QPushButton a broad minimum width;
@@ -194,7 +188,6 @@ class RepositoryWorkspace(QWidget):
             self._clear_repository_btn,
             self._refresh_pdm_btn,
             self._pdm_report_btn,
-            self._pdm_to_mdb_btn,
         ):
             button.ensurePolished()
             button.setMinimumWidth(0)
@@ -504,7 +497,6 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.setEnabled(True)
         self._refresh_pdm_btn.setEnabled(True)
         self.repository_loaded.emit(snapshot)
-        self.sync_pdm_to_mdb_action()
         # Product Studio is MDB-first: let the user decide whether to enrich it
         # from PDM. Other modules retain their established automatic behaviour.
         if self._active_module() == WorkbenchModule.PRODUCT_STUDIO:
@@ -654,22 +646,9 @@ class RepositoryWorkspace(QWidget):
         self._set_pdm_status(recon.message)
         self._refresh_pdm_btn.setEnabled(self._context.mdb_import_snapshot is not None)
         self._pdm_report_btn.setEnabled(False)
-        self._pdm_to_mdb_btn.setEnabled(False)
         self.pdm_retrieval_finished.emit(recon)
 
 
-
-    def sync_pdm_to_mdb_action(self) -> None:
-        """Keep the PDM → MDB review action available for both empty and populated MDBs."""
-        button = getattr(self, "_pdm_to_mdb_btn", None)
-        if button is None:
-            return
-        visible = self._active_module() == WorkbenchModule.PRODUCT_STUDIO
-        has_pdm = self._context.mdb_pdm_snapshot is not None or self._context.pdm_snapshot is not None
-        button.setVisible(visible)
-        button.setEnabled(
-            visible and self._context.mdb_working_snapshot is not None and has_pdm
-        )
 
     def show_pdm_to_mdb_review(self) -> None:
         """Review PDM proposals and apply only accepted article rows to MDB working copy."""
@@ -710,7 +689,15 @@ class RepositoryWorkspace(QWidget):
         if recon is None:
             return
         from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
-        MdbPdmReconciliationDialog(recon, self, recover=self.recover_pdm_article).exec()
+        review_available = (
+            self._active_module() == WorkbenchModule.PRODUCT_STUDIO
+            and self._context.mdb_working_snapshot is not None
+            and (self._context.mdb_pdm_snapshot is not None or self._context.pdm_snapshot is not None)
+        )
+        MdbPdmReconciliationDialog(
+            recon, self, recover=self.recover_pdm_article,
+            review=self.show_pdm_to_mdb_review if review_available else None,
+        ).exec()
 
     def recover_pdm_article(self, code: str, dialog) -> None:
         """PDM Report -> Load from PDM: retrieve ONE failed article and merge it.
