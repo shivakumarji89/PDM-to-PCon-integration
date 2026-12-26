@@ -28,7 +28,13 @@ from services.pricing_service import PriceParams, PricingService
 def _price_snapshot(codes):
     snapshot = Snapshot()
     snapshot.articles = [
-        SimpleNamespace(id=str(i), code=code, product_id="10")
+        SimpleNamespace(
+            id=str(i),
+            code=code,
+            product_id="10",
+            source="PDM",
+            notes=str(code.index(".") + 1),
+        )
         for i, code in enumerate(codes, start=1)
     ]
     return snapshot
@@ -67,6 +73,9 @@ def _patch_pricing(monkeypatch, inc_rows_for):
 
     monkeypatch.setattr(PDMRepository, "get_connection", get_connection)
     monkeypatch.setattr(PDMRepository, "fetch_item_notes", fetch_notes)
+    # Identity resolution uses the fixture's valid PDM Notes prefix. No category
+    # fallback is needed for these pricing-batch tests.
+    monkeypatch.setattr(PDMRepository, "fetch_item_categories", lambda self, codes, connection=None: [])
     monkeypatch.setattr(PDMRepository, "fetch_item_base_prices", fetch_base)
     monkeypatch.setattr(PDMRepository, "fetch_article_option_increment_prices", fetch_article)
     monkeypatch.setattr(PricingService, "target_currencies", lambda self, snapshot, params: ["EUR"])
