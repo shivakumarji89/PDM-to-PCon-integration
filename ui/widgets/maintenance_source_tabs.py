@@ -24,7 +24,7 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
+    QComboBox as QtComboBox,
     QHBoxLayout,
     QLabel,
     QTabBar,
@@ -950,7 +950,7 @@ class MaintenanceSourceMixin:
         # identity. Qt/PySide can return distinct wrappers for the same
         # underlying popup view (notably for top-level combo popups).
         editor_view_ptrs = set()
-        for combo in self.findChildren(QComboBox):
+        for combo in self.findChildren(QtComboBox):
             if not shiboken6.isValid(combo):
                 continue
             try:
