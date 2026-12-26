@@ -39,10 +39,12 @@ class MdbPdmReconciliationDialog(QDialog):
     :meth:`recovery_finished`; the dialog only shows progress and the refreshed report.
     """
 
-    def __init__(self, reconciliation: MdbPdmReconciliation, parent=None, recover=None) -> None:
+    def __init__(self, reconciliation: MdbPdmReconciliation, parent=None, recover=None,
+                 review=None) -> None:
         super().__init__(parent)
         self._recon = reconciliation
         self._recover = recover
+        self._review = review
         self._rows: list[str] = []
         self._busy = False
         self.setWindowTitle("MDB ↔ PDM Reconciliation")
@@ -85,10 +87,20 @@ class MdbPdmReconciliationDialog(QDialog):
         self.load_btn.clicked.connect(self._on_load_clicked)
         if recover is not None:
             buttons.addButton(self.load_btn, QDialogButtonBox.ButtonRole.ActionRole)
+        if review is not None:
+            self.review_btn = QPushButton("Review PDM → MDB", self)
+            self.review_btn.setToolTip(
+                "Compare PDM proposals with the MDB working copy and apply selected changes.")
+            self.review_btn.clicked.connect(self._on_review_clicked)
+            buttons.addButton(self.review_btn, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.rejected.connect(self.reject)
         buttons.clicked.connect(lambda b: self.accept() if b is not self.load_btn else None)
         layout.addWidget(buttons)
         self.refresh()
+
+    def _on_review_clicked(self) -> None:
+        if self._review is not None:
+            self._review()
 
     # -- report -------------------------------------------------------------------
     def refresh(self) -> None:
