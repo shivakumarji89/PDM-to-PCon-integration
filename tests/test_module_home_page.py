@@ -306,3 +306,31 @@ def test_manufacturer_repository_status_shows_built_metatype_progress(page, monk
     assert "Knoll (8/35)" in detail
     assert "Metatypes built / total series" in page._active_repository_group.toolTip()
 
+def test_product_studio_reload_menu_fetches_mdb_pdm(app, monkeypatch):
+    from core.enums import WorkflowStep
+    from ui.main_window import MainWindow
+
+    window = MainWindow()
+    try:
+        window._on_module_selected(WorkbenchModule.PRODUCT_STUDIO)
+        page = window._pages[WorkflowStep.PRODUCT]
+        workspace = page._repository_workspace
+
+        assert workspace._refresh_pdm_btn.isHidden()
+        actions = {
+            action.text(): action
+            for action in page._workflow_reload_menu.actions()
+        }
+        assert "Fetch PDM for MDB" in actions
+        assert "Reload Workflow" in actions
+
+        calls = []
+        monkeypatch.setattr(
+            workspace, "refresh_pdm",
+            lambda force=True: calls.append(force),
+        )
+        actions["Fetch PDM for MDB"].trigger()
+        assert calls == [True]
+    finally:
+        _dispose_window(window)
+
