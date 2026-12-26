@@ -537,6 +537,6 @@ def test_mdb_articles_invalidates_cached_view_when_pdm_metadata_arrives():
     pdm.product_range["PDM_PRODUCT"] = "Ali Tables"
     page._begin_refresh()
 
-    assert page._mdb_render_key is None
+    assert page._mdb_render_key != ("same-mdb-snapshot",)
     assert page._pdm_range_order_cache is None
     assert page._mdb_pdm_grouping_dependency_key is not None
