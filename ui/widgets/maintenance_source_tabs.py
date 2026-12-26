@@ -11,9 +11,11 @@ should read:
     MDB tab                               -> context.mdb_working_snapshot
 
 The MDB working copy has an isolated snapshot manager so its dirty-state
-notifications cannot affect the global PDM snapshot. Until each editor is
-migrated to the working-copy workflow, current MDB mutation controls remain
-locked and guarded (see :func:`read_only_in_mdb`).
+notifications cannot affect the global PDM snapshot. Pages whose editors work
+on the working copy (Articles, Class Creation) keep their controls enabled in
+the MDB view; the remaining editors stay locked and guarded (see
+:func:`read_only_in_mdb`). The imported baseline and PDM snapshot are never
+the MDB view's snapshot, so they cannot be edited from it.
 """
 from __future__ import annotations
 
@@ -54,7 +56,13 @@ class SourceContext:
         object.__setattr__(self, "_real", context)
         object.__setattr__(self, "source", None)
         object.__setattr__(self, "_bound_services", {})
-        object.__setattr__(self, "_mdb_snapshot_manager", SnapshotManager())
+        manager = SnapshotManager()
+        # An edit in any MDB view changes the shared working copy in place: bump
+        # the context revision so every page re-renders it (render key below).
+        bump = getattr(context, "bump_mdb_working_revision", None)
+        if callable(bump):
+            manager.add_change_listener(bump)
+        object.__setattr__(self, "_mdb_snapshot_manager", manager)
 
     @property
     def real(self):
@@ -924,7 +932,13 @@ class MaintenanceSourceMixin:
             self._mdb_render_key = None
             return False
         snapshot = self._context.active_snapshot
-        key = (id(snapshot), getattr(snapshot, "id", None)) if snapshot is not None else None
+        # The working copy is linked/edited in place (Load to Session, PDM
+        # retrieval, MDB edits): the context revision makes those re-render.
+        revision = getattr(self._context.real, "mdb_working_revision", 0)
+        key = (
+            (id(snapshot), getattr(snapshot, "id", None), revision)
+            if snapshot is not None else None
+        )
         if key is not None and key == self._mdb_render_key:
             return True
         self._mdb_render_key = key
@@ -936,25 +950,33 @@ class MaintenanceSourceMixin:
         return []
 
     def _page_item_views(self) -> list[QAbstractItemView]:
-        """The page's own item views, never a view that belongs to an editor.
+        """The page's own item views, never a view that belongs to an editor."""
+        editor_view_ptrs = set()
 
-        ``findChildren(QAbstractItemView)`` also returns the popup ``QListView``
-        of every ``QComboBox`` embedded in a table/tree cell. Those belong to
-        the cell editors, which are destroyed whenever the page rebuilds its
-        views, so they must never be registered as lockable.
-        """
-        views = []
+        for combo in self.findChildren(QComboBox):
+            if not shiboken6.isValid(combo):
+                continue
+            try:
+                editor_view_ptrs.add(
+                    shiboken6.getCppPointer(combo.view())[0]
+                )
+            except RuntimeError:
+                continue
+
+            for editor_view in combo.findChildren(QAbstractItemView):
+                if shiboken6.isValid(editor_view):
+                    editor_view_ptrs.add(
+                        shiboken6.getCppPointer(editor_view)[0]
+                    )
+
+        page_views = []
         for view in self.findChildren(QAbstractItemView):
-            ancestor = view.parentWidget()
-            inside_editor = False
-            while ancestor is not None and ancestor is not self:
-                if isinstance(ancestor, QComboBox):
-                    inside_editor = True
-                    break
-                ancestor = ancestor.parentWidget()
-            if not inside_editor:
-                views.append(view)
-        return views
+            if not shiboken6.isValid(view):
+                continue
+            if shiboken6.getCppPointer(view)[0] not in editor_view_ptrs:
+                page_views.append(view)
+
+        return page_views
 
     def _apply_lock_state(self) -> None:
         """Re-assert the lock for the current source (call after a rebuild)."""

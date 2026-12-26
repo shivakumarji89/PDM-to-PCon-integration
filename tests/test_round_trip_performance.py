@@ -28,7 +28,13 @@ from services.pricing_service import PriceParams, PricingService
 def _price_snapshot(codes):
     snapshot = Snapshot()
     snapshot.articles = [
-        SimpleNamespace(id=str(i), code=code, product_id="10")
+        SimpleNamespace(
+            id=str(i),
+            code=code,
+            product_id="10",
+            source="PDM",
+            notes=str(code.index(".") + 1),
+        )
         for i, code in enumerate(codes, start=1)
     ]
     return snapshot
@@ -60,7 +66,16 @@ def _patch_pricing(monkeypatch, inc_rows_for):
             stats["article_calls"].append((tuple(items), connection))
         return [row for item in items for row in inc_rows_for(item)]
 
+    def fetch_notes(self, codes, connection=None):
+        # These performance tests do not exercise PDM Item.Notes resolution.
+        # Return no notes so the fake connection need not implement a SQL cursor.
+        return []
+
     monkeypatch.setattr(PDMRepository, "get_connection", get_connection)
+    monkeypatch.setattr(PDMRepository, "fetch_item_notes", fetch_notes)
+    # Identity resolution uses the fixture's valid PDM Notes prefix. No category
+    # fallback is needed for these pricing-batch tests.
+    monkeypatch.setattr(PDMRepository, "fetch_item_categories", lambda self, codes, connection=None: [])
     monkeypatch.setattr(PDMRepository, "fetch_item_base_prices", fetch_base)
     monkeypatch.setattr(PDMRepository, "fetch_article_option_increment_prices", fetch_article)
     monkeypatch.setattr(PricingService, "target_currencies", lambda self, snapshot, params: ["EUR"])
@@ -105,14 +120,22 @@ def test_pricing_upcharge_rows_still_land_on_their_own_item(monkeypatch):
 def test_pricing_workers_reuse_one_connection_for_all_their_batches(monkeypatch):
     codes = [f"AA{n:02d}.01" for n in range(12)]
     stats = _patch_pricing(monkeypatch, lambda item: [])
+    coordinator_thread = threading.get_ident()
 
     _compute(codes, batch_size=1)          # twelve batches on two worker threads
 
-    # Two worker connections in total (was one per batch), all closed afterwards.
-    assert len(stats["connects"]) <= 2
+    # Identity resolution uses a separate coordinator connection. Count only
+    # worker-owned connections when checking reuse across pricing batches.
+    worker_connections = [
+        connection for connection in stats["connects"]
+        if connection.thread != coordinator_thread
+    ]
+
+    # At most two worker connections, reused across all pricing batches.
+    assert len(worker_connections) <= 2
     assert len(stats["closed"]) == len(stats["connects"])
     for _items, connection in stats["article_calls"]:
-        assert connection in stats["connects"]
+        assert connection in worker_connections
 
 
 def test_pricing_closes_worker_connections_when_a_batch_fails(monkeypatch):
