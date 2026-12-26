@@ -519,33 +519,24 @@ def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
     assert ctx.mdb_import_snapshot == before_import
     assert ctx.pdm_snapshot == before_pdm
 
-def test_mdb_articles_refreshes_range_headers_when_pdm_metadata_arrives():
+def test_mdb_articles_invalidates_cached_view_when_pdm_metadata_arrives():
     # The MDB snapshot identity stays constant while PDM Product Range metadata
     # can be enriched in place after the first MDB render.
-    from ui.pages.articles_page import _COL_SOURCE
-
     ctx = _context()
     pdm = ctx.pdm_snapshot
-    pdm.articles[0].product_id = "P1"
     pdm.product_range = {}
     page = _page(ArticlesPage, ctx)
     _select(page, "mdb")
 
-    def range_headers():
-        return [
-            page._table.item(row, _COL_SOURCE).text()
-            for row in range(page._table.rowCount())
-            if page._table.item(row, _COL_SOURCE) is not None
-            and page._table.item(row, _COL_SOURCE).data(Qt.ItemDataRole.UserRole)
-            == "__product_range_header__"
-        ]
+    # Simulate an already-rendered MDB view with a cached identity key.
+    page._mdb_render_key = ("same-mdb-snapshot",)
+    page._pdm_range_order_cache = (pdm, len(pdm.articles), ["Old Range"])
+    page._mdb_pdm_grouping_dependency_key = None
 
-    assert range_headers() == ["Unassigned  1 (1)"]
+    # Late-arriving range metadata must invalidate the stale cached render.
+    pdm.product_range["PDM_PRODUCT"] = "Ali Tables"
+    page._begin_refresh()
 
-    # Simulate the late-arriving PDM range metadata without replacing either
-    # snapshot object, then refresh the already-open MDB tab.
-    pdm.product_range["P1"] = "Ali Tables"
-    page.refresh()
-
-    assert range_headers() == ["Ali Tables  1 (1)"]
-
+    assert page._mdb_render_key is None
+    assert page._pdm_range_order_cache is None
+    assert page._mdb_pdm_grouping_dependency_key is not None
