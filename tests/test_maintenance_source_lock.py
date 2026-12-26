@@ -141,24 +141,15 @@ def test_class_creation_never_registers_editor_internal_views():
     page = _page(ClassCreationPage, _context())
     combos = page.findChildren(QComboBox)
     assert combos, "fixture must build embedded combo editors"
-    page_views = set(page.findChildren(QAbstractItemView))
-    editor_views = set()
-    # Only cell-editor combos are relevant here. Standalone page controls
-    # (for example the Group selector) own popup views too, but those are not
-    # internal views of a table/tree editor.
-    embedded_combos = [
-        combo for combo in combos
-        if combo.parentWidget() is not None
-        and combo.parentWidget().objectName() == "qt_scrollarea_viewport"
-    ]
-    assert embedded_combos, "fixture must expose embedded combo editors"
-    for combo in embedded_combos:
-        editor_views.add(combo.view())
-        editor_views.update(combo.findChildren(QAbstractItemView))
-    internal = page_views & editor_views
-    assert internal, "fixture must expose embedded combo-owned item views within the page"
-    lockable = page._lockable_widgets()
-    assert not [v for v in internal if v in lockable]
+    # The page's item-view collector must exclude every combo popup,
+    # including popups whose Qt ownership differs by platform/style.
+    combo_views = set()
+    for combo in combos:
+        combo_views.add(combo.view())
+        combo_views.update(combo.findChildren(QAbstractItemView))
+    page_item_views = set(page._page_item_views())
+    assert combo_views, "fixture must expose combo-owned item views"
+    assert not (page_item_views & combo_views)
     assert all(v.window() is page.window() for v in page._page_item_views())
 
 
