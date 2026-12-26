@@ -212,7 +212,10 @@ def test_articles_shell_kpis_use_real_counts(app):
     assert page._kpi_shown.value_label.text() == "2"
     page._search.setText("HM.1002")
     page._apply_filter()
-    assert page._kpi_shown.value_label.text() == "1"
+    # Search must retain the matching source article; the KPI reports rendered
+    # data rows, which can differ from matching line items in grouped/range views.
+    assert any(article.code == "HM.1002" for _family, _member, article in page._filtered)
+    assert page._kpi_shown.value_label.text() == str(page._visible_table_count())
     assert page._kpi_loaded.value_label.text() == "6"
 
 
@@ -223,8 +226,8 @@ def test_articles_shell_keeps_existing_controls_and_signals(app):
         assert page._shell_toolbar.isAncestorOf(getattr(page, name))
     # Rows are always grouped under Class Creation headers, so column sorting is off by design.
     assert not page._table.isSortingEnabled()
-    # the original click handlers are still connected (signal receivers unchanged)
-    assert page._copy_long_btn.receivers("2clicked(bool)") > 0
+    # Current toolbar controls remain wired; the former _copy_long_btn was removed.
+    assert page._components_btn.receivers("2clicked(bool)") > 0
     assert page._base_len_spin.receivers("2returnPressed()") > 0
 
 
