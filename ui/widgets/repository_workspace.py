@@ -496,6 +496,7 @@ class RepositoryWorkspace(QWidget):
         )
         self._clear_repository_btn.setEnabled(True)
         self._refresh_pdm_btn.setEnabled(True)
+        self.sync_pdm_report_action()
         self.repository_loaded.emit(snapshot)
         # Product Studio is MDB-first: let the user decide whether to enrich it
         # from PDM. Other modules retain their established automatic behaviour.
@@ -630,8 +631,7 @@ class RepositoryWorkspace(QWidget):
         self._refresh_pdm_btn.setToolTip(
             "Refresh the PDM reference records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(True)
-        self._pdm_report_btn.setEnabled(bool(recon.articles))
-        self.sync_pdm_to_mdb_action()
+        self.sync_pdm_report_action()
         self.pdm_retrieval_finished.emit(recon)
         if published:
             self.pdm_populated.emit(outcome.snapshot)
@@ -645,7 +645,7 @@ class RepositoryWorkspace(QWidget):
         self._context.register_mdb_pdm_reconciliation(recon)
         self._set_pdm_status(recon.message)
         self._refresh_pdm_btn.setEnabled(self._context.mdb_import_snapshot is not None)
-        self._pdm_report_btn.setEnabled(False)
+        self.sync_pdm_report_action()
         self.pdm_retrieval_finished.emit(recon)
 
 
@@ -684,10 +684,19 @@ class RepositoryWorkspace(QWidget):
             f"PDM → MDB applied: {result['updated']} updated, {result['added']} added, "
             f"{result['unchanged']} already current. Imported MDB baseline and PDM unchanged.")
 
-    def show_pdm_report(self) -> None:
+    def sync_pdm_report_action(self) -> None:
+        """Enable the consolidated report for reconciliation or PDM → MDB review."""
         recon = self._context.mdb_pdm_reconciliation
-        if recon is None:
-            return
+        has_reconciliation = bool(recon is not None and recon.articles)
+        has_review = (
+            self._active_module() == WorkbenchModule.PRODUCT_STUDIO
+            and self._context.mdb_working_snapshot is not None
+            and (self._context.mdb_pdm_snapshot is not None or self._context.pdm_snapshot is not None)
+        )
+        self._pdm_report_btn.setEnabled(has_reconciliation or has_review)
+
+    def show_pdm_report(self) -> None:
+        recon = self._context.mdb_pdm_reconciliation or MdbPdmReconciliation()
         from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
         review_available = (
             self._active_module() == WorkbenchModule.PRODUCT_STUDIO
@@ -757,7 +766,6 @@ class RepositoryWorkspace(QWidget):
         self._pdm_token += 1  # drop a retrieval still running for the cleared MDB
         self._refresh_pdm_btn.setEnabled(False)
         self._pdm_report_btn.setEnabled(False)
-        self._pdm_to_mdb_btn.setEnabled(False)
         run = getattr(self, "_repository_run", None)
         if run is not None and run.active:
             run.reporter.request_cancel()
