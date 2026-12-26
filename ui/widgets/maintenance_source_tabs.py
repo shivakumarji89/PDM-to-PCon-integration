@@ -24,14 +24,13 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
+    QComboBox as QtComboBox,
     QHBoxLayout,
     QLabel,
     QTabBar,
     QWidget,
 )
 
-from ui.components.dropdown import DropdownSelector as QComboBox
 from core.modules import WorkbenchModule
 from core.snapshot_manager import SnapshotManager
 from services.snapshot_service import SnapshotService
@@ -943,18 +942,32 @@ class MaintenanceSourceMixin:
         the cell editors, which are destroyed whenever the page rebuilds its
         views, so they must never be registered as lockable.
         """
-        views = []
+        # QComboBox popup views are top-level popup widgets on some Qt
+        # styles, so walking parentWidget() is not sufficient to identify
+        # them. Compare against the combo's actual view and all item views
+        # owned below the combo instead.
+        # Compare native QObject addresses rather than Python wrapper
+        # identity. Qt/PySide can return distinct wrappers for the same
+        # underlying popup view (notably for top-level combo popups).
+        editor_view_ptrs = set()
+        for combo in self.findChildren(QtComboBox):
+            if not shiboken6.isValid(combo):
+                continue
+            try:
+                editor_view_ptrs.add(shiboken6.getCppPointer(combo.view())[0])
+            except RuntimeError:
+                continue
+            for editor_view in combo.findChildren(QAbstractItemView):
+                if shiboken6.isValid(editor_view):
+                    editor_view_ptrs.add(shiboken6.getCppPointer(editor_view)[0])
+
+        page_views = []
         for view in self.findChildren(QAbstractItemView):
-            ancestor = view.parentWidget()
-            inside_editor = False
-            while ancestor is not None and ancestor is not self:
-                if isinstance(ancestor, QComboBox):
-                    inside_editor = True
-                    break
-                ancestor = ancestor.parentWidget()
-            if not inside_editor:
-                views.append(view)
-        return views
+            if not shiboken6.isValid(view):
+                continue
+            if shiboken6.getCppPointer(view)[0] not in editor_view_ptrs:
+                page_views.append(view)
+        return page_views
 
     def _apply_lock_state(self) -> None:
         """Re-assert the lock for the current source (call after a rebuild)."""

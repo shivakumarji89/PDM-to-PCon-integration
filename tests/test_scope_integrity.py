@@ -155,12 +155,12 @@ def _run_export(tmp_path, *, assignment_values, article_links, article_sets=()):
     return sorted(r["com_PropValueFrom"] for r in data["values"]), data
 
 
-def _set_carrying_elsewhere():
-    """An article set lists the property for a1's set, but no value is carried by a1."""
+def _set_with_unscoped_property_values():
+    """The ArticleSet lists p1, but its legacy values have no carrier metadata."""
     return [SimpleNamespace(
         id="s", base_code="BASE", article_ids=["a1"], options=[],
         properties=[SimpleNamespace(id="p1", values=[
-            SimpleNamespace(id="pv1", article_ids=["other"])])])]
+            SimpleNamespace(id="pv1", article_ids=[])])])]
 
 
 def test_export_in_scope_property_with_values_exports_only_scoped_values(tmp_path):
@@ -175,12 +175,12 @@ def test_export_in_scope_property_with_empty_class_values_is_limited_to_scope(tm
 
 def test_export_in_scope_property_with_no_value_mapping_exports_zero_values(tmp_path):
     codes, data = _run_export(tmp_path, assignment_values=[], article_links=[],
-                              article_sets=_set_carrying_elsewhere())
+                              article_sets=_set_with_unscoped_property_values())
     assert codes == []
     assert len(data["properties"]) == 1            # the property row itself is still written
 
 
 def test_export_no_value_mapping_with_class_values_still_exports_zero_values(tmp_path):
     codes, _ = _run_export(tmp_path, assignment_values=["pv1", "pv2", "pv3"], article_links=[],
-                           article_sets=_set_carrying_elsewhere())
+                           article_sets=_set_with_unscoped_property_values())
     assert codes == []

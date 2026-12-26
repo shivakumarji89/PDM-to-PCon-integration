@@ -126,10 +126,9 @@ def test_pdm_code_still_resolves_when_class_has_no_code():
 
 
 
-def test_relation_preflight_skips_values_not_exported_for_this_class_or_selection():
+def test_relation_preflight_skips_values_not_exported_for_this_class():
     service, db, session, snapshot = _world(
         class_code="N", pdm_code="", second_class_empty=True,
-        extra_unselected_relation_value=True,
     )
 
     result = _export(service, session, snapshot)
@@ -139,6 +138,18 @@ def test_relation_preflight_skips_values_not_exported_for_this_class_or_selectio
     # The value exists only under the class assignment that actually exports it.
     assert db.data["values"][0]["com_RelObjID"] == obj["com_RelObjID"]
     assert len(db.data["values"]) == 1
+
+
+def test_relation_preflight_rejects_relation_object_shared_with_unselected_values():
+    service, _db, session, snapshot = _world(
+        class_code="N", pdm_code="", extra_unselected_relation_value=True,
+    )
+
+    result = _export(service, session, snapshot)
+
+    assert not result["ok"]
+    assert "shared beyond the selected articles" in result["error"]
+
 
 def test_duplicate_mdb_values_remain_an_error():
     service, db, session, snapshot = _world(class_code="N", two_values=True)
