@@ -2037,9 +2037,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         component_ranges = {}
         if self.is_mdb_view() and self._mdb_component_excluded_ranges:
             pdm_snapshot = self._context.pdm_snapshot
+            metadata_snapshot = pdm_snapshot or self._context.active_snapshot
+            baseline = getattr(metadata_snapshot, "exclusion_baseline", None)
             component_ranges = (
-                getattr(pdm_snapshot, "product_range", None)
-                if pdm_snapshot is not None else None
+                baseline["product_range"] if baseline
+                else getattr(metadata_snapshot, "product_range", None)
             ) or {}
         for family, member, article in self._rows:
             if (
