@@ -141,11 +141,13 @@ def test_class_creation_never_registers_editor_internal_views():
     page = _page(ClassCreationPage, _context())
     combos = page.findChildren(QComboBox)
     assert combos, "fixture must build embedded combo editors"
-    internal = [
-        v for v in page.findChildren(QAbstractItemView)
-        if any(v in c.findChildren(QAbstractItemView) for c in combos)
-    ]
-    assert internal, "combo popups own QListViews that findChildren returns"
+    page_views = set(page.findChildren(QAbstractItemView))
+    editor_views = set()
+    for combo in combos:
+        editor_views.add(combo.view())
+        editor_views.update(combo.findChildren(QAbstractItemView))
+    internal = page_views & editor_views
+    assert internal, "fixture must expose combo-owned item views within the page"
     lockable = page._lockable_widgets()
     assert not [v for v in internal if v in lockable]
     assert all(v.window() is page.window() for v in page._page_item_views())
