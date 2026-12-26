@@ -143,13 +143,19 @@ def test_class_creation_never_registers_editor_internal_views():
     assert combos, "fixture must build embedded combo editors"
     # The page's item-view collector must exclude every combo popup,
     # including popups whose Qt ownership differs by platform/style.
-    combo_views = set()
-    for combo in combos:
-        combo_views.add(combo.view())
-        combo_views.update(combo.findChildren(QAbstractItemView))
-    page_item_views = set(page._page_item_views())
-    assert combo_views, "fixture must expose combo-owned item views"
-    assert not (page_item_views & combo_views)
+    combo_view_ptrs = {
+        shiboken6.getCppPointer(view)[0]
+        for combo in combos
+        for view in [combo.view(), *combo.findChildren(QAbstractItemView)]
+        if shiboken6.isValid(view)
+    }
+    page_view_ptrs = {
+        shiboken6.getCppPointer(view)[0]
+        for view in page._page_item_views()
+        if shiboken6.isValid(view)
+    }
+    assert combo_view_ptrs, "fixture must expose combo-owned item views"
+    assert not (page_view_ptrs & combo_view_ptrs)
     assert all(v.window() is page.window() for v in page._page_item_views())
 
 
