@@ -688,7 +688,7 @@ def test_incomplete_range_warning_does_not_load_inactive_products():
     ctx.pdm_service.complete_product_ranges = lambda *a, **k: calls.append(a)
     ctx.pdm_service.add_family_to_session = lambda *a, **k: calls.append(a)
     page = _page(ArticlesPage, ctx)
-    assert "only part of Bolster Sofa Group" in page._blocked_reason
+    assert "only part of Bolster Sofa Group" in page._s_reduction.text()
     assert calls == []
 
 
