@@ -336,7 +336,7 @@ def test_mdb_articles_exposes_editable_working_table_but_keeps_bulk_controls_loc
     assert page._table not in page._lockable_widgets()
     assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
     assert page._base_len_spin.isEnabled()
-    assert not page._components_btn.isEnabled()
+    assert page._components_btn.isEnabled()
     assert page.source_snapshot() is ctx.mdb_working_snapshot
 
 
@@ -540,3 +540,43 @@ def test_mdb_articles_invalidates_cached_view_when_pdm_metadata_arrives():
     assert page._mdb_render_key != ("same-mdb-snapshot",)
     assert page._pdm_range_order_cache is None
     assert page._mdb_pdm_grouping_dependency_key is not None
+
+
+def test_mdb_articles_component_filter_is_view_only(monkeypatch):
+    from types import SimpleNamespace
+
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+    assert page._components_btn.isEnabled()
+
+    # PDM Product Range metadata classifies articles displayed in the MDB view.
+    ctx.pdm_snapshot.product_range = {
+        "P_MAIN": "Main Product",
+        "P_HARDWARE": "Hardware",
+    }
+    main = SimpleNamespace(
+        id="MDB:MAIN", code="MAIN001", description="Main",
+        product_id="P_MAIN",
+    )
+    hardware = SimpleNamespace(
+        id="MDB:HW", code="HARDWARE1", description="Hardware",
+        product_id="P_HARDWARE",
+    )
+    page._rows = [
+        (None, SimpleNamespace(reduced_article=""), main),
+        (None, SimpleNamespace(reduced_article=""), hardware),
+    ]
+    page._mdb_component_excluded_ranges = {"Hardware"}
+    monkeypatch.setattr(page, "_validate_articles", lambda: None)
+    monkeypatch.setattr(page, "_populate", lambda rows: None)
+    monkeypatch.setattr(page, "_update_status", lambda: None)
+
+    before_mdb = copy.deepcopy(ctx.mdb_working_snapshot)
+    before_pdm = copy.deepcopy(ctx.pdm_snapshot)
+    page._apply_filter()
+
+    assert [row[2].id for row in page._filtered] == ["MDB:MAIN"]
+    assert ctx.mdb_working_snapshot == before_mdb
+    assert ctx.pdm_snapshot == before_pdm
+    assert page._mdb_component_excluded_ranges == {"Hardware"}
