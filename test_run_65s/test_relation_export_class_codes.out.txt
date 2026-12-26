@@ -1,0 +1,22 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 5 items
+
+tests/test_relation_export_class_codes.py::test_class_only_code_binds_the_value_to_the_new_relation_object PASSED [ 20%]
+tests/test_relation_export_class_codes.py::test_class_code_wins_over_a_stale_pdm_code_and_must_match_the_mdb_value PASSED [ 40%]
+tests/test_relation_export_class_codes.py::test_pdm_code_still_resolves_when_class_has_no_code PASSED [ 60%]
+tests/test_relation_export_class_codes.py::test_relation_preflight_skips_values_not_exported_for_this_class_or_selection FAILED [ 80%]
+tests/test_relation_export_class_codes.py::test_duplicate_mdb_values_remain_an_error PASSED [100%]
+
+================================== FAILURES ===================================
+_ test_relation_preflight_skips_values_not_exported_for_this_class_or_selection _
+tests\test_relation_export_class_codes.py:137: in test_relation_preflight_skips_values_not_exported_for_this_class_or_selection
+    assert result["ok"], result
+E   AssertionError: {'ok': False, 'error': "Relation Object 'B_ControlBoxA_N' is shared beyond the selected articles. Select all articles that use its bindings before exporting Relations."}
+E   assert False
+=========================== short test summary info ===========================
+FAILED tests/test_relation_export_class_codes.py::test_relation_preflight_skips_values_not_exported_for_this_class_or_selection
+========================= 1 failed, 4 passed in 0.42s =========================

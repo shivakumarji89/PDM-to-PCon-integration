@@ -1,0 +1,8 @@
+"TestFile","Status","ExitCode","Log"
+"tests/test_maintenance_source_lock.py","FAILED","1","test_cleanup_logs\test_maintenance_source_lock.log"
+"tests/test_odb_identity_from_ocd.py","FAILED","1","test_cleanup_logs\test_odb_identity_from_ocd.log"
+"tests/test_relation_export_class_codes.py","FAILED","1","test_cleanup_logs\test_relation_export_class_codes.log"
+"tests/test_round_trip_performance.py","FAILED","1","test_cleanup_logs\test_round_trip_performance.log"
+"tests/test_scope_integrity.py","FAILED","1","test_cleanup_logs\test_scope_integrity.log"
+"tests/test_varcond_background.py","PASSED","0","test_cleanup_logs\test_varcond_background.log"
+"tests/test_workflow_shell.py","FAILED","1","test_cleanup_logs\test_workflow_shell.log"

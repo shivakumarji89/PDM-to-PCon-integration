@@ -1,0 +1,44 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 40 items
+
+tests/test_mdb_pdm_enrichment.py::test_product_resolution_uses_one_bulk_lookup_and_highest_lead_time PASSED [  2%]
+tests/test_mdb_pdm_enrichment.py::test_product_resolution_does_not_retry_or_sleep_for_missing_ids PASSED [  5%]
+tests/test_mdb_pdm_enrichment.py::test_product_resolution_preserves_all_catalogue_placements_for_article_level_choice PASSED [  7%]
+tests/test_mdb_pdm_enrichment.py::test_article_statuses_and_counts PASSED [ 10%]
+tests/test_mdb_pdm_enrichment.py::test_mdb_snapshot_is_never_modified PASSED [ 12%]
+tests/test_mdb_pdm_enrichment.py::test_snapshot_is_the_normal_pdm_snapshot_and_is_published PASSED [ 15%]
+tests/test_mdb_pdm_enrichment.py::test_partial_retrieval_publishes_what_was_retrieved PASSED [ 17%]
+tests/test_mdb_pdm_enrichment.py::test_failed_pdm_connection_leaves_mdb_usable PASSED [ 20%]
+tests/test_mdb_pdm_enrichment.py::test_snapshot_build_failure_is_reported_not_raised PASSED [ 22%]
+tests/test_mdb_pdm_enrichment.py::test_no_pdm_match_builds_no_snapshot PASSED [ 25%]
+tests/test_mdb_pdm_enrichment.py::test_longest_mdb_base_wins_for_overlapping_codes PASSED [ 27%]
+tests/test_mdb_pdm_enrichment.py::test_auto_populate_never_replaces_a_user_loaded_pdm_snapshot PASSED [ 30%]
+tests/test_mdb_pdm_enrichment.py::test_new_mdb_discards_the_previous_reconciliation PASSED [ 32%]
+tests/test_mdb_pdm_enrichment.py::test_prefix_pattern_escapes_like_wildcards PASSED [ 35%]
+tests/test_mdb_pdm_enrichment.py::test_prefix_query_is_read_only_and_chunked PASSED [ 37%]
+tests/test_mdb_pdm_enrichment.py::test_pricing_uses_full_pdm_items_from_the_populated_snapshot PASSED [ 40%]
+tests/test_mdb_pdm_enrichment.py::test_mdb_fallback_pricing_still_works_without_pdm_enrichment PASSED [ 42%]
+tests/test_mdb_pdm_enrichment.py::test_product_studio_uses_explicit_pdm_enrichment_choice PASSED [ 45%]
+tests/test_mdb_pdm_enrichment.py::test_other_modules_keep_existing_automatic_pdm_policy PASSED [ 47%]
+tests/test_mdb_pdm_enrichment.py::test_workspace_populates_pdm_snapshot_after_mdb_load PASSED [ 50%]
+tests/test_mdb_pdm_enrichment.py::test_workspace_pdm_failure_keeps_mdb_usable_and_allows_retry PASSED [ 52%]
+tests/test_mdb_pdm_enrichment.py::test_workspace_does_not_overwrite_a_user_loaded_pdm_product PASSED [ 55%]
+tests/test_mdb_pdm_enrichment.py::test_pricing_page_prices_the_populated_pdm_snapshot_by_default PASSED [ 57%]
+tests/test_mdb_pdm_enrichment.py::test_opening_another_mdb_mid_retrieval_retrieves_for_the_new_mdb PASSED [ 60%]
+tests/test_mdb_pdm_enrichment.py::test_manual_recovery_retrieves_only_the_failed_article PASSED [ 62%]
+tests/test_mdb_pdm_enrichment.py::test_recovered_records_merge_without_losing_loaded_articles PASSED [ 65%]
+tests/test_mdb_pdm_enrichment.py::test_recovery_updates_the_report_and_publishes_when_complete PASSED [ 67%]
+tests/test_mdb_pdm_enrichment.py::test_failed_manual_retry_keeps_the_snapshot_and_can_be_retried PASSED [ 70%]
+tests/test_mdb_pdm_enrichment.py::test_manual_recovery_query_failure_is_reported_not_raised PASSED [ 72%]
+tests/test_mdb_pdm_enrichment.py::test_report_dialog_offers_load_from_pdm_only_for_recoverable_rows PASSED [ 75%]
+tests/test_mdb_pdm_enrichment.py::test_family_catalogue_keeps_a_sibling_product_with_a_lower_lead_time PASSED [ 77%]
+tests/test_mdb_pdm_enrichment.py::test_family_catalogue_prefers_highest_lead_time_among_valid_catalogues PASSED [ 80%]
+tests/test_mdb_pdm_enrichment.py::test_product_without_a_shared_catalogue_is_still_loaded_from_its_own PASSED [ 82%]
+tests/test_mdb_pdm_enrichment.py::test_catalogue_must_list_the_articles_items_to_be_valid PASSED [ 85%]
+tests/test_mdb_pdm_enrichment.py::test_automatic_retrieval_loads_every_product_of_a_family_and_reports_unavailable PASSED [ 87%]
+tests/test_mdb_pdm_enrichment.py::test_an_article_whose_products_are_all_unavailable_is_reported_not_failed PASSED [ 90%]
+tests/test_mdb_pdm_enrichment.py::test_nine_of_twelve_items_are_published_then_recovery_completes_the_family 

@@ -1,0 +1,37 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 10 items
+
+tests/test_scope_integrity.py::test_product_without_any_article_rows_uses_product_fallback PASSED [ 10%]
+tests/test_scope_integrity.py::test_product_with_article_rows_does_not_use_product_fallback PASSED [ 20%]
+tests/test_scope_integrity.py::test_article_without_rows_next_to_siblings_with_rows_gets_nothing PASSED [ 30%]
+tests/test_scope_integrity.py::test_sibling_rows_outside_the_selection_still_block_the_fallback PASSED [ 40%]
+tests/test_scope_integrity.py::test_different_products_keep_independent_fallback PASSED [ 50%]
+tests/test_scope_integrity.py::test_allowed_value_ids_rules PASSED       [ 60%]
+tests/test_scope_integrity.py::test_export_in_scope_property_with_values_exports_only_scoped_values PASSED [ 70%]
+tests/test_scope_integrity.py::test_export_in_scope_property_with_empty_class_values_is_limited_to_scope PASSED [ 80%]
+tests/test_scope_integrity.py::test_export_in_scope_property_with_no_value_mapping_exports_zero_values FAILED [ 90%]
+tests/test_scope_integrity.py::test_export_no_value_mapping_with_class_values_still_exports_zero_values FAILED [100%]
+
+================================== FAILURES ===================================
+___ test_export_in_scope_property_with_no_value_mapping_exports_zero_values ___
+tests\test_scope_integrity.py:177: in test_export_in_scope_property_with_no_value_mapping_exports_zero_values
+    codes, data = _run_export(tmp_path, assignment_values=[], article_links=[],
+tests\test_scope_integrity.py:154: in _run_export
+    assert result["ok"], result
+E   AssertionError: {'ok': False, 'error': 'No Class Creation properties are related to the selected article(s).'}
+E   assert False
+__ test_export_no_value_mapping_with_class_values_still_exports_zero_values ___
+tests\test_scope_integrity.py:184: in test_export_no_value_mapping_with_class_values_still_exports_zero_values
+    codes, _ = _run_export(tmp_path, assignment_values=["pv1", "pv2", "pv3"], article_links=[],
+tests\test_scope_integrity.py:154: in _run_export
+    assert result["ok"], result
+E   AssertionError: {'ok': False, 'error': 'No Class Creation properties are related to the selected article(s).'}
+E   assert False
+=========================== short test summary info ===========================
+FAILED tests/test_scope_integrity.py::test_export_in_scope_property_with_no_value_mapping_exports_zero_values
+FAILED tests/test_scope_integrity.py::test_export_no_value_mapping_with_class_values_still_exports_zero_values
+========================= 2 failed, 8 passed in 0.44s =========================

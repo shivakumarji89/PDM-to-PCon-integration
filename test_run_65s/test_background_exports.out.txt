@@ -1,0 +1,51 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 42 items
+
+tests/test_background_exports.py::test_runner_runs_work_off_the_gui_thread_and_calls_back_on_it PASSED [  2%]
+tests/test_background_exports.py::test_runner_keeps_the_event_loop_running_while_the_work_blocks PASSED [  4%]
+tests/test_background_exports.py::test_runner_allows_one_export_at_a_time_and_frees_the_slot PASSED [  7%]
+tests/test_background_exports.py::test_runner_reports_a_failure_and_releases_the_slot PASSED [  9%]
+tests/test_background_exports.py::test_runner_releases_the_slot_if_a_callback_raises PASSED [ 11%]
+tests/test_background_exports.py::test_run_requires_begin PASSED         [ 14%]
+tests/test_background_exports.py::test_full_mdb_export_runs_in_the_background_on_an_isolated_copy PASSED [ 16%]
+tests/test_background_exports.py::test_full_mdb_export_standardises_classes_only_on_the_isolated_copy PASSED [ 19%]
+tests/test_background_exports.py::test_full_mdb_export_reports_a_failed_result_and_an_exception PASSED [ 21%]
+tests/test_background_exports.py::test_full_mdb_export_never_overwrites_an_existing_mdb_without_confirmation PASSED [ 23%]
+tests/test_background_exports.py::test_full_mdb_export_reuses_opened_series_workspace_without_folder_picker PASSED [ 26%]
+tests/test_background_exports.py::test_full_mdb_export_does_not_reuse_a_shared_template_workspace PASSED [ 28%]
+tests/test_background_exports.py::test_full_mdb_export_to_a_new_folder_asks_nothing_and_does_not_request_overwrite PASSED [ 30%]
+tests/test_background_exports.py::test_full_mdb_export_without_a_loaded_product_or_folder_does_nothing PASSED [ 33%]
+tests/test_background_exports.py::test_excel_export_writes_the_same_workbook_from_a_background_thread PASSED [ 35%]
+tests/test_background_exports.py::test_excel_export_reports_failures PASSED [ 38%]
+tests/test_background_exports.py::test_article_export_prepares_then_exports_in_the_original_order PASSED [ 40%]
+tests/test_background_exports.py::test_article_export_attaches_to_an_existing_series_repository PASSED [ 42%]
+tests/test_background_exports.py::test_article_export_stops_when_preparing_the_mdb_fails PASSED [ 45%]
+tests/test_background_exports.py::test_article_export_reports_an_export_failure PASSED [ 47%]
+tests/test_background_exports.py::test_article_export_needs_ticked_articles PASSED [ 50%]
+tests/test_background_exports.py::test_xocd_export_runs_in_the_background_and_continues_the_publish_workflow PASSED [ 52%]
+tests/test_background_exports.py::test_xocd_export_reports_service_errors_and_exceptions PASSED [ 54%]
+tests/test_background_exports.py::test_xocd_export_refuses_an_empty_selection_and_never_runs_a_full_series_export PASSED [ 57%]
+tests/test_background_exports.py::test_xocd_selection_is_read_from_the_articles_page_export_column PASSED [ 59%]
+tests/test_background_exports.py::test_xocd_export_is_refused_while_another_export_runs PASSED [ 61%]
+tests/test_background_exports.py::test_tortoise_fallback_continues_with_its_commit_dialog PASSED [ 64%]
+tests/test_background_exports.py::test_real_xocd_export_from_the_background_equals_the_synchronous_export PASSED [ 66%]
+tests/test_background_exports.py::test_varcond_relation_export_is_refused_while_an_export_runs PASSED [ 69%]
+tests/test_background_exports.py::test_xocd_in_maintenance_exports_a_copy_of_the_pdm_snapshot_not_the_active_mdb PASSED [ 71%]
+tests/test_background_exports.py::test_xocd_without_a_pdm_snapshot_aborts_in_both_svn_paths PASSED [ 73%]
+tests/test_background_exports.py::test_standard_svn_and_tortoise_prepare_the_same_export_copy PASSED [ 76%]
+tests/test_background_exports.py::test_xocd_outside_maintenance_keeps_the_active_snapshot PASSED [ 78%]
+tests/test_background_exports.py::test_product_header_export_button_uses_product_exporter_not_full_export PASSED [ 80%]
+tests/test_background_exports.py::test_check_mdb_reads_on_a_worker_blocks_duplicates_and_reports PASSED [ 83%]
+tests/test_background_exports.py::test_check_mdb_failure_is_reported_in_the_status_and_unlocks_the_button PASSED [ 85%]
+tests/test_background_exports.py::test_real_articles_checkbox_selection_drives_the_generated_xocd_package PASSED [ 88%]
+tests/test_background_exports.py::test_real_articles_page_empty_selection_refuses_the_export PASSED [ 90%]
+tests/test_background_exports.py::test_maintenance_with_the_mdb_import_active_refuses_xocd_instead_of_guessing_ids PASSED [ 92%]
+tests/test_background_exports.py::test_maintenance_with_the_pdm_source_active_exports_the_ticked_pdm_articles PASSED [ 95%]
+tests/test_background_exports.py::test_maintenance_refuses_selected_ids_that_are_not_in_the_exported_pdm_snapshot PASSED [ 97%]
+tests/test_background_exports.py::test_exporter_receives_the_active_workflow_and_follows_its_program_label PASSED [100%]
+
+======================== 42 passed in 61.01s (0:01:01) ========================

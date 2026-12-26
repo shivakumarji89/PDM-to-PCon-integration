@@ -1,0 +1,23 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 14 items
+
+tests/test_mdb_manufacturer_lookup.py::test_layout_a_package_column PASSED [  7%]
+tests/test_mdb_manufacturer_lookup.py::test_layout_a_wins_over_groups PASSED [ 14%]
+tests/test_mdb_manufacturer_lookup.py::test_layout_b_comgroup_column_maps_each_group_to_its_manufacturer PASSED [ 21%]
+tests/test_mdb_manufacturer_lookup.py::test_layout_a_null_value_keeps_the_default_behaviour PASSED [ 28%]
+tests/test_mdb_manufacturer_lookup.py::test_no_manufacturer_column_anywhere_is_a_clear_error PASSED [ 35%]
+tests/test_mdb_manufacturer_lookup.py::test_missing_comgroup_relationship_is_a_clear_error PASSED [ 42%]
+tests/test_mdb_manufacturer_lookup.py::test_ambiguous_comgroup_and_null_group_manufacturer_are_errors PASSED [ 50%]
+tests/test_mdb_manufacturer_lookup.py::test_dangling_manufacturer_id_and_empty_package_are_errors PASSED [ 57%]
+tests/test_mdb_manufacturer_lookup.py::test_manufacturer_query_failure_is_not_treated_as_missing_data PASSED [ 64%]
+tests/test_mdb_manufacturer_lookup.py::test_real_mdb_layout_a PASSED     [ 71%]
+tests/test_mdb_manufacturer_lookup.py::test_real_mdb_layout_b_uses_the_packages_own_group PASSED [ 78%]
+tests/test_mdb_manufacturer_lookup.py::test_real_mdb_sql_failure_is_reported_as_schema_error_not_empty PASSED [ 85%]
+tests/test_mdb_manufacturer_lookup.py::test_session_manufacturer_uses_package_id_and_destination_mdb_identity PASSED [ 92%]
+tests/test_mdb_manufacturer_lookup.py::test_session_manufacturer_rejects_stale_or_mismatched_session PASSED [100%]
+
+============================= 14 passed in 42.72s =============================

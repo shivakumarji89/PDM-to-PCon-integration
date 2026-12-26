@@ -1,0 +1,92 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 7 items
+
+tests/test_round_trip_performance.py::test_pricing_fetches_article_upcharges_once_per_batch FAILED [ 14%]
+tests/test_round_trip_performance.py::test_pricing_upcharge_rows_still_land_on_their_own_item FAILED [ 28%]
+tests/test_round_trip_performance.py::test_pricing_workers_reuse_one_connection_for_all_their_batches FAILED [ 42%]
+tests/test_round_trip_performance.py::test_pricing_closes_worker_connections_when_a_batch_fails FAILED [ 57%]
+tests/test_round_trip_performance.py::test_price_relation_refresh_never_forces_a_pdm_reload_but_reload_does PASSED [ 71%]
+tests/test_round_trip_performance.py::test_header_reload_button_uses_the_explicit_reload PASSED [ 85%]
+tests/test_round_trip_performance.py::test_obx_run_resolves_the_pricing_site_once_and_skips_the_lookup_connection PASSED [100%]
+
+================================== FAILURES ===================================
+____________ test_pricing_fetches_article_upcharges_once_per_batch ____________
+tests\test_round_trip_performance.py:83: in test_pricing_fetches_article_upcharges_once_per_batch
+    _compute(codes, batch_size=5)
+tests\test_round_trip_performance.py:72: in _compute
+    return PricingService(None).compute_streaming(
+services\pricing_service.py:371: in compute_streaming
+    items, prefix_by_item, report = self._resolve_article_plan(
+services\pricing_service.py:650: in _resolve_article_plan
+    rows = repo.fetch_item_notes(to_fetch[start:start + self._NOTES_CHUNK], conn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:1311: in fetch_item_notes
+    rows.extend(self._execute(query, tuple(chunk), connection=connection))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:2662: in _execute
+    cursor = conn.cursor()
+             ^^^^^^^^^^^
+E   AttributeError: 'Connection' object has no attribute 'cursor'
+___________ test_pricing_upcharge_rows_still_land_on_their_own_item ___________
+tests\test_round_trip_performance.py:99: in test_pricing_upcharge_rows_still_land_on_their_own_item
+    result = _compute(codes, batch_size=3)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_round_trip_performance.py:72: in _compute
+    return PricingService(None).compute_streaming(
+services\pricing_service.py:371: in compute_streaming
+    items, prefix_by_item, report = self._resolve_article_plan(
+services\pricing_service.py:650: in _resolve_article_plan
+    rows = repo.fetch_item_notes(to_fetch[start:start + self._NOTES_CHUNK], conn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:1311: in fetch_item_notes
+    rows.extend(self._execute(query, tuple(chunk), connection=connection))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:2662: in _execute
+    cursor = conn.cursor()
+             ^^^^^^^^^^^
+E   AttributeError: 'Connection' object has no attribute 'cursor'
+_______ test_pricing_workers_reuse_one_connection_for_all_their_batches _______
+tests\test_round_trip_performance.py:109: in test_pricing_workers_reuse_one_connection_for_all_their_batches
+    _compute(codes, batch_size=1)          # twelve batches on two worker threads
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_round_trip_performance.py:72: in _compute
+    return PricingService(None).compute_streaming(
+services\pricing_service.py:371: in compute_streaming
+    items, prefix_by_item, report = self._resolve_article_plan(
+services\pricing_service.py:650: in _resolve_article_plan
+    rows = repo.fetch_item_notes(to_fetch[start:start + self._NOTES_CHUNK], conn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:1311: in fetch_item_notes
+    rows.extend(self._execute(query, tuple(chunk), connection=connection))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:2662: in _execute
+    cursor = conn.cursor()
+             ^^^^^^^^^^^
+E   AttributeError: 'Connection' object has no attribute 'cursor'
+__________ test_pricing_closes_worker_connections_when_a_batch_fails __________
+tests\test_round_trip_performance.py:126: in test_pricing_closes_worker_connections_when_a_batch_fails
+    _compute(["AA.01", "BB.02"], batch_size=1)
+tests\test_round_trip_performance.py:72: in _compute
+    return PricingService(None).compute_streaming(
+services\pricing_service.py:371: in compute_streaming
+    items, prefix_by_item, report = self._resolve_article_plan(
+services\pricing_service.py:650: in _resolve_article_plan
+    rows = repo.fetch_item_notes(to_fetch[start:start + self._NOTES_CHUNK], conn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:1311: in fetch_item_notes
+    rows.extend(self._execute(query, tuple(chunk), connection=connection))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+repositories\pdm_repository.py:2662: in _execute
+    cursor = conn.cursor()
+             ^^^^^^^^^^^
+E   AttributeError: 'Connection' object has no attribute 'cursor'
+=========================== short test summary info ===========================
+FAILED tests/test_round_trip_performance.py::test_pricing_fetches_article_upcharges_once_per_batch
+FAILED tests/test_round_trip_performance.py::test_pricing_upcharge_rows_still_land_on_their_own_item
+FAILED tests/test_round_trip_performance.py::test_pricing_workers_reuse_one_connection_for_all_their_batches
+FAILED tests/test_round_trip_performance.py::test_pricing_closes_worker_connections_when_a_batch_fails
+========================= 4 failed, 3 passed in 1.56s =========================

@@ -1,0 +1,60 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 15 items
+
+tests/test_maintenance_source_lock.py::test_class_creation_never_registers_editor_internal_views FAILED [  6%]
+tests/test_maintenance_source_lock.py::test_pdm_mdb_pdm_with_rebuild_and_deferred_delete_does_not_raise PASSED [ 13%]
+tests/test_maintenance_source_lock.py::test_lock_table_is_bounded_by_the_pages_own_widgets PASSED [ 20%]
+tests/test_maintenance_source_lock.py::test_deleted_view_leaves_the_lock_table_immediately FAILED [ 26%]
+tests/test_maintenance_source_lock.py::test_replacement_view_is_registered_with_its_own_default_and_restored FAILED [ 33%]
+tests/test_maintenance_source_lock.py::test_replaced_but_alive_view_gets_its_state_back_and_is_dropped PASSED [ 40%]
+tests/test_maintenance_source_lock.py::test_base_length_control_targets_the_mdb_working_copy PASSED [ 46%]
+tests/test_maintenance_source_lock.py::test_repeated_switching_and_navigation_leaves_no_stuck_controls[ArticlesPage] PASSED [ 53%]
+tests/test_maintenance_source_lock.py::test_repeated_switching_and_navigation_leaves_no_stuck_controls[ClassCreationPage] PASSED [ 60%]
+tests/test_maintenance_source_lock.py::test_repeated_switching_and_navigation_leaves_no_stuck_controls[TextPage] PASSED [ 66%]
+tests/test_maintenance_source_lock.py::test_repeated_switching_and_navigation_leaves_no_stuck_controls[RelationPage] PASSED [ 73%]
+tests/test_maintenance_source_lock.py::test_repeated_switching_and_navigation_leaves_no_stuck_controls[PricingPage] PASSED [ 80%]
+tests/test_maintenance_source_lock.py::test_mdb_view_is_still_read_only_after_the_lifecycle_churn PASSED [ 86%]
+tests/test_maintenance_source_lock.py::test_stylesheet_base_font_size_is_not_pixel_based PASSED [ 93%]
+tests/test_maintenance_source_lock.py::test_shared_menu_items_keep_readable_vertical_spacing PASSED [100%]
+
+================================== FAILURES ===================================
+__________ test_class_creation_never_registers_editor_internal_views __________
+tests\test_maintenance_source_lock.py:135: in test_class_creation_never_registers_editor_internal_views
+    assert not [v for v in internal if v in lockable]
+E   assert not [<PySide6.QtWidgets.QListView(0x271d766ac00) at 0x00000271D9B4F4C0>, <PySide6.QtWidgets.QListView(0x271d8a63e10) at 0x00000271D9B4F580>, <PySide6.QtWidgets.QListView(0x271d8ce7790) at 0x00000271D9B89C40>, <PySide6.QtWidgets.QListView(0x271d8ce8090) at 0x00000271D9B89C80>, <PySide6.QtWidgets.QListView(0x271d8ce84d0) at 0x00000271D9B89CC0>, <PySide6.QtWidgets.QListView(0x271d8ce1590) at 0x00000271D9B89D00>, ...]
+---------------------------- Captured stderr call -----------------------------
+QFontDatabase: Cannot find font directory C:/Users/siaoca/AppData/Local/Programs/Python/Python312/Lib/site-packages/PySide6/lib/fonts.
+Note that Qt no longer ships fonts. Deploy some (from https://dejavu-fonts.github.io/ for example) or switch to fontconfig.
+_____________ test_deleted_view_leaves_the_lock_table_immediately _____________
+tests\test_maintenance_source_lock.py:183: in test_deleted_view_leaves_the_lock_table_immediately
+    assert excepthook == []
+E   AssertionError: assert [RuntimeError...dy deleted.')] == []
+E     
+E     Left contains one more item: RuntimeError('libshiboken: Internal C++ object (PySide6.QtWidgets.QTreeWidget) already deleted.')
+E     
+E     Full diff:
+E     - []
+E     + [
+E     +     RuntimeError('libshiboken: Internal C++ object (PySide6.QtWidgets.QTreeWidget) already deleted.'),
+E     + ]
+____ test_replacement_view_is_registered_with_its_own_default_and_restored ____
+tests\test_maintenance_source_lock.py:202: in test_replacement_view_is_registered_with_its_own_default_and_restored
+    assert excepthook == []
+E   AssertionError: assert [RuntimeError...dy deleted.')] == []
+E     
+E     Left contains one more item: RuntimeError('libshiboken: Internal C++ object (PySide6.QtWidgets.QTreeWidget) already deleted.')
+E     
+E     Full diff:
+E     - []
+E     + [
+E     +     RuntimeError('libshiboken: Internal C++ object (PySide6.QtWidgets.QTreeWidget) already deleted.'),
+E     + ]
+=========================== short test summary info ===========================
+FAILED tests/test_maintenance_source_lock.py::test_class_creation_never_registers_editor_internal_views
+FAILED tests/test_maintenance_source_lock.py::test_deleted_view_leaves_the_lock_table_immediately
+FAILED tests/test_maintenance_source_lock.py::test_replacement_view_is_registered_with_its_own_default_and_restored
+======================== 3 failed, 12 passed in 3.32s =========================

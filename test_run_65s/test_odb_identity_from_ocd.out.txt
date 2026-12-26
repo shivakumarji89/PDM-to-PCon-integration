@@ -1,0 +1,22 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\siaoca\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\01 Projects\mk_product_workbench
+configfile: pytest.ini
+collecting ... collected 5 items
+
+tests/test_odb_identity_from_ocd.py::OdbIdentityFromOcdTests::test_editing_the_ocd_manufacturer_and_label_changes_the_odb_fields_too PASSED [ 20%]
+tests/test_odb_identity_from_ocd.py::OdbIdentityFromOcdTests::test_export_only_writes_text_and_article_tables PASSED [ 40%]
+tests/test_odb_identity_from_ocd.py::OdbIdentityFromOcdTests::test_missing_program_identity_falls_back_to_previous_behaviour_and_warns PASSED [ 60%]
+tests/test_odb_identity_from_ocd.py::OdbIdentityFromOcdTests::test_odb_fields_use_the_same_manufacturer_and_program_as_ocd PASSED [ 80%]
+tests/test_odb_identity_from_ocd.py::OdbIdentityFromOcdTests::test_odb_name_proposal_is_separate_and_flagged_unverified FAILED [100%]
+
+================================== FAILURES ===================================
+_ OdbIdentityFromOcdTests.test_odb_name_proposal_is_separate_and_flagged_unverified _
+tests\test_odb_identity_from_ocd.py:59: in test_odb_name_proposal_is_separate_and_flagged_unverified
+    self.assertEqual(row["com_ODBName"], "W_BASE")
+                     ^^^^^^^^^^^^^^^^^^
+E   KeyError: 'com_ODBName'
+=========================== short test summary info ===========================
+FAILED tests/test_odb_identity_from_ocd.py::OdbIdentityFromOcdTests::test_odb_name_proposal_is_separate_and_flagged_unverified
+========================= 1 failed, 4 passed in 0.45s =========================
