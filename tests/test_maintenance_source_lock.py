@@ -143,11 +143,20 @@ def test_class_creation_never_registers_editor_internal_views():
     assert combos, "fixture must build embedded combo editors"
     page_views = set(page.findChildren(QAbstractItemView))
     editor_views = set()
-    for combo in combos:
+    # Only cell-editor combos are relevant here. Standalone page controls
+    # (for example the Group selector) own popup views too, but those are not
+    # internal views of a table/tree editor.
+    embedded_combos = [
+        combo for combo in combos
+        if combo.parentWidget() is not None
+        and combo.parentWidget().objectName() == "qt_scrollarea_viewport"
+    ]
+    assert embedded_combos, "fixture must expose embedded combo editors"
+    for combo in embedded_combos:
         editor_views.add(combo.view())
         editor_views.update(combo.findChildren(QAbstractItemView))
     internal = page_views & editor_views
-    assert internal, "fixture must expose combo-owned item views within the page"
+    assert internal, "fixture must expose embedded combo-owned item views within the page"
     lockable = page._lockable_widgets()
     assert not [v for v in internal if v in lockable]
     assert all(v.window() is page.window() for v in page._page_item_views())
