@@ -874,6 +874,46 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         form.addRow("Readiness:", self._s_readiness)
         return box
 
+    def _begin_refresh(self) -> bool:
+        """Invalidate the MDB table when its external PDM grouping source changes.
+
+        The MDB working snapshot can stay the same object while PDM enrichment
+        or Product Range metadata arrives/changes in place. The shared source
+        mixin normally renders an MDB snapshot once by identity, which would
+        otherwise leave the Articles range headers stale until a PDM tab visit.
+        """
+        if self.is_mdb_view():
+            pdm_snapshot = self._pdm_relation_snapshot()
+            articles = getattr(pdm_snapshot, "articles", None) or []
+            product_ranges = getattr(pdm_snapshot, "product_range", None) or {}
+            reconciliation = getattr(
+                getattr(self._context, "real", self._context),
+                "mdb_pdm_reconciliation", None,
+            )
+            dependency_key = (
+                id(pdm_snapshot) if pdm_snapshot is not None else None,
+                tuple(
+                    (str(getattr(article, "id", "")),
+                     str(getattr(article, "code", "") or ""),
+                     str(getattr(article, "product_id", "") or ""))
+                    for article in articles
+                ),
+                tuple(sorted(
+                    (str(key), str(value))
+                    for key, value in product_ranges.items()
+                )),
+                repr(reconciliation),
+            )
+            if dependency_key != getattr(
+                self, "_mdb_pdm_grouping_dependency_key", None
+            ):
+                self._mdb_render_key = None
+                self._pdm_range_order_cache = None
+                self._mdb_pdm_grouping_dependency_key = dependency_key
+        else:
+            self._mdb_pdm_grouping_dependency_key = None
+        return super()._begin_refresh()
+
     # -- data / refresh ----------------------------------------------------
     def refresh(self) -> None:
         """Reload engineering members from the active snapshot and rebuild."""
