@@ -120,14 +120,22 @@ def test_pricing_upcharge_rows_still_land_on_their_own_item(monkeypatch):
 def test_pricing_workers_reuse_one_connection_for_all_their_batches(monkeypatch):
     codes = [f"AA{n:02d}.01" for n in range(12)]
     stats = _patch_pricing(monkeypatch, lambda item: [])
+    coordinator_thread = threading.get_ident()
 
     _compute(codes, batch_size=1)          # twelve batches on two worker threads
 
-    # Two worker connections in total (was one per batch), all closed afterwards.
-    assert len(stats["connects"]) <= 2
+    # Identity resolution uses a separate coordinator connection. Count only
+    # worker-owned connections when checking reuse across pricing batches.
+    worker_connections = [
+        connection for connection in stats["connects"]
+        if connection.thread != coordinator_thread
+    ]
+
+    # At most two worker connections, reused across all pricing batches.
+    assert len(worker_connections) <= 2
     assert len(stats["closed"]) == len(stats["connects"])
     for _items, connection in stats["article_calls"]:
-        assert connection in stats["connects"]
+        assert connection in worker_connections
 
 
 def test_pricing_closes_worker_connections_when_a_batch_fails(monkeypatch):
