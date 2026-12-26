@@ -1239,10 +1239,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
 
     def _lockable_widgets(self) -> list:
-        return [
-            getattr(self, name, None)
-            for name in ()
-        ]
+        # Filter Components is safe in MDB mode: its MDB exclusions are held
+        # only in this page's view state, not in the working snapshot.
+        return []
 
     def _validate_articles(self):
         """Validate the active source once, then reuse it during tab redraws."""
