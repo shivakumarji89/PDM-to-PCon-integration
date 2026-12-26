@@ -550,18 +550,27 @@ def test_mdb_articles_component_filter_is_view_only(monkeypatch):
     _select(page, "mdb")
     assert page._components_btn.isEnabled()
 
-    # PDM Product Range metadata classifies articles displayed in the MDB view.
+    # MDB product IDs differ from PDM product IDs. The reconciliation
+    # links each MDB article code to its corresponding PDM article.
     ctx.pdm_snapshot.product_range = {
-        "P_MAIN": "Main Product",
-        "P_HARDWARE": "Hardware",
+        "PDM_MAIN": "Main Product",
+        "PDM_HARDWARE": "Hardware",
     }
+    ctx.pdm_snapshot.articles = [
+        SimpleNamespace(id="PDM:MAIN", code="PDM_MAIN_ART", product_id="PDM_MAIN"),
+        SimpleNamespace(id="PDM:HW", code="PDM_HARDWARE_ART", product_id="PDM_HARDWARE"),
+    ]
+    ctx._mdb_pdm_reconciliation = SimpleNamespace(articles={
+        "MAIN001": SimpleNamespace(items=["PDM_MAIN_ART"], product_ids=["PDM_MAIN"]),
+        "HARDWARE1": SimpleNamespace(items=["PDM_HARDWARE_ART"], product_ids=["PDM_HARDWARE"]),
+    })
     main = SimpleNamespace(
         id="MDB:MAIN", code="MAIN001", description="Main",
-        product_id="P_MAIN",
+        product_id="MDB_PRODUCT_MAIN",
     )
     hardware = SimpleNamespace(
         id="MDB:HW", code="HARDWARE1", description="Hardware",
-        product_id="P_HARDWARE",
+        product_id="MDB_PRODUCT_HARDWARE",
     )
     page._rows = [
         (None, SimpleNamespace(reduced_article=""), main),
