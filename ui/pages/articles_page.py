@@ -152,8 +152,7 @@ class _ArticleTextDelegate(QStyledItemDelegate):
 
 
 @read_only_in_mdb(
-    "_auto_reduce_all_sets", "_on_filter_components",
-    "_on_rebuild_from_class_creation",
+    "_auto_reduce_all_sets", "_on_rebuild_from_class_creation",
 )
 class ArticlesPage(MaintenanceSourceMixin, BasePage):
     """Engineering reduction workspace for the active snapshot's articles."""
@@ -179,6 +178,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._active_family_id: str | None = None  # None = all families
         self._active_set_ids: frozenset[str] | None = None  # None = all sets
         self._filtered: list[tuple] = []  # rows currently shown
+        # MDB component exclusions are presentation-only; never write them to a snapshot.
+        self._mdb_component_excluded_ranges: set[str] = set()
         self._export_selected_article_ids: set[str] = set()
         self._base_len_by_member: dict[str, int] = {}  # member id -> base length
         self._set_len_by_ids: dict = {}  # set ids -> Class-Creation-derived length
@@ -1240,9 +1241,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _lockable_widgets(self) -> list:
         return [
             getattr(self, name, None)
-            for name in (
-                "_components_btn",
-            )
+            for name in ()
         ]
 
     def _validate_articles(self):
@@ -1751,12 +1750,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         if snapshot is None:
             return
-        # Work off the full pre-exclusion baseline (if any) so already-excluded
-        # ranges still appear - ticked - and can be restored.
-        base = getattr(snapshot, "exclusion_baseline", None)
+        # In MDB mode the PDM snapshot supplies Product Range metadata for
+        # articles brought across from PDM. Keep exclusions page-local so this
+        # read-only view never mutates either the MDB working copy or PDM.
+        metadata_snapshot = (
+            self._context.pdm_snapshot
+            if self.is_mdb_view() and self._context.pdm_snapshot is not None
+            else snapshot
+        )
+        base = getattr(metadata_snapshot, "exclusion_baseline", None)
         product_range = (base["product_range"] if base
-                         else getattr(snapshot, "product_range", None)) or {}
-        articles = base["articles"] if base else snapshot.articles
+                         else getattr(metadata_snapshot, "product_range", None)) or {}
+        articles = base["articles"] if base else metadata_snapshot.articles
         if not product_range:
             return
         counts: dict[str, int] = {}
@@ -1767,7 +1772,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         ranges = sorted(counts) or sorted(set(product_range.values()))
         if len(ranges) < 2:
             return  # single range: nothing to separate out
-        excluded = set(getattr(snapshot, "ignored_ranges", None) or [])
+        excluded = (
+            set(self._mdb_component_excluded_ranges)
+            if self.is_mdb_view()
+            else set(getattr(snapshot, "ignored_ranges", None) or [])
+        )
 
         dialog = QDialog(self)
         dialog.setWindowTitle("Filter Components / Accessories")
@@ -1805,6 +1814,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if listw.item(i).checkState() == Qt.CheckState.Checked
         }
         if chosen == excluded:
+            return
+        if self.is_mdb_view():
+            self._mdb_component_excluded_ranges = set(chosen)
+            self._apply_filter()
             return
         with BusyPopup("Applying exclusions", self):
             self._context.pdm_service.set_excluded_ranges(snapshot, chosen)
@@ -2022,7 +2035,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         term = self._search.text().strip().lower()
 
         filtered: list[tuple] = []
+        component_ranges = {}
+        if self.is_mdb_view() and self._mdb_component_excluded_ranges:
+            pdm_snapshot = self._context.pdm_snapshot
+            component_ranges = (
+                getattr(pdm_snapshot, "product_range", None)
+                if pdm_snapshot is not None else None
+            ) or {}
         for family, member, article in self._rows:
+            if (
+                component_ranges
+                and article is not None
+                and component_ranges.get(str(getattr(article, "product_id", "") or ""))
+                    in self._mdb_component_excluded_ranges
+            ):
+                continue
             if self._active_family_id is not None and (
                 family is None or family.id != self._active_family_id
             ):
