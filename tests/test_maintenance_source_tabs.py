@@ -519,3 +519,33 @@ def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
     assert ctx.mdb_import_snapshot == before_import
     assert ctx.pdm_snapshot == before_pdm
 
+def test_mdb_articles_refreshes_range_headers_when_pdm_metadata_arrives():
+    # The MDB snapshot identity stays constant while PDM Product Range metadata
+    # can be enriched in place after the first MDB render.
+    from ui.pages.articles_page import _COL_SOURCE
+
+    ctx = _context()
+    pdm = ctx.pdm_snapshot
+    pdm.articles[0].product_id = "P1"
+    pdm.product_range = {}
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+
+    def range_headers():
+        return [
+            page._table.item(row, _COL_SOURCE).text()
+            for row in range(page._table.rowCount())
+            if page._table.item(row, _COL_SOURCE) is not None
+            and page._table.item(row, _COL_SOURCE).data(Qt.ItemDataRole.UserRole)
+            == "__product_range_header__"
+        ]
+
+    assert range_headers() == ["Unassigned  1 (1)"]
+
+    # Simulate the late-arriving PDM range metadata without replacing either
+    # snapshot object, then refresh the already-open MDB tab.
+    pdm.product_range["P1"] = "Ali Tables"
+    page.refresh()
+
+    assert range_headers() == ["Ali Tables  1 (1)"]
+
