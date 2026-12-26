@@ -946,20 +946,28 @@ class MaintenanceSourceMixin:
         # styles, so walking parentWidget() is not sufficient to identify
         # them. Compare against the combo's actual view and all item views
         # owned below the combo instead.
-        editor_views = set()
+        # Compare native QObject addresses rather than Python wrapper
+        # identity. Qt/PySide can return distinct wrappers for the same
+        # underlying popup view (notably for top-level combo popups).
+        editor_view_ptrs = set()
         for combo in self.findChildren(QComboBox):
             if not shiboken6.isValid(combo):
                 continue
             try:
-                editor_views.add(combo.view())
+                editor_view_ptrs.add(shiboken6.getCppPointer(combo.view())[0])
             except RuntimeError:
                 continue
-            editor_views.update(combo.findChildren(QAbstractItemView))
+            for editor_view in combo.findChildren(QAbstractItemView):
+                if shiboken6.isValid(editor_view):
+                    editor_view_ptrs.add(shiboken6.getCppPointer(editor_view)[0])
 
-        return [
-            view for view in self.findChildren(QAbstractItemView)
-            if view not in editor_views
-        ]
+        page_views = []
+        for view in self.findChildren(QAbstractItemView):
+            if not shiboken6.isValid(view):
+                continue
+            if shiboken6.getCppPointer(view)[0] not in editor_view_ptrs:
+                page_views.append(view)
+        return page_views
 
     def _apply_lock_state(self) -> None:
         """Re-assert the lock for the current source (call after a rebuild)."""
