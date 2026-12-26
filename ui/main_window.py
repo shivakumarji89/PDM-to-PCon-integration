@@ -861,8 +861,31 @@ class MainWindow(QMainWindow):
                 if callable(refresh_pdm):
                     menu.addSeparator()
                     pdm_action = menu.addAction("Refresh PDM")
-                    pdm_action.setToolTip("Fetch the latest source data from PDM.")
+                    pdm_action.setToolTip(
+                        "Refresh the Product page's PDM hierarchy."
+                    )
                     pdm_action.triggered.connect(refresh_pdm)
+
+                # Product Studio's MDB enrichment is owned by the embedded
+                # RepositoryWorkspace, not ProductPage.refresh_pdm (which
+                # refreshes the product hierarchy). Keep the two operations
+                # explicit and route Fetch PDM through its existing workflow.
+                repository_workspace = getattr(page, "_repository_workspace", None)
+                fetch_mdb_pdm = getattr(repository_workspace, "refresh_pdm", None)
+                if (
+                    step == WorkflowStep.PRODUCT
+                    and self._active_module == WorkbenchModule.PRODUCT_STUDIO
+                    and callable(fetch_mdb_pdm)
+                ):
+                    menu.addSeparator()
+                    fetch_mdb_pdm_action = menu.addAction("Fetch PDM for MDB")
+                    fetch_mdb_pdm_action.setToolTip(
+                        "Retrieve PDM records matching the articles in the loaded MDB."
+                    )
+                    fetch_mdb_pdm_action.triggered.connect(
+                        lambda _checked=False, workspace=repository_workspace:
+                            workspace.refresh_pdm(force=True)
+                    )
 
                 if step == WorkflowStep.TEXT:
                     reload_english = getattr(page, "_show_reload_english_menu", None)
