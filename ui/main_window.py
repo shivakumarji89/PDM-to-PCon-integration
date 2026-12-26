@@ -872,11 +872,7 @@ class MainWindow(QMainWindow):
                 # explicit and route Fetch PDM through its existing workflow.
                 repository_workspace = getattr(page, "_repository_workspace", None)
                 fetch_mdb_pdm = getattr(repository_workspace, "refresh_pdm", None)
-                if (
-                    step == WorkflowStep.PRODUCT
-                    and self._active_module == WorkbenchModule.PRODUCT_STUDIO
-                    and callable(fetch_mdb_pdm)
-                ):
+                if step == WorkflowStep.PRODUCT and callable(fetch_mdb_pdm):
                     menu.addSeparator()
                     fetch_mdb_pdm_action = menu.addAction("Fetch PDM for MDB")
                     fetch_mdb_pdm_action.setToolTip(
