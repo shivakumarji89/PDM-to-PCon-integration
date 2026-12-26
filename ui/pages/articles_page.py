@@ -2034,21 +2034,44 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         term = self._search.text().strip().lower()
 
         filtered: list[tuple] = []
-        component_ranges = {}
+        mdb_excluded_pdm_ranges = {}
         if self.is_mdb_view() and self._mdb_component_excluded_ranges:
+            from services.pdm_mdb_relations import (
+                pdm_articles_by_code,
+                reconciliation_by_code,
+                resolve_pdm_product_ids,
+            )
+
             pdm_snapshot = self._context.pdm_snapshot
-            metadata_snapshot = pdm_snapshot or self._context.active_snapshot
-            baseline = getattr(metadata_snapshot, "exclusion_baseline", None)
-            component_ranges = (
-                baseline["product_range"] if baseline
-                else getattr(metadata_snapshot, "product_range", None)
-            ) or {}
+            if pdm_snapshot is not None:
+                baseline = getattr(pdm_snapshot, "exclusion_baseline", None)
+                pdm_ranges = (
+                    baseline["product_range"] if baseline
+                    else getattr(pdm_snapshot, "product_range", None)
+                ) or {}
+                pdm_index = pdm_articles_by_code(pdm_snapshot)
+                recon_index = reconciliation_by_code(
+                    getattr(self._context, "mdb_pdm_reconciliation", None)
+                )
+                # Resolve MDB article codes to their PDM product IDs. MDB and
+                # PDM product IDs are not guaranteed to be the same.
+                for _family, _member, article in self._rows:
+                    if article is None:
+                        continue
+                    product_ids = resolve_pdm_product_ids(
+                        getattr(article, "code", ""), pdm_index, recon_index
+                    )
+                    ranges = {
+                        str(pdm_ranges.get(str(pid), "") or "").strip()
+                        for pid in product_ids
+                    }
+                    mdb_excluded_pdm_ranges[str(getattr(article, "id", ""))] = (
+                        ranges & self._mdb_component_excluded_ranges
+                    )
         for family, member, article in self._rows:
             if (
-                component_ranges
-                and article is not None
-                and component_ranges.get(str(getattr(article, "product_id", "") or ""))
-                    in self._mdb_component_excluded_ranges
+                article is not None
+                and mdb_excluded_pdm_ranges.get(str(getattr(article, "id", "")))
             ):
                 continue
             if self._active_family_id is not None and (
