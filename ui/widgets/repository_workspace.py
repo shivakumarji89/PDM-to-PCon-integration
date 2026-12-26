@@ -169,6 +169,10 @@ class RepositoryWorkspace(QWidget):
             "Optionally retrieve PDM records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(False)
         self._refresh_pdm_btn.clicked.connect(lambda: self.refresh_pdm(force=True))
+        # In Product Studio the action lives in the shared Reload dropdown.
+        # Keep the widget alive because retrieval callbacks update its state,
+        # but do not show a duplicate button in the embedded presentation.
+        self._refresh_pdm_btn.setVisible(not self._embedded)
         buttons.addWidget(self._refresh_pdm_btn)
 
         self._pdm_report_btn = QPushButton("PDM Report...", repository_section)
