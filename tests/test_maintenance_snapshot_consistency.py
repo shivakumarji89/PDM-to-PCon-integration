@@ -508,6 +508,10 @@ def _adopt_context(blocked=False):
             unloaded_range_product_count=1, product_range="Bolster Sofa Group",
             product_range_id=1, status="unresolved", reason="partial range",
         ),)
+    # ArticlesPage consumes prewarmed verdicts during refresh; otherwise it
+    # starts the asynchronous off-UI validation path and this test races the
+    # worker (and may query live PDM). Supply the deterministic verdict here.
+    service.take_prewarmed_validation = lambda snapshot: verdicts if blocked else None
     service.validate_article_sets = lambda snapshot, *a, **k: verdicts
     service.blocked_article_ids = lambda snapshot, v=None, *a, **k: (
         frozenset(a.id for a in snapshot.articles) if blocked else frozenset()
