@@ -148,9 +148,11 @@ class RelationMdbExportService(BaseService):
                 or bool(prop_ids & selected_property_ids)
                 or bool(value_ids & selected_value_ids)
             )
-            # A relation object is shared by all of its bindings. Do not
-            # export only part of its references: its body could then be
-            # reachable from an incomplete set of classes / values / articles.
+            # A relation object is shared by its article/class/property bindings.
+            # Those bindings must remain complete for the selected export. Value
+            # bindings are different: generated dependency relations can list
+            # values belonging to other articles, and the write phase below
+            # deliberately intersects them with selected_value_ids.
             if relevant and explicitly_bound:
                 outside_articles = article_bindings - base_codes
                 outside_classes = {
@@ -158,8 +160,7 @@ class RelationMdbExportService(BaseService):
                     if code not in base_codes or name not in selected_class_names.get(code, set())
                 }
                 outside_properties = prop_ids - selected_property_ids
-                outside_values = value_ids - selected_value_ids
-                if outside_articles or outside_classes or outside_properties or outside_values:
+                if outside_articles or outside_classes or outside_properties:
                     return {"ok": False, "error": (
                         f"Relation Object '{getattr(rel, 'name', '')}' is shared beyond the selected articles. "
                         "Select all articles that use its bindings before exporting Relations."
