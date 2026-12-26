@@ -60,7 +60,13 @@ def _patch_pricing(monkeypatch, inc_rows_for):
             stats["article_calls"].append((tuple(items), connection))
         return [row for item in items for row in inc_rows_for(item)]
 
+    def fetch_notes(self, codes, connection=None):
+        # These performance tests do not exercise PDM Item.Notes resolution.
+        # Return no notes so the fake connection need not implement a SQL cursor.
+        return []
+
     monkeypatch.setattr(PDMRepository, "get_connection", get_connection)
+    monkeypatch.setattr(PDMRepository, "fetch_item_notes", fetch_notes)
     monkeypatch.setattr(PDMRepository, "fetch_item_base_prices", fetch_base)
     monkeypatch.setattr(PDMRepository, "fetch_article_option_increment_prices", fetch_article)
     monkeypatch.setattr(PricingService, "target_currencies", lambda self, snapshot, params: ["EUR"])
