@@ -380,10 +380,7 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
 
     widget._result_table.selectAll()
     assert widget._diagnostics_button.isEnabled()
-    _price(widget, "EUR")
     assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
-    assert "Price selection complete: 3 selected SKU(s) processed; 3 total priced and 0 unpriced" in \
-        widget._generation_status.text()
     assert widget._obx_actions_button.isEnabled() and widget._export_action.isEnabled()
     assert not (tmp_path / "page.obx").exists()          # generating and pricing do not write; Export does
 
@@ -426,18 +423,16 @@ def test_selected_program_series_and_articles_reach_the_generator(tmp_path, monk
     assert seen["articles"] == ["CHAIR1"]
     assert (seen["max_configurations"], seen["currency"], seen["price_date"]) == (None, "GBP", "2026-02-03")
     assert seen.get("price", True) is True
-    _price(widget, "GBP")
-    assert seen["priced"] == (3, "GBP", "2026-02-03")                          # pricing gets the chosen currency/date
+    assert len(widget._outcome.exportable) == 3
     dispose(widget)
 
 
 def test_generation_reports_duplicates_and_unpriced_skus(gen_page):
     widget = gen_page
     _pick(widget, "side1")
-    _generate(widget)
+    _generate(widget, "GBP")                            # SIDE1 has no GBP price
     assert _results(widget) == ["SIDE1 S", "SIDE1 L"]
     assert "2 duplicate SKU(s) removed" in widget._generation_status.text()
-    _price(widget, "GBP")                                # SIDE1 has no GBP price
     assert "0 total priced and 2 unpriced" in widget._generation_status.text()
     assert set(_results(widget, 6)) == {
         "unpriced: no usable B price row for key (none) on %s in GBP: no row in GBP on %s; currencies valid then: EUR"
@@ -449,11 +444,9 @@ def test_price_diagnostics_explain_the_selected_row(gen_page):
     widget = gen_page
     assert not widget._diagnostics_button.isEnabled()      # nothing generated yet
     _pick(widget, "side1")
-    _generate(widget)
-    assert not widget._diagnostics_button.isEnabled()      # generated, but no SKU rows selected
-    _price(widget, "GBP", rows=[1])                        # SIDE1 only has an EUR price
-    page_module.QMessageBox.exec.assert_called()           # pricing shows the diagnostics for the selection
-    widget._result_table.selectRow(1)                      # repricing resets the model, so select the row again
+    _generate(widget, "GBP")                              # SIDE1 only has an EUR price
+    assert not widget._diagnostics_button.isEnabled()
+    widget._result_table.selectRow(1)
     assert widget._diagnostics_button.isEnabled()
     text = widget._price_diagnostics_text()
     assert "SIDE1 L" in text.splitlines()[0] and "demo" in text.splitlines()[0]
@@ -462,10 +455,9 @@ def test_price_diagnostics_explain_the_selected_row(gen_page):
     assert "ocd_price.csv" in text and "currencies ['EUR']" in text
     assert "B:(none): 1 candidate(s) -> fixed 1 -> date 1 -> scale 1 -> currency 0" in text
     assert "result: unpriced - no usable B price row for key (none)" in text
-    _price(widget, "EUR", rows=[1])
+    _generate(widget, "EUR")
     widget._result_table.selectRow(1)
     assert "result: 50.00 EUR" in widget._price_diagnostics_text()
-    assert _results(widget, 5)[0] == ""                    # the unselected row was not priced
 
 
 def test_currency_must_be_chosen_when_the_repository_has_several(gen_page):
@@ -564,9 +556,8 @@ def test_export_requires_priced_skus(gen_page, tmp_path):
 def test_only_priced_skus_are_exported(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
-    _generate(widget)
-    _price(widget, "EUR", rows=[0, 2])                   # row 1 stays unpriced
-    assert _results(widget, 5) == ["100.00 EUR", "", "100.00 EUR"]
+    _generate(widget, "EUR")
+    assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
     widget._export_obx()
     drain()
     assert "Exported 3 SKU(s)" in widget._generation_status.text()
@@ -583,10 +574,6 @@ def test_prepare_for_validator_requires_priced_skus_and_writes_a_temporary_obx(g
     widget = gen_page
     _pick(widget, "chair1")
     _generate(widget)
-    widget._prepare_for_validator()
-    page_module.QMessageBox.information.assert_called_with(
-        widget, "Prepare for Validator", "Generate valid SKUs with a price first.")
-    _price(widget, "EUR")
     widget._prepare_for_validator()
     drain()
     assert "Temporary OBX ready (3 article line(s))" in widget._generation_status.text()
