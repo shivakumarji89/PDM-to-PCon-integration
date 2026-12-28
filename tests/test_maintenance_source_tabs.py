@@ -485,7 +485,7 @@ def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
     before_pdm = copy.deepcopy(ctx.pdm_snapshot)
 
     assert page._base_len_spin.isEnabled()
-    assert not page._components_btn.isEnabled()
+    assert page._components_btn.isEnabled()  # MDB exclusions are page-local and safe
 
     page._base_len_spin.setText("3")
     page._export_selected_article_ids = {"MDB:1"}
