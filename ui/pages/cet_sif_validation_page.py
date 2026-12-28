@@ -303,8 +303,10 @@ class CetSifValidationPage(BasePage):
                 self._set_run_button_state("Pause Validation")
                 self._progress_state.setText("VALIDATING")
             else:
+                self._pause_finalization_pending = True
+                self._pause_reason = "Pause requested; waiting for both workers to finish their current PDM operations."
                 control.pause()
-                self._active_reporter.pause("Pause requested; waiting for the current PDM operation to finish.")
+                self._active_reporter.pause(self._pause_reason)
                 self._set_run_button_state("Resume Validation")
                 self._progress_state.setText("PAUSING")
             return
@@ -343,6 +345,13 @@ class CetSifValidationPage(BasePage):
         self._active_reporter = host.reporter
         self._validation_running = True
         self._pending_lines = list(lines)
+        self._dispatch_remaining = list(lines)
+        self._dispatch_workers = 0
+        self._dispatch_sites = {}
+        self._pause_reason = "Validation paused."
+        self._terminal_error = None
+        self._terminal_cancel_message = "Validation cancelled."
+        self._pause_finalization_pending = False
         self._validation_start_time = time.perf_counter()
         self._total_count = len(self._lines)
         self._completed_count = len(self._results)
@@ -364,24 +373,57 @@ class CetSifValidationPage(BasePage):
         self._monitor.show()
         service = getattr(self._context, "sif_validation_service", None)
         if isinstance(service, SifValidationService):
-            # Production runs use the cancellable repository while retaining the
-            # exact SIF parsing and pricing implementation.
             service = CancellableSifValidationService(self._context)
         elif service is None or not callable(getattr(service, "validate", None)):
             service = CancellableSifValidationService(self._context)
-        # Lightweight injected services remain supported for focused UI tests.
         self._validation_run = type("SifRunState", (), {"active": True})()
-        signals = _SifSignals(host)
-        signals.line_done.connect(self._on_line_done)
-        signals.finished.connect(self._on_sif_worker_finished)
-        signals.paused.connect(self._on_sif_worker_paused)
-        signals.cancelled.connect(self._on_sif_worker_cancelled)
-        signals.failed.connect(self._on_sif_worker_failed)
-        for signal in (signals.finished, signals.paused, signals.cancelled, signals.failed):
-            signal.connect(host.worker_finished)
-        host.workers += 1
+        self._worker_service = service
+        self._dispatch_sif_round()
+
+    def _dispatch_sif_round(self):
+        control = getattr(self, "_active_control", None)
+        if control is None:
+            return
+        if control.is_cancelled():
+            if self._dispatch_workers == 0:
+                self._finalize_sif_cancel()
+            return
+        if not self._dispatch_remaining:
+            if self._dispatch_workers == 0:
+                self._pending_lines = []
+                self._release_sif_run("Completed", True)
+                self._set_run_button_state("Start Validation")
+                self._on_results((self._dispatch_sites, sorted(self._results, key=lambda r: self._seq_key(r.seq))))
+            return
+        round_lines = self._dispatch_remaining[:16]
+        self._dispatch_remaining = self._dispatch_remaining[16:]
+        chunks = [round_lines[index:index + 8] for index in range(0, len(round_lines), 8)]
+        self._dispatch_workers = 0
         date = self._validation_date.date().toString("dd-MMM-yyyy")
-        QThreadPool.globalInstance().start(_SifWorker(service, self._currency, list(lines), date, host.reporter, host.control, signals))
+        self._progress_state.setText(f"VALIDATING — workers {len(chunks)} × 8 lines")
+        for chunk in chunks:
+            if control.is_cancelled():
+                break
+            signals = _SifSignals(self._run_host)
+            signals.line_done.connect(self._on_line_done)
+            signals.finished.connect(self._on_sif_worker_finished)
+            signals.paused.connect(self._on_sif_worker_paused)
+            signals.cancelled.connect(self._on_sif_worker_cancelled)
+            signals.failed.connect(self._on_sif_worker_failed)
+            for terminal in (signals.finished, signals.paused, signals.cancelled, signals.failed):
+                terminal.connect(self._run_host.worker_finished)
+            self._run_host.workers += 1
+            self._dispatch_workers += 1
+            QThreadPool.globalInstance().start(
+                _SifWorker(self._worker_service, self._currency, chunk, date,
+                           self._active_reporter, control, signals)
+            )
+        if self._dispatch_workers == 0 and control.is_cancelled():
+            self._finalize_sif_cancel()
+
+    def _complete_sif_worker(self):
+        self._dispatch_workers = max(0, self._dispatch_workers - 1)
+        return self._dispatch_workers == 0
 
     def _release_sif_run(self, terminal_message=None, success=False):
         host = getattr(self, "_run_host", None)
@@ -403,27 +445,56 @@ class CetSifValidationPage(BasePage):
         self._sync_validation_buttons()
 
     def _on_sif_worker_finished(self, payload):
-        sites, results = payload
-        self._pending_lines = []
-        self._release_sif_run("Completed", True)
-        self._set_run_button_state("Start Validation")
-        self._on_results((sites, sorted(self._results, key=lambda r: self._seq_key(r.seq))))
+        sites, _results = payload
+        self._dispatch_sites.update(sites or {})
+        if not self._complete_sif_worker():
+            return
+        if self._active_control is None:
+            return
+        if self._active_control.is_cancelled():
+            self._finalize_sif_cancel()
+            return
+        if self._active_control.is_paused() or self._pause_finalization_pending:
+            self._finalize_sif_pause()
+            return
+        completed = {result.seq for result in self._results}
+        self._dispatch_remaining = [line for line in self._dispatch_remaining if line.seq not in completed]
+        self._dispatch_sif_round()
 
     def _on_sif_worker_paused(self, payload):
-        sites, remaining, reason = payload
-        completed = {r.seq for r in self._results}
-        self._pending_lines = [line for line in self._lines if line.seq not in completed]
+        sites, _remaining, reason = payload
+        self._dispatch_sites.update(sites or {})
+        self._pause_finalization_pending = True
+        self._pause_reason = reason or self._pause_reason
+        if self._active_reporter is not None:
+            self._active_reporter.pause(self._pause_reason)
+        if self._complete_sif_worker():
+            self._finalize_sif_pause()
+
+    def _finalize_sif_pause(self):
+        if self._active_control is None:
+            return
         self._finalize_validation_elapsed()
+        completed = {result.seq for result in self._results}
+        self._pending_lines = [line for line in self._lines if line.seq not in completed]
+        self._dispatch_remaining = list(self._pending_lines)
         self._release_sif_run("Paused", False)
         self._save_session()
         self._write_checkpoint()
         self._set_run_button_state("Resume Validation")
         self._progress_state.setText("PAUSED")
-        self._file_label.setText(reason)
+        self._file_label.setText(self._pause_reason)
         self._cancel_btn.setEnabled(False)
         self._launch_btn.setEnabled(bool(self._pending_lines))
 
     def _on_sif_worker_cancelled(self, message):
+        self._terminal_cancel_message = message or "Validation cancelled."
+        if self._complete_sif_worker():
+            self._finalize_sif_cancel()
+
+    def _finalize_sif_cancel(self):
+        if self._active_control is None:
+            return
         self._finalize_validation_elapsed()
         self._release_sif_run("Cancelled", False)
         self._save_session()
@@ -431,14 +502,25 @@ class CetSifValidationPage(BasePage):
             self._write_checkpoint()
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("CANCELLED")
-        self._file_label.setText(f"{message} {len(self._results)} completed line(s) retained.")
+        self._file_label.setText(f"{self._terminal_cancel_message} {len(self._results)} completed line(s) retained.")
         self._export_btn.setEnabled(bool(self._results))
 
     def _on_sif_worker_failed(self, message):
+        if self._terminal_error is None:
+            self._terminal_error = str(message)
+            if self._active_control is not None:
+                self._active_control.cancel()
+        if self._complete_sif_worker():
+            self._finalize_sif_failure()
+
+    def _finalize_sif_failure(self):
+        if self._active_control is None:
+            return
+        message = self._terminal_error or "Validation failed."
         self._release_sif_run(message, False)
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("FAILED")
-        QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\\n{message}")
+        QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\n{message}")
 
     def _update_live_progress(self):
         elapsed=max(0.0,time.perf_counter()-self._validation_start_time); rate=self._completed_count/elapsed if elapsed else 0.0
