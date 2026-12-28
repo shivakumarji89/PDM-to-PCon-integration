@@ -406,6 +406,11 @@ class ObxValidationPage(BasePage):
         for action in (self._failed_all_action, self._failed_mismatch_action, self._failed_unresolved_action):
             action.setEnabled(False)
         self._export_btn.setMenu(export_menu)
+        self._export_btn.clicked.connect(
+            lambda: export_menu.popup(
+                self._export_btn.mapToGlobal(self._export_btn.rect().bottomLeft())
+            )
+        )
         self._refresh_export_menu_enabled()
         layout.addWidget(self._export_btn)
         return container
