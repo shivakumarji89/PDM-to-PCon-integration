@@ -1,10 +1,7 @@
 """CET SIF Validation workspace page.
 
-Standalone tool to validate a CET-generated SIF order file against PDM: load
-one or more ``.sif`` files, click "Launch Item Entry", and every order line is
-re-priced against PDM (via the same UDFs PDM uses) so any price discrepancy is
-flagged. Self-contained and easily disconnectable - set
-``CET_SIF_VALIDATION_ENABLED = False`` in :mod:`core.workflow`.
+The workflow and interaction model intentionally mirror OBX Validation.
+Only SIF parsing, SIF-specific validation data, and SIF report content differ.
 """
 from __future__ import annotations
 
@@ -89,11 +86,20 @@ class CetSifValidationPage(BasePage):
     def _build_controls(self) -> QWidget:
         c=SharedToolbar(self); c.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); row=c.controls_layout
         self._load_btn=SplitDropdownButton("Load SIF...",c)
-        menu=QMenu(self._load_btn); menu.addAction("Select SIF file(s)...",self._on_load); menu.addAction("Select folder...",self._on_load_folder)
+        menu=QMenu(self._load_btn)
+        menu.addAction("Select file(s)...",self._on_load)
+        menu.addAction("Select folder (including subfolders)...",self._on_load_folder)
         self._load_btn.setMenu(menu); self._load_btn.clicked.connect(lambda:menu.popup(self._load_btn.mapToGlobal(self._load_btn.rect().bottomLeft())))
         self._launch_btn=QPushButton("Start Validation",c); self._launch_btn.setEnabled(False); self._launch_btn.setObjectName("sifPrimaryAction")
         self._launch_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
-        self._launch_btn.setStyleSheet("QPushButton#sifPrimaryAction { background:#2563EB; color:white; border:1px solid #1D4ED8; "+f"border-radius:{theme.BUTTON_BORDER_RADIUS}px; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding:0 {theme.BUTTON_PADDING_X}px; font-weight:600; }}"+"QPushButton#sifPrimaryAction:hover { background:#1D4ED8; } QPushButton#sifPrimaryAction:disabled { background:#E8EDF5; color:#8A96A8; border-color:#D5DDE8; }")
+        self._launch_btn.setStyleSheet(
+            "QPushButton#sifPrimaryAction { background:#2563EB; color:white; border:1px solid #1D4ED8; "
+            f"border-radius:{theme.BUTTON_BORDER_RADIUS}px; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding:0 {theme.BUTTON_PADDING_X}px; font-weight:600; }}"
+            "QPushButton#sifPrimaryAction:hover { background:#1D4ED8; }"
+            "QPushButton#sifPrimaryAction[actionState='pause'] { background:#D97706; border-color:#B45309; }"
+            "QPushButton#sifPrimaryAction[actionState='resume'] { background:#059669; border-color:#047857; }"
+            "QPushButton#sifPrimaryAction:disabled { background:#E8EDF5; color:#8A96A8; border-color:#D5DDE8; }"
+        )
         self._launch_btn.clicked.connect(self._on_launch)
         self._cancel_btn=QPushButton("Cancel",c); self._cancel_btn.setEnabled(False); self._cancel_btn.clicked.connect(self._on_cancel)
         self._validation_date_label=QLabel("Validation date:",c); self._validation_date=QDateEdit(c)
@@ -185,7 +191,7 @@ class CetSifValidationPage(BasePage):
 
         paths = sorted(
             str(p)
-            for p in folder_path.iterdir()
+            for p in folder_path.rglob("*")
             if p.is_file() and p.suffix.lower() == ".sif"
         )
 
@@ -193,7 +199,7 @@ class CetSifValidationPage(BasePage):
             QMessageBox.information(
                 self,
                 "CET SIF Validation",
-                "No .sif files found in that folder."
+                "No .sif files found in the selected folder or its subfolders."
             )
             return
 
@@ -453,7 +459,7 @@ class CetSifValidationPage(BasePage):
         container.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Expanding)
         layout = QVBoxLayout(container)
         layout.setContentsMargins(0,0,0,0)
-        layout.setSpacing(theme.SPACE_2)
+        layout.setSpacing(theme.SPACE_1)
         self._table = QTableWidget(0,11,container)
         self._table.setHorizontalHeaderLabels(["#","SKU","Currency","Category (PLC)","Qty","SIF price","PDM price","Price Difference","Source date","Result","SIF file"])
         self._table.setSortingEnabled(False)
@@ -461,7 +467,7 @@ class CetSifValidationPage(BasePage):
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
         header=self._table.horizontalHeader()
-        for column in (0,4,5,6,7,8): header.setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
+        for column in (0,2,4,5,6,7,8): header.setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
         for column in (1,3,9,10): header.setSectionResizeMode(column,QHeaderView.ResizeMode.Stretch)
         header.setStretchLastSection(False)
         layout.addWidget(self._table,1)
