@@ -121,6 +121,16 @@ class _SifWorker(QRunnable):
             getattr(self.signals, name).emit(payload)
 
     def run(self):
+        """QRunnable entry point: keep unexpected exceptions inside Qt."""
+        try:
+            self._run_slice()
+        except Exception as exc:
+            if self.control.is_cancelled() or isinstance(exc, OperationCancelled):
+                self._emit("cancelled", "Validation cancelled.")
+            else:
+                self._emit("failed", str(exc))
+
+    def _run_slice(self):
         completed = {}
         pending = list(self.lines)
         sites = {}
