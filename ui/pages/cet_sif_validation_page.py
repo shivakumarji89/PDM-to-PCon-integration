@@ -842,16 +842,45 @@ class CetSifValidationPage(BasePage):
         if answer != QMessageBox.StandardButton.Yes:
             self._delete_checkpoint()
             return
-        self._results = [SifResult(**item) for item in data]
-        completed = {result.seq for result in self._results}
-        self._pending_lines = [line for line in self._lines if line.seq not in completed]
-        self._validation_elapsed_seconds = float(payload.get("elapsed_seconds", 0.0) or 0.0)
-        self._render_table()
+        if payload.get("version") != 1:
+            return
+        try:
+            restored = [SifResult(**item) for item in data]
+            source_seqs = {self._seq_key(line.seq) for line in self._lines}
+            restored_seqs = [self._seq_key(result.seq) for result in restored]
+            if (not restored or len(restored_seqs) != len(set(restored_seqs))
+                    or any(seq not in source_seqs for seq in restored_seqs)):
+                return
+            elapsed = max(0.0, float(payload.get("elapsed_seconds", 0.0) or 0.0))
+        except (TypeError, ValueError, KeyError):
+            return
+        self._results = restored
+        completed = {self._seq_key(result.seq) for result in self._results}
+        self._pending_lines = [line for line in self._lines if self._seq_key(line.seq) not in completed]
+        self._validation_elapsed_seconds = elapsed
+        self._completed_count = len(self._results)
+        self._live = {
+            "lines": len(self._results),
+            "ok": sum(result.status == "ok" for result in self._results),
+            "mismatch": sum(result.status == "price_mismatch" for result in self._results),
+            "unresolved": sum(result.status not in ("ok", "price_mismatch", "skipped") for result in self._results),
+        }
         self._set_metric("completed", str(len(self._results)))
-        self._set_metric("matched", str(sum(r.status == "ok" for r in self._results)))
-        self._set_metric("mismatch", str(sum(r.status == "price_mismatch" for r in self._results)))
-        self._set_metric("unresolved", str(sum(r.status == "unresolved" for r in self._results)))
+        self._set_metric("matched", str(self._live["ok"]))
+        self._set_metric("mismatch", str(self._live["mismatch"]))
+        self._set_metric("unresolved", str(self._live["unresolved"]))
+        self._set_metric("skipped", str(sum(result.status == "skipped" for result in self._results)))
+        self._set_metric("duplicate", str(sum(
+            1 for result in self._results
+            if self._seq_key(result.seq) in self._duplicate_seq_set
+        )))
         self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
+        self._progress_bar.setValue(min(99, int(len(self._results) * 100 / max(1, len(self._lines)))))
+        self._progress_percent.setText(f"{self._progress_bar.value()}% · recovered")
+        self._active_filter = "all"
+        for name, card in self._metric_filters.items():
+            card.setChecked(name == "all")
+        self._render_table()
         self._export_action.setEnabled(bool(self._results))
         self._export_btn.setEnabled(bool(self._results))
         if self._pending_lines:
@@ -872,7 +901,8 @@ class CetSifValidationPage(BasePage):
             "source_path": self._source_path,
             "file_of_seq": dict(getattr(self, "_file_of_seq", {})),
             "currency_of_path": dict(getattr(self, "_currency_of_path", {})),
-            "validation_elapsed_seconds": self._validation_elapsed_seconds,
+            "validation_date": self._validation_date.date().toString("dd-MMM-yyyy"),
+            "validation_elapsed_seconds": self._current_validation_elapsed(),
         })
 
     def _restore_session(self) -> None:
@@ -888,12 +918,43 @@ class CetSifValidationPage(BasePage):
         self._file_of_seq = dict(session.get("file_of_seq", {}))
         self._currency_of_path = dict(session.get("currency_of_path", {}))
         self._duplicate_seq_set = self._duplicate_source_seqs(self._lines)
-        self._validation_elapsed_seconds = float(session.get("validation_elapsed_seconds", 0.0))
-        self._set_metric("duplicate", str(sum(
-            1 for result in self._results
-            if self._seq_key(result.seq) in self._duplicate_seq_set
-        )))
+        self._validation_elapsed_seconds = max(0.0, float(session.get("validation_elapsed_seconds", 0.0)))
+        saved_date = session.get("validation_date")
+        if saved_date:
+            parsed = QDate.fromString(saved_date, "dd-MMM-yyyy")
+            if parsed.isValid():
+                self._validation_date.setDate(parsed)
+        total = len(self._results)
+        matched = sum(result.status == "ok" for result in self._results)
+        mismatch = sum(result.status == "price_mismatch" for result in self._results)
+        skipped = sum(result.status == "skipped" for result in self._results)
+        unresolved = sum(result.status not in ("ok", "price_mismatch", "skipped") for result in self._results)
+        duplicate = sum(1 for result in self._results
+                        if self._seq_key(result.seq) in self._duplicate_seq_set)
+        for key, value in (("completed", total), ("matched", matched), ("mismatch", mismatch),
+                           ("unresolved", unresolved), ("skipped", skipped), ("duplicate", duplicate)):
+            self._set_metric(key, str(value))
+        self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
+        self._progress_bar.setValue(min(100, int(total * 100 / max(1, len(self._lines)))))
+        self._progress_percent.setText(f"{self._progress_bar.value()}% · recovered")
+        label = f"{len(self._paths)} file(s) — {len(self._lines)} line(s), currency {self._currency or '?'}"
+        self._file_label.setText(label)
+        if self._pending_lines:
+            self._set_run_button_state("Resume Validation")
+            self._progress_state.setText("PAUSED")
+        elif self._results and total >= len(self._lines):
+            self._set_run_button_state("Start Validation")
+            self._progress_state.setText("COMPLETED")
+        else:
+            self._set_run_button_state("Start Validation")
+            self._progress_state.setText("READY")
+        self._active_filter = "all"
+        for name, card in self._metric_filters.items():
+            card.setChecked(name == "all")
         self._render_table()
+        self._export_action.setEnabled(bool(self._results))
+        self._export_btn.setEnabled(bool(self._results))
+        self._sync_validation_buttons()
 
     def refresh(self) -> None:
         self._restore_session()
