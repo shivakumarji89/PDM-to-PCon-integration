@@ -903,7 +903,14 @@ class CetSifValidationPage(BasePage):
             self._progress_state.setText("PAUSED")
             self._file_label.setText("Recovered interrupted validation; resume to process remaining lines.")
         else:
+            self._set_run_button_state("Start Validation")
+            self._progress_bar.setValue(100)
+            self._progress_percent.setText("100% · recovered")
+            self._progress_state.setText("COMPLETED")
+            self._file_label.setText("Recovered completed validation.")
             self._delete_checkpoint()
+        self._save_session()
+        self._sync_validation_buttons()
 
     def _save_session(self) -> None:
         self._session.update({
