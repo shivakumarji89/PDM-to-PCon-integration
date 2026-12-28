@@ -120,3 +120,27 @@ def test_sif_export_actions_enable_only_when_relevant_data_exists():
     assert page._failed_mismatch_action.isEnabled()
     assert page._failed_unresolved_action.isEnabled()
     page.deleteLater()
+
+
+def test_sif_worker_converts_unexpected_exception_to_failed_signal():
+    from core.validation_control import ValidationControl
+    from ui.pages.cet_sif_validation_page import _SifSignals, _SifWorker
+
+    class Reporter:
+        def note(self, message):
+            pass
+
+        def advance(self, message):
+            pass
+
+    service = SimpleNamespace(validate=Mock(side_effect=RuntimeError("unexpected service failure")))
+    signals = _SifSignals()
+    failures = []
+    signals.failed.connect(failures.append)
+
+    _SifWorker(
+        service, "USD", [SifLine(seq=1, base="A")], "25-Oct-2026",
+        Reporter(), ValidationControl(), signals,
+    ).run()
+
+    assert failures == ["unexpected service failure"]
