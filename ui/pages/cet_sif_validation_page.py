@@ -940,6 +940,9 @@ class CetSifValidationPage(BasePage):
             return
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
+            # Reject unknown checkpoint formats before asking the user to resume.
+            if payload.get("version") != 1:
+                return
             expected = [str(Path(p).resolve()) for p in getattr(self, "_paths", [])]
             if payload.get("paths") != expected:
                 return
@@ -963,8 +966,6 @@ class CetSifValidationPage(BasePage):
             return
         if answer != QMessageBox.StandardButton.Yes:
             self._delete_checkpoint()
-            return
-        if payload.get("version") != 1:
             return
         try:
             restored = [SifResult(**item) for item in data]
