@@ -192,6 +192,8 @@ class CetSifValidationPage(BasePage):
         self._completed_count = 0
         self._total_count = 0
         self._last_checkpoint_count = 0
+        self._recovery_attempt = 0
+        self._bottom_status_label = None
         self._checkpoint_lock = threading.Lock()
         self._checkpoint_generation = 0
         self._checkpoint_in_flight = False
@@ -360,6 +362,7 @@ class CetSifValidationPage(BasePage):
         host.reporter.progress_changed.connect(lambda value: self._progress_bar.setValue(value))
         host.reporter.elapsed_changed.connect(lambda value: self._set_metric("elapsed", self._format_duration(value)))
         host.reporter.remaining_changed.connect(lambda value: self._set_metric("eta", self._format_duration(value) if value else "-"))
+        host.reporter.step_changed.connect(self._on_sif_progress_step)
         host.reporter.begin(max(1, len(lines)), title="Validate SIF", subject=f"{len(lines)} pending line(s)")
         self._set_run_button_state("Pause Validation")
         self._progress_state.setText("VALIDATING")
@@ -566,6 +569,46 @@ class CetSifValidationPage(BasePage):
         self._export_btn.setEnabled(False)
         self._sync_validation_buttons()
         QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\n{message}")
+
+    def _update_sif_bottom_status(self):
+        try:
+            connected = bool(self._context.pdm_service.is_connected())
+        except (AttributeError, RuntimeError):
+            connected = False
+        state = "Connected" if connected else "Disconnected"
+        if self._bottom_status_label is None:
+            window = self.window()
+            status_bar = window.statusBar() if hasattr(window, "statusBar") else None
+            if status_bar is None:
+                return
+            existing = status_bar.findChild(QLabel, "sifPdmStatus")
+            if existing is not None:
+                self._bottom_status_label = existing
+            else:
+                self._bottom_status_label = QLabel(status_bar)
+                self._bottom_status_label.setObjectName("sifPdmStatus")
+                status_bar.addPermanentWidget(self._bottom_status_label)
+        self._bottom_status_label.setText(
+            f"PDM: {state}  |  Recovery attempts: {self._recovery_attempt}"
+        )
+
+    def _on_sif_progress_step(self, message: str) -> None:
+        if message.startswith("Pricing ") and "(" in message and "," in message:
+            try:
+                detail = message.rsplit("(", 1)[1].split(")", 1)[0]
+                site_text, currency = [part.strip() for part in detail.split(",", 1)]
+                if site_text.lower().startswith("site "):
+                    self._progress_state.setText(f"VALIDATING {currency} / {site_text[5:].strip()}")
+                else:
+                    self._progress_state.setText(f"VALIDATING {currency}")
+            except (IndexError, ValueError):
+                pass
+        if "retrying pending lines" in message.lower():
+            try:
+                self._recovery_attempt = int(message.rsplit("(", 1)[1].split("/", 1)[0])
+            except (ValueError, IndexError):
+                pass
+            self._update_sif_bottom_status()
 
     def _update_live_progress(self):
         # Include completed run segments so elapsed time and throughput remain
