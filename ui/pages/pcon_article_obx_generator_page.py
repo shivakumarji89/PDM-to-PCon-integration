@@ -206,7 +206,7 @@ class PconArticleObxGeneratorPage(BasePage):
         row.addWidget(QLabel("Price date:"))
         self._price_date = QDateEdit(QDate.currentDate(), self)
         self._price_date.setCalendarPopup(True)
-        self._price_date.setDisplayFormat("yyyy-MM-dd")
+        self._price_date.setDisplayFormat("dd-MMM-yyyy")
         self._price_date.setMaximumWidth(140)
         row.addWidget(self._price_date)
         row.addSpacing(8)
