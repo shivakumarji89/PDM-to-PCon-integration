@@ -651,7 +651,12 @@ class CetSifValidationPage(BasePage):
         self._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
         self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
         self._table.setRowCount(0)
+        self._active_filter = "all"
+        for name, card in self._metric_filters.items():
+            card.setChecked(name == "all")
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"0")
+        self._set_metric("elapsed", "0:00")
+        self._set_metric("eta", "-")
         self._set_metric("duplicate", str(len(self._duplicate_seq_set)))
         self._export_btn.setEnabled(False)
 
@@ -688,6 +693,8 @@ class CetSifValidationPage(BasePage):
         duplicate = sum(1 for result in results if self._seq_key(result.seq) in self._duplicate_seq_set)
         self._set_metric("skipped", str(skipped))
         self._set_metric("duplicate", str(duplicate))
+        self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
+        self._set_metric("eta", "0:00")
         self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
         self._render_table()
@@ -976,11 +983,15 @@ class CetSifValidationPage(BasePage):
         if self._active_reporter is not None:
             self._active_reporter.stop_timer()
         self._validation_start_time = 0.0
+        self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
 
     # -- rendering ------------------------------------------------------
 
     def _reset_results(self) -> None:
         self._results=[]; self._completed_count=0; self._last_checkpoint_count=0; self._table.setRowCount(0)
+        self._active_filter = "all"
+        for name, card in self._metric_filters.items():
+            card.setChecked(name == "all")
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"-")
         self._export_action.setEnabled(False); self._export_btn.setEnabled(False)
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
