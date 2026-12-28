@@ -276,8 +276,19 @@ class CetSifValidationPage(BasePage):
         pr.addWidget(self._progress_bar,1); pr.addWidget(self._progress_percent); sl.addLayout(pr); stack.setMinimumWidth(240); stack.setMaximumHeight(self._launch_btn.sizeHint().height())
         row.addSpacing(theme.SPACE_2); row.addWidget(stack,1)
         self._export_btn=SplitDropdownButton("Export...",c,icon=self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
-        em=QMenu(self._export_btn); self._export_action=em.addAction("Export CSV...",self._on_export); self._export_action.setEnabled(False)
-        self._export_btn.setMenu(em); self._export_btn.clicked.connect(lambda:em.popup(self._export_btn.mapToGlobal(self._export_btn.rect().bottomLeft())))
+        em=QMenu(self._export_btn)
+        self._export_action=em.addAction("Export CSV...",self._on_export)
+        self._export_action.setEnabled(False)
+        self._duplicate_export_action=em.addAction("Export Duplicate Details...",self._on_export_duplicate_details)
+        self._duplicate_export_action.setEnabled(False)
+        failed_menu=em.addMenu("Export Failed Results")
+        self._failed_all_action=failed_menu.addAction("All failed lines",lambda:self._export_failed_results())
+        self._failed_mismatch_action=failed_menu.addAction("Price mismatches only",lambda:self._export_failed_results("price_mismatch"))
+        self._failed_unresolved_action=failed_menu.addAction("Unresolved lines only",lambda:self._export_failed_results("unresolved"))
+        for action in (self._failed_all_action,self._failed_mismatch_action,self._failed_unresolved_action):
+            action.setEnabled(False)
+        self._export_btn.setMenu(em)
+        self._export_btn.clicked.connect(lambda:em.popup(self._export_btn.mapToGlobal(self._export_btn.rect().bottomLeft())))
         self._export_btn.setEnabled(False); row.addWidget(self._export_btn)
         return c
 
@@ -590,6 +601,7 @@ class CetSifValidationPage(BasePage):
         self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
         self._set_metric("eta", "-")
         self._export_btn.setEnabled(False)
+        self._refresh_export_actions()
         self._sync_validation_buttons()
 
     def _on_sif_worker_failed(self, message):
@@ -826,6 +838,7 @@ class CetSifValidationPage(BasePage):
         self._set_metric("eta", "-")
         self._set_metric("duplicate", str(len(self._duplicate_seq_set)))
         self._export_btn.setEnabled(False)
+        self._refresh_export_actions()
 
     def _on_line_done(self, r) -> None:
         """A single line finished validating - append it live and bump counters."""
@@ -837,6 +850,7 @@ class CetSifValidationPage(BasePage):
         self._results.append(r)
         self._export_action.setEnabled(True)
         self._export_btn.setEnabled(True)
+        self._refresh_export_actions()
         self._live["lines"] += 1
         key = "ok" if r.status == "ok" else ("mismatch" if r.status == "price_mismatch" else "unresolved")
         self._live[key] += 1
@@ -871,6 +885,7 @@ class CetSifValidationPage(BasePage):
         self._set_metric("eta", "0:00")
         self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
+        self._refresh_export_actions()
         self._render_table()
         self._save_session()
         self._delete_checkpoint()
@@ -881,6 +896,17 @@ class CetSifValidationPage(BasePage):
                 self, "CET SIF Validation",
                 f"All {len(results)} line(s) match PDM ({site_text}).")
 
+    def _refresh_export_actions(self) -> None:
+        has_results = bool(self._results) and not self._validation_running
+        has_duplicates = bool(self._duplicate_seq_set)
+        if hasattr(self, "_duplicate_export_action"):
+            self._duplicate_export_action.setEnabled(has_duplicates and not self._validation_running)
+        for action in (getattr(self, "_failed_all_action", None),
+                       getattr(self, "_failed_mismatch_action", None),
+                       getattr(self, "_failed_unresolved_action", None)):
+            if action is not None:
+                action.setEnabled(has_results)
+
     def _sync_validation_buttons(self) -> None:
         running = self._validation_running
         self._load_btn.setEnabled(not running)
@@ -888,6 +914,87 @@ class CetSifValidationPage(BasePage):
         self._cancel_btn.setEnabled(running)
         self._export_action.setEnabled(bool(self._results) and not running)
         self._export_btn.setEnabled(bool(self._results) and not running)
+        self._refresh_export_actions()
+
+    def _on_export_duplicate_details(self) -> None:
+        """Export source-level duplicate diagnostics without querying PDM."""
+        lines = sorted(
+            (line for line in self._lines if line.seq in self._duplicate_seq_set),
+            key=lambda line: self._seq_key(line.seq),
+        )
+        if not lines:
+            QMessageBox.information(self, "CET SIF Validation", "No duplicate source lines are available.")
+            return
+        default = str(Path(self._source_path).with_name(Path(self._source_path).stem + "_Duplicates.csv")) if self._source_path else "SIF_Duplicates.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "Export duplicate details", default, "CSV files (*.csv);;All files (*.*)")
+        if not path:
+            return
+        import csv
+        line_count = {}
+        for line in self._lines:
+            key = (str(line.currency or "").strip().upper(), " ".join(str(line.base or "").strip().upper().split()))
+            line_count[key] = line_count.get(key, 0) + 1
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["Group", "Currency", "Base Article", "Occurrence", "Source File", "Source Path", "Sequence", "Quantity", "SIF Price", "Source Date", "Group Occurrences"])
+                groups = {}
+                for line in lines:
+                    key = (str(line.currency or "").strip().upper(), " ".join(str(line.base or "").strip().upper().split()))
+                    groups.setdefault(key, []).append(line)
+                for group_number, (key, members) in enumerate(groups.items(), start=1):
+                    for occurrence, line in enumerate(members, start=1):
+                        source = getattr(self, "_file_of_seq", {}).get(line.seq, "")
+                        writer.writerow([group_number, key[0], line.base, occurrence, Path(source).name if source else "", source, line.seq, line.qty, f"{line.sif_price:.2f}", line.source_date, line_count[key]])
+        except OSError as exc:
+            QMessageBox.warning(self, "CET SIF Validation", f"Could not write duplicate report:\\n{exc}")
+            return
+        QMessageBox.information(self, "CET SIF Validation", f"Exported duplicate details for {len(lines)} source line(s).")
+
+    def _export_failed_results(self, status=None) -> None:
+        """Export failed validation results as per-source CSV reports."""
+        if status is None:
+            failed = [r for r in self._results if r.status != "ok"]
+        else:
+            failed = [r for r in self._results if r.status == status]
+        if not failed:
+            label = "failed" if status is None else status.replace("_", " ")
+            QMessageBox.information(self, "CET SIF Validation", f"No {label} lines are available to export.")
+            return
+        paths = list(getattr(self, "_paths", []))
+        if not paths:
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, "Choose a folder for failed SIF result reports", str(Path(paths[0]).parent))
+        if not out_dir:
+            return
+        file_of_seq = getattr(self, "_file_of_seq", {})
+        currency_of_path = getattr(self, "_currency_of_path", {})
+        counts = {}
+        for source in paths:
+            stem = Path(source).stem.casefold()
+            counts[stem] = counts.get(stem, 0) + 1
+        written, failures = 0, []
+        svc = self._context.sif_validation_service
+        from ui.widgets.busy_popup import BusyPopup
+        with BusyPopup("Exporting Failed SIF Results", self) as progress:
+            for index, source in enumerate(paths, start=1):
+                rows = sorted((r for r in failed if file_of_seq.get(r.seq) == source), key=lambda r: r.seq)
+                if not rows:
+                    continue
+                src = Path(source)
+                stem = f"{src.parent.name}__{src.stem}" if counts[src.stem.casefold()] > 1 else src.stem
+                suffix = "Failed" if status is None else status.replace("_", " ").title().replace(" ", "_")
+                target = str(Path(out_dir) / f"{stem}_{suffix}.csv")
+                progress.update_status(f"Writing failed report {index} of {len(paths)}: {src.name}")
+                try:
+                    svc.export_csv(target, currency_of_path.get(source, self._currency), rows)
+                    written += 1
+                except OSError as exc:
+                    failures.append(f"{src.name}: {exc}")
+        message = f"Exported {written} failed result report(s) to:\\n{out_dir}"
+        if failures:
+            message += "\\n\\nFailed:\\n" + "\\n".join(failures)
+        QMessageBox.information(self, "CET SIF Validation", message)
 
     def _on_export(self) -> None:
         if not self._results:
@@ -1218,6 +1325,7 @@ class CetSifValidationPage(BasePage):
         self._render_table()
         self._export_action.setEnabled(bool(self._results))
         self._export_btn.setEnabled(bool(self._results))
+        self._refresh_export_actions()
         self._sync_validation_buttons()
 
     def refresh(self) -> None:
@@ -1244,6 +1352,7 @@ class CetSifValidationPage(BasePage):
             card.setChecked(name == "all")
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"-")
         self._export_action.setEnabled(False); self._export_btn.setEnabled(False)
+        self._refresh_export_actions()
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
 
     @staticmethod
