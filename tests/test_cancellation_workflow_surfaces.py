@@ -276,3 +276,93 @@ def test_sif_failure_waits_for_other_worker_terminal_signal(monkeypatch):
     assert page._dispatch_workers == 0
     finalize.assert_called_once_with()
     page.deleteLater()
+
+
+
+def test_sif_restore_session_restores_paused_progress_and_source_mappings(monkeypatch):
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    lines = [
+        SifLine(seq=1, base="A", currency="USD", source_date="25-Oct-2026"),
+        SifLine(seq=2, base="B", currency="EUR", source_date="26-Oct-2026"),
+        SifLine(seq=3, base="C", currency="EUR", source_date="27-Oct-2026"),
+    ]
+    results = [
+        SifResult(seq=1, sku="A", currency="USD", status="ok"),
+        SifResult(seq=2, sku="B", currency="EUR", status="price_mismatch"),
+    ]
+    first_path = r"C:\\SIF\\first.sif"
+    second_path = r"C:\\SIF\\second.sif"
+    page._session = {
+        "currency": "USD",
+        "lines": lines,
+        "results": results,
+        "pending_lines": [lines[2]],
+        "paths": [first_path, second_path],
+        "source_path": first_path,
+        "file_of_seq": {1: first_path, 2: second_path, 3: second_path},
+        "currency_of_path": {first_path: "USD", second_path: "EUR"},
+        "validation_date": "25-Oct-2026",
+        "validation_elapsed_seconds": 42.0,
+    }
+
+    page.refresh()
+
+    assert page._completed_count == 2
+    assert page._total_count == 3
+    assert page._live == {"lines": 2, "ok": 1, "mismatch": 1, "unresolved": 0}
+    assert page._validation_date.date().toString("dd-MMM-yyyy") == "25-Oct-2026"
+    assert page._file_of_seq[2] == second_path
+    assert page._currency_of_path[second_path] == "EUR"
+    assert [line.seq for line in page._pending_lines] == [3]
+    assert page._progress_bar.value() == 66
+    assert page._progress_state.text() == "PAUSED"
+    assert page._launch_btn.text() == "Resume Validation"
+    assert page._export_btn.isEnabled()
+    assert page._metrics["completed"].text() == "Completed: 2"
+    assert page._metrics["matched"].text() == "Matched: 1"
+    assert page._metrics["mismatch"].text() == "Price mismatch: 1"
+    assert page._metrics["elapsed"].text() == "Elapsed: 0:42"
+    page.deleteLater()
+
+
+def test_sif_restore_session_recognizes_completed_run_and_export_state():
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    lines = [
+        SifLine(seq=1, base="A", currency="USD"),
+        SifLine(seq=2, base="B", currency="USD"),
+    ]
+    results = [
+        SifResult(seq=1, sku="A", currency="USD", status="ok"),
+        SifResult(seq=2, sku="B", currency="USD", status="unresolved"),
+    ]
+    page._session = {
+        "currency": "USD",
+        "lines": lines,
+        "results": results,
+        "pending_lines": [],
+        "paths": [r"C:\\SIF\\complete.sif"],
+        "source_path": r"C:\\SIF\\complete.sif",
+        "file_of_seq": {1: r"C:\\SIF\\complete.sif", 2: r"C:\\SIF\\complete.sif"},
+        "currency_of_path": {r"C:\\SIF\\complete.sif": "USD"},
+        "validation_date": "26-Oct-2026",
+        "validation_elapsed_seconds": 65.0,
+    }
+
+    page.refresh()
+
+    assert page._completed_count == page._total_count == 2
+    assert page._live == {"lines": 2, "ok": 1, "mismatch": 0, "unresolved": 1}
+    assert page._validation_date.date().toString("dd-MMM-yyyy") == "26-Oct-2026"
+    assert page._progress_bar.value() == 100
+    assert page._progress_state.text() == "COMPLETED"
+    assert page._launch_btn.text() == "Start Validation"
+    assert page._export_btn.isEnabled()
+    assert page._metrics["completed"].text() == "Completed: 2"
+    assert page._metrics["unresolved"].text() == "Unresolved: 1"
+    assert page._metrics["elapsed"].text() == "Elapsed: 1:05"
+    assert page._table.rowCount() == 2
+    page.deleteLater()
