@@ -666,7 +666,9 @@ class DesignTab(StudioTab):
                                                     ("Edit condition…", self.edit_action_condition),
                                                     ("Delete action", self.delete_action)])
         row = ActionRow(page)
-        self.new_action_button = make_button("New action ▾", page, "primary", "", None, "actionNew")
+        self.new_action_button = DropdownButton(
+            "New action", page, object_name="actionNew"
+        )
         menu = QMenu(self.new_action_button)
         for kind, label in da.ACTION_KIND_LABELS.items():
             menu.addAction(label + "…", lambda k=kind: self.new_standalone_action(k))
