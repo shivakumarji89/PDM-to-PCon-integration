@@ -219,7 +219,7 @@ def test_sif_live_progress_includes_elapsed_time_from_previous_segments(monkeypa
     page._update_live_progress()
 
     assert page._metrics["elapsed"].text() == "Elapsed: 0:40"
-    assert page._metrics["eta"].text() == "ETA: 0:50"
+    assert page._metrics["eta"].text() == "ETA: 0:40"
     assert page._progress_bar.value() == 50
     assert "0.1 rows/s" in page._progress_percent.text()
     page.deleteLater()
