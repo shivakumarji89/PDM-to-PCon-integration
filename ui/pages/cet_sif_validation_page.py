@@ -821,6 +821,7 @@ class CetSifValidationPage(BasePage):
             return
         paths = getattr(self, "_paths", [])
         svc = self._context.sif_validation_service
+        results = sorted(self._results, key=lambda result: self._seq_key(result.seq))
         # One source file -> a single CSV, as before.
         if len(paths) <= 1:
             default = str(Path(self._source_path).with_suffix(".csv")) if self._source_path else ""
@@ -832,7 +833,7 @@ class CetSifValidationPage(BasePage):
             try:
                 with BusyPopup("Exporting CET SIF Report", self) as progress:
                     progress.update_status("Writing validation report...")
-                    svc.export_csv(path, self._currency, self._results)
+                    svc.export_csv(path, self._currency, results)
             except OSError as exc:
                 QMessageBox.warning(self, "CET SIF Validation", f"Could not write CSV:\n{exc}")
                 return
@@ -1047,6 +1048,14 @@ class CetSifValidationPage(BasePage):
         self._currency_of_path = dict(session.get("currency_of_path", {}))
         self._duplicate_seq_set = self._duplicate_source_seqs(self._lines)
         self._validation_elapsed_seconds = max(0.0, float(session.get("validation_elapsed_seconds", 0.0)))
+        self._completed_count = len(self._results)
+        self._total_count = len(self._lines)
+        self._live = {
+            "lines": len(self._results),
+            "ok": sum(result.status == "ok" for result in self._results),
+            "mismatch": sum(result.status == "price_mismatch" for result in self._results),
+            "unresolved": sum(result.status not in ("ok", "price_mismatch", "skipped") for result in self._results),
+        }
         saved_date = session.get("validation_date")
         if saved_date:
             parsed = QDate.fromString(saved_date, "dd-MMM-yyyy")
@@ -1063,6 +1072,7 @@ class CetSifValidationPage(BasePage):
                            ("unresolved", unresolved), ("skipped", skipped), ("duplicate", duplicate)):
             self._set_metric(key, str(value))
         self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
+        self._set_metric("eta", "0:00" if self._pending_lines == [] and total >= len(self._lines) else "-")
         self._progress_bar.setValue(min(100, int(total * 100 / max(1, len(self._lines)))))
         self._progress_percent.setText(f"{self._progress_bar.value()}% · recovered")
         label = f"{len(self._paths)} file(s) — {len(self._lines)} line(s), currency {self._currency or '?'}"
