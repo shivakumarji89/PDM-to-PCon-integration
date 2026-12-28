@@ -55,7 +55,15 @@ class CetSifValidationPage(BasePage):
         self._source_path = ""
         self._show_all = True
         self._validation_running = False
-        self.add_content(self._build_controls())
+        controls = self._build_controls()
+        action_row = QWidget(self.header)
+        action_layout = QHBoxLayout(action_row)
+        action_layout.setContentsMargins(0, 0, 0, 0)
+        action_layout.setSpacing(theme.SPACE_2)
+        action_layout.addWidget(self._launch_btn)
+        action_layout.addWidget(self._export_btn)
+        self.header.add_action(action_row, role=None)
+        self.add_content(controls)
         self.add_content(self._build_results())
 
     # -- construction ---------------------------------------------------
@@ -72,12 +80,21 @@ class CetSifValidationPage(BasePage):
         self._load_btn.clicked.connect(self._on_load)
         self._folder_btn = QPushButton("Load Folder...", container)
         self._folder_btn.clicked.connect(self._on_load_folder)
-        self._launch_btn = QPushButton("Launch Item Entry", container)
+        self._launch_btn = QPushButton("Start Validation", container)
         self._launch_btn.setEnabled(False)
+        self._launch_btn.setObjectName("sifPrimaryAction")
+        self._launch_btn.setStyleSheet(
+            f"QPushButton#sifPrimaryAction {{ background:#2563EB; color:white; border:1px solid #1D4ED8; "
+            f"border-radius:{theme.BUTTON_BORDER_RADIUS}px; min-height:{theme.CONTROL_HEIGHT}px; "
+            f"max-height:{theme.CONTROL_HEIGHT}px; padding:0 {theme.BUTTON_PADDING_X}px; font-weight:600; }}"
+            "QPushButton#sifPrimaryAction:hover { background:#1D4ED8; }"
+            "QPushButton#sifPrimaryAction:disabled { background:#E8EDF5; color:#8A96A8; border-color:#D5DDE8; }")
         self._launch_btn.clicked.connect(self._on_launch)
+        self._export_btn = QPushButton("Export CSV...", container)
+        self._export_btn.setEnabled(False)
+        self._export_btn.clicked.connect(self._on_export)
         row.addWidget(self._load_btn)
         row.addWidget(self._folder_btn)
-        row.addWidget(self._launch_btn)
         row.addWidget(QLabel("Validation date:", container))
         self._validation_date = QDateEdit(container)
         self._validation_date.setDisplayFormat("dd-MMM-yyyy")
@@ -105,10 +122,6 @@ class CetSifValidationPage(BasePage):
         self._toggle_btn.setEnabled(False)
         self._toggle_btn.toggled.connect(self._on_toggle_all)
         head.addWidget(self._toggle_btn)
-        self._export_btn = QPushButton("Export to CSV...", container)
-        self._export_btn.setEnabled(False)
-        self._export_btn.clicked.connect(self._on_export)
-        head.addWidget(self._export_btn, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(head)
         self._grid = StatisticsGrid(columns=4, parent=container)
         layout.addWidget(self._grid)
