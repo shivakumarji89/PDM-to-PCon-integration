@@ -194,3 +194,12 @@ def test_articles_base_length_apply_reads_typed_text():
     source = Path("ui/pages/articles_page.py").read_text(encoding="utf-8")
     assert 'raw_value = self._base_len_spin.text().strip()' in source
     assert "value = int(raw_value)" in source
+
+
+def test_class_creation_and_oap_design_use_shared_selection_dropdown():
+    from ui.components.dropdown import DropdownSelector
+    from ui.pages.class_creation_page import QComboBox as ClassCreationComboBox
+    from ui.oap_studio.design_tab import QComboBox as OapDesignComboBox
+
+    assert ClassCreationComboBox is DropdownSelector
+    assert OapDesignComboBox is DropdownSelector
