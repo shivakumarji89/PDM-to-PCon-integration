@@ -430,7 +430,7 @@ class PconArticleObxGeneratorPage(BasePage):
             return
 
         total = sum(count for _, count in counts)
-        if total <= processing.MAX_BATCH:
+        if all(count <= processing.MAX_BATCH for _, count in counts):
             self._set_status(
                 self._catalogue_status,
                 f"Basket Automation: {total:,} SKU(s) detected; starting standard validation "
@@ -445,12 +445,13 @@ class PconArticleObxGeneratorPage(BasePage):
         if len(counts) == 1:
             source, sku_count = counts[0]
         else:
-            choices = [f"{path} ({count:,} SKUs)" for path, count in counts]
+            oversized = [(path, count) for path, count in counts if count > processing.MAX_BATCH]
+            choices = [f"{path} ({count:,} SKUs)" for path, count in oversized]
             choice, ok = QInputDialog.getItem(
-                self, "Basket Automation", "Choose the OBX to process as a batch job:", choices, 0, False)
+                self, "Basket Automation", "Choose the oversized OBX to process as a batch job:", choices, 0, False)
             if not ok:
                 return
-            source, sku_count = counts[choices.index(choice)]
+            source, sku_count = oversized[choices.index(choice)]
 
         batch_count = (sku_count + processing.MAX_BATCH - 1) // processing.MAX_BATCH
         self._set_status(
