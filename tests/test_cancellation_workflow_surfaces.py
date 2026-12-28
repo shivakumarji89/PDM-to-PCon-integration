@@ -1086,3 +1086,48 @@ def test_sif_unique_filter_excludes_repeated_configured_skus():
     assert not page._result_matches_filter(SifResult(seq=1, status="ok"))
     page.deleteLater()
 
+def test_sif_resume_completion_preserves_results_from_before_pause(monkeypatch):
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.information", Mock()
+    )
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    first = SifLine(seq=1, base="A", currency="USD", pl=100)
+    resumed = SifLine(seq=2, base="B", currency="USD", pl=200)
+    page._lines = [first, resumed]
+    page._dispatch_groups = {2: [resumed]}
+    page._results = [
+        SifResult(
+            seq=1, sku="A", currency="USD", sif_price=100,
+            pdm_price=100, status="ok",
+        ),
+        # This row was streamed live by the resumed worker before its
+        # finished signal delivered the same representative result.
+        SifResult(
+            seq=2, sku="B", currency="USD", sif_price=200,
+            pdm_price=200, status="ok",
+        ),
+    ]
+    page._duplicate_seq_set = set()
+    page._validation_elapsed_seconds = 5.0
+    page._finalize_validation_elapsed = lambda: None
+    page._render_table = lambda: None
+    page._save_session = lambda: None
+    page._delete_checkpoint = lambda: None
+    page._sync_validation_buttons = lambda: None
+    page._refresh_export_actions = lambda: None
+    page._export_consolidated = lambda: True
+
+    worker_result = SifResult(
+        seq=2, sku="B", currency="USD", sif_price=200,
+        pdm_price=200, status="ok",
+    )
+    page._on_results(({"USD": 17}, [worker_result]))
+
+    assert [result.seq for result in page._results] == [1, 2]
+    assert [result.status for result in page._results] == ["ok", "ok"]
+    assert [result.pdm_price for result in page._results] == [100, 200]
+    assert page._metrics["completed"].text() == "Completed: 2"
+    page.deleteLater()
+
