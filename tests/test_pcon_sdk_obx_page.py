@@ -257,7 +257,7 @@ def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
                     "_bridge", "_catalog", "_generation", "_discard_planning"):
         assert not hasattr(widget, removed)
     texts = {button.text() for button in widget.findChildren(page_module.QPushButton)}
-    assert "Price Selected" in texts
+    assert "Price Diagnostics" in texts
     assert {a.text() for a in widget._obx_actions_button.menu().actions()} == {"Export OBX", "Prepare for Validator"}
     assert "Load Articles" not in texts and "Export OBX" not in texts   # articles load automatically; export is in the dropdown
     assert "Generate Valid SKUs" not in texts      # generation starts when the article dialog is accepted
@@ -278,7 +278,7 @@ def test_basket_validation_button_matches_the_existing_controls(page):
     # Same stylesheet as its neighbour apart from the per-button object name.
     assert button.styleSheet().replace(button.objectName(), "X") == price.styleSheet().replace(price.objectName(), "X")
     assert button.isEnabled()                          # idle; it needs no catalogue or generated SKUs
-    assert {b.text() for b in widget.findChildren(page_module.QPushButton)} >= {"Price Selected", "Basket Validation"}
+    assert {b.text() for b in widget.findChildren(page_module.QPushButton)} >= {"Price Diagnostics", "Basket Validation"}
     assert {a.text() for a in widget._obx_actions_button.menu().actions()} == {"Export OBX", "Prepare for Validator"}
 
 
@@ -369,14 +369,14 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
     assert generation_available(widget) and not widget._obx_actions_button.isEnabled()
 
     widget._price_date.setDate(QDate.fromString("2026-01-15", "yyyy-MM-dd"))
-    _generate(widget)                        # automatic: no property inspection needed, and no pricing yet
+    _generate(widget)                        # automatic SKU generation and pricing
     assert _results(widget) == CHAIR1_FINALS
     assert _results(widget, 5) == ["", "", ""]
     assert _results(widget, 4)[1] == "Material=W; Size=L"
     assert "Generated 3 valid unique SKU(s)" in widget._generation_status.text()
-    assert "Pricing not run" in widget._generation_status.text()
-    assert not widget._obx_actions_button.isEnabled()        # unpriced SKUs cannot be exported
-    assert not widget._diagnostics_button.isEnabled()        # Price Selected needs selected rows
+    assert "Automatically priced 3 SKU(s); 0 remain unpriced" in widget._generation_status.text()
+    assert widget._obx_actions_button.isEnabled()             # priced SKUs are immediately exportable
+    assert not widget._diagnostics_button.isEnabled()        # Price Diagnostics needs selected rows
 
     widget._result_table.selectAll()
     assert widget._diagnostics_button.isEnabled()
@@ -424,8 +424,8 @@ def test_selected_program_series_and_articles_reach_the_generator(tmp_path, monk
     _generate(widget)
     assert seen["db_dir"] == generation_root / "demo" / "ANY" / "1" / "db"
     assert seen["articles"] == ["CHAIR1"]
-    assert (seen["price"], seen["max_configurations"]) == (False, None)      # complete, unpriced enumeration
-    assert "priced" not in seen
+    assert (seen["max_configurations"], seen["currency"], seen["price_date"]) == (None, "GBP", "2026-02-03")
+    assert seen.get("price", True) is True
     _price(widget, "GBP")
     assert seen["priced"] == (3, "GBP", "2026-02-03")                          # pricing gets the chosen currency/date
     dispose(widget)
@@ -569,14 +569,14 @@ def test_only_priced_skus_are_exported(gen_page, tmp_path):
     assert _results(widget, 5) == ["100.00 EUR", "", "100.00 EUR"]
     widget._export_obx()
     drain()
-    assert "Exported 2 SKU(s)" in widget._generation_status.text()
+    assert "Exported 3 SKU(s)" in widget._generation_status.text()
     root = ET.fromstring((tmp_path / "page.obx").read_text(encoding="utf-8"))
     articles = root.findall("./items/bskArticle")
-    assert len(articles) == 2
+    assert len(articles) == 3
     sale_prices = [float(price.get("value")) for article in articles
                    for price in article.findall("./itemPrice")
                    if price.get("type") == "sale" and price.get("pd") == "1"]
-    assert sale_prices == [100.0, 100.0]
+    assert sale_prices == [100.0, 125.0, 100.0]
 
 
 def test_prepare_for_validator_requires_priced_skus_and_writes_a_temporary_obx(gen_page, tmp_path):
