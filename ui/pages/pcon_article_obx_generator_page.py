@@ -236,11 +236,10 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         self._obx_actions_button.setEnabled(False)
         row.addWidget(self._obx_actions_button)
-        self._diagnostics_button = self._button("Price Selected", self._price_generated_skus)
+        self._diagnostics_button = self._button("Price Diagnostics", self._show_price_diagnostics)
         self._diagnostics_button.setEnabled(False)
         self._diagnostics_button.setToolTip(
-            "Apply the selected currency and price date from ocd_price.csv to the already-generated SKU list. "
-            "This does not enumerate SKUs again.")
+            "Inspect the OCD price lookup and price-relation diagnostics for the selected generated SKU.")
         row.addWidget(self._diagnostics_button)
         self._basket_validation_button = self._button("Basket Validation", self._on_basket_validation)
         self._basket_validation_button.setToolTip(
@@ -962,15 +961,16 @@ class PconArticleObxGeneratorPage(BasePage):
         self._result_model.clear()
         self._validation_label.setText("")
         self._generation_status.setText("Enumerating valid SKUs with the OCD Engine…")
+        currency = self._currency.currentText().strip()
         price_date = self._price_date.date().toString("yyyy-MM-dd")
         fabric_property = self._fabric_property.currentData() or ""
 
         def work(reporter):
-            reporter.note("Reading the OCD data")
+            reporter.note("Reading OCD data and generating/pricing valid SKUs")
             _ = generator.dataset
-            outcome = generator.generate(numbers, rules, price=False,
-                                         max_configurations=None, fabric_property=fabric_property,
-                                         reporter=reporter)
+            outcome = generator.generate(
+                numbers, rules, currency=currency, price_date=price_date,
+                max_configurations=None, fabric_property=fabric_property, reporter=reporter)
             outcome.warnings[:0] = pinned_article_warnings(numbers, outcome, rules)
             # Everything proportional to the result size happens here, off the GUI thread; the GUI only
             # swaps a reference (see ``_on_generated``).
@@ -978,7 +978,7 @@ class PconArticleObxGeneratorPage(BasePage):
             return outcome
 
         def finished(outcome):
-            self._outcome_program, self._outcome_price_date = program, ""
+            self._outcome_program, self._outcome_price_date = program, price_date
             self._on_generated(outcome)
 
         self._start("Generating valid SKUs", work, finished, steps=len(numbers),
@@ -1002,7 +1002,10 @@ class PconArticleObxGeneratorPage(BasePage):
             f"{', ' + str(outcome.duplicates) + ' duplicate SKU(s) removed' if outcome.duplicates else ''}"
             f"{incomplete}."
         )
-        summary += " Pricing not run; filter the list, select SKU rows, then click Price Selected."
+        summary += (
+            f" Automatically priced {len(outcome.exportable):,} SKU(s); "
+            f"{outcome.unpriced:,} remain unpriced for {self._outcome_price_date}."
+        )
         self._generation_status.setText(summary)
         self._generation_status.setStyleSheet(
             f"color: {theme.COLOR_OK if outcome.skus and not outcome.truncated else theme.COLOR_WARNING};")
@@ -1010,50 +1013,6 @@ class PconArticleObxGeneratorPage(BasePage):
         # one line per fabric colour decision: type, mechanism, candidates, rejections, chosen colour and why
         self._generation_status.setToolTip("\n".join(outcome.fabric_notes[:40]))
         self._update_controls()
-
-    def _price_generated_skus(self) -> None:
-        """Apply the chosen OCD CSV price list to the existing SKU rows without re-enumerating."""
-        if not self._execution_allowed("Price Selected"):
-            return
-        outcome, program = self._outcome, self._outcome_program
-        if outcome is None or program is None or not outcome.skus:
-            QMessageBox.information(self, "Price Selected", "Generate valid SKUs first.")
-            return
-        selected_rows = sorted({index.row() for index in self._result_table.selectionModel().selectedRows()})
-        source_rows = [self._result_proxy.mapToSource(self._result_proxy.index(row, 0)).row()
-                       for row in selected_rows]
-        if not source_rows:
-            QMessageBox.information(self, "Price Selected", "Filter the SKU list and select one or more rows first.")
-            return
-        currency = self._currency.currentText().strip()
-        price_date = self._price_date.date().toString("yyyy-MM-dd")
-        generator = self._generator_for(program)
-        skus = [outcome.skus[row] for row in source_rows]
-        self._generation_status.setText(
-            f"Applying {currency or 'selected'} prices from ocd_price.csv to {len(skus):,} selected SKU(s)…")
-
-        def work(reporter):
-            reporter.note(f"Pricing {len(skus):,} selected SKU(s)")
-            return generator.price_skus(skus, currency=currency, price_date=price_date, reporter=reporter)
-
-        def finished(priced_skus):
-            for source_row, priced_sku in zip(source_rows, priced_skus):
-                outcome.skus[source_row] = priced_sku
-            self._outcome_price_date = price_date
-            self._result_model.set_results(outcome.skus)
-            self._update_result_count()
-            self._generation_status.setText(
-                f"Price selection complete: {len(priced_skus):,} selected SKU(s) processed; "
-                f"{len(outcome.exportable):,} total priced and {outcome.unpriced:,} unpriced SKU(s) "
-                f"in {currency} for {price_date}. Other rows were not changed.")
-            self._generation_status.setStyleSheet(
-                f"color: {theme.COLOR_OK if priced_skus and all(s.price is not None for s in priced_skus) else theme.COLOR_WARNING};")
-            self._update_controls()
-            self._show_price_diagnostics()
-
-        pricing_steps = max(1, (len(skus) + 499) // 500)
-        self._start("Price Selected", work, finished, steps=pricing_steps,
-                    subject=f"{len(skus):,} selected SKU(s) - {currency} - {price_date}")
 
     def _update_result_count(self, *args) -> None:
         if not hasattr(self, "_result_count"):
