@@ -25,10 +25,9 @@ class DropdownButton(QToolButton):
         if object_name: self.setObjectName(object_name)
         if tooltip: self.setToolTip(tooltip)
         if menu is not None: self.setMenu(menu)
-        # Apply the shared token-driven button role; fixed height alone does not
-        # standardize QToolButton padding, border, typography or interaction states.
-        from ui.components.workflow_styles import set_button_role
-        set_button_role(self, "secondary")
+        # The application-wide sharedDropdown QSS owns the visual contract.
+        # Do not layer workflow button-role styling over it: that changes font
+        # weight and Qt's effective height for this control.
         self.style().unpolish(self)
         self.style().polish(self)
 
