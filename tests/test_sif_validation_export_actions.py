@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from services.sif_validation_service import SifLine, SifResult
+from services.sif_validation_service import SifLine, SifOption, SifResult
 from ui.pages.cet_sif_validation_page import CetSifValidationPage
 
 
@@ -55,6 +55,20 @@ def test_sif_duplicate_details_export_preserves_source_occurrences(tmp_path, mon
     assert [row["Sequence"] for row in rows] == ["1", "3"]
     assert [row["Source File"] for row in rows] == ["orders.sif", "orders.sif"]
     assert [row["Group Occurrences"] for row in rows] == ["2", "2"]
+    assert [row["Configured SKU"] for row in rows] == ["A", "A"]
+    page.deleteLater()
+
+
+def test_sif_duplicate_detection_distinguishes_different_option_configurations():
+    page = _page()
+    page._lines = [
+        SifLine(seq=1, base="BASE", currency="USD", options=[SifOption(code="RED")]),
+        SifLine(seq=2, base="BASE", currency="USD", options=[SifOption(code="BLUE")]),
+        SifLine(seq=3, base="BASE", currency="USD", options=[SifOption(code="RED")]),
+        SifLine(seq=4, base="BASE", currency="EUR", options=[SifOption(code="RED")]),
+    ]
+
+    assert page._duplicate_source_seqs(page._lines) == {1, 3}
     page.deleteLater()
 
 
