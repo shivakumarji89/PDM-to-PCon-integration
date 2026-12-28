@@ -458,6 +458,9 @@ class CetSifValidationPage(BasePage):
             return
         if self._active_control is None:
             return
+        if self._terminal_error:
+            self._finalize_sif_failure()
+            return
         if self._active_control.is_cancelled():
             self._finalize_sif_cancel()
             return
@@ -476,7 +479,10 @@ class CetSifValidationPage(BasePage):
         if self._active_reporter is not None:
             self._active_reporter.pause(self._pause_reason)
         if self._complete_sif_worker():
-            self._finalize_sif_pause()
+            if self._terminal_error:
+                self._finalize_sif_failure()
+            else:
+                self._finalize_sif_pause()
 
     def _finalize_sif_pause(self):
         if self._active_control is None:
