@@ -644,6 +644,9 @@ class CetSifValidationPage(BasePage):
     def _begin_live(self) -> None:
         """Reset the results view so lines stream in one by one as they validate."""
         self._results = []
+        self._validation_elapsed_seconds = 0.0
+        self._validation_start_time = 0.0
+        self._last_checkpoint_count = 0
         self._completed_count=0
         self._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
         self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
@@ -670,9 +673,10 @@ class CetSifValidationPage(BasePage):
             self._last_checkpoint_count = self._live["lines"]
 
     def _on_results(self, payload) -> None:
+        self._finalize_validation_elapsed()
         self._timer.stop(); self._progress_bar.setValue(100); self._progress_percent.setText("100% · completed"); self._progress_state.setText("COMPLETED")
         self._validation_running = False
-        self._sync_validation_buttons()
+        self._pending_lines = []
         sites, results = payload
         self._results = results
         ok = sum(1 for r in results if r.status == "ok")
@@ -687,6 +691,9 @@ class CetSifValidationPage(BasePage):
         self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
         self._render_table()
+        self._save_session()
+        self._delete_checkpoint()
+        self._sync_validation_buttons()
         site_text = ", ".join(f"{cur}\u2192site {s}" for cur, s in sites.items())
         if mism == 0 and unres == 0:
             QMessageBox.information(
