@@ -245,10 +245,6 @@ class CetSifValidationPage(BasePage):
         self._completed_count=0; self._total_count=len(self._lines); self._validation_start_time=time.perf_counter(); self._timer.start()
         self._sync_validation_buttons()
         reporter = run.reporter
-        monitor = self._progress_monitor()
-        monitor.bind(reporter)
-        monitor.show()
-        monitor.raise_()
         self._begin_live()
         site_id = None
         validation_date = self._validation_date.date().toString("dd-MMM-yyyy")
@@ -266,14 +262,6 @@ class CetSifValidationPage(BasePage):
 
         run.start(work, finished=self._on_results, failed=self._on_failed,
                   cancelled=self._on_cancelled, progress=self._on_line_done)
-
-    def _progress_monitor(self):
-        monitor = getattr(self, "_monitor", None)
-        if monitor is None:
-            from ui.dialogs.progress_dialog import ProgressDialog
-            monitor = ProgressDialog(self)
-            self._monitor = monitor
-        return monitor
 
     def _on_failed(self, message: str) -> None:
         self._timer.stop(); self._progress_state.setText("FAILED")
