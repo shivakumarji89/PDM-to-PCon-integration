@@ -1,0 +1,122 @@
+import csv
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from services.sif_validation_service import SifLine, SifResult
+from ui.pages.cet_sif_validation_page import CetSifValidationPage
+
+
+@pytest.fixture(scope="module", autouse=True)
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def _page():
+    return CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(export_csv=Mock(), validate=Mock()),
+    ))
+
+
+def test_sif_duplicate_details_export_preserves_source_occurrences(tmp_path, monkeypatch):
+    source_a = tmp_path / "north" / "orders.sif"
+    source_b = tmp_path / "south" / "orders.sif"
+    source_a.parent.mkdir()
+    source_b.parent.mkdir()
+    source_a.write_text("a", encoding="utf-8")
+    source_b.write_text("b", encoding="utf-8")
+    page = _page()
+    page._source_path = str(source_a)
+    page._lines = [
+        SifLine(seq=1, base="A", currency="USD", qty=2, pl=10, source_date="2026-10-25"),
+        SifLine(seq=2, base="B", currency="USD"),
+        SifLine(seq=3, base=" A ", currency="USD", qty=1, pl=12, source_date="2026-10-26"),
+    ]
+    page._duplicate_seq_set = page._duplicate_source_seqs(page._lines)
+    page._file_of_seq = {1: str(source_a), 2: str(source_b), 3: str(source_b)}
+    target = tmp_path / "duplicates.csv"
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QFileDialog.getSaveFileName",
+        Mock(return_value=(str(target), "CSV files (*.csv)")),
+    )
+    monkeypatch.setattr("ui.pages.cet_sif_validation_page.QMessageBox.information", Mock())
+
+    page._on_export_duplicate_details()
+
+    with target.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 2
+    assert [row["Sequence"] for row in rows] == ["1", "3"]
+    assert [row["Source File"] for row in rows] == ["orders.sif", "orders.sif"]
+    assert [row["Group Occurrences"] for row in rows] == ["2", "2"]
+    page.deleteLater()
+
+
+def test_sif_failed_result_export_writes_only_selected_status_per_source(tmp_path, monkeypatch):
+    first = tmp_path / "first.sif"
+    second = tmp_path / "second.sif"
+    first.write_text("first", encoding="utf-8")
+    second.write_text("second", encoding="utf-8")
+    service = SimpleNamespace(export_csv=Mock(), validate=Mock())
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=service))
+    page._paths = [str(first), str(second)]
+    page._file_of_seq = {1: str(first), 2: str(first), 3: str(second)}
+    page._currency_of_path = {str(first): "USD", str(second): "EUR"}
+    page._currency = "USD"
+    page._results = [
+        SifResult(seq=1, sku="A", currency="USD", status="ok"),
+        SifResult(seq=2, sku="B", currency="USD", status="price_mismatch"),
+        SifResult(seq=3, sku="C", currency="EUR", status="unresolved"),
+    ]
+
+    class Busy:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def update_status(self, message):
+            pass
+
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QFileDialog.getExistingDirectory",
+        Mock(return_value=str(tmp_path / "reports")),
+    )
+    monkeypatch.setattr("ui.widgets.busy_popup.BusyPopup", Busy)
+    monkeypatch.setattr("ui.pages.cet_sif_validation_page.QMessageBox.information", Mock())
+
+    page._export_failed_results("price_mismatch")
+
+    assert service.export_csv.call_count == 1
+    args = service.export_csv.call_args.args
+    assert Path(args[0]).name == "first_Price_Mismatch.csv"
+    assert args[1] == "USD"
+    assert [result.seq for result in args[2]] == [2]
+    page.deleteLater()
+
+
+def test_sif_export_actions_enable_only_when_relevant_data_exists():
+    page = _page()
+    page._lines = [SifLine(seq=1, base="A"), SifLine(seq=2, base="A")]
+    page._duplicate_seq_set = page._duplicate_source_seqs(page._lines)
+    page._refresh_export_actions()
+    assert page._duplicate_export_action.isEnabled()
+    assert not page._failed_all_action.isEnabled()
+
+    page._results = [SifResult(seq=1, sku="A", status="price_mismatch")]
+    page._validation_running = False
+    page._refresh_export_actions()
+    assert page._failed_all_action.isEnabled()
+    assert page._failed_mismatch_action.isEnabled()
+    assert page._failed_unresolved_action.isEnabled()
+    page.deleteLater()
