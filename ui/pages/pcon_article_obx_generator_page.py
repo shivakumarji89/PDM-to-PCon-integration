@@ -132,6 +132,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._outcome_price_date = ""
         self._validator_handoff = shared_handoff()
         self._run: ReportedTask | None = None
+        self._pending_article_load = False
         self._exported_obx_paths: list[Path] = []
         self._basket_validation_dialog = None
         self._basket_processing_dialog = None
@@ -510,6 +511,9 @@ class PconArticleObxGeneratorPage(BasePage):
                 finished(result)
             finally:
                 self._update_controls()
+                if self._pending_article_load:
+                    self._pending_article_load = False
+                    QTimer.singleShot(0, self, self._load_articles)
 
         target = status or self._generation_status
 
@@ -828,6 +832,9 @@ class PconArticleObxGeneratorPage(BasePage):
             self._load_articles()
 
     def _load_articles(self) -> None:
+        if self._run is not None and self._run.active:
+            self._pending_article_load = True
+            return
         if not self._execution_allowed("Load Articles"):
             return
         program = self._selected_program()
