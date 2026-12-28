@@ -978,7 +978,24 @@ class CetSifValidationPage(BasePage):
         self._timer.stop(); self._progress_bar.setValue(100); self._progress_percent.setText("100% · completed"); self._progress_state.setText("COMPLETED")
         self._validation_running = False
         self._pending_lines = []
-        sites, results = payload
+        sites, worker_results = payload
+        # Results streamed before a pause remain in self._results. A resumed
+        # worker only returns the rows from its current segment, so merge its
+        # source-level results instead of replacing the accumulated run.
+        merged_by_seq = {
+            self._seq_key(result.seq): result for result in self._results
+        }
+        for result in worker_results:
+            source_lines = self._dispatch_groups.get(result.seq, [])
+            if not source_lines:
+                source_lines = [
+                    line for line in self._lines
+                    if self._seq_key(line.seq) == self._seq_key(result.seq)
+                ]
+            for line in source_lines:
+                expanded = self._result_for_source_line(result, line)
+                merged_by_seq.setdefault(self._seq_key(expanded.seq), expanded)
+        results = sorted(merged_by_seq.values(), key=lambda r: self._seq_key(r.seq))
         self._results = results
         ok = sum(1 for r in results if r.status == "ok")
         mism = sum(1 for r in results if r.status == "price_mismatch")
