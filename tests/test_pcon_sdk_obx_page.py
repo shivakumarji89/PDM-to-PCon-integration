@@ -33,9 +33,21 @@ def app():
 
 
 def drain(timeout_ms: int = 10000) -> None:
-    assert QThreadPool.globalInstance().waitForDone(timeout_ms)
-    for _ in range(20):
-        QCoreApplication.processEvents()
+    # A completed catalogue request can queue the latest selection as a second
+    # worker. Drain both worker execution and the queued Qt completion/timer
+    # callbacks until no follow-up task remains.
+    pool = QThreadPool.globalInstance()
+    for _ in range(10):
+        assert pool.waitForDone(timeout_ms)
+        for _ in range(20):
+            QCoreApplication.processEvents()
+        if pool.activeThreadCount() == 0:
+            # Process one more event batch so a zero-delay queued reload can start.
+            for _ in range(5):
+                QCoreApplication.processEvents()
+            if pool.activeThreadCount() == 0:
+                return
+    raise AssertionError("Background tasks did not settle")
 
 
 def dispose(widget) -> None:
