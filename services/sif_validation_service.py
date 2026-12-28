@@ -1396,7 +1396,7 @@ class SifValidationService(BaseService):
                     status = "price_mismatch"
                     message = f"price mismatch: {source_label} [{sif:.2f}] does NOT match PDM [{pdm:.2f}]"
                 results.append(SifResult(
-                    seq=line.seq, sku=sku, plc=plc, qty=line.qty, source_date=line.source_date, sif_price=sif,
+                    seq=line.seq, sku=sku, currency=currency, plc=plc, qty=line.qty, source_date=line.source_date, sif_price=sif,
                     pdm_price=pdm, status=status, message=message))
                 if on_result:
                     on_result(results[-1])
