@@ -397,10 +397,6 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
     assert "Generated 3 valid unique SKU(s)" in widget._generation_status.text()
     assert "Automatically priced 3 SKU(s); 0 remain unpriced" in widget._generation_status.text()
     assert widget._obx_actions_button.isEnabled()             # priced SKUs are immediately exportable
-    assert not widget._diagnostics_button.isEnabled()        # Price Diagnostics needs selected rows
-
-    widget._result_table.selectAll()
-    assert widget._diagnostics_button.isEnabled()
     assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
     assert widget._obx_actions_button.isEnabled() and widget._export_action.isEnabled()
     assert not (tmp_path / "page.obx").exists()          # generating and pricing do not write; Export does
@@ -457,26 +453,6 @@ def test_generation_reports_duplicates_and_unpriced_skus(gen_page):
     assert not widget._obx_actions_button.isEnabled()      # nothing priced, nothing to export
 
 
-def test_price_diagnostics_explain_the_selected_row(gen_page):
-    widget = gen_page
-    assert not widget._diagnostics_button.isEnabled()      # nothing generated yet
-    _pick(widget, "side1")
-    _generate(widget, "GBP")                              # SIDE1 only has an EUR price
-    assert not widget._diagnostics_button.isEnabled()
-    widget._result_table.selectRow(1)
-    assert widget._diagnostics_button.isEnabled()
-    text = widget._price_diagnostics_text()
-    assert "SIDE1 L" in text.splitlines()[0] and "demo" in text.splitlines()[0]
-    assert "price key(s) derived for this SKU: ['SIZE=L']" in text
-    assert "keys ['', 'SIZE=L']" in text
-    assert "ocd_price.csv" in text and "currencies ['EUR']" in text
-    assert "B:(none): 1 candidate(s) -> fixed 1 -> date 1 -> scale 1 -> currency 0" in text
-    assert "result: unpriced - no usable B price row for key (none)" in text
-    _generate(widget, "EUR")
-    widget._result_table.selectRow(1)
-    assert "result: 50.00 EUR" in widget._price_diagnostics_text()
-
-
 def test_currency_must_be_chosen_when_the_repository_has_several(gen_page):
     widget = gen_page
     _pick(widget, "chair1")
@@ -486,7 +462,6 @@ def test_currency_must_be_chosen_when_the_repository_has_several(gen_page):
     assert "Choose a currency (EUR, GBP)" in widget._generation_status.text()
     PconArticleObxGeneratorPage._show_error.assert_called_once()
     assert _results(widget, 5) == []
-    assert not widget._diagnostics_button.isEnabled()
 
 
 def test_malformed_article_data_is_reported_and_the_page_recovers(gen_page):
@@ -619,7 +594,7 @@ def _names(table, column=0):
 def test_controls_wait_for_their_prerequisites(page):
     widget = page
     for control in (widget._manufacturer, widget._program, widget._series, widget._article_filter,
-                    widget._obx_actions_button, widget._diagnostics_button):
+                    widget._obx_actions_button):
         assert not control.isEnabled()
     assert "automatically" in widget._catalogue_status.text().lower()
     _loaded(page)
