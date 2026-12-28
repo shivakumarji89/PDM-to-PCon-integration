@@ -439,26 +439,51 @@ class CetSifValidationPage(BasePage):
 
     def _put_row(self, row: int, r) -> None:
         self._table.insertRow(row)
+        source_path = getattr(self, "_file_of_seq", {}).get(r.seq, "")
+        source_name = Path(source_path).name if source_path else (Path(self._source_path).name if self._source_path else "-")
+        difference = "-" if r.pdm_price is None else f"{r.pdm_price - r.sif_price:.2f}"
         cells = [
-            str(r.seq), r.sku, r.plc, str(r.qty), f"{r.sif_price:.2f}",
+            str(r.seq), r.sku, getattr(r, "currency", "") or self._currency or "-",
+            r.plc, str(r.qty), f"{r.sif_price:.2f}",
             "-" if r.pdm_price is None else f"{r.pdm_price:.2f}",
-            r.source_date or "-",
-            r.result,
+            difference, r.source_date or "-", r.result, source_name,
         ]
-        for col, text in enumerate(cells):
-            cell = QTableWidgetItem(text)
-            if col in (0, 3, 4, 5):
+        for col, value in enumerate(cells):
+            cell = QTableWidgetItem(value)
+            if col in (0,4,5,6,7):
                 cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if r.status != "ok":
                 cell.setForeground(Qt.GlobalColor.red)
-            self._table.setItem(row, col, cell)    def _build_results(self) -> QWidget:
-        c=QWidget(self); c.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Expanding)
-        l=QVBoxLayout(c); l.setContentsMargins(0,0,0,0); l.setSpacing(theme.SPACE_2)
-        h=QHBoxLayout(); h.addWidget(SectionHeader("Results","Every order line is listed with its PDM result - VALID or the error comment.")); h.addStretch(1)
-        self._toggle_btn=QPushButton("Show errors only",c); self._toggle_btn.setCheckable(True); self._toggle_btn.setChecked(True); self._toggle_btn.setEnabled(False); self._toggle_btn.toggled.connect(self._on_toggle_all); h.addWidget(self._toggle_btn); l.addLayout(h)
-        self._table=QTableWidget(0,8,c); self._table.setHorizontalHeaderLabels(["#","SKU","Category (PLC)","Qty","SIF price","PDM price","Source date","Result"])
-        self._table.setSortingEnabled(False); self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self._table.verticalHeader().setVisible(False)
-        hd=self._table.horizontalHeader(); hd.setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch); hd.setSectionResizeMode(7,QHeaderView.ResizeMode.Stretch); l.addWidget(self._table,1); return c
+            self._table.setItem(row,col,cell)
+
+    def _build_results(self) -> QWidget:
+        container = QWidget(self)
+        container.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Expanding)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(theme.SPACE_2)
+        head = QHBoxLayout()
+        head.addWidget(SectionHeader("Results","Every order line is listed with its PDM result - VALID or the error comment."))
+        head.addStretch(1)
+        self._toggle_btn = QPushButton("Show errors only",container)
+        self._toggle_btn.setCheckable(True)
+        self._toggle_btn.setChecked(True)
+        self._toggle_btn.setEnabled(False)
+        self._toggle_btn.toggled.connect(self._on_toggle_all)
+        head.addWidget(self._toggle_btn)
+        layout.addLayout(head)
+        self._table = QTableWidget(0,11,container)
+        self._table.setHorizontalHeaderLabels(["#","SKU","Currency","Category (PLC)","Qty","SIF price","PDM price","Price Difference","Source date","Result","SIF file"])
+        self._table.setSortingEnabled(False)
+        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._table.verticalHeader().setVisible(False)
+        header=self._table.horizontalHeader()
+        for column in (0,4,5,6,7,8): header.setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
+        for column in (1,3,9,10): header.setSectionResizeMode(column,QHeaderView.ResizeMode.Stretch)
+        header.setStretchLastSection(False)
+        layout.addWidget(self._table,1)
+        return container
 
     # -- actions --------------------------------------------------------
 
