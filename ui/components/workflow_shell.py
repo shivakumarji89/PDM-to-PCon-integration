@@ -444,9 +444,16 @@ class WorkflowStepNav(QWidget):
         self._collapsible: set = set()   # steps whose group the user expands/collapses (page-local modules)
         self._expanded: set = set()
         self._current_step = None
+        self._has_bottom_stretch = False
 
     def set_steps(self, items) -> None:
         """``items``: iterable of objects with ``step``, ``title``, ``description``."""
+        # Remove the prior trailing stretch before rebuilding. Keeping exactly
+        # one stretch after the rows prevents repeated set_steps() calls from
+        # accumulating spacers or placing new rows beneath an old spacer.
+        if self._has_bottom_stretch:
+            self._col.takeAt(self._col.count() - 1)
+            self._has_bottom_stretch = False
         for widget in (*self._rows.values(), *self._subnavs.values()):
             self._col.removeWidget(widget)
             widget.hide()          # deleteLater() is deferred: never leave a stale row painted meanwhile
@@ -473,6 +480,7 @@ class WorkflowStepNav(QWidget):
                 self._col.addWidget(group)
         # Anchor all unused vertical space after the final workflow item.
         self._col.addStretch(1)
+        self._has_bottom_stretch = True
 
     def _on_subsection(self, step, index: int) -> None:
         self._selected[step] = index
