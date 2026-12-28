@@ -204,3 +204,22 @@ def test_sif_metric_cards_filter_results_and_duplicate_source_lines(monkeypatch)
     assert page._table.rowCount() == 4
     page.deleteLater()
 
+
+
+def test_sif_live_progress_includes_elapsed_time_from_previous_segments(monkeypatch):
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._validation_elapsed_seconds = 30.0
+    page._validation_start_time = 100.0
+    page._completed_count = 5
+    page._total_count = 10
+    monkeypatch.setattr("ui.pages.cet_sif_validation_page.time.perf_counter", lambda: 110.0)
+
+    page._update_live_progress()
+
+    assert page._metrics["elapsed"].text() == "Elapsed: 0:40"
+    assert page._metrics["eta"].text() == "ETA: 0:50"
+    assert page._progress_bar.value() == 50
+    assert "0.1 rows/s" in page._progress_percent.text()
+    page.deleteLater()
