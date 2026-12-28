@@ -503,36 +503,6 @@ class CetSifValidationPage(BasePage):
         self._reset_results()
         self._sync_validation_buttons()
 
-    def _on_launch(self) -> None:
-        if getattr(self, "_active_control", None) is not None:
-            return
-        if not self._lines:
-            return
-        run = ReportedTask(self)
-        self._validation_run = run
-        self._validation_running = True
-        self._progress_state.setText("VALIDATING")
-        self._completed_count=0; self._total_count=len(self._lines); self._validation_start_time=time.perf_counter(); self._timer.start()
-        self._sync_validation_buttons()
-        reporter = run.reporter
-        self._begin_live()
-        site_id = None
-        validation_date = self._validation_date.date().toString("dd-MMM-yyyy")
-        
-        service, currency, lines = self._context.sif_validation_service, self._currency, list(self._lines)
-        reporter.begin(max(len(lines), 1), title="Validate SIF")
-        self._sync_validation_buttons()
-
-        def work(emit):
-            return service.validate(
-                currency, lines, site=site_id, validation_date=validation_date,
-                progress=lambda done, total, text: reporter.advance(text),
-                stage=reporter.note, on_result=emit,
-            )
-
-        run.start(work, finished=self._on_results, failed=self._on_failed,
-                  cancelled=self._on_cancelled, progress=self._on_line_done)
-
     def _on_failed(self, message: str) -> None:
         self._timer.stop(); self._progress_state.setText("FAILED")
         self._validation_running = False
