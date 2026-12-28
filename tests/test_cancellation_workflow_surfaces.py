@@ -1010,6 +1010,21 @@ def test_sif_checkpoint_rejects_invalid_result_field_types_before_prompt(
     assert page._results == []
     page.deleteLater()
 
+
+def test_sif_pause_button_stays_enabled_while_validation_is_running():
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._validation_running = True
+
+    page._sync_validation_buttons()
+
+    assert page._launch_btn.text() == "Start Validation"
+    assert page._launch_btn.isEnabled()
+    page.deleteLater()
+
+
 def test_sif_unique_dispatch_groups_by_currency_and_full_configured_sku():
     first = SifLine(seq=1, base="A", currency="USD")
     first.options = [SimpleNamespace(code="RED")]
