@@ -1590,6 +1590,7 @@ class ObxValidationPage(BasePage):
             data = payload.get("results")
             if not isinstance(data, list) or not data:
                 return
+            from services.sif_validation_service import SifResult
             source_seqs = {self._seq_key(line.seq) for line in self._lines}
             restored_seqs = []
             valid_statuses = {"ok", "price_mismatch", "unresolved", "skipped"}
