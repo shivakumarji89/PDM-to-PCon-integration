@@ -736,12 +736,20 @@ class CetSifValidationPage(BasePage):
         self._progress_state.setText("READY")
 
     def _render_table(self) -> None:
-        rows = self._results if self._show_all else [r for r in self._results if r.status != "ok"]
+        status_by_filter = {
+            "matched": "ok",
+            "price_mismatch": "price_mismatch",
+            "unresolved": "unresolved",
+        }
+        selected_status = status_by_filter.get(self._active_filter)
+        rows = self._results if selected_status is None else [
+            result for result in self._results if result.status == selected_status
+        ]
         rows = sorted(rows, key=lambda r: self._seq_key(r.seq))
-        self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
+        self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
-        for r in rows:
-            self._put_row(self._table.rowCount(), r)
+        for result in rows:
+            self._put_row(self._table.rowCount(), result)
 
     @staticmethod
     def _seq_key(seq) -> int:
