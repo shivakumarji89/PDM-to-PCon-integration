@@ -328,7 +328,6 @@ class ObxValidationPage(BasePage):
         )
         self._set_run_button_state("Start Validation")
         self._launch_btn.clicked.connect(self._on_run_toggle)
-        self._load_btn.setFixedSize(self._launch_btn.sizeHint())
         self._cancel_btn = QPushButton("Cancel", container)
         self._cancel_btn.setEnabled(False)
         self._cancel_btn.clicked.connect(self._on_cancel)
