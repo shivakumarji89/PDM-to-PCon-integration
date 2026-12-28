@@ -371,7 +371,7 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
     widget._price_date.setDate(QDate.fromString("2026-01-15", "yyyy-MM-dd"))
     _generate(widget)                        # automatic SKU generation and pricing
     assert _results(widget) == CHAIR1_FINALS
-    assert _results(widget, 5) == ["", "", ""]
+    assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
     assert _results(widget, 4)[1] == "Material=W; Size=L"
     assert "Generated 3 valid unique SKU(s)" in widget._generation_status.text()
     assert "Automatically priced 3 SKU(s); 0 remain unpriced" in widget._generation_status.text()
@@ -409,16 +409,12 @@ def test_selected_program_series_and_articles_reach_the_generator(tmp_path, monk
             seen.update(db_dir=self.db_dir, articles=list(article_numbers), **kwargs)
             return super().generate(article_numbers, rules, **kwargs)
 
-        def price_skus(self, skus, **kwargs):
-            seen["priced"] = (len(skus), kwargs["currency"], kwargs["price_date"])
-            return super().price_skus(skus, **kwargs)
-
     widget = PconArticleObxGeneratorPage(
         context=None, catalogue=OcdCatalogueService(generation_root), generator_factory=Spy)
     _open_demo(widget)
     _pick(widget, "chair1")
     widget._price_date.setDate(QDate.fromString("2026-02-03", "yyyy-MM-dd"))
-    _generate(widget)
+    _generate(widget, "GBP")
     assert seen["db_dir"] == generation_root / "demo" / "ANY" / "1" / "db"
     assert seen["articles"] == ["CHAIR1"]
     assert (seen["max_configurations"], seen["currency"], seen["price_date"]) == (None, "GBP", "2026-02-03")
