@@ -4,6 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCalendarWidget, QDateEdit, QToolButton
+from ui import theme
 
 
 _CALENDAR_STYLE = """
