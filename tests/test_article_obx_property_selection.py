@@ -181,8 +181,9 @@ def test_every_property_is_shared_by_default_and_shared_means_distribute(generat
     assert [(r.key, r.mode) for r in rules] == [(MATERIAL, MODE_SHARED), (SIZE, MODE_SHARED)]
     assert upper_bound(merged, choices) == 1
     outcome = _generate(generator, ["CHAIR1"], rules)
-    assert len(outcome.skus) == 1 and outcome.skus[0].final_article in CHAIR1_FINALS     # shared never multiplies
-    assert {"Material", "Size"} <= set(_vals(outcome.skus[0]))                            # and is still present
+    assert len(outcome.skus) == 3 and set(_finals(outcome)) == set(CHAIR1_FINALS)     # expand only to cover all shared values
+    assert {(_vals(s)["Material"], _vals(s)["Size"]) for s in outcome.skus} == {
+        ("W", "S"), ("W", "L"), ("M", "S")}                                                # no duplicate configurations
 
 
 # ------------------------------------------------------- shared: distributed, not locked
@@ -604,7 +605,7 @@ def test_match_follows_a_shared_property_and_stays_with_its_assigned_value(mt):
     rules = _mt_rules(Width=MODE_SHARED, Depth=("match", "Width"), Height=MODE_SHARED, Finish=MODE_VARY,
                       Edge=MODE_SHARED, Country=MODE_SHARED)
     outcome = _generate(mt, ["MT1"], rules)
-    assert len(outcome.skus) == 3                                     # Depth did not multiply the varying space
+    assert len(outcome.skus) == 4                                     # expand one row to cover all four shared Width values
     assert all(_vm(s)["Depth"] == _vm(s)["Width"] for s in outcome.skus)
     assert len({_vm(s)["Width"] for s in outcome.skus}) >= 2            # distributed across the SKUs
     f3 = next(s for s in outcome.skus if _vm(s)["Finish"] == "F3")
