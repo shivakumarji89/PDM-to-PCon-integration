@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QLabel, QMenu, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from models.oap_studio.design import (BUILTIN_OBJECTS, ActionKind, DesignError, MethodCallRef, SymbolSize,
@@ -15,6 +15,7 @@ from services.oap_studio.validator import ProjectValidator
 from services.oap_studio.studio_validation import validate_studio
 from services.oap_studio.oap_tables import generate_tables
 from ui.components.action_row import ActionRow
+from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components.workflow_styles import standard_layout
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
                                   selected_row, show_error)
