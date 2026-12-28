@@ -689,3 +689,72 @@ def test_sif_worker_retries_connection_error_only_for_uncompleted_lines():
     assert [result.seq for result in finished[0][1]] == [1, 2]
     assert failures == []
     assert reporter.notes == ["PDM connection lost. Retrying pending lines (1/3)..."]
+
+
+
+def test_sif_worker_repeated_pause_resume_preserves_each_line_once():
+    from core.validation_control import ValidationControl, ValidationPaused
+    from ui.pages.cet_sif_validation_page import _SifSignals, _SifWorker
+
+    lines = [
+        SifLine(seq=1, base="A", currency="USD"),
+        SifLine(seq=2, base="B", currency="USD"),
+        SifLine(seq=3, base="C", currency="USD"),
+    ]
+    results = {
+        line.seq: SifResult(seq=line.seq, sku=line.base, currency="USD", status="ok")
+        for line in lines
+    }
+
+    class Reporter:
+        def advance(self, message):
+            pass
+
+        def note(self, message):
+            pass
+
+    class Service:
+        def __init__(self):
+            self.calls = 0
+
+        def validate(self, currency, batch, **kwargs):
+            self.calls += 1
+            line = batch[0]
+            kwargs["on_result"](results[line.seq])
+            if self.calls < 3:
+                raise ValidationPaused(f"Pause cycle {self.calls}")
+            return {}, [results[line.seq]]
+
+    service = Service()
+    control = ValidationControl()
+    reporter = Reporter()
+    all_streamed = []
+    final = []
+
+    for expected_pending in ([2, 3], [3]):
+        signals = _SifSignals()
+        paused = []
+        signals.line_done.connect(all_streamed.append)
+        signals.paused.connect(paused.append)
+        _SifWorker(
+            service, "USD",
+            [line for line in lines if line.seq not in {r.seq for r in all_streamed}],
+            "25-Oct-2026", reporter, control, signals,
+        ).run()
+        assert len(paused) == 1
+        remaining = [line.seq for line in paused[0][1]]
+        assert remaining == list(expected_pending)
+        control.resume()
+
+    signals = _SifSignals()
+    signals.line_done.connect(all_streamed.append)
+    signals.finished.connect(final.append)
+    _SifWorker(
+        service, "USD", [lines[2]], "25-Oct-2026",
+        reporter, control, signals,
+    ).run()
+
+    assert service.calls == 3
+    assert [result.seq for result in all_streamed] == [1, 2, 3]
+    assert len(final) == 1
+    assert [result.seq for result in final[0][1]] == [3]
