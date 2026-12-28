@@ -235,3 +235,14 @@ def test_oap_action_controls_use_shared_dropdown_button():
 
     assert 'self.add_action_button = DropdownButton(' in source
     assert 'self.new_action_button = DropdownButton(' in source
+
+
+def test_obx_actions_uses_selector_based_shared_dropdown():
+    from pathlib import Path
+
+    source = Path("ui/pages/pcon_article_obx_generator_page.py").read_text(
+        encoding="utf-8"
+    )
+    assert "self._obx_actions_button = SplitDropdownButton(" in source
+    assert "self._obx_actions_button.setMenu(obx_menu)" in source
+    assert "self._obx_actions_button.clicked.connect(" in source
