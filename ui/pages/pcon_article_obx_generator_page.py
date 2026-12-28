@@ -41,6 +41,8 @@ from services.article_obx.validator_handoff import shared_handoff
 from ui.components.dropdown import SplitDropdownButton
 from ui.dialogs.basket_processing_dialog import BasketProcessingDialog
 from ui.dialogs.basket_validation_dialog import BasketValidationDialog
+from services.basket_validation.obx_records import read_records, ObxRecordError
+from services.basket_validation import processing
 from services.ocd_engine.catalogue import (
     CatalogueScan,
     OcdArticle,
@@ -235,15 +237,11 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         self._obx_actions_button.setEnabled(False)
         row.addWidget(self._obx_actions_button)
-        self._basket_validation_button = self._button("Basket Validation", self._on_basket_validation)
-        self._basket_validation_button.setToolTip(
-            "Validate through pCon.basket CE: OBX import, article update, migration handling, OBX export and validation.")
-        row.addWidget(self._basket_validation_button)
-        self._basket_processing_button = self._button("Basket Processing", self._on_basket_processing)
-        self._basket_processing_button.setToolTip(
-            "Process a large OBX through pCon.basket CE in batches (Workers 1/2) with a recovery worker (Worker 3), "
-            "checkpoints and a final UpToDate validation. Unfinished jobs can be resumed.")
-        row.addWidget(self._basket_processing_button)
+        self._basket_automation_button = self._button("Basket Automation", self._on_basket_automation, primary=True)
+        self._basket_automation_button.setToolTip(
+            "Automatically inspect the OBX SKU count. Up to 5,000 uses standard validation; larger files use "
+            "balanced batches of no more than 5,000, with checkpoints, recovery and final validation.")
+        row.addWidget(self._basket_automation_button)
         layout.addLayout(row)
 
         self._catalogue_status = QLabel("", self)
@@ -396,12 +394,11 @@ class PconArticleObxGeneratorPage(BasePage):
         self._obx_actions_button.setEnabled(idle and has_exportable)
         self._export_action.setEnabled(idle and has_exportable)
         self._validator_action.setEnabled(idle and has_exportable)
-        selected_skus = bool(self._result_table.selectionModel().selectedRows()) if hasattr(self, "_result_table") else False
-        self._diagnostics_button.setEnabled(idle and usable and self._outcome is not None and selected_skus)
-        dialog = self._basket_validation_dialog
-        self._basket_validation_button.setEnabled(idle and not (dialog is not None and dialog.isVisible()))
+        validation_dialog = self._basket_validation_dialog
         processing_dialog = self._basket_processing_dialog
-        self._basket_processing_button.setEnabled(idle and not (processing_dialog is not None and processing_dialog.isVisible()))
+        active_basket_dialog = ((validation_dialog is not None and validation_dialog.isVisible())
+                                or (processing_dialog is not None and processing_dialog.isVisible()))
+        self._basket_automation_button.setEnabled(idle and not active_basket_dialog)
 
     def _basket_validation_files(self) -> list[Path]:
         """OBX files exported in this session that still exist; otherwise the user picks them."""
@@ -413,36 +410,54 @@ class PconArticleObxGeneratorPage(BasePage):
             self._settings.value(_SETTINGS_PREFIX + "outputPath", "", type=str), "OBX files (*.obx)")
         return [Path(p) for p in picked]
 
-    def _on_basket_validation(self) -> None:
-        """Basket Validation: behaviour lives in ``services.basket_validation``; the dialog runs it in a QThread."""
+    def _on_basket_automation(self) -> None:
+        """Select the Basket workflow from the actual <bskArticle> count in the OBX."""
         if self._run is not None and self._run.active:
             return
         files = self._basket_validation_files()
         if not files:
             self._set_status(self._catalogue_status,
-                             "Basket Validation: no OBX file selected. Export OBX first or choose a file.", theme.COLOR_WARNING)
+                             "Basket Automation: no OBX file selected. Export OBX first or choose a file.", theme.COLOR_WARNING)
             return
-        dialog = BasketValidationDialog(files, parent=self)
-        self._basket_validation_dialog = dialog
-        dialog.finished.connect(lambda _=0: self._on_basket_validation_closed(dialog))
-        self._update_controls()
-        dialog.open()
+        try:
+            counts = [(path, len(read_records(path))) for path in files]
+        except (ObxRecordError, OSError, ValueError) as exc:
+            self._set_status(self._catalogue_status, f"Basket Automation could not inspect the OBX: {exc}", theme.COLOR_ERROR)
+            return
+        if any(count < 1 for _, count in counts):
+            empty = ", ".join(path.name for path, count in counts if count < 1)
+            self._set_status(self._catalogue_status, f"Basket Automation: no article records found in {empty}.", theme.COLOR_WARNING)
+            return
 
-    def _on_basket_processing(self) -> None:
-        """Basket Processing: behaviour lives in ``services.basket_validation.processing``; the dialog runs it in a QThread."""
-        if self._run is not None and self._run.active:
+        total = sum(count for _, count in counts)
+        if total <= processing.MAX_BATCH:
+            self._set_status(
+                self._catalogue_status,
+                f"Basket Automation: {total:,} SKU(s) detected; starting standard validation "
+                f"(maximum {processing.MAX_BATCH:,}).")
+            dialog = BasketValidationDialog([path for path, _ in counts], parent=self)
+            self._basket_validation_dialog = dialog
+            dialog.finished.connect(lambda _=0: self._on_basket_validation_closed(dialog))
+            self._update_controls()
+            dialog.open()
             return
-        files = self._basket_validation_files()
-        source = None
-        if len(files) == 1:
-            source = files[0]
-        elif files:
-            names = [str(f) for f in files]
-            choice, ok = QInputDialog.getItem(self, "Basket Processing", "Source OBX (one file per job):", names, 0, False)
+
+        if len(counts) == 1:
+            source, sku_count = counts[0]
+        else:
+            choices = [f"{path} ({count:,} SKUs)" for path, count in counts]
+            choice, ok = QInputDialog.getItem(
+                self, "Basket Automation", "Choose the OBX to process as a batch job:", choices, 0, False)
             if not ok:
                 return
-            source = Path(choice)
-        dialog = BasketProcessingDialog(source, parent=self)      # no source: the dialog can still resume an unfinished job
+            source, sku_count = counts[choices.index(choice)]
+
+        batch_count = (sku_count + processing.MAX_BATCH - 1) // processing.MAX_BATCH
+        self._set_status(
+            self._catalogue_status,
+            f"Basket Automation: {sku_count:,} SKU(s) detected; starting {batch_count:,} balanced batch(es), "
+            f"each no larger than {processing.MAX_BATCH:,}.")
+        dialog = BasketProcessingDialog(source, parent=self, autostart=True)
         self._basket_processing_dialog = dialog
         dialog.finished.connect(lambda _=0: self._update_controls())
         self._update_controls()
