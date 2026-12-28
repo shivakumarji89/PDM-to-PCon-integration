@@ -1086,7 +1086,7 @@ class CetSifValidationPage(BasePage):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             )
-        except (OSError, ValueError, TypeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
             return
         if answer != QMessageBox.StandardButton.Yes:
             self._delete_checkpoint()
