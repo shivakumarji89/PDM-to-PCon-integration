@@ -854,7 +854,7 @@ class PconArticleObxGeneratorPage(BasePage):
         def finished(result):
             # A program/series change can start another load while this worker is
             # still running. Never let an older result overwrite the current choice.
-            if self._selected_program() is not program or (self._series.currentData() or "") != series_id:
+            if self._selected_program() != program or (self._series.currentData() or "") != series_id:
                 return
             articles, currencies = result
             self._fill_currencies(currencies)
