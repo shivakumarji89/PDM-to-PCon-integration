@@ -223,3 +223,50 @@ def test_sif_live_progress_includes_elapsed_time_from_previous_segments(monkeypa
     assert page._progress_bar.value() == 50
     assert "0.1 rows/s" in page._progress_percent.text()
     page.deleteLater()
+
+
+
+def test_sif_pause_waits_for_both_workers_before_finalizing(monkeypatch):
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._active_control = SimpleNamespace(is_paused=lambda: True)
+    page._active_reporter = Mock()
+    page._dispatch_workers = 2
+    finalize = Mock()
+    monkeypatch.setattr(page, "_finalize_sif_pause", finalize)
+
+    page._on_sif_worker_paused(({}, [], "Worker one paused."))
+
+    assert page._dispatch_workers == 1
+    finalize.assert_not_called()
+
+    page._on_sif_worker_paused(({}, [], "Worker two paused."))
+
+    assert page._dispatch_workers == 0
+    finalize.assert_called_once_with()
+    page.deleteLater()
+
+
+def test_sif_failure_waits_for_other_worker_terminal_signal(monkeypatch):
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    control = Mock()
+    page._active_control = control
+    page._dispatch_workers = 2
+    finalize = Mock()
+    monkeypatch.setattr(page, "_finalize_sif_failure", finalize)
+
+    page._on_sif_worker_failed("PDM connection failed.")
+
+    assert page._dispatch_workers == 1
+    control.cancel.assert_called_once_with()
+    finalize.assert_not_called()
+
+    # The second worker observes the shared cancellation token and exits.
+    page._on_sif_worker_cancelled("Validation cancelled.")
+
+    assert page._dispatch_workers == 0
+    finalize.assert_called_once_with()
+    page.deleteLater()
