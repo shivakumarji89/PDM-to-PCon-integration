@@ -1009,3 +1009,64 @@ def test_sif_checkpoint_rejects_invalid_result_field_types_before_prompt(
     question.assert_not_called()
     assert page._results == []
     page.deleteLater()
+
+def test_sif_unique_dispatch_groups_by_currency_and_full_configured_sku():
+    first = SifLine(seq=1, base="A", currency="USD")
+    first.options = [SimpleNamespace(code="RED")]
+    repeated = SifLine(seq=2, base="A", currency="USD")
+    repeated.options = [SimpleNamespace(code="RED")]
+    other_option = SifLine(seq=3, base="A", currency="USD")
+    other_option.options = [SimpleNamespace(code="BLUE")]
+    other_currency = SifLine(seq=4, base="A", currency="EUR")
+    other_currency.options = [SimpleNamespace(code="RED")]
+
+    unique, groups = CetSifValidationPage._dispatch_plan(
+        [first, repeated, other_option, other_currency]
+    )
+
+    assert [line.seq for line in unique] == [1, 3, 4]
+    assert [line.seq for line in groups[1]] == [1, 2]
+    assert [line.seq for line in groups[3]] == [3]
+    assert [line.seq for line in groups[4]] == [4]
+
+
+def test_sif_unique_result_expansion_rechecks_each_source_price():
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=SimpleNamespace()))
+    first = SifLine(seq=1, base="A", currency="USD", pl=100)
+    second = SifLine(seq=2, base="A", currency="USD", pl=105)
+    unique, groups = page._dispatch_plan([first, second])
+    page._dispatch_groups = groups
+    page._validation_result_cache = {}
+    page._validation_date = SimpleNamespace(
+        date=lambda: SimpleNamespace(toString=lambda _fmt: "25-Oct-2026")
+    )
+    page._results = []
+    page._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
+    page._export_action = SimpleNamespace(setEnabled=lambda _value: None)
+    page._export_btn = SimpleNamespace(setEnabled=lambda _value: None)
+    page._refresh_export_actions = lambda: None
+    page._update_live_progress = lambda: None
+    page._result_matches_filter = lambda _result: False
+    page._last_checkpoint_count = 0
+    page._save_session = lambda: None
+    page._write_checkpoint = lambda **_kwargs: None
+
+    template = SifResult(seq=1, sku="A", currency="USD", sif_price=100, pdm_price=100, status="ok")
+    page._on_unique_line_done(template)
+
+    assert [(row.seq, row.status, row.sif_price, row.pdm_price) for row in page._results] == [
+        (1, "ok", 100, 100),
+        (2, "price_mismatch", 105, 100),
+    ]
+    page.deleteLater()
+
+
+def test_sif_unique_filter_excludes_repeated_configured_skus():
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=SimpleNamespace()))
+    page._active_filter = "unique"
+    page._duplicate_seq_set = {1, 2}
+
+    assert page._result_matches_filter(SifResult(seq=3, status="ok"))
+    assert not page._result_matches_filter(SifResult(seq=1, status="ok"))
+    page.deleteLater()
+
