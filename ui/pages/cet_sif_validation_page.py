@@ -900,6 +900,7 @@ class CetSifValidationPage(BasePage):
         self._save_session()
         self._delete_checkpoint()
         self._sync_validation_buttons()
+        self._export_consolidated()
         site_text = ", ".join(f"{cur}\u2192site {s}" for cur, s in sites.items())
         if mism == 0 and unres == 0 and skipped == 0:
             QMessageBox.information(
@@ -1007,6 +1008,35 @@ class CetSifValidationPage(BasePage):
         if failures:
             message += "\\n\\nFailed:\\n" + "\\n".join(failures)
         QMessageBox.information(self, "CET SIF Validation", message)
+
+    def _export_consolidated(self) -> bool:
+        """Automatically write one complete, currency-aware SIF validation report."""
+        results = sorted(list(self._results), key=lambda result: self._seq_key(result.seq))
+        paths = list(getattr(self, "_paths", []))
+        if not results or not paths:
+            return False
+        target = Path(paths[0]).parent / "SIF_Validation_Consolidated.csv"
+        from ui.widgets.busy_popup import BusyPopup
+        try:
+            with BusyPopup("Exporting Consolidated SIF Report", self) as progress:
+                progress.update_status(f"Writing {len(results):,} validation result(s)...")
+                self._context.sif_validation_service.export_csv(
+                    str(target),
+                    self._currency,
+                    results,
+                    source_label="SIF",
+                    include_currency=True,
+                    elapsed_seconds=self._validation_elapsed_seconds,
+                )
+        except OSError as exc:
+            QMessageBox.warning(
+                self,
+                "CET SIF Validation",
+                f"Validation completed, but the consolidated CSV could not be written:\\n{exc}",
+            )
+            return False
+        self._progress_state.setText("COMPLETE — CSV EXPORTED")
+        return True
 
     def _on_export(self) -> None:
         if not self._results:
