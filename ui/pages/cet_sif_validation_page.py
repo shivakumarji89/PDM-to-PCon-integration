@@ -1048,16 +1048,18 @@ class CetSifValidationPage(BasePage):
         try:
             with open(path, "w", newline="", encoding="utf-8-sig") as handle:
                 writer = csv.writer(handle)
-                writer.writerow(["Group", "Currency", "Configured SKU", "Base Article", "Occurrence", "Source File", "Source Path", "Sequence", "Quantity", "SIF Price", "Source Date", "Group Occurrences"])
+                writer.writerow(["Group", "Currency", "Configured SKU", "Base Article", "Occurrence", "Source File", "Source Path", "Sequence", "Quantity", "SIF Price", "Source Date", "Group Occurrences", "Group Price Consistency"])
                 groups = {}
                 for line in lines:
                     configured_sku = SifValidationService._sku(line)
                     key = (str(line.currency or "").strip().upper(), " ".join(configured_sku.strip().upper().split()))
                     groups.setdefault(key, []).append(line)
                 for group_number, (key, members) in enumerate(groups.items(), start=1):
+                    prices = [member.sif_price for member in members]
+                    consistency = "SAME" if max(prices) - min(prices) <= 0.005 else "DIFFERENT"
                     for occurrence, line in enumerate(members, start=1):
                         source = getattr(self, "_file_of_seq", {}).get(line.seq, "")
-                        writer.writerow([group_number, key[0], SifValidationService._sku(line).strip(), line.base, occurrence, Path(source).name if source else "", source, line.seq, line.qty, f"{line.sif_price:.2f}", line.source_date, line_count[key]])
+                        writer.writerow([group_number, key[0], SifValidationService._sku(line).strip(), line.base, occurrence, Path(source).name if source else "", source, line.seq, line.qty, f"{line.sif_price:.2f}", line.source_date, line_count[key], consistency])
         except OSError as exc:
             QMessageBox.warning(self, "CET SIF Validation", f"Could not write duplicate report:\\n{exc}")
             return
