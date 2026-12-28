@@ -59,7 +59,7 @@ class CetSifValidationPage(BasePage):
         self._lines: list = []
         self._results: list = []
         self._source_path = ""
-        self._show_all = True
+        self._active_filter = "all"
         self._validation_running = False
         self._validation_start_time = 0.0
         self._completed_count = 0
@@ -139,8 +139,9 @@ class CetSifValidationPage(BasePage):
         w=self._metrics[key]; w.setText(f"{w.text().split(':',1)[0]}: {value}")
 
     def _on_metric_filter(self,key,checked):
-        self._show_all=(key=="all" or not checked)
-        for name,w in self._metric_filters.items(): w.setChecked(name==key and checked if key!="all" else name=="all")
+        self._active_filter = key if checked else "all"
+        for name,card in self._metric_filters.items():
+            card.setChecked(name == self._active_filter)
         self._render_table()
 
     def _on_cancel(self):
@@ -328,11 +329,6 @@ class CetSifValidationPage(BasePage):
         self._cancel_btn.setEnabled(running); self._export_action.setEnabled(bool(self._results) and not running)
         self._export_btn.setEnabled(bool(self._results) and not running)
 
-    def _on_toggle_all(self, checked: bool) -> None:
-        self._show_all = checked
-        self._toggle_btn.setText("Show errors only" if checked else "Show all lines")
-        self._render_table()
-
     def _on_export(self) -> None:
         if not self._results:
             return
@@ -394,7 +390,15 @@ class CetSifValidationPage(BasePage):
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
 
     def _render_table(self) -> None:
-        rows = self._results if self._show_all else [r for r in self._results if r.status != "ok"]
+        status_by_filter = {
+            "matched": "ok",
+            "price_mismatch": "price_mismatch",
+            "unresolved": "unresolved",
+        }
+        selected_status = status_by_filter.get(self._active_filter)
+        rows = self._results if selected_status is None else [
+            result for result in self._results if result.status == selected_status
+        ]
         rows = sorted(rows, key=lambda r: self._seq_key(r.seq))
         self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
         self._table.setRowCount(0)
@@ -450,16 +454,6 @@ class CetSifValidationPage(BasePage):
         layout = QVBoxLayout(container)
         layout.setContentsMargins(0,0,0,0)
         layout.setSpacing(theme.SPACE_2)
-        head = QHBoxLayout()
-        head.addWidget(SectionHeader("Results","Every order line is listed with its PDM result - VALID or the error comment."))
-        head.addStretch(1)
-        self._toggle_btn = QPushButton("Show errors only",container)
-        self._toggle_btn.setCheckable(True)
-        self._toggle_btn.setChecked(True)
-        self._toggle_btn.setEnabled(False)
-        self._toggle_btn.toggled.connect(self._on_toggle_all)
-        head.addWidget(self._toggle_btn)
-        layout.addLayout(head)
         self._table = QTableWidget(0,11,container)
         self._table.setHorizontalHeaderLabels(["#","SKU","Currency","Category (PLC)","Qty","SIF price","PDM price","Price Difference","Source date","Result","SIF file"])
         self._table.setSortingEnabled(False)
@@ -726,8 +720,9 @@ class CetSifValidationPage(BasePage):
         self._table.setRowCount(0)
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"):
             self._set_metric(key,"-")
-        self._toggle_btn.setChecked(True)
-        self._toggle_btn.setEnabled(False)
+        self._active_filter = "all"
+        for card in self._metric_filters.values():
+            card.setChecked(False)
         self._export_action.setEnabled(False)
         self._export_btn.setEnabled(False)
         self._progress_bar.setValue(0)
