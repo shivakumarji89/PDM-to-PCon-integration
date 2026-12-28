@@ -979,3 +979,33 @@ def test_sif_loader_skips_empty_or_unparseable_sources_and_keeps_valid_files(
 ])
 def test_sif_memory_batch_size_scales_large_workloads(total, expected):
     assert CetSifValidationPage._memory_batch_size(total) == expected
+
+
+
+@pytest.mark.parametrize("result", [
+    {"seq": 1, "status": "ok", "sku": 123},
+    {"seq": 1, "status": "ok", "qty": "two"},
+    {"seq": 1, "status": "ok", "sif_price": float("nan")},
+])
+def test_sif_checkpoint_rejects_invalid_result_field_types_before_prompt(
+    tmp_path, monkeypatch, result
+):
+    source = tmp_path / "orders.sif"
+    source.write_text("PN=A", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    _write_valid_sif_checkpoint(page, source, results=[result])
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    page.deleteLater()
