@@ -668,6 +668,17 @@ class CetSifValidationPage(BasePage):
 
         self._load_paths(paths)
 
+    @staticmethod
+    def _date_from_source_lines(lines: list) -> QDate | None:
+        """Use the first valid source date as the initial validation date."""
+        for line in lines:
+            value = str(getattr(line, "source_date", "") or "").strip()
+            for date_format in ("dd-MMM-yyyy", "yyyy-MM-dd", "dd/MM/yyyy", "yyyyMMdd"):
+                parsed = QDate.fromString(value, date_format) if value else QDate()
+                if parsed.isValid():
+                    return parsed
+        return None
+
     def _load_paths(self, paths: list[str]) -> None:
         if getattr(self, "_active_control", None) is not None:
             return
@@ -693,6 +704,8 @@ class CetSifValidationPage(BasePage):
                 self._file_of_seq[line.seq] = path
         self._currency = currency
         self._lines = lines
+        source_date = self._date_from_source_lines(lines)
+        self._validation_date.setDate(source_date if source_date is not None else QDate.currentDate())
         self._paths = loaded_paths
         self._source_path = loaded_paths[0] if loaded_paths else ""
         label = paths[0] if len(paths) == 1 else f"{len(paths)} files"
@@ -833,6 +846,9 @@ class CetSifValidationPage(BasePage):
         cur_of_path = getattr(self, "_currency_of_path", {})
         from ui.widgets.busy_popup import BusyPopup
         written, failed = 0, []
+        stem_counts = {}
+        for source in paths:
+            stem_counts[Path(source).stem.casefold()] = stem_counts.get(Path(source).stem.casefold(), 0) + 1
         with BusyPopup("Exporting CET SIF Reports", self) as progress:
             total = len(paths)
             for index, src in enumerate(paths, start=1):
@@ -841,7 +857,10 @@ class CetSifValidationPage(BasePage):
                               key=lambda r: r.seq)
                 if not rows:
                     continue
-                target = str(Path(out_dir) / (Path(src).stem + ".csv"))
+                source = Path(src)
+                output_name = (f"{source.parent.name}__{source.stem}"
+                               if stem_counts[source.stem.casefold()] > 1 else source.stem)
+                target = str(Path(out_dir) / (output_name + ".csv"))
                 try:
                     svc.export_csv(target, cur_of_path.get(src, self._currency), rows)
                     written += 1
