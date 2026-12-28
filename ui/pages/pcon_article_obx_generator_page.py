@@ -185,7 +185,9 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program = QComboBox(self)
         self._program.setMinimumWidth(200)
         self._program.setMaximumWidth(300)
-        self._program.currentIndexChanged.connect(self._on_program_changed)
+        # activated fires even when the user re-selects the current program;
+        # currentIndexChanged does not, so it cannot support an explicit reload.
+        self._program.activated.connect(lambda _index: self._on_program_changed())
         row.addWidget(self._program)
         # Series is derived from the selected program; keep its selector internal.
         self._series = QComboBox(self)
