@@ -135,6 +135,8 @@ QDateTimeEdit {
 
 /* One shared dropdown design for choice selectors and action-menu controls. */
 QComboBox,
+QDateEdit[sharedDropdown="true"],
+QDateTimeEdit[sharedDropdown="true"],
 QToolButton[sharedDropdown="true"] {
     min-height: @CONTROL_HEIGHT@px; max-height: @CONTROL_HEIGHT@px;
     padding: 0 @INPUT_PADDING_X@px;
@@ -153,16 +155,25 @@ QToolButton[sharedDropdown="true"]:checked { background-color: #ffffff; border-c
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled,
 QDateEdit:disabled, QTimeEdit:disabled, QDateTimeEdit:disabled,
 QToolButton[sharedDropdown="true"]:disabled { color: #a9b3bf; background-color: #f6f8fa; border-color: #e1e6ec; }
-QComboBox::drop-down, QToolButton[sharedDropdown="true"]::menu-button {
+QComboBox::drop-down,
+QDateEdit[sharedDropdown="true"]::drop-down,
+QDateTimeEdit[sharedDropdown="true"]::drop-down,
+QToolButton[sharedDropdown="true"]::menu-button {
     subcontrol-origin: padding; subcontrol-position: top right; border: 0;
     border-left: 1px solid #D4DCE4; border-top-right-radius: @INPUT_BORDER_RADIUS@px;
     border-bottom-right-radius: @INPUT_BORDER_RADIUS@px; width: @DROPDOWN_ARROW_WIDTH@px; background-color: #ffffff;
 }
-QComboBox::down-arrow, QToolButton[sharedDropdown="true"]::menu-arrow {
+QComboBox::down-arrow,
+QDateEdit[sharedDropdown="true"]::down-arrow,
+QDateTimeEdit[sharedDropdown="true"]::down-arrow,
+QToolButton[sharedDropdown="true"]::menu-arrow {
     image: none; width: 0; height: 0; border-left: 4px solid transparent;
     border-right: 4px solid transparent; border-top: 5px solid #5b6b7f;
 }
-QComboBox::down-arrow:disabled, QToolButton[sharedDropdown="true"]::menu-arrow:disabled { border-top-color: #b7c0cc; }
+QComboBox::down-arrow:disabled,
+QDateEdit[sharedDropdown="true"]::down-arrow:disabled,
+QDateTimeEdit[sharedDropdown="true"]::down-arrow:disabled,
+QToolButton[sharedDropdown="true"]::menu-arrow:disabled { border-top-color: #b7c0cc; }
 
 /* Text-entry and numeric/date controls share typography and interaction states. */
 QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit {
