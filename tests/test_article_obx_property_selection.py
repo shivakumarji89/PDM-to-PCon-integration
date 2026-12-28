@@ -621,7 +621,8 @@ def test_match_chains_resolve_through_every_link(mt):
     shared_root = _mt_rules(Width=MODE_SHARED, Depth=("match", "Width"), Height=("match", "Depth"), Finish=MODE_VARY,
                             Edge=MODE_SHARED, Country=MODE_SHARED)
     outcome = _generate(mt, ["MT1"], shared_root)                      # a chain whose root is shared
-    assert len(outcome.skus) == 3 and all(_vm(s)["Width"] == _vm(s)["Depth"] == _vm(s)["Height"] for s in outcome.skus)
+    assert len(outcome.skus) == 4  # shared Edge has four engine-valid values to cover
+    assert all(_vm(s)["Width"] == _vm(s)["Depth"] == _vm(s)["Height"] for s in outcome.skus)
 
 
 def test_match_follows_a_hand_pinned_source(mt):
