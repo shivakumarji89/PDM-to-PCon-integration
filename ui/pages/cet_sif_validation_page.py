@@ -958,7 +958,7 @@ class CetSifValidationPage(BasePage):
                 for group_number, (key, members) in enumerate(groups.items(), start=1):
                     for occurrence, line in enumerate(members, start=1):
                         source = getattr(self, "_file_of_seq", {}).get(line.seq, "")
-                        writer.writerow([group_number, key[0], SifValidationService._sku(line), line.base, occurrence, Path(source).name if source else "", source, line.seq, line.qty, f"{line.sif_price:.2f}", line.source_date, line_count[key]])
+                        writer.writerow([group_number, key[0], SifValidationService._sku(line).strip(), line.base, occurrence, Path(source).name if source else "", source, line.seq, line.qty, f"{line.sif_price:.2f}", line.source_date, line_count[key]])
         except OSError as exc:
             QMessageBox.warning(self, "CET SIF Validation", f"Could not write duplicate report:\\n{exc}")
             return
