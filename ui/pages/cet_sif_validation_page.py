@@ -649,6 +649,7 @@ class CetSifValidationPage(BasePage):
         self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
         self._table.setRowCount(0)
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"0")
+        self._set_metric("duplicate", str(len(self._duplicate_seq_set)))
         self._export_btn.setEnabled(False)
 
     def _on_line_done(self, r) -> None:
@@ -932,7 +933,7 @@ class CetSifValidationPage(BasePage):
             return True
         if key == "matched":
             return result.status == "ok"
-        if key == "price_mismatch":
+        if key in ("mismatch", "price_mismatch"):
             return result.status == "price_mismatch"
         if key == "unresolved":
             return result.status == "unresolved"
