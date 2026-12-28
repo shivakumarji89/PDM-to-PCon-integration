@@ -766,21 +766,3 @@ class CetSifValidationPage(BasePage):
         if pos == self._table.rowCount() - 1:
             self._table.scrollToBottom()
 
-    def _put_row(self, row: int, r) -> None:
-        self._table.insertRow(row)
-        source_path = getattr(self, "_file_of_seq", {}).get(r.seq, "")
-        source_name = Path(source_path).name if source_path else (Path(self._source_path).name if self._source_path else "-")
-        difference = "-" if r.pdm_price is None else f"{r.pdm_price - r.sif_price:.2f}"
-        cells = [
-            str(r.seq), r.sku, getattr(r, "currency", "") or self._currency or "-",
-            r.plc, str(r.qty), f"{r.sif_price:.2f}",
-            "-" if r.pdm_price is None else f"{r.pdm_price:.2f}",
-            difference, r.source_date or "-", r.result, source_name,
-        ]
-        for col, value in enumerate(cells):
-            cell = QTableWidgetItem(value)
-            if col in (0, 4, 5, 6, 7):
-                cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if r.status != "ok":
-                cell.setForeground(Qt.GlobalColor.red)
-            self._table.setItem(row, col, cell)
