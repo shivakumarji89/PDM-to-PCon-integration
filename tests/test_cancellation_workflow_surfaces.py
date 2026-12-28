@@ -965,3 +965,17 @@ def test_sif_loader_skips_empty_or_unparseable_sources_and_keeps_valid_files(
     assert [line.base for line in page._lines] == ["A"]
     assert len(warnings) == 2
     page.deleteLater()
+
+
+
+@pytest.mark.parametrize("total,expected", [
+    (0, 0),
+    (1, 1),
+    (16, 16),
+    (17, 32),
+    (64, 32),
+    (256, 64),
+    (1024, 128),
+])
+def test_sif_memory_batch_size_scales_large_workloads(total, expected):
+    assert CetSifValidationPage._memory_batch_size(total) == expected
