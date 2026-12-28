@@ -193,7 +193,8 @@ class CetSifValidationPage(BasePage):
         self._checkpoint_lock = threading.Lock()
         self._checkpoint_generation = 0
         self._checkpoint_in_flight = False
-        self._session = self._context.workflow_session("sif_validation")
+        session_factory = getattr(self._context, "workflow_session", None)
+        self._session = session_factory("sif_validation") if callable(session_factory) else {}
         self._timer = QTimer(self)
         self._timer.setInterval(500)
         self._timer.timeout.connect(self._update_live_progress)
