@@ -371,6 +371,7 @@ class CetSifValidationPage(BasePage):
         self._validation_running = True
         self._pending_lines = list(lines)
         self._dispatch_remaining = list(lines)
+        self._dispatch_batch_remaining = []
         self._dispatch_workers = 0
         self._dispatch_sites = {}
         self._pause_reason = "Validation paused."
@@ -408,6 +409,15 @@ class CetSifValidationPage(BasePage):
         self._worker_service = service
         self._dispatch_sif_round()
 
+    @staticmethod
+    def _memory_batch_size(total_lines: int) -> int:
+        """Bound queued SIF work while retaining the fixed 8 + 8 worker round."""
+        if total_lines <= 0:
+            return 0
+        worker_round = 16
+        rounds = max(1, int((total_lines / worker_round) ** 0.5 + 0.999999))
+        return min(total_lines, worker_round * rounds)
+
     def _dispatch_sif_round(self):
         control = getattr(self, "_active_control", None)
         if control is None:
@@ -416,15 +426,20 @@ class CetSifValidationPage(BasePage):
             if self._dispatch_workers == 0:
                 self._finalize_sif_cancel()
             return
-        if not self._dispatch_remaining:
-            if self._dispatch_workers == 0:
-                self._pending_lines = []
-                self._release_sif_run("Completed", True)
-                self._set_run_button_state("Start Validation")
-                self._on_results((self._dispatch_sites, sorted(self._results, key=lambda r: self._seq_key(r.seq))))
-            return
-        round_lines = self._dispatch_remaining[:16]
-        self._dispatch_remaining = self._dispatch_remaining[16:]
+        if not self._dispatch_batch_remaining:
+            if not self._dispatch_remaining:
+                if self._dispatch_workers == 0:
+                    self._pending_lines = []
+                    self._release_sif_run("Completed", True)
+                    self._set_run_button_state("Start Validation")
+                    self._on_results((self._dispatch_sites, sorted(self._results, key=lambda r: self._seq_key(r.seq))))
+                return
+            batch_size = self._memory_batch_size(len(self._dispatch_remaining))
+            self._dispatch_batch_remaining = self._dispatch_remaining[:batch_size]
+            self._active_reporter.note(
+                f"Loaded feed batch of {len(self._dispatch_batch_remaining)} SIF line(s)."
+            )
+        round_lines = self._dispatch_batch_remaining[:16]
         chunks = [round_lines[index:index + 8] for index in range(0, len(round_lines), 8)]
         self._dispatch_workers = 0
         date = self._validation_date.date().toString("dd-MMM-yyyy")
@@ -496,7 +511,12 @@ class CetSifValidationPage(BasePage):
             self._finalize_sif_pause()
             return
         completed = {result.seq for result in self._results}
-        self._dispatch_remaining = [line for line in self._dispatch_remaining if line.seq not in completed]
+        self._dispatch_batch_remaining = [
+            line for line in self._dispatch_batch_remaining if line.seq not in completed
+        ]
+        self._dispatch_remaining = [
+            line for line in self._dispatch_remaining if line.seq not in completed
+        ]
         self._dispatch_sif_round()
 
     def _on_sif_worker_paused(self, payload):
@@ -519,6 +539,7 @@ class CetSifValidationPage(BasePage):
         completed = {result.seq for result in self._results}
         self._pending_lines = [line for line in self._lines if line.seq not in completed]
         self._dispatch_remaining = list(self._pending_lines)
+        self._dispatch_batch_remaining = []
         self._release_sif_run("Paused", False)
         self._save_session()
         self._write_checkpoint()
@@ -546,6 +567,7 @@ class CetSifValidationPage(BasePage):
         self._results = []
         self._pending_lines = []
         self._dispatch_remaining = []
+        self._dispatch_batch_remaining = []
         self._completed_count = 0
         self._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
         self._render_table()
