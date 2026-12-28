@@ -233,6 +233,7 @@ def test_sif_pause_waits_for_both_workers_before_finalizing(monkeypatch):
     page._active_control = SimpleNamespace(is_paused=lambda: True)
     page._active_reporter = Mock()
     page._dispatch_workers = 2
+    page._dispatch_sites = {}
     finalize = Mock()
     monkeypatch.setattr(page, "_finalize_sif_pause", finalize)
 
@@ -255,6 +256,8 @@ def test_sif_failure_waits_for_other_worker_terminal_signal(monkeypatch):
     control = Mock()
     page._active_control = control
     page._dispatch_workers = 2
+    page._terminal_error = None
+    page._dispatch_sites = {}
     finalize = Mock()
     monkeypatch.setattr(page, "_finalize_sif_failure", finalize)
 
