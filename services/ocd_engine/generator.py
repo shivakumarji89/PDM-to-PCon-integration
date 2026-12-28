@@ -931,7 +931,8 @@ class OcdArticleGenerator:
                     sum(projected[prop][value] ** 2 for value in universes[prop])
                     for prop in scored
                 )
-                score = (-gain, imbalance, rng.random())
+                # Baseline rows must balance the full varying space; coverage is handled in the expansion pass.
+                score = (imbalance, rng.random())
                 if best is None or score < best_score:
                     best, best_score = (config, result, sig), score
             if best is None:
