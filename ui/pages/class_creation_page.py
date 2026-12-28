@@ -33,7 +33,6 @@ from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPalette, QP
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -73,7 +72,7 @@ from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
-from ui.components.dropdown import CONTROL_HEIGHT
+from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
 from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
 from ui.widgets.maintenance_source_tabs import (
