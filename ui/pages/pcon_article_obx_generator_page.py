@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -236,11 +235,6 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         self._obx_actions_button.setEnabled(False)
         row.addWidget(self._obx_actions_button)
-        self._diagnostics_button = self._button("Price Diagnostics", self._show_price_diagnostics)
-        self._diagnostics_button.setEnabled(False)
-        self._diagnostics_button.setToolTip(
-            "Inspect the OCD price lookup and price-relation diagnostics for the selected generated SKU.")
-        row.addWidget(self._diagnostics_button)
         self._basket_validation_button = self._button("Basket Validation", self._on_basket_validation)
         self._basket_validation_button.setToolTip(
             "Validate through pCon.basket CE: OBX import, article update, migration handling, OBX export and validation.")
@@ -1021,37 +1015,6 @@ class PconArticleObxGeneratorPage(BasePage):
         total = self._result_model.rowCount()
         selected = len(self._result_table.selectionModel().selectedRows()) if self._result_table.selectionModel() else 0
         self._result_count.setText(f"{visible:,} of {total:,} SKUs · {selected:,} selected")
-
-    def _price_diagnostics_text(self) -> str:
-        """Diagnostics for the selected result row, or the first one; empty when nothing was generated."""
-        outcome, program = self._outcome, self._outcome_program
-        if outcome is None or program is None or not outcome.skus:
-            return ""
-        rows = self._result_table.selectionModel().selectedRows() if self._result_table.selectionModel() else []
-        source_row = self._result_proxy.mapToSource(rows[0]).row() if rows else 0
-        sku = outcome.skus[source_row]
-        try:
-            lines = self._generator_for(program).price_diagnostics(
-                sku.base_article, varconds=sku.varconds, currency=sku.currency,
-                price_date=self._outcome_price_date, factors=dict(sku.pricing_factors))
-        except GenerationError as exc:
-            lines = [str(exc)]
-        return "\n".join([f"selected: {program.program} / {sku.base_article} / {sku.final_article}",
-                          f"price key(s) derived for this SKU: {list(sku.varconds) or '(none)'}", *lines])
-
-    def _show_price_diagnostics(self) -> None:
-        text = self._price_diagnostics_text()
-        if not text:
-            QMessageBox.information(self, "Price Diagnostics", "Generate valid SKUs first.")
-            return
-        box = QMessageBox(self)
-        box.setWindowTitle("Price Diagnostics")
-        box.setText("Price lookup for the selected SKU")
-        view = QPlainTextEdit(text, box)
-        view.setReadOnly(True)
-        view.setMinimumSize(720, 320)
-        box.layout().addWidget(view, 1, 0, 1, box.layout().columnCount())
-        box.exec()
 
     # ------------------------------------------------------------------ export
     def _export_obx(self) -> None:
