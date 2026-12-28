@@ -206,7 +206,7 @@ class BasketProcessingDialog(QDialog):
         self.start_button.setEnabled(not running and self._source is not None)
         self.resume_button.setEnabled(not running and bool(processing.find_unfinished_jobs(self._jobs_base)))
         self.cancel_button.setEnabled(running)
-        self.batch_spin.setEnabled(not running)
+        self.batch_spin.setEnabled(False)
         self.attempts_spin.setEnabled(not running)
         has_job = self._job_dir is not None
         self.report_button.setEnabled(has_job and (self._job_dir / "report.md").is_file())
