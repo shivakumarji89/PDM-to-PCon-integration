@@ -717,7 +717,20 @@ class CetSifValidationPage(BasePage):
             except OSError as exc:
                 QMessageBox.warning(self, "CET SIF Validation", f"Could not read {path}:\n{exc}")
                 continue
-            cur, file_lines = svc.parse_sif(text)
+            try:
+                cur, file_lines = svc.parse_sif(text)
+            except (ValueError, TypeError, OverflowError) as exc:
+                QMessageBox.warning(
+                    self, "CET SIF Validation",
+                    f"Could not parse {path}:\\n{exc}",
+                )
+                continue
+            if not file_lines:
+                QMessageBox.warning(
+                    self, "CET SIF Validation",
+                    f"No order lines (PN= records) were found in {path}.",
+                )
+                continue
             if not currency:
                 currency = cur
             self._currency_of_path[path] = cur
@@ -726,6 +739,15 @@ class CetSifValidationPage(BasePage):
                 line.seq = len(lines) + 1
                 lines.append(line)
                 self._file_of_seq[line.seq] = path
+        if not loaded_paths:
+            self._currency = ""
+            self._lines = []
+            self._paths = []
+            self._source_path = ""
+            self._file_label.setText("No valid SIF files loaded.")
+            self._reset_results()
+            self._sync_validation_buttons()
+            return
         self._currency = currency
         self._lines = lines
         source_date = self._date_from_source_lines(lines)
@@ -970,17 +992,58 @@ class CetSifValidationPage(BasePage):
             if payload.get("version") != 1:
                 return
             expected = [str(Path(p).resolve()) for p in getattr(self, "_paths", [])]
-            if payload.get("paths") != expected:
+            if not expected or payload.get("paths") != expected:
                 return
             if payload.get("validation_date") != self._validation_date.date().toString("dd-MMM-yyyy"):
                 return
-            for item in payload.get("files", []):
-                source = Path(item["path"])
-                stat = source.stat()
-                if stat.st_size != item["size"] or stat.st_mtime_ns != item["mtime_ns"]:
+            # Require a complete, one-to-one source-file fingerprint list.
+            # A truncated list must never make a changed source look resumable.
+            file_records = payload.get("files")
+            if not isinstance(file_records, list) or len(file_records) != len(expected):
+                return
+            fingerprints = {}
+            for item in file_records:
+                if not isinstance(item, dict):
                     return
-            data = payload.get("results", [])
-            if not data:
+                source_path = item.get("path")
+                size = item.get("size")
+                mtime_ns = item.get("mtime_ns")
+                if (not isinstance(source_path, str) or type(size) is not int
+                        or type(mtime_ns) is not int):
+                    return
+                if source_path in fingerprints:
+                    return
+                fingerprints[source_path] = (size, mtime_ns)
+            if set(fingerprints) != set(expected):
+                return
+            for source_path in expected:
+                source = Path(source_path)
+                stat = source.stat()
+                if fingerprints[source_path] != (stat.st_size, stat.st_mtime_ns):
+                    return
+            data = payload.get("results")
+            if not isinstance(data, list) or not data:
+                return
+            source_seqs = {self._seq_key(line.seq) for line in self._lines}
+            restored_seqs = []
+            valid_statuses = {"ok", "price_mismatch", "unresolved", "skipped"}
+            required_fields = set(SifResult.__dataclass_fields__)
+            for item in data:
+                if not isinstance(item, dict) or not set(item).issubset(required_fields):
+                    return
+                seq = item.get("seq")
+                status = item.get("status")
+                if type(seq) is not int or status not in valid_statuses:
+                    return
+                if seq not in source_seqs:
+                    return
+                restored_seqs.append(seq)
+            if len(restored_seqs) != len(set(restored_seqs)):
+                return
+            elapsed_value = payload.get("elapsed_seconds", 0.0)
+            if isinstance(elapsed_value, bool) or not isinstance(elapsed_value, (int, float)):
+                return
+            if elapsed_value < 0:
                 return
             answer = QMessageBox.question(
                 self, "Resume SIF Validation",
@@ -995,12 +1058,7 @@ class CetSifValidationPage(BasePage):
             return
         try:
             restored = [SifResult(**item) for item in data]
-            source_seqs = {self._seq_key(line.seq) for line in self._lines}
-            restored_seqs = [self._seq_key(result.seq) for result in restored]
-            if (not restored or len(restored_seqs) != len(set(restored_seqs))
-                    or any(seq not in source_seqs for seq in restored_seqs)):
-                return
-            elapsed = max(0.0, float(payload.get("elapsed_seconds", 0.0) or 0.0))
+            elapsed = float(payload.get("elapsed_seconds", 0.0) or 0.0)
         except (TypeError, ValueError, KeyError):
             return
         self._results = restored
