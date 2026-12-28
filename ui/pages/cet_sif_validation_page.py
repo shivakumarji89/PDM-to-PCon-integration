@@ -887,7 +887,12 @@ class CetSifValidationPage(BasePage):
         self._source_path = session.get("source_path", "")
         self._file_of_seq = dict(session.get("file_of_seq", {}))
         self._currency_of_path = dict(session.get("currency_of_path", {}))
+        self._duplicate_seq_set = self._duplicate_source_seqs(self._lines)
         self._validation_elapsed_seconds = float(session.get("validation_elapsed_seconds", 0.0))
+        self._set_metric("duplicate", str(sum(
+            1 for result in self._results
+            if self._seq_key(result.seq) in self._duplicate_seq_set
+        )))
         self._render_table()
 
     def refresh(self) -> None:
