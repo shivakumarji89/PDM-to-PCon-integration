@@ -1556,110 +1556,47 @@ class ObxValidationPage(BasePage):
             return
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-            # Apply the same strict checkpoint validation as CET SIF. A resume
-            # must never mix results from another source set, date, or schema.
-            if not isinstance(payload, dict) or payload.get("version") != 1:
-                return
             expected = [str(Path(p).resolve()) for p in getattr(self, "_paths", [])]
-            if not expected or payload.get("paths") != expected:
+            if payload.get("paths") != expected:
                 return
-            if payload.get("validation_date") != self._validation_date.date().toString("dd-MMM-yyyy"):
-                return
-
-            file_records = payload.get("files")
-            if not isinstance(file_records, list) or len(file_records) != len(expected):
-                return
-            fingerprints = {}
-            for item in file_records:
-                if not isinstance(item, dict):
+            for item in payload.get("files", []):
+                source = Path(item["path"])
+                stat = source.stat()
+                if stat.st_size != item["size"] or stat.st_mtime_ns != item["mtime_ns"]:
                     return
-                source_path = item.get("path")
-                size = item.get("size")
-                mtime_ns = item.get("mtime_ns")
-                if (not isinstance(source_path, str) or type(size) is not int
-                        or type(mtime_ns) is not int or source_path in fingerprints):
-                    return
-                fingerprints[source_path] = (size, mtime_ns)
-            if set(fingerprints) != set(expected):
-                return
-            for source_path in expected:
-                stat = Path(source_path).stat()
-                if fingerprints[source_path] != (stat.st_size, stat.st_mtime_ns):
-                    return
-
-            data = payload.get("results")
-            if not isinstance(data, list) or not data:
-                return
-            from services.sif_validation_service import SifResult
-            source_seqs = {self._seq_key(line.seq) for line in self._lines}
-            restored_seqs = []
-            valid_statuses = {"ok", "price_mismatch", "unresolved", "skipped"}
-            required_fields = set(SifResult.__dataclass_fields__)
-            for item in data:
-                if not isinstance(item, dict) or not set(item).issubset(required_fields):
-                    return
-                seq = item.get("seq")
-                status = item.get("status")
-                if type(seq) is not int or status not in valid_statuses or seq not in source_seqs:
-                    return
-                for field in ("sku", "currency", "plc", "source_date", "message"):
-                    if field in item and not isinstance(item[field], str):
-                        return
-                if "qty" in item and type(item["qty"]) is not int:
-                    return
-                for field in ("sif_price", "pdm_price"):
-                    value = item.get(field)
-                    if value is not None and (
-                        isinstance(value, bool) or not isinstance(value, (int, float))
-                        or not math.isfinite(value)
-                    ):
-                        return
-                restored_seqs.append(seq)
-            if len(restored_seqs) != len(set(restored_seqs)):
-                return
-            elapsed_value = payload.get("elapsed_seconds", 0.0)
-            if (isinstance(elapsed_value, bool)
-                    or not isinstance(elapsed_value, (int, float))
-                    or not math.isfinite(elapsed_value) or elapsed_value < 0):
-                return
-            answer = QMessageBox.question(
-                self, "Resume OBX Validation",
-                f"An interrupted validation checkpoint contains {len(data)} completed line(s).\\n\\nResume the remaining articles?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes,
-            )
-        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            data = payload.get("results", [])
+        except (OSError, ValueError, TypeError, KeyError):
             return
+        if not data:
+            return
+        answer = QMessageBox.question(
+            self, "Resume OBX Validation",
+            f"An interrupted validation checkpoint contains {len(data)} completed line(s).\\n\\nResume the remaining articles?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
         if answer != QMessageBox.StandardButton.Yes:
             self._delete_checkpoint()
             return
-        try:
-            restored = [SifResult(**item) for item in data]
-            elapsed = float(payload.get("elapsed_seconds", 0.0) or 0.0)
-        except (TypeError, ValueError, KeyError):
-            return
-        self._results = restored
-        completed = {self._seq_key(result.seq) for result in self._results}
-        self._pending_lines = [line for line in self._lines if self._seq_key(line.seq) not in completed]
-        self._validation_elapsed_seconds = elapsed
+        from services.sif_validation_service import SifResult
+        self._results = [SifResult(**item) for item in data]
+        completed = {r.seq for r in self._results}
+        self._pending_lines = [line for line in self._lines if line.seq not in completed]
+        self._validation_elapsed_seconds = float(payload.get("elapsed_seconds", 0.0) or 0.0)
         self._render_table()
         self._set_metric("completed", f"{len(self._results)}/{len(self._lines)}")
-        self._set_metric("matched", str(sum(result.status == "ok" for result in self._results)))
-        self._set_metric("mismatch", str(sum(result.status == "price_mismatch" for result in self._results)))
-        self._set_metric("unresolved", str(sum(result.status == "unresolved" for result in self._results)))
+        self._set_metric("matched", str(sum(r.status == "ok" for r in self._results)))
+        self._set_metric("mismatch", str(sum(r.status == "price_mismatch" for r in self._results)))
+        self._set_metric("unresolved", str(sum(r.status == "unresolved" for r in self._results)))
         self._set_metric("elapsed", self._format_duration(int(self._validation_elapsed_seconds)))
-        self._set_metric("skipped", str(sum(result.status == "skipped" for result in self._results)))
-        self._set_metric("duplicate", str(sum(
-            1 for result in self._results
-            if self._seq_key(result.seq) in getattr(self, "_duplicate_seq_set", set())
-        )))
+        self._set_metric("skipped", str(self._skipped_count))
+        self._set_metric("duplicate", str(self._duplicate_count))
         self._individual_export_action.setEnabled(bool(self._results))
         self._set_failed_export_actions_enabled(bool(self._results))
         if self._pending_lines:
             self._start_validation(self._pending_lines, fresh=False)
         else:
             self._delete_checkpoint()
-
     def _save_session(self) -> None:
         session = self._session
         session.update({
