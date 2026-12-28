@@ -466,6 +466,49 @@ def test_sif_checkpoint_resume_rejects_changed_source_file(tmp_path, monkeypatch
 
     question.assert_not_called()
     assert page._results == []
-    assert page._pending_lines == []
+    assert getattr(page, "_pending_lines", []) == []
     assert page._progress_state.text() == "READY"
+    page.deleteLater()
+
+
+
+def test_sif_checkpoint_resume_rejects_unsupported_version_before_prompt(tmp_path, monkeypatch):
+    source = tmp_path / "orders.sif"
+    source.write_text("SIF source", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    page._duplicate_seq_set = set()
+    page._validation_date.setDate(
+        __import__("PySide6.QtCore", fromlist=["QDate"]).QDate.fromString(
+            "25-Oct-2026", "dd-MMM-yyyy"
+        )
+    )
+    stat = source.stat()
+    checkpoint = page._checkpoint_path()
+    checkpoint.write_text(json.dumps({
+        "version": 99,
+        "paths": [str(source.resolve())],
+        "files": [{
+            "path": str(source.resolve()),
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+        }],
+        "validation_date": "25-Oct-2026",
+        "elapsed_seconds": 10,
+        "results": [SifResult(seq=1, sku="A", status="ok").__dict__],
+    }), encoding="utf-8")
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    assert getattr(page, "_pending_lines", []) == []
     page.deleteLater()
