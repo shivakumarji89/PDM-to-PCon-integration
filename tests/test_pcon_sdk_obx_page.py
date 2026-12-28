@@ -463,16 +463,13 @@ def test_price_diagnostics_explain_the_selected_row(gen_page):
 def test_currency_must_be_chosen_when_the_repository_has_several(gen_page):
     widget = gen_page
     _pick(widget, "chair1")
-    _generate(widget)
     widget._currency.setCurrentIndex(-1)
     widget._currency.setCurrentText("")
-    widget._result_table.selectAll()
-    widget._price_generated_skus()
-    drain()
+    _generate(widget, "")
     assert "Choose a currency (EUR, GBP)" in widget._generation_status.text()
     PconArticleObxGeneratorPage._show_error.assert_called_once()
-    assert _results(widget, 5) == ["", "", ""]
-    assert widget._diagnostics_button.isEnabled()      # can be retried
+    assert _results(widget, 5) == []
+    assert not widget._diagnostics_button.isEnabled()
 
 
 def test_malformed_article_data_is_reported_and_the_page_recovers(gen_page):
@@ -490,8 +487,9 @@ def test_missing_data_tables_are_reported(monkeypatch, ocd_root, no_plugin):
     widget = PconArticleObxGeneratorPage(context=None, catalogue=OcdCatalogueService(ocd_root))
     _open_demo(widget)
     assert not widget._currency.count()
+    widget._currency.setCurrentText("EUR")
     _pick(widget, "chair1")
-    _generate(widget)
+    _generate(widget, "EUR")
     assert "ocd_property, ocd_propertyvalue" in widget._generation_status.text()
     dispose(widget)
 
@@ -543,13 +541,12 @@ def test_export_failure_is_reported(gen_page, tmp_path, monkeypatch):
     PconArticleObxGeneratorPage._show_error.assert_called_once()
 
 
-def test_export_requires_priced_skus(gen_page, tmp_path):
+def test_generation_prices_skus_before_export_is_enabled(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
-    _generate(widget)                                    # generated but not priced
-    widget._export_obx()
-    drain()
-    page_module.QMessageBox.information.assert_called_with(widget, "Export OBX", "Generate valid SKUs with a price first.")
+    _generate(widget, "EUR")
+    assert widget._outcome.exportable
+    assert widget._obx_actions_button.isEnabled()
     assert not (tmp_path / "page.obx").exists()
 
 
