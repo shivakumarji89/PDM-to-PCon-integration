@@ -15,6 +15,7 @@ from services.oap_studio.validator import ProjectValidator
 from services.oap_studio.studio_validation import validate_studio
 from services.oap_studio.oap_tables import generate_tables
 from ui.components.action_row import ActionRow
+from ui.components.dropdown import DropdownButton
 from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components.workflow_styles import standard_layout
 from ui.oap_studio.common import (Field, ask, caption, fill_table, guarded, make_button, make_table, selected_data,
@@ -112,8 +113,11 @@ class DesignTab(StudioTab):
         rl.addWidget(self.ia_actions, 1)
         self._set_context_menu(self.ia_actions, [("Remove action from interactor", self.remove_interactor_action)])
         arow = ActionRow(right)
-        self.add_action_button = make_button("Add action ▾", page, "secondary",
-                                             "Create a new action or use an existing one.", None, "iaAddAction")
+        self.add_action_button = DropdownButton(
+            "Add action", page,
+            tooltip="Create a new action or use an existing one.",
+            object_name="iaAddAction",
+        )
         menu = QMenu(self.add_action_button)
         for kind, label in da.ACTION_KIND_LABELS.items():
             menu.addAction(label + "…", lambda k=kind: self.new_action_for_interactor(k))
