@@ -187,6 +187,7 @@ class CetSifValidationPage(BasePage):
         self._active_filter = "all"
         self._validation_running = False
         self._validation_start_time = 0.0
+        self._validation_elapsed_seconds = 0.0
         self._completed_count = 0
         self._total_count = 0
         self._last_checkpoint_count = 0
