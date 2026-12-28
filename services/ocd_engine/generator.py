@@ -951,9 +951,10 @@ class OcdArticleGenerator:
         for key in order:
             select(key, groups[key])
 
-        # Greedy construction can leave a small avoidable imbalance because each choice is
-        # made before later groups are known. Refine the complete assignment by coordinate
-        # descent: replace one group's row only when doing so improves per-property balance.
+        # Optimize the complete baseline assignment, rather than relying on one-row
+        # improvements. Shared properties can be coupled by relations (e.g. Plug P2
+        # requires Country E), so a balanced solution may require coordinated changes
+        # across multiple varying combinations.
         def balance_score(counts):
             spreads = []
             squares = 0
@@ -963,53 +964,75 @@ class OcdArticleGenerator:
                 squares += sum(value * value for value in vals)
             return tuple(sorted(spreads, reverse=True)) + (squares,)
 
-        for _ in range(12):
-            changed = False
-            rng.shuffle(order)
-            for key in order:
-                if not selected[key]:
-                    continue
-                old_config, old_result = selected[key][0]
-                old_sig = signature(old_config)
-                base = {prop: usage[prop].copy() for prop in scored}
-                for prop, value in values(old_config):
+        def counts_for(assignment):
+            counts = {prop: Counter() for prop in scored}
+            for config, _ in assignment.values():
+                for prop, value in values(config):
                     if value is not None:
-                        base[prop][value] -= 1
-                best = (old_config, old_result, old_sig)
-                best_score = balance_score(base)
-                for config in groups[key]:
-                    sig = signature(config)
-                    if sig != old_sig and sig in chosen:
-                        continue
+                        counts[prop][value] += 1
+            return counts
+
+        # Seeded simulated annealing explores coordinated swaps while retaining exactly
+        # one valid candidate for every varying-space group. Keep the best state found.
+        assignment = {key: selected[key][0] for key in order if selected[key]}
+        current_counts = counts_for(assignment)
+        current_score = balance_score(current_counts)
+        best_assignment = dict(assignment)
+        best_score = current_score
+        keys = list(assignment)
+        if keys:
+            for restart in range(8):
+                if restart:
+                    assignment = {}
+                    for key in keys:
+                        options = groups[key]
+                        config = options[rng.randrange(len(options))]
+                        result = check(config)
+                        if result is not None:
+                            assignment[key] = (config, result)
+                    if len(assignment) != len(keys):
+                        assignment = dict(best_assignment)
+                current_counts = counts_for(assignment)
+                current_score = balance_score(current_counts)
+                temperature = max(1.0, len(keys) / 3)
+                for step in range(max(300, len(keys) * 80)):
+                    key = keys[rng.randrange(len(keys))]
+                    options = groups[key]
+                    config = options[rng.randrange(len(options))]
                     result = check(config)
-                    if result is None:
+                    if result is None or signature(config) == signature(assignment[key][0]):
+                        temperature *= 0.995
                         continue
-                    projected = {prop: base[prop].copy() for prop in scored}
-                    for prop, value in values(config):
-                        if value is not None:
-                            projected[prop][value] += 1
-                    score = balance_score(projected)
-                    if score < best_score:
-                        best = (config, result, sig)
-                        best_score = score
-                if best[2] != old_sig:
-                    chosen.remove(old_sig)
-                    chosen.add(best[2])
-                    for prop, value in values(old_config):
-                        if value is not None:
-                            usage[prop][value] -= 1
-                            if usage[prop][value] <= 0:
-                                del usage[prop][value]
-                    new_config, new_result, _ = best
-                    for prop, value in values(new_config):
-                        if value is not None:
-                            usage[prop][value] += 1
-                    selected[key][0] = (new_config, new_result)
-                    covered = {prop: {value for value, count in usage[prop].items() if count > 0}
-                               for prop in scored}
-                    changed = True
-            if not changed:
-                break
+                    proposed = dict(assignment)
+                    proposed[key] = (config, result)
+                    proposed_counts = counts_for(proposed)
+                    proposed_score = balance_score(proposed_counts)
+                    # Compare the numeric objective; lexicographic spread remains the
+                    # acceptance target, with controlled uphill moves to escape local minima.
+                    current_value = sum(proposed_score[i] * (10 ** (len(proposed_score) - i - 1))
+                                        for i in range(len(proposed_score)))
+                    previous_value = sum(current_score[i] * (10 ** (len(current_score) - i - 1))
+                                         for i in range(len(current_score)))
+                    delta = current_value - previous_value
+                    if proposed_score < current_score or rng.random() < min(1.0, __import__("math").exp(
+                            max(-50.0, delta / max(temperature, 0.001)))):
+                        assignment = proposed
+                        current_counts = proposed_counts
+                        current_score = proposed_score
+                    if current_score < best_score:
+                        best_assignment = dict(assignment)
+                        best_score = current_score
+                    temperature *= 0.995
+                if not best_score or best_score[0] == 0:
+                    break
+
+            selected = {key: [best_assignment[key]] for key in best_assignment}
+            usage = {prop: Counter() for prop in scored}
+            for config, _ in best_assignment.values():
+                for prop, value in values(config):
+                    if value is not None:
+                        usage[prop][value] += 1
+            covered = {prop: set(usage[prop]) for prop in scored}
 
         # Add rows only to cover values that the baseline could not represent.
         while any(universes[key] - covered[key] for key in scored):
