@@ -511,10 +511,11 @@ class CetSifValidationPage(BasePage):
         if self._active_control.is_paused() or self._pause_finalization_pending:
             self._finalize_sif_pause()
             return
+        # A worker's successful terminal signal closes its submitted round.
+        # Connection failures are retried inside _SifWorker; paused/failed runs
+        # exit through their dedicated handlers and never reach this branch.
+        self._dispatch_batch_remaining = self._dispatch_batch_remaining[16:]
         completed = {result.seq for result in self._results}
-        self._dispatch_batch_remaining = [
-            line for line in self._dispatch_batch_remaining if line.seq not in completed
-        ]
         self._dispatch_remaining = [
             line for line in self._dispatch_remaining if line.seq not in completed
         ]
