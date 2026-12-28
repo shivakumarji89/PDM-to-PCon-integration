@@ -20,6 +20,7 @@ from services.article_obx.article_permutation_service import ArticlePermutationS
 from services.sif_validation_service import SifLine, SifResult, SifValidationService
 from ui.pages.article_obx_generator_page import ArticleObxGeneratorPage
 from ui.pages.cet_sif_validation_page import CetSifValidationPage
+from ui.pages.obx_validation_page import ObxValidationPage
 from ui.widgets.repository_workspace import RepositoryWorkspace
 
 
@@ -1009,3 +1010,31 @@ def test_sif_checkpoint_rejects_invalid_result_field_types_before_prompt(
     question.assert_not_called()
     assert page._results == []
     page.deleteLater()
+
+@pytest.mark.parametrize("checkpoint_text", ["[]", "null", "{not-json", json.dumps({"version": 99})])
+def test_obx_checkpoint_resume_rejects_malformed_or_unsupported_payload_before_prompt(
+    tmp_path, monkeypatch, checkpoint_text
+):
+    source = tmp_path / "orders.obx"
+    source.write_text("<Order/>", encoding="utf-8")
+    context = SimpleNamespace(
+        workflow_session=lambda _name: {},
+        obx_validation_service=SimpleNamespace(),
+    )
+    page = ObxValidationPage(context)
+    page._paths = [str(source)]
+    page._lines = [SimpleNamespace(seq=1)]
+    checkpoint = page._checkpoint_path()
+    checkpoint.write_text(checkpoint_text, encoding="utf-8")
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.obx_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    assert page._pending_lines == []
+    page.deleteLater()
+
