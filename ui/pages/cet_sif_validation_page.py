@@ -219,6 +219,7 @@ class CetSifValidationPage(BasePage):
         self._source_path = ""
         self._active_filter = "all"
         self._duplicate_seq_set: set[int] = set()
+        self._validation_result_cache: dict[tuple[str, str, str], SifResult] = {}
         self._validation_running = False
         self._validation_start_time = 0.0
         self._validation_elapsed_seconds = 0.0
@@ -305,11 +306,11 @@ class CetSifValidationPage(BasePage):
     def _build_progress_panel(self) -> QWidget:
         p=QFrame(self); p.setObjectName("sifProgressPanel"); p.setFrameShape(QFrame.Shape.NoFrame)
         l=QVBoxLayout(p); l.setContentsMargins(0,0,0,0); l.setSpacing(0); self._metrics={}; self._metric_filters={}
-        defs=[("completed","Completed"),("matched","Matched"),("mismatch","Price mismatch"),("unresolved","Unresolved"),("skipped","Skipped"),("duplicate","Duplicate"),("elapsed","Elapsed"),("eta","ETA")]
-        filters={"completed":"all","matched":"matched","mismatch":"price_mismatch","unresolved":"unresolved","skipped":"skipped","duplicate":"duplicate"}
-        colors={"completed":("#EFF6FF","#BFDBFE","#1D4ED8"),"matched":("#ECFDF5","#A7F3D0","#047857"),"mismatch":("#FEF2F2","#FECACA","#B91C1C"),"unresolved":("#FFF7ED","#FED7AA","#C2410C"),"skipped":("#F8FAFC","#CBD5E1","#475569"),"duplicate":("#F5F3FF","#DDD6FE","#6D28D9")}
+        defs=[("completed","Completed"),("matched","Matched"),("mismatch","Price mismatch"),("unresolved","Unresolved"),("skipped","Skipped"),("duplicate","Duplicate"),("unique","Unique"),("elapsed","Elapsed"),("eta","ETA")]
+        filters={"completed":"all","matched":"matched","mismatch":"price_mismatch","unresolved":"unresolved","skipped":"skipped","duplicate":"duplicate","unique":"unique"}
+        colors={"completed":("#EFF6FF","#BFDBFE","#1D4ED8"),"matched":("#ECFDF5","#A7F3D0","#047857"),"mismatch":("#FEF2F2","#FECACA","#B91C1C"),"unresolved":("#FFF7ED","#FED7AA","#C2410C"),"skipped":("#F8FAFC","#CBD5E1","#475569"),"duplicate":("#F5F3FF","#DDD6FE","#6D28D6"),"unique":("#EFF6FF","#BFDBFE","#1D4ED8")}
         g=QGridLayout(); g.setContentsMargins(0,0,0,0); g.setHorizontalSpacing(theme.SPACE_2); g.setVerticalSpacing(0)
-        for x in range(6): g.setColumnStretch(x,1)
+        for x in range(7): g.setColumnStretch(x,1)
         col=0
         for key,title in defs:
             w=QPushButton(f"{title}: -",p); w.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); w.setMinimumWidth(0)
@@ -386,13 +387,16 @@ class CetSifValidationPage(BasePage):
     def _start_sif_validation(self, lines, fresh):
         if getattr(self, "_active_control", None) is not None:
             return
+        source_lines = list(lines)
+        unique_lines, dispatch_groups = self._dispatch_plan(source_lines)
+        self._dispatch_groups = dispatch_groups
         host = _SifRunHost(self)
         self._run_host = host
         self._active_control = host.control
         self._active_reporter = host.reporter
         self._validation_running = True
-        self._pending_lines = list(lines)
-        self._dispatch_remaining = list(lines)
+        self._pending_lines = source_lines
+        self._dispatch_remaining = list(unique_lines)
         self._dispatch_batch_remaining = []
         self._dispatch_workers = 0
         self._dispatch_sites = {}
@@ -409,7 +413,7 @@ class CetSifValidationPage(BasePage):
         host.reporter.elapsed_changed.connect(lambda value: self._set_metric("elapsed", self._format_duration(value)))
         host.reporter.remaining_changed.connect(lambda value: self._set_metric("eta", self._format_duration(value) if value else "-"))
         host.reporter.step_changed.connect(self._on_sif_progress_step)
-        host.reporter.begin(max(1, len(lines)), title="Validate SIF", subject=f"{len(lines)} pending line(s)")
+        host.reporter.begin(max(1, len(unique_lines)), title="Validate SIF", subject=f"{len(unique_lines)} unique of {len(source_lines)} pending line(s)")
         self._set_run_button_state("Pause Validation")
         self._progress_state.setText("VALIDATING")
         self._update_sif_bottom_status()
@@ -429,6 +433,19 @@ class CetSifValidationPage(BasePage):
             service = CancellableSifValidationService(self._context)
         self._validation_run = type("SifRunState", (), {"active": True})()
         self._worker_service = service
+
+        # Reuse completed calculations for the same currency, configured SKU
+        # and validation date. Source prices are compared again per occurrence.
+        date = self._validation_date.date().toString("dd-MMM-yyyy")
+        remaining = []
+        for line in unique_lines:
+            cached = self._validation_result_cache.get(self._validation_cache_key(line, date))
+            if cached is None:
+                remaining.append(line)
+                continue
+            host.reporter.advance(f"Reused cached validation for {line.base}")
+            self._on_unique_line_done(self._copy_result_for_seq(cached, line.seq))
+        self._dispatch_remaining = remaining
         self._dispatch_sif_round()
 
     @staticmethod
@@ -475,7 +492,7 @@ class CetSifValidationPage(BasePage):
             if control.is_cancelled():
                 break
             signals = _SifSignals(self._run_host)
-            signals.line_done.connect(self._on_line_done)
+            signals.line_done.connect(self._on_unique_line_done)
             signals.finished.connect(self._on_sif_worker_finished)
             signals.paused.connect(self._on_sif_worker_paused)
             signals.cancelled.connect(self._on_sif_worker_cancelled)
@@ -541,9 +558,13 @@ class CetSifValidationPage(BasePage):
         # Connection failures are retried inside _SifWorker; paused/failed runs
         # exit through their dedicated handlers and never reach this branch.
         self._dispatch_batch_remaining = self._dispatch_batch_remaining[16:]
-        completed = {result.seq for result in self._results}
+        completed = {self._seq_key(result.seq) for result in self._results}
         self._dispatch_remaining = [
-            line for line in self._dispatch_remaining if line.seq not in completed
+            line for line in self._dispatch_remaining
+            if not all(
+                self._seq_key(source.seq) in completed
+                for source in self._dispatch_groups.get(line.seq, [line])
+            )
         ]
         self._dispatch_sif_round()
 
@@ -813,6 +834,7 @@ class CetSifValidationPage(BasePage):
         self._duplicate_seq_set = self._duplicate_source_seqs(lines)
         self._reset_results()
         self._set_metric("duplicate", str(len(self._duplicate_seq_set)))
+        self._set_metric("unique", str(len(self._unique_source_seqs(lines))))
         self._save_session()
         self._offer_checkpoint_resume()
         self._sync_validation_buttons()
@@ -849,6 +871,82 @@ class CetSifValidationPage(BasePage):
         self._set_metric("duplicate", str(len(self._duplicate_seq_set)))
         self._export_btn.setEnabled(False)
         self._refresh_export_actions()
+
+    @staticmethod
+    def _configured_sku_key(line):
+        sku = SifValidationService._sku(line)
+        return (
+            str(getattr(line, "currency", "") or "").strip().upper(),
+            " ".join(sku.strip().upper().split()),
+        )
+
+    @classmethod
+    def _dispatch_plan(cls, lines):
+        """Return first-occurrence representatives and their original SIF rows."""
+        groups = {}
+        unique = []
+        for line in lines:
+            key = cls._configured_sku_key(line)
+            if not key[1]:
+                key = (key[0], f"__EMPTY_SEQ_{cls._seq_key(line.seq)}")
+            if key not in groups:
+                groups[key] = []
+                unique.append(line)
+            groups[key].append(line)
+        dispatch_groups = {}
+        for representative in unique:
+            key = cls._configured_sku_key(representative)
+            if not key[1]:
+                key = (key[0], f"__EMPTY_SEQ_{cls._seq_key(representative.seq)}")
+            dispatch_groups[representative.seq] = groups[key]
+        return unique, dispatch_groups
+
+    @staticmethod
+    def _validation_cache_key(line, validation_date):
+        currency, sku = CetSifValidationPage._configured_sku_key(line)
+        return currency, sku, str(validation_date or "")
+
+    @staticmethod
+    def _copy_result_for_seq(result, seq):
+        return SifResult(
+            seq=seq, sku=result.sku, currency=result.currency, plc=result.plc,
+            qty=result.qty, source_date=result.source_date, sif_price=result.sif_price,
+            pdm_price=result.pdm_price, status=result.status, message=result.message,
+        )
+
+    @staticmethod
+    def _result_for_source_line(result, line):
+        status, message = result.status, result.message
+        if result.pdm_price is not None:
+            if abs(line.sif_price - result.pdm_price) <= 0.005:
+                status, message = "ok", ""
+            else:
+                status = "price_mismatch"
+                message = (
+                    f"price mismatch: SIF [{line.sif_price:.2f}] does NOT match "
+                    f"PDM [{result.pdm_price:.2f}]"
+                )
+        return SifResult(
+            seq=line.seq, sku=SifValidationService._sku(line),
+            currency=line.currency, plc=result.plc, qty=line.qty,
+            source_date=line.source_date, sif_price=line.sif_price,
+            pdm_price=result.pdm_price, status=status, message=message,
+        )
+
+    def _on_unique_line_done(self, result) -> None:
+        """Cache one PDM calculation, then expand it to every source occurrence."""
+        representative = next(
+            (line for line in self._dispatch_groups.get(result.seq, [])
+             if self._seq_key(line.seq) == self._seq_key(result.seq)),
+            None,
+        )
+        if representative is not None:
+            key = self._validation_cache_key(
+                representative, self._validation_date.date().toString("dd-MMM-yyyy")
+            )
+            self._validation_result_cache[key] = result
+        for line in self._dispatch_groups.get(result.seq, []):
+            self._on_line_done(self._result_for_source_line(result, line))
 
     def _on_line_done(self, r) -> None:
         """A single line finished validating - append it live and bump counters."""
@@ -891,6 +989,7 @@ class CetSifValidationPage(BasePage):
         duplicate = sum(1 for result in results if self._seq_key(result.seq) in self._duplicate_seq_set)
         self._set_metric("skipped", str(skipped))
         self._set_metric("duplicate", str(duplicate))
+        self._set_metric("unique", str(len(self._unique_source_seqs(self._lines))))
         self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
         self._set_metric("eta", "0:00")
         self._export_action.setEnabled(bool(results))
@@ -1392,10 +1491,20 @@ class CetSifValidationPage(BasePage):
         self._active_filter = "all"
         for name, card in self._metric_filters.items():
             card.setChecked(name == "all")
-        for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"-")
+        for key in ("completed","matched","mismatch","unresolved","skipped","duplicate","unique"): self._set_metric(key,"-")
         self._export_action.setEnabled(False); self._export_btn.setEnabled(False)
         self._refresh_export_actions()
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
+
+    @staticmethod
+    def _unique_source_seqs(lines: list) -> set[int]:
+        """Return source rows whose configured SKU occurs exactly once."""
+        duplicate = CetSifValidationPage._duplicate_source_seqs(lines)
+        return {
+            int(getattr(line, "seq", 0) or 0)
+            for line in lines
+            if int(getattr(line, "seq", 0) or 0) not in duplicate
+        }
 
     @staticmethod
     def _duplicate_source_seqs(lines: list) -> set[int]:
@@ -1427,6 +1536,8 @@ class CetSifValidationPage(BasePage):
             return result.status == "skipped"
         if key == "duplicate":
             return self._seq_key(result.seq) in self._duplicate_seq_set
+        if key == "unique":
+            return self._seq_key(result.seq) not in self._duplicate_seq_set
         return True
 
     def _render_table(self) -> None:
