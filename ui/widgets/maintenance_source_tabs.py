@@ -188,7 +188,11 @@ class MaintenanceSourceTabs(QWidget):
         self._bar.setMinimumWidth(self._bar.sizeHint().width())
         self._bar.currentChanged.connect(self._on_current_changed)
         layout.addWidget(self._bar)
+        # Source tabs remain available, but the explanatory source banner is
+        # intentionally omitted from workflow headers to keep the workspace
+        # compact and consistent across all Maintenance workflows.
         self._indicator = QLabel("", self)
+        self._indicator.hide()
         layout.addWidget(self._indicator, 1)
         self.setVisible(False)
 
