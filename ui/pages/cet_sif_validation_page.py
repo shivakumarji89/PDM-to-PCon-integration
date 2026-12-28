@@ -40,6 +40,120 @@ from ui.components.workflow_styles import standard_layout
 from ui.workers.background_task import ReportedTask
 
 
+
+import shiboken6
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from core.validation_control import ValidationControl, ValidationPaused
+from core.cancellation import OperationCancelled, cancellation_scope
+from core.errors import PDMConnectionError
+from ui.workers.background_task import task_host
+from core.progress import ProgressReporter
+from services.cancellable_sif_validation_service import CancellableSifValidationService
+
+
+class _SifSignals(QObject):
+    line_done = Signal(object)
+    finished = Signal(object)
+    paused = Signal(object)
+    cancelled = Signal(str)
+    failed = Signal(str)
+
+
+class _SifRunHost(QObject):
+    def __init__(self, owner):
+        super().__init__(task_host())
+        self.reporter = ProgressReporter(self)
+        self.control = ValidationControl(self.reporter.cancellation_token)
+        self.workers = 0
+        self.released = False
+        owner.destroyed.connect(self._owner_destroyed)
+
+    def _owner_destroyed(self, *_):
+        self.control.cancel()
+        self.release()
+
+    def worker_finished(self, *_):
+        self.workers = max(0, self.workers - 1)
+        if self.released and self.workers == 0:
+            self.deleteLater()
+
+    def release(self):
+        self.released = True
+        self.reporter.stop_timer()
+        if self.workers == 0:
+            self.deleteLater()
+
+
+class _SifWorker(QRunnable):
+    def __init__(self, service, currency, lines, date, reporter, control, signals):
+        super().__init__()
+        self.service, self.currency, self.lines = service, currency, list(lines)
+        self.date, self.reporter, self.control, self.signals = date, reporter, control, signals
+
+    def _emit(self, name, payload):
+        if shiboken6.isValid(self.signals):
+            getattr(self.signals, name).emit(payload)
+
+    def run(self):
+        completed = {}
+        pending = list(self.lines)
+        sites = {}
+        attempts = 0
+        def on_result(result):
+            self.control.checkpoint()
+            if result.seq in completed:
+                return
+            completed[result.seq] = result
+            self.reporter.advance(f"Validated line {result.seq}")
+            self._emit("line_done", result)
+        while pending:
+            try:
+                self.control.checkpoint()
+                with cancellation_scope(self.control.cancellation_token):
+                    found_sites, results = self.service.validate(
+                        self.currency, pending, validation_date=self.date,
+                        stage=self.reporter.note, on_result=on_result,
+                        operation_control=self.control,
+                    )
+                sites.update(found_sites or {})
+                for result in results:
+                    on_result(result)
+                pending = [line for line in pending if line.seq not in completed]
+                skipped = list(getattr(self.service, "last_skipped_items", []) or [])
+                if skipped:
+                    skipped_set = set(skipped)
+                    pending = [line for line in pending if line.base in skipped_set]
+                    self._emit("paused", (sites, pending, "Some option lookups were skipped; resume after checking PDM."))
+                    return
+                if not pending:
+                    break
+            except ValidationPaused as exc:
+                pending = [line for line in pending if line.seq not in completed]
+                self._emit("paused", (sites, pending, str(exc)))
+                return
+            except OperationCancelled as exc:
+                self._emit("cancelled", str(exc) or "Validation cancelled.")
+                return
+            except Exception as exc:
+                if self.control.is_cancelled():
+                    self._emit("cancelled", "Validation cancelled.")
+                    return
+                if self.control.is_paused():
+                    pending = [line for line in pending if line.seq not in completed]
+                    self._emit("paused", (sites, pending, "Validation paused."))
+                    return
+                # Connection recovery: retry only lines without a streamed result.
+                text = str(exc).lower()
+                connection_error = isinstance(exc, PDMConnectionError) or any(
+                    marker in text for marker in ("08001", "08s01", "connection", "timed out", "tcp provider", "network")
+                )
+                if not connection_error or attempts >= 3:
+                    self._emit("failed", str(exc))
+                    return
+                attempts += 1
+                self.reporter.note(f"PDM connection lost. Retrying pending lines ({attempts}/3)...")
+        self._emit("finished", (sites, sorted(completed.values(), key=lambda r: int(r.seq))))
+
 class CetSifValidationPage(BasePage):
     """Validate a CET SIF order file's prices against PDM."""
 
@@ -151,9 +265,134 @@ class CetSifValidationPage(BasePage):
         self._render_table()
 
     def _on_cancel(self):
-        run=getattr(self,"_validation_run",None)
-        if run is not None and run.active:
-            self._progress_state.setText("CANCELLING"); self._cancel_btn.setEnabled(False); run.reporter.request_cancel()
+        control = getattr(self, "_active_control", None)
+        if control is not None:
+            control.cancel()
+            self._progress_state.setText("CANCELLING")
+            self._cancel_btn.setEnabled(False)
+
+    def _on_pause_resume(self):
+        control = getattr(self, "_active_control", None)
+        if control is not None:
+            if control.is_paused():
+                return
+            if self._launch_btn.text() == "Resume Validation":
+                control.resume()
+                self._active_reporter.start_timer()
+                self._set_run_button_state("Pause Validation")
+                self._progress_state.setText("VALIDATING")
+            else:
+                control.pause()
+                self._active_reporter.pause("Pause requested; waiting for the current PDM operation to finish.")
+                self._set_run_button_state("Resume Validation")
+                self._progress_state.setText("PAUSING")
+            return
+        if getattr(self, "_pending_lines", None):
+            self._start_sif_validation(self._pending_lines, fresh=False)
+
+    def _set_run_button_state(self, text):
+        self._launch_btn.setText(text)
+        state = "pause" if text == "Pause Validation" else "resume" if text == "Resume Validation" else "start"
+        self._launch_btn.setProperty("actionState", state)
+        icon = QStyle.StandardPixmap.SP_MediaPause if state == "pause" else QStyle.StandardPixmap.SP_MediaPlay
+        self._launch_btn.setIcon(self.style().standardIcon(icon))
+        self._launch_btn.style().unpolish(self._launch_btn)
+        self._launch_btn.style().polish(self._launch_btn)
+
+    def _on_launch(self):
+        if getattr(self, "_active_control", None) is not None:
+            self._on_pause_resume()
+            return
+        if not self._lines:
+            return
+        self._pending_lines = list(self._lines)
+        self._results = []
+        self._begin_live()
+        self._start_sif_validation(self._pending_lines, fresh=True)
+
+    def _start_sif_validation(self, lines, fresh):
+        if getattr(self, "_active_control", None) is not None:
+            return
+        host = _SifRunHost(self)
+        self._run_host = host
+        self._active_control = host.control
+        self._active_reporter = host.reporter
+        self._validation_running = True
+        self._pending_lines = list(lines)
+        self._validation_start_time = time.perf_counter()
+        self._total_count = len(self._lines)
+        self._completed_count = len(self._results)
+        self._timer.start()
+        host.reporter.progress_changed.connect(lambda value: self._progress_bar.setValue(value))
+        host.reporter.elapsed_changed.connect(lambda value: self._set_metric("elapsed", self._format_duration(value)))
+        host.reporter.remaining_changed.connect(lambda value: self._set_metric("eta", self._format_duration(value) if value else "-"))
+        host.reporter.begin(max(1, len(lines)), title="Validate SIF", subject=f"{len(lines)} pending line(s)")
+        self._set_run_button_state("Pause Validation")
+        self._progress_state.setText("VALIDATING")
+        self._sync_validation_buttons()
+        self._monitor = getattr(self, "_monitor", None)
+        if self._monitor is None:
+            from ui.dialogs.progress_dialog import ProgressDialog
+            self._monitor = ProgressDialog(self)
+        self._monitor.bind(host.reporter)
+        self._monitor.set_cancellable(True)
+        self._monitor.cancel_requested.connect(host.control.cancel)
+        self._monitor.show()
+        service = CancellableSifValidationService(self._context)
+        signals = _SifSignals(host)
+        signals.line_done.connect(self._on_line_done)
+        signals.finished.connect(self._on_sif_worker_finished)
+        signals.paused.connect(self._on_sif_worker_paused)
+        signals.cancelled.connect(self._on_sif_worker_cancelled)
+        signals.failed.connect(self._on_sif_worker_failed)
+        for signal in (signals.finished, signals.paused, signals.cancelled, signals.failed):
+            signal.connect(host.worker_finished)
+        host.workers += 1
+        date = self._validation_date.date().toString("dd-MMM-yyyy")
+        QThreadPool.globalInstance().start(_SifWorker(service, self._currency, list(lines), date, host.reporter, host.control, signals))
+
+    def _release_sif_run(self):
+        host = getattr(self, "_run_host", None)
+        self._active_control = None
+        self._active_reporter = None
+        self._validation_running = False
+        self._timer.stop()
+        if host is not None:
+            host.release()
+        self._sync_validation_buttons()
+
+    def _on_sif_worker_finished(self, payload):
+        sites, results = payload
+        self._pending_lines = []
+        self._release_sif_run()
+        self._set_run_button_state("Start Validation")
+        self._on_results((sites, sorted(self._results, key=lambda r: self._seq_key(r.seq))))
+        if self._active_reporter is not None:
+            self._active_reporter.finish(True, "Completed")
+
+    def _on_sif_worker_paused(self, payload):
+        sites, remaining, reason = payload
+        completed = {r.seq for r in self._results}
+        self._pending_lines = [line for line in self._lines if line.seq not in completed]
+        self._release_sif_run()
+        self._set_run_button_state("Resume Validation")
+        self._progress_state.setText("PAUSED")
+        self._file_label.setText(reason)
+        self._cancel_btn.setEnabled(False)
+        self._launch_btn.setEnabled(bool(self._pending_lines))
+
+    def _on_sif_worker_cancelled(self, message):
+        self._release_sif_run()
+        self._set_run_button_state("Start Validation")
+        self._progress_state.setText("CANCELLED")
+        self._file_label.setText(f"{message} {len(self._results)} completed line(s) retained.")
+        self._export_btn.setEnabled(bool(self._results))
+
+    def _on_sif_worker_failed(self, message):
+        self._release_sif_run()
+        self._set_run_button_state("Start Validation")
+        self._progress_state.setText("FAILED")
+        QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\\n{message}")
 
     def _update_live_progress(self):
         elapsed=max(0.0,time.perf_counter()-self._validation_start_time); rate=self._completed_count/elapsed if elapsed else 0.0
@@ -206,7 +445,7 @@ class CetSifValidationPage(BasePage):
         self._load_paths(paths)
 
     def _load_paths(self, paths: list[str]) -> None:
-        if getattr(self, "_validation_run", None) is not None and self._validation_run.active:
+        if getattr(self, "_active_control", None) is not None:
             return
         svc = self._context.sif_validation_service
         currency, lines = "", []
@@ -241,7 +480,7 @@ class CetSifValidationPage(BasePage):
         self._sync_validation_buttons()
 
     def _on_launch(self) -> None:
-        if getattr(self, "_validation_run", None) is not None and self._validation_run.active:
+        if getattr(self, "_active_control", None) is not None:
             return
         if not self._lines:
             return
@@ -329,9 +568,11 @@ class CetSifValidationPage(BasePage):
                 f"All {len(results)} line(s) match PDM ({site_text}).")
 
     def _sync_validation_buttons(self) -> None:
-        running=self._validation_running
-        self._load_btn.setEnabled(not running); self._launch_btn.setEnabled(bool(self._lines) and not running)
-        self._cancel_btn.setEnabled(running); self._export_action.setEnabled(bool(self._results) and not running)
+        running = self._validation_running
+        self._load_btn.setEnabled(not running)
+        self._launch_btn.setEnabled(bool(self._lines) and (not running or self._launch_btn.text() == "Resume Validation"))
+        self._cancel_btn.setEnabled(running)
+        self._export_action.setEnabled(bool(self._results) and not running)
         self._export_btn.setEnabled(bool(self._results) and not running)
 
     def _on_export(self) -> None:
@@ -511,7 +752,7 @@ class CetSifValidationPage(BasePage):
         self._load_paths(paths)
 
     def _load_paths(self, paths: list[str]) -> None:
-        if getattr(self, "_validation_run", None) is not None and self._validation_run.active:
+        if getattr(self, "_active_control", None) is not None:
             return
         svc = self._context.sif_validation_service
         currency, lines = "", []
@@ -546,7 +787,7 @@ class CetSifValidationPage(BasePage):
         self._sync_validation_buttons()
 
     def _on_launch(self) -> None:
-        if getattr(self, "_validation_run", None) is not None and self._validation_run.active:
+        if getattr(self, "_active_control", None) is not None:
             return
         if not self._lines:
             return
