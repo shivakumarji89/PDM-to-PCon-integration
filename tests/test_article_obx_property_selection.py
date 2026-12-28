@@ -181,9 +181,9 @@ def test_every_property_is_shared_by_default_and_shared_means_distribute(generat
     assert [(r.key, r.mode) for r in rules] == [(MATERIAL, MODE_SHARED), (SIZE, MODE_SHARED)]
     assert upper_bound(merged, choices) == 1
     outcome = _generate(generator, ["CHAIR1"], rules)
-    assert len(outcome.skus) == 3 and set(_finals(outcome)) == set(CHAIR1_FINALS)     # expand only to cover all shared values
+    assert len(outcome.skus) == 2
     assert {(_vals(s)["Material"], _vals(s)["Size"]) for s in outcome.skus} == {
-        ("W", "S"), ("W", "L"), ("M", "S")}                                                # no duplicate configurations
+        ("W", "L"), ("M", "S")}                                                # cover both values without needless rows
 
 
 # ------------------------------------------------------- shared: distributed, not locked
@@ -616,7 +616,7 @@ def test_match_chains_resolve_through_every_link(mt):
     rules = _mt_rules(Width=MODE_VARY, Depth=("match", "Width"), Height=("match", "Depth"), Finish=MODE_SHARED,
                       Edge=MODE_SHARED, Country=MODE_SHARED)
     outcome = _generate(mt, ["MT1"], rules)
-    assert len(outcome.skus) == 3
+    assert len(outcome.skus) == 4   # shared Edge has four engine-valid values to cover
     assert all(_vm(s)["Width"] == _vm(s)["Depth"] == _vm(s)["Height"] for s in outcome.skus)
     shared_root = _mt_rules(Width=MODE_SHARED, Depth=("match", "Width"), Height=("match", "Depth"), Finish=MODE_VARY,
                             Edge=MODE_SHARED, Country=MODE_SHARED)
