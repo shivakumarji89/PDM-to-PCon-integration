@@ -951,6 +951,66 @@ class OcdArticleGenerator:
         for key in order:
             select(key, groups[key])
 
+        # Greedy construction can leave a small avoidable imbalance because each choice is
+        # made before later groups are known. Refine the complete assignment by coordinate
+        # descent: replace one group's row only when doing so improves per-property balance.
+        def balance_score(counts):
+            spreads = []
+            squares = 0
+            for prop in sorted(scored):
+                vals = [counts[prop][value] for value in universes[prop]]
+                spreads.append(max(vals, default=0) - min(vals, default=0))
+                squares += sum(value * value for value in vals)
+            return tuple(sorted(spreads, reverse=True)) + (squares,)
+
+        for _ in range(12):
+            changed = False
+            rng.shuffle(order)
+            for key in order:
+                if not selected[key]:
+                    continue
+                old_config, old_result = selected[key][0]
+                old_sig = signature(old_config)
+                base = {prop: usage[prop].copy() for prop in scored}
+                for prop, value in values(old_config):
+                    if value is not None:
+                        base[prop][value] -= 1
+                best = (old_config, old_result, old_sig)
+                best_score = balance_score(base)
+                for config in groups[key]:
+                    sig = signature(config)
+                    if sig != old_sig and sig in chosen:
+                        continue
+                    result = check(config)
+                    if result is None:
+                        continue
+                    projected = {prop: base[prop].copy() for prop in scored}
+                    for prop, value in values(config):
+                        if value is not None:
+                            projected[prop][value] += 1
+                    score = balance_score(projected)
+                    if score < best_score:
+                        best = (config, result, sig)
+                        best_score = score
+                if best[2] != old_sig:
+                    chosen.remove(old_sig)
+                    chosen.add(best[2])
+                    for prop, value in values(old_config):
+                        if value is not None:
+                            usage[prop][value] -= 1
+                            if usage[prop][value] <= 0:
+                                del usage[prop][value]
+                    new_config, new_result, _ = best
+                    for prop, value in values(new_config):
+                        if value is not None:
+                            usage[prop][value] += 1
+                    selected[key][0] = (new_config, new_result)
+                    covered = {prop: {value for value, count in usage[prop].items() if count > 0}
+                               for prop in scored}
+                    changed = True
+            if not changed:
+                break
+
         # Add rows only to cover values that the baseline could not represent.
         while any(universes[key] - covered[key] for key in scored):
             best_key = None
