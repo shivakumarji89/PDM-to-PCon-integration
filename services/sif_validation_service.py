@@ -1430,9 +1430,13 @@ class SifValidationService(BaseService):
                 out[str(r.Item)] = f"{cat} ({code})" if code else cat
         return out
 
-    def export_csv(self, path, currency: str, results: list[SifResult], source_label: str = "SIF") -> None:
-        """Write the validation report as CSV, matching PDM's exact columns
-        (``SKU, Category (PLC), PDM List Price, SIF List Price, SIF Qty, Result``)."""
+    def export_csv(
+        self, path, currency: str, results: list[SifResult],
+        source_label: str = "SIF", include_currency: bool = False,
+        elapsed_seconds: float | None = None,
+    ) -> None:
+        """Write a SIF/OBX validation CSV; optionally include per-row currency
+        and a final elapsed-time summary for consolidated reports."""
         import csv
 
         with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -1452,12 +1456,31 @@ class SifValidationService(BaseService):
                         f"{r.sif_price:.2f}", r.qty, r.result,
                     ])
             else:
-                # Preserve the existing SIF report format.
-                writer.writerow([
-                    "SKU", "Category (PLC)", f"PDM List Price ({currency})",
-                    f"{source_label} List Price ({currency})", f"{source_label} Qty", "Result"])
-                for r in results:
+                if include_currency:
                     writer.writerow([
-                        r.sku, r.plc,
-                        "" if r.pdm_price is None else f"{r.pdm_price:.2f}",
-                        f"{r.sif_price:.2f}", r.qty, r.result])
+                        "SKU", "Currency", "Category (PLC)", "PDM List Price",
+                        f"{source_label} List Price", f"{source_label} Qty", "Result",
+                    ])
+                    for r in results:
+                        writer.writerow([
+                            r.sku, r.currency or currency, r.plc,
+                            "" if r.pdm_price is None else f"{r.pdm_price:.2f}",
+                            f"{r.sif_price:.2f}", r.qty, r.result,
+                        ])
+                else:
+                    # Preserve the existing single-currency SIF report format.
+                    writer.writerow([
+                        "SKU", "Category (PLC)", f"PDM List Price ({currency})",
+                        f"{source_label} List Price ({currency})", f"{source_label} Qty", "Result"])
+                    for r in results:
+                        writer.writerow([
+                            r.sku, r.plc,
+                            "" if r.pdm_price is None else f"{r.pdm_price:.2f}",
+                            f"{r.sif_price:.2f}", r.qty, r.result])
+            if elapsed_seconds is not None:
+                seconds = max(0, int(elapsed_seconds))
+                hours, remainder = divmod(seconds, 3600)
+                minutes, secs = divmod(remainder, 60)
+                elapsed = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+                writer.writerow([])
+                writer.writerow(["Validation Elapsed Time", elapsed])
