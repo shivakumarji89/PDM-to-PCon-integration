@@ -16,7 +16,7 @@ from models.article import Article
 from models.product import Product
 from models.snapshot import Snapshot
 from services.article_obx.article_permutation_service import ArticlePermutationService
-from services.sif_validation_service import SifLine, SifValidationService
+from services.sif_validation_service import SifLine, SifResult, SifValidationService
 from ui.pages.article_obx_generator_page import ArticleObxGeneratorPage
 from ui.pages.cet_sif_validation_page import CetSifValidationPage
 from ui.widgets.repository_workspace import RepositoryWorkspace
@@ -164,3 +164,43 @@ def test_sif_cancel_between_lines_stops_results():
             "25-Oct-2026", [0], 2, None, None, result,
         )
     assert seen == [1]
+
+def test_sif_metric_cards_filter_results_and_duplicate_source_lines(monkeypatch):
+    monkeypatch.setattr("ui.pages.cet_sif_validation_page.QMessageBox.information", Mock())
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._currency = "USD"
+    page._lines = [
+        SifLine(seq=1, base="A", currency="USD"),
+        SifLine(seq=2, base="B", currency="USD"),
+        SifLine(seq=3, base="C", currency="USD"),
+        SifLine(seq=4, base="A", currency="USD"),
+    ]
+    page._duplicate_seq_set = page._duplicate_source_seqs(page._lines)
+    page._results = [
+        SifResult(seq=1, sku="A", currency="USD", status="ok"),
+        SifResult(seq=2, sku="B", currency="USD", status="price_mismatch"),
+        SifResult(seq=3, sku="C", currency="USD", status="unresolved"),
+        SifResult(seq=4, sku="A", currency="USD", status="skipped"),
+    ]
+    page._render_table()
+    assert page._table.rowCount() == 4
+
+    expected = {
+        "matched": (1, "1"),
+        "mismatch": (1, "2"),
+        "unresolved": (1, "3"),
+        "skipped": (1, "4"),
+        "duplicate": (2, None),
+    }
+    for key, (count, first_seq) in expected.items():
+        page._metric_filters[key].click()
+        assert page._table.rowCount() == count
+        if first_seq is not None:
+            assert page._table.item(0, 0).text() == first_seq
+    page._metric_filters["duplicate"].click()
+    assert page._active_filter == "all"
+    assert page._table.rowCount() == 4
+    page.deleteLater()
+
