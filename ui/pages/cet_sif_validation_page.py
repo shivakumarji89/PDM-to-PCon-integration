@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ui.components.date_picker import SharedDateEdit as QDateEdit
+from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
 from ui.components.dropdown import SplitDropdownButton
