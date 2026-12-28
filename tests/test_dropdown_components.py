@@ -247,3 +247,17 @@ def test_obx_actions_uses_selector_based_shared_dropdown():
     assert "self._obx_actions_button = SplitDropdownButton(" in source
     assert "self._obx_actions_button.setMenu(obx_menu)" in source
     assert "self._obx_actions_button.clicked.connect(" in source
+
+
+def test_split_dropdown_preserves_icon_and_text_with_shared_selector_style(app):
+    from PySide6.QtWidgets import QStyle
+    from ui.components.dropdown import SplitDropdownButton
+
+    icon = app.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton)
+    button = SplitDropdownButton("Export...", icon=icon)
+    button.ensurePolished()
+
+    assert button.currentText() == "Export..."
+    assert not button.itemIcon(0).isNull()
+    assert button.property("sharedDropdown") is True
+    assert button.height() == DROPDOWN_HEIGHT
