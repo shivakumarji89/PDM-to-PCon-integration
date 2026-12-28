@@ -435,7 +435,9 @@ class WorkflowStepNav(QWidget):
         super().__init__(parent)
         self._col = QVBoxLayout(self)
         self._col.setContentsMargins(theme.SPACE_2, 0, theme.SPACE_2, 0)
-        self._col.setSpacing(0)
+        # Keep a consistent compact gap between steps; unused sidebar height
+        # belongs below the list, not between workflow items.
+        self._col.setSpacing(theme.SPACE_2)
         self._rows: dict = {}
         self._subnavs: dict = {}
         self._selected: dict = {}  # remembered sub-selection per step
@@ -469,6 +471,8 @@ class WorkflowStepNav(QWidget):
                 group.hide()
                 self._subnavs[item.step] = group
                 self._col.addWidget(group)
+        # Anchor all unused vertical space after the final workflow item.
+        self._col.addStretch(1)
 
     def _on_subsection(self, step, index: int) -> None:
         self._selected[step] = index
