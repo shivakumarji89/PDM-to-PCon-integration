@@ -49,6 +49,7 @@ from core.errors import PDMConnectionError
 from ui.workers.background_task import task_host
 from core.progress import ProgressReporter
 from services.cancellable_sif_validation_service import CancellableSifValidationService
+from services.sif_validation_service import SifValidationService
 
 
 class _SifSignals(QObject):
@@ -347,12 +348,13 @@ class CetSifValidationPage(BasePage):
         self._monitor.cancel_requested.connect(host.control.cancel)
         self._monitor.show()
         service = getattr(self._context, "sif_validation_service", None)
-        if service is None or not callable(getattr(service, "validate", None)):
+        if isinstance(service, SifValidationService):
+            # Production runs use the cancellable repository while retaining the
+            # exact SIF parsing and pricing implementation.
             service = CancellableSifValidationService(self._context)
-        elif not isinstance(service, CancellableSifValidationService):
-            # Preserve injected/test services; production context can expose the
-            # cancellable service directly to enable cooperative PDM pause/cancel.
-            pass
+        elif service is None or not callable(getattr(service, "validate", None)):
+            service = CancellableSifValidationService(self._context)
+        # Lightweight injected services remain supported for focused UI tests.
         self._validation_run = type("SifRunState", (), {"active": True})()
         signals = _SifSignals(host)
         signals.line_done.connect(self._on_line_done)
