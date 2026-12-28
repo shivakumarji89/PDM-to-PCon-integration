@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib
 import json
+import math
 import threading
 import time
 
@@ -1059,13 +1060,25 @@ class CetSifValidationPage(BasePage):
                     return
                 if seq not in source_seqs:
                     return
+                for field in ("sku", "currency", "plc", "source_date", "message"):
+                    if field in item and not isinstance(item[field], str):
+                        return
+                if "qty" in item and type(item["qty"]) is not int:
+                    return
+                for field in ("sif_price", "pdm_price"):
+                    value = item.get(field)
+                    if value is not None and (
+                        isinstance(value, bool) or not isinstance(value, (int, float))
+                        or not math.isfinite(value)
+                    ):
+                        return
                 restored_seqs.append(seq)
             if len(restored_seqs) != len(set(restored_seqs)):
                 return
             elapsed_value = payload.get("elapsed_seconds", 0.0)
-            if isinstance(elapsed_value, bool) or not isinstance(elapsed_value, (int, float)):
-                return
-            if elapsed_value < 0:
+            if (isinstance(elapsed_value, bool)
+                    or not isinstance(elapsed_value, (int, float))
+                    or not math.isfinite(elapsed_value) or elapsed_value < 0):
                 return
             answer = QMessageBox.question(
                 self, "Resume SIF Validation",
