@@ -546,7 +546,7 @@ def test_generation_prices_skus_before_export_is_enabled(gen_page, tmp_path):
     assert not (tmp_path / "page.obx").exists()
 
 
-def test_only_priced_skus_are_exported(gen_page, tmp_path):
+def test_all_automatically_priced_skus_are_exported(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
     _generate(widget, "EUR")
@@ -563,7 +563,7 @@ def test_only_priced_skus_are_exported(gen_page, tmp_path):
     assert sale_prices == [100.0, 125.0, 100.0]
 
 
-def test_prepare_for_validator_requires_priced_skus_and_writes_a_temporary_obx(gen_page, tmp_path):
+def test_prepare_for_validator_uses_automatically_priced_skus(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
     _generate(widget)
