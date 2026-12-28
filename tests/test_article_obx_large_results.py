@@ -87,7 +87,7 @@ def _check_page_shows_complete_set(widget, monkeypatch, total, time_limit=None):
     assert not hasattr(widget._result_table, "item")             # a view over the model, not a QTableWidget
     assert f"Generated {total:,} valid unique SKU(s) from {total:,} configuration(s)" in widget._generation_status.text()
     assert widget._export_action.isEnabled()
-    assert not widget._diagnostics_button.isEnabled()             # "Price Selected" needs a selected SKU
+    assert not widget._diagnostics_button.isEnabled()             # "Price Diagnostics" needs a selected SKU
     widget._result_table.selectRow(5)
     assert [i.row() for i in widget._result_table.selectionModel().selectedRows()] == [5]
     assert widget._diagnostics_button.isEnabled()
