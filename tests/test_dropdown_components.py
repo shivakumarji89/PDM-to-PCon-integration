@@ -34,8 +34,11 @@ def test_dropdown_button_uses_shared_height_and_tooltip(app):
     button = DropdownButton("Setting", tooltip="Choose a setting")
 
     assert button.minimumHeight() == DROPDOWN_HEIGHT
+    assert button.maximumHeight() == DROPDOWN_HEIGHT
     assert button.toolTip() == "Choose a setting"
     assert button.property("sharedDropdown") is True
+    assert button.property("wfRole") == "secondary"
+    assert "border-radius" in button.styleSheet()
 
 
 def test_dropdown_selector_uses_shared_28px_height(app):
