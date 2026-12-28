@@ -131,8 +131,13 @@ class _SifWorker(QRunnable):
                     pending = [line for line in pending if line.base in skipped_set]
                     self._emit("paused", (sites, pending, "Some option lookups were skipped; resume after checking PDM."))
                     return
-                if not pending:
-                    break
+                # A successful service call is terminal for the submitted batch.
+                # Lightweight injected services used by integrations/tests may
+                # intentionally return no row objects; do not spin forever
+                # retrying the same lines when the call itself succeeded.
+                if pending:
+                    pending = []
+                break
             except ValidationPaused as exc:
                 pending = [line for line in pending if line.seq not in completed]
                 self._emit("paused", (sites, pending, str(exc)))
