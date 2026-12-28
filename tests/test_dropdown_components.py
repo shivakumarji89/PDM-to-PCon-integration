@@ -212,3 +212,26 @@ def test_shared_date_edit_uses_dropdown_visual_contract(app):
     assert date_edit.property("sharedDropdown") is True
     assert date_edit.minimumHeight() == DROPDOWN_HEIGHT
     assert date_edit.maximumHeight() == DROPDOWN_HEIGHT
+
+
+def test_shared_dropdown_variants_have_matching_typography_and_height(app):
+    selector = DropdownSelector()
+    action = DropdownButton("Actions")
+    date_edit = __import__(
+        "ui.components.date_picker", fromlist=["SharedDateEdit"]
+    ).SharedDateEdit()
+
+    expected_font = selector.font().toString()
+    assert action.font().toString() == expected_font
+    assert date_edit.font().toString() == expected_font
+    assert action.height() == DROPDOWN_HEIGHT
+    assert date_edit.height() == DROPDOWN_HEIGHT
+    assert selector.height() == DROPDOWN_HEIGHT
+
+
+def test_oap_action_controls_use_shared_dropdown_button():
+    from pathlib import Path
+    source = Path("ui/oap_studio/design_tab.py").read_text(encoding="utf-8")
+
+    assert 'self.add_action_button = DropdownButton(' in source
+    assert 'self.new_action_button = DropdownButton(' in source
