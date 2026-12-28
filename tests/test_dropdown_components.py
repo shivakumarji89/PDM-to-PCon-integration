@@ -203,3 +203,12 @@ def test_class_creation_and_oap_design_use_shared_selection_dropdown():
 
     assert ClassCreationComboBox is DropdownSelector
     assert OapDesignComboBox is DropdownSelector
+
+
+def test_shared_date_edit_uses_dropdown_visual_contract(app):
+    from ui.components.date_picker import SharedDateEdit
+
+    date_edit = SharedDateEdit()
+    assert date_edit.property("sharedDropdown") is True
+    assert date_edit.minimumHeight() == DROPDOWN_HEIGHT
+    assert date_edit.maximumHeight() == DROPDOWN_HEIGHT
