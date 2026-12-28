@@ -26,7 +26,7 @@ from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
 from ui import theme
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import DropdownButton, SplitDropdownButton
 from ui.components.shared_toolbar import SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import task_host
@@ -307,12 +307,19 @@ class ObxValidationPage(BasePage):
         container = SharedToolbar(self)
         container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = container.controls_layout
-        self._load_btn = DropdownButton("Load OBX...", container)
+        self._load_btn = SplitDropdownButton("Load OBX...", container)
         load_menu = QMenu(self._load_btn)
         load_menu.addAction("Select file(s)...", self._on_load)
         load_menu.addAction("Select folder (including subfolders)...", self._on_load_folder)
         load_menu.addAction("Load from Article OBX Generator", self._on_load_from_generator)
         self._load_btn.setMenu(load_menu)
+        # Load is menu-only: either the label or arrow opens the menu while
+        # retaining the exact shared QComboBox selector appearance.
+        self._load_btn.clicked.connect(
+            lambda: load_menu.popup(
+                self._load_btn.mapToGlobal(self._load_btn.rect().bottomLeft())
+            )
+        )
         self._launch_btn = QPushButton("Start Validation", container)
         self._launch_btn.setEnabled(False)
         self._launch_btn.setObjectName("obxPrimaryAction")
