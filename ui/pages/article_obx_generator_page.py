@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
-from ui.components.date_picker import SharedDateEdit as QDateEdit
+from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 from ui.components import SectionHeader
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.components._styles import secondary_button_qss
