@@ -631,3 +631,61 @@ def test_sif_multi_file_export_reports_per_file_write_failures(tmp_path, monkeyp
     assert "Exported 1 per-file report(s)" in info.call_args.args[2]
     assert "second.sif: disk unavailable" in info.call_args.args[2]
     page.deleteLater()
+
+
+
+def test_sif_worker_retries_connection_error_only_for_uncompleted_lines():
+    from core.validation_control import ValidationControl
+    from ui.pages.cet_sif_validation_page import _SifSignals, _SifWorker
+
+    line_a = SifLine(seq=1, base="A", currency="USD")
+    line_b = SifLine(seq=2, base="B", currency="USD")
+    result_a = SifResult(seq=1, sku="A", currency="USD", status="ok")
+    result_b = SifResult(seq=2, sku="B", currency="USD", status="ok")
+
+    class Reporter:
+        def __init__(self):
+            self.notes = []
+            self.advances = []
+
+        def note(self, message):
+            self.notes.append(message)
+
+        def advance(self, message):
+            self.advances.append(message)
+
+    class Service:
+        def __init__(self):
+            self.calls = 0
+
+        def validate(self, currency, lines, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                kwargs["on_result"](result_a)
+                raise ConnectionError("PDM connection timed out")
+            assert [line.seq for line in lines] == [2]
+            kwargs["on_result"](result_b)
+            return {currency: 1}, [result_a, result_b]
+
+    reporter = Reporter()
+    control = ValidationControl()
+    signals = _SifSignals()
+    streamed = []
+    finished = []
+    failures = []
+    signals.line_done.connect(streamed.append)
+    signals.finished.connect(finished.append)
+    signals.failed.connect(failures.append)
+    service = Service()
+
+    _SifWorker(
+        service, "USD", [line_a, line_b], "25-Oct-2026",
+        reporter, control, signals,
+    ).run()
+
+    assert service.calls == 2
+    assert [result.seq for result in streamed] == [1, 2]
+    assert len(finished) == 1
+    assert [result.seq for result in finished[0][1]] == [1, 2]
+    assert failures == []
+    assert reporter.notes == ["PDM connection lost. Retrying pending lines (1/3)..."]
