@@ -475,6 +475,11 @@ class CetSifValidationPage(BasePage):
                 return
             batch_size = self._memory_batch_size(len(self._dispatch_remaining))
             self._dispatch_batch_remaining = self._dispatch_remaining[:batch_size]
+            # Remove the feed batch from the queue when it is loaded. A
+            # successful worker call is terminal even if a lightweight service
+            # returns no streamed rows; pause recovery rebuilds pending source
+            # lines from the original list.
+            self._dispatch_remaining = self._dispatch_remaining[batch_size:]
             self._active_reporter.note(
                 f"Loaded feed batch of {len(self._dispatch_batch_remaining)} SIF line(s)."
             )
