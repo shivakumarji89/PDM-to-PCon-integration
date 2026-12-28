@@ -935,8 +935,22 @@ class OcdArticleGenerator:
                     counts = [projected[prop][value] for value in universes[prop]]
                     balance.extend((max(counts, default=0) - min(counts, default=0),
                                     sum(count * count for count in counts)))
+                # When there is only one varying-space group, the baseline choice
+                # determines how many extra rows are needed to cover Shared values.
+                # Prefer a candidate whose best compatible partner covers the largest
+                # combined set, avoiding a locally attractive choice that forces a
+                # third SKU when two candidates can cover the complete value set.
+                lookahead = 0
+                if len(groups) == 1:
+                    current = {(prop, value) for prop, value in shared if value is not None}
+                    lookahead = max(
+                        (len(current | {(prop, value) for prop, value in values(other)
+                                         if value is not None})
+                         for other in candidates if signature(other) != sig),
+                        default=len(current),
+                    )
                 # Baseline rows must balance the full varying space; coverage is handled in the expansion pass.
-                score = (*balance, rng.random())
+                score = (-lookahead, *balance, rng.random())
                 if best is None or score < best_score:
                     best, best_score = (config, result, sig), score
             if best is None:
