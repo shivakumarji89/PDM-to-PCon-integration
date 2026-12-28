@@ -650,11 +650,14 @@ class CetSifValidationPage(BasePage):
         ok = sum(1 for r in results if r.status == "ok")
         mism = sum(1 for r in results if r.status == "price_mismatch")
         unres = sum(1 for r in results if r.status == "unresolved")
-        self._grid.set_metric("lines", "Order lines", str(len(results)))
-        self._grid.set_metric("ok", "Matched", str(ok))
-        self._grid.set_metric("mismatch", "Price mismatch", str(mism))
-        self._grid.set_metric("unresolved", "Unresolved", str(unres))
+        self._set_metric("completed", str(len(results)))
+        self._set_metric("matched", str(ok))
+        self._set_metric("mismatch", str(mism))
+        self._set_metric("unresolved", str(unres))
+        self._set_metric("skipped", "0")
+        self._set_metric("duplicate", "0")
         self._toggle_btn.setEnabled(True)
+        self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
         self._render_table()
         site_text = ", ".join(f"{cur}\u2192site {s}" for cur, s in sites.items())
@@ -777,15 +780,18 @@ class CetSifValidationPage(BasePage):
 
     def _put_row(self, row: int, r) -> None:
         self._table.insertRow(row)
+        source_path = getattr(self, "_file_of_seq", {}).get(r.seq, "")
+        source_name = Path(source_path).name if source_path else (Path(self._source_path).name if self._source_path else "-")
+        difference = "-" if r.pdm_price is None else f"{r.pdm_price - r.sif_price:.2f}"
         cells = [
-            str(r.seq), r.sku, r.plc, str(r.qty), f"{r.sif_price:.2f}",
+            str(r.seq), r.sku, getattr(r, "currency", "") or self._currency or "-",
+            r.plc, str(r.qty), f"{r.sif_price:.2f}",
             "-" if r.pdm_price is None else f"{r.pdm_price:.2f}",
-            r.source_date or "-",
-            r.result,
+            difference, r.source_date or "-", r.result, source_name,
         ]
-        for col, text in enumerate(cells):
-            cell = QTableWidgetItem(text)
-            if col in (0, 3, 4, 5):
+        for col, value in enumerate(cells):
+            cell = QTableWidgetItem(value)
+            if col in (0, 4, 5, 6, 7):
                 cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if r.status != "ok":
                 cell.setForeground(Qt.GlobalColor.red)
