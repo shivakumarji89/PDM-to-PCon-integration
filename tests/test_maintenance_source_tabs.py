@@ -135,7 +135,7 @@ def test_no_mdb_loaded_shows_empty_state(cls):
     _select(page, "mdb")
     page.refresh()
     assert page.source_snapshot() is None
-    assert page._source_tabs._indicator.text() == MDB_NOT_LOADED_TEXT
+    assert not page._source_tabs._indicator.isVisible()
     assert ctx.mdb_import_snapshot is None
 
 
