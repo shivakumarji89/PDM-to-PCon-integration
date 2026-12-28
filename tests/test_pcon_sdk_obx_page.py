@@ -235,33 +235,18 @@ def _results(widget, column=2):
     return [model.text(r, column) for r in range(model.rowCount())]
 
 
-def _generate(widget):
-    """Generation is unpriced: it only enumerates the valid SKUs (pricing is a separate, on-demand step)."""
+def _generate(widget, currency="EUR"):
+    """Generate and price every valid SKU in one engine run."""
+    if currency:
+        widget._currency.setCurrentText(currency)
     widget._generate()
     drain()
-    while widget._run is not None:           # reading the properties and generating are two background runs
+    while widget._run is not None:
         drain()
 
 
-def _price(widget, currency="EUR", rows=None):
-    """Price the selected SKU rows (all by default) with the chosen currency, as the Price Selected button does."""
-    widget._currency.setCurrentText(currency)
-    if rows is None:
-        widget._result_table.selectAll()
-    else:
-        selection = widget._result_table.selectionModel()
-        selection.clearSelection()
-        for row in rows:
-            selection.select(widget._result_proxy.index(row, 0),
-                             QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
-    widget._price_generated_skus()
-    drain()
-
-
 def _generate_and_price(widget, currency="EUR"):
-    _generate(widget)
-    _price(widget, currency)
-
+    _generate(widget, currency)
 
 def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
     _boxes(monkeypatch)      # the page loads its catalogue itself; with no repository configured that reports an error
