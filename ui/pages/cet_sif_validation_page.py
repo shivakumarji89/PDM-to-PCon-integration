@@ -575,11 +575,15 @@ class CetSifValidationPage(BasePage):
         return monitor
 
     def _on_failed(self, message: str) -> None:
+        self._timer.stop()
+        self._progress_state.setText("FAILED")
         self._validation_running = False
         self._sync_validation_buttons()
         QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\n{message}")
 
     def _on_cancelled(self, message: str) -> None:
+        self._timer.stop()
+        self._progress_state.setText("CANCELLED")
         self._validation_running = False
         self._sync_validation_buttons()
         self._file_label.setText(f"{message} {len(self._results)} completed line(s) retained.")
@@ -588,13 +592,14 @@ class CetSifValidationPage(BasePage):
     def _begin_live(self) -> None:
         """Reset the results view so lines stream in one by one as they validate."""
         self._results = []
+        self._completed_count = 0
         self._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
-        self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
+        self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
-        for key, label in (("lines", "Order lines"), ("ok", "Matched"),
-                           ("mismatch", "Price mismatch"), ("unresolved", "Unresolved")):
-            self._grid.set_metric(key, label, "0")
+        for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"):
+            self._set_metric(key,"0")
         self._toggle_btn.setEnabled(True)
+        self._export_action.setEnabled(False)
         self._export_btn.setEnabled(False)
 
     def _on_line_done(self, r) -> None:
@@ -603,10 +608,12 @@ class CetSifValidationPage(BasePage):
         self._live["lines"] += 1
         key = "ok" if r.status == "ok" else ("mismatch" if r.status == "price_mismatch" else "unresolved")
         self._live[key] += 1
-        self._grid.set_metric("lines", "Order lines", str(self._live["lines"]))
-        self._grid.set_metric("ok", "Matched", str(self._live["ok"]))
-        self._grid.set_metric("mismatch", "Price mismatch", str(self._live["mismatch"]))
-        self._grid.set_metric("unresolved", "Unresolved", str(self._live["unresolved"]))
+        self._completed_count = self._live["lines"]
+        self._set_metric("completed",str(self._live["lines"]))
+        self._set_metric("matched",str(self._live["ok"]))
+        self._set_metric("mismatch",str(self._live["mismatch"]))
+        self._set_metric("unresolved",str(self._live["unresolved"]))
+        self._update_live_progress()
         if self._show_all or r.status != "ok":
             self._append_row(r)
 
@@ -634,8 +641,9 @@ class CetSifValidationPage(BasePage):
     def _sync_validation_buttons(self) -> None:
         running = self._validation_running
         self._load_btn.setEnabled(not running)
-        self._folder_btn.setEnabled(not running)
         self._launch_btn.setEnabled(bool(self._lines) and not running)
+        self._cancel_btn.setEnabled(running)
+        self._export_action.setEnabled(bool(self._results) and not running)
         self._export_btn.setEnabled(bool(self._results) and not running)
 
     def _on_toggle_all(self, checked: bool) -> None:
@@ -698,13 +706,17 @@ class CetSifValidationPage(BasePage):
 
     def _reset_results(self) -> None:
         self._results = []
+        self._completed_count = 0
         self._table.setRowCount(0)
-        for key, label in (("lines", "Order lines"), ("ok", "Matched"),
-                           ("mismatch", "Price mismatch"), ("unresolved", "Unresolved")):
-            self._grid.set_metric(key, label, "-")
+        for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"):
+            self._set_metric(key,"-")
         self._toggle_btn.setChecked(True)
         self._toggle_btn.setEnabled(False)
+        self._export_action.setEnabled(False)
         self._export_btn.setEnabled(False)
+        self._progress_bar.setValue(0)
+        self._progress_percent.setText("0% · - rows/s")
+        self._progress_state.setText("READY")
 
     def _render_table(self) -> None:
         rows = self._results if self._show_all else [r for r in self._results if r.status != "ok"]
