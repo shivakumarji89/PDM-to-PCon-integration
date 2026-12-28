@@ -951,9 +951,26 @@ class OcdArticleGenerator:
             return True
 
         covered = {k: set() for k in scored}
-        # One baseline row per varying combination.
+        # Process the most constrained varying groups first. A group with fewer
+        # distinct Shared assignments has fewer alternatives, so leaving it until
+        # the end can make an otherwise achievable balanced distribution impossible
+        # (for example, Country=G is available only for Size=L).
+        def candidate_options(key):
+            options = {}
+            for config in groups[key]:
+                result = check(config)
+                if result is None:
+                    continue
+                shared = tuple(sorted(values(config)))
+                options.setdefault(shared, config)
+            return list(options.values())
+
+        viable = {key: candidate_options(key) for key in order}
+        order.sort(key=lambda key: (len(viable[key]), rng.random()))
+
+        # One baseline row per varying combination, most constrained first.
         for key in order:
-            select(key, groups[key])
+            select(key, viable[key])
 
         # Keep the original deterministic baseline selection. The optional balancing
         # refinement was removed because it introduced unstable behavior across
