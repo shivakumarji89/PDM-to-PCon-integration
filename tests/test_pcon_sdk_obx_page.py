@@ -257,7 +257,7 @@ def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
                     "_bridge", "_catalog", "_generation", "_discard_planning"):
         assert not hasattr(widget, removed)
     texts = {button.text() for button in widget.findChildren(page_module.QPushButton)}
-    assert "Price Diagnostics" in texts
+    assert "Price Diagnostics" not in texts
     assert {a.text() for a in widget._obx_actions_button.menu().actions()} == {"Export OBX", "Prepare for Validator"}
     assert "Load Articles" not in texts and "Export OBX" not in texts   # articles load automatically; export is in the dropdown
     assert "Generate Valid SKUs" not in texts      # generation starts when the article dialog is accepted
@@ -266,56 +266,89 @@ def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
     assert widget.header.title_label.text() == "Article OBX Generator (OCD Engine)"
 
 
-# ---- Basket Validation: button + isolated entry point (runner behaviour: tests/test_basket_validation.py) ----
-def test_basket_validation_button_matches_the_existing_controls(page):
+# ---- Automatic Basket workflow selection ----
+def _write_basket_obx(path, count):
+    root = ET.Element("cutBuffer")
+    items = ET.SubElement(root, "items")
+    for i in range(count):
+        article = ET.SubElement(items, "bskArticle", {"basketId": f"basket-{i}", "itemType": "BasketAggregate"})
+        ET.SubElement(article, "artNr", {"type": "base"}).text = f"BASE-{i}"
+        ET.SubElement(article, "artNr", {"type": "ofmlvarcode"}).text = f"VC-{i}"
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+    return path
+
+
+def test_basket_automation_is_the_only_basket_action(page):
     widget = page
-    buttons = [b for b in widget.findChildren(page_module.QPushButton) if b.text() == "Basket Validation"]
-    assert len(buttons) == 1
-    button = buttons[0]
-    assert button is widget._basket_validation_button
-    price = widget._diagnostics_button
-    assert button.parent() is price.parent() and button.minimumHeight() == price.minimumHeight()
-    # Same stylesheet as its neighbour apart from the per-button object name.
-    assert button.styleSheet().replace(button.objectName(), "X") == price.styleSheet().replace(price.objectName(), "X")
-    assert button.isEnabled()                          # idle; it needs no catalogue or generated SKUs
-    assert {b.text() for b in widget.findChildren(page_module.QPushButton)} >= {"Price Diagnostics", "Basket Validation"}
+    buttons = [b.text() for b in widget.findChildren(page_module.QPushButton)]
+    assert buttons.count("Basket Automation") == 1
+    assert "Basket Validation" not in buttons and "Basket Processing" not in buttons
+    assert widget._basket_automation_button.isEnabled()
     assert {a.text() for a in widget._obx_actions_button.menu().actions()} == {"Export OBX", "Prepare for Validator"}
 
 
-def test_basket_validation_click_opens_the_dialog_for_the_exported_obx(page, tmp_path, monkeypatch):
-    obx = tmp_path / "exported.obx"
-    obx.write_text("<x/>")
+def test_basket_automation_routes_up_to_5000_to_standard_validation(page, tmp_path, monkeypatch):
+    obx = _write_basket_obx(tmp_path / "small.obx", 5000)
     shown = []
 
     class FakeDialog:
         result = None
         error = None
-
         def __init__(self, files, parent=None):
             shown.append(list(files))
             self.finished = Mock()
-
         def open(self):
             pass
-
         def isVisible(self):
             return True
 
     monkeypatch.setattr(page_module, "BasketValidationDialog", FakeDialog)
     page._exported_obx_paths.append(obx)
-    page._basket_validation_button.click()
+    page._basket_automation_button.click()
     assert shown == [[obx]]
-    assert not page._basket_validation_button.isEnabled()     # disabled while the dialog is open
-    page_module.QMessageBox.information.assert_not_called()
+    assert "5,000 SKU(s)" in page._catalogue_status.text()
+    assert not page._basket_automation_button.isEnabled()
 
 
-def test_basket_validation_without_files_asks_for_a_file_and_starts_nothing(page, monkeypatch):
+def test_basket_automation_routes_over_5000_to_batch_processing(page, tmp_path, monkeypatch):
+    obx = _write_basket_obx(tmp_path / "large.obx", 6000)
+    shown = []
+
+    class FakeDialog:
+        def __init__(self, source, parent=None, autostart=False):
+            shown.append((source, autostart))
+            self.finished = Mock()
+        def open(self):
+            pass
+        def isVisible(self):
+            return True
+
+    monkeypatch.setattr(page_module, "BasketProcessingDialog", FakeDialog)
+    page._exported_obx_paths.append(obx)
+    page._basket_automation_button.click()
+    assert shown == [(obx, True)]
+    assert "2 balanced batch(es)" in page._catalogue_status.text()
+    assert not page._basket_automation_button.isEnabled()
+
+
+def test_basket_automation_without_files_starts_nothing(page, monkeypatch):
     monkeypatch.setattr(page_module.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([], "")))
     created = []
     monkeypatch.setattr(page_module, "BasketValidationDialog", lambda *a, **k: created.append(1))
-    page._basket_validation_button.click()
+    page._basket_automation_button.click()
     assert created == []
     assert "no OBX file selected" in page._catalogue_status.text()
+
+
+def test_basket_automation_button_is_disabled_while_a_task_runs(page):
+    widget = page
+    assert widget._basket_automation_button.isEnabled()
+    widget._run = Mock()
+    widget._update_controls()
+    assert not widget._basket_automation_button.isEnabled()
+    widget._run = None
+    widget._update_controls()
+    assert widget._basket_automation_button.isEnabled()
 
 
 def test_basket_validation_entry_is_enabled_and_pulls_in_no_ocd_engine_or_playwright():
@@ -330,18 +363,6 @@ def test_basket_validation_entry_is_enabled_and_pulls_in_no_ocd_engine_or_playwr
     result = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().endswith("LOADED:"), result.stdout
-
-
-def test_basket_validation_button_is_disabled_while_a_task_runs(page):
-    widget = page
-    assert widget._basket_validation_button.isEnabled()
-    widget._run = Mock()
-    widget._update_controls()
-    assert not widget._basket_validation_button.isEnabled()
-    widget._run = None
-    widget._update_controls()
-    assert widget._basket_validation_button.isEnabled()
-    # The page fixture owns cleanup; do not dispose it here as well.
 
 
 def test_page_module_has_no_pcon_runtime_dependency(monkeypatch):
