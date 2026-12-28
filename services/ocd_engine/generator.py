@@ -868,19 +868,17 @@ class OcdArticleGenerator:
 
     @staticmethod
     def _distribute(configurations, distributed: frozenset, scored: frozenset, evaluate, emit, seed: str, must_values=None) -> dict:
-        """Spread the ``distributed`` properties' values over one SKU per varying combination.
+        """Generate one SKU per varying group, expanding only when needed for shared-value coverage.
 
-        ``configurations`` are the engine's complete configurations with the shared properties still free.
-        They are grouped by every other assignment; a group is one SKU. Groups with the fewest candidates are
-        visited first (ties in a seeded random order). In each group the candidates are ranked by how often their
-        shared values were used so far - compared property by property in model order, so the first shared property
-        is balanced as evenly as the relations allow and each following one within what the earlier ones permit -
-        then by scarcity (values fewer SKUs can take first), then by a seeded random tie-break. The best candidate
-        that passes ``evaluate`` (the real finalize + encode) is kept; a rejected one falls through to the next.
-        SKUs are emitted in the order their groups were first enumerated."""
+        Shared properties are coverage dimensions, not SKU multipliers. First select one valid candidate
+        from each non-shared (varying) group, balancing shared values across those SKUs. If this leaves
+        values uncovered because there are fewer varying groups than shared values, add further valid
+        candidates from existing groups until every engine-offered shared value is represented or no
+        compatible candidate remains. Candidate configurations are never selected twice.
+        """
         must_values = must_values or {}
-        covered = {k: set() for k in must_values}
-        def shared_of(config):          # what is balanced: the shared properties themselves, not their followers
+        covered = {k: set() for k in scored}
+        def shared_of(config):
             return tuple((a.prop.key, a.value.value if a.value is not None else None)
                          for a in config.assignments if a.prop.key in scored)
 
@@ -889,39 +887,112 @@ class OcdArticleGenerator:
             key = tuple((a.prop.key, a.value.value if a.value is not None else None, a.hidden)
                         for a in config.assignments if a.prop.key not in distributed)
             groups.setdefault(key, []).append(config)
+        if not groups:
+            return {k: set(vals) for k, vals in must_values.items() if vals}
+
         rng = random.Random(seed)
         order = list(groups)
         visit = order[:]
         rng.shuffle(visit)
-        visit.sort(key=lambda key: len(groups[key]))     # most constrained first; the shuffle breaks ties
+        visit.sort(key=lambda key: len(groups[key]))
         usage: dict[str, Counter] = {k: Counter() for k in scored}
-        # How many SKUs can take each value at all: a value only some SKUs allow is scarce and is preferred on a tie,
-        # otherwise the common values would be used up first and the restricted one would end up under-represented.
         available: dict[str, Counter] = {k: Counter() for k in scored}
+        universes: dict[str, set] = {k: set() for k in scored}
         for options in groups.values():
-            for k, v in {pair for config in options for pair in shared_of(config)}:
-                available[k][v] += 1
-        kept: dict[tuple, tuple] = {}
-        for key in visit:
-            options = groups[key]
-            ranked = sorted(range(len(options)),
-                            key=lambda i: (-sum(1 for k, v in shared_of(options[i]) if k in must_values and v in must_values[k] and v not in covered[k]),
-                                           tuple(usage[k][v] for k, v in shared_of(options[i])),
-                                           tuple(available[k][v] for k, v in shared_of(options[i])), rng.random()))
-            for i in ranked:
-                evaluated = evaluate(options[i])
+            for config in options:
+                for k, v in shared_of(config):
+                    if v is not None:
+                        available[k][v] += 1
+                        universes[k].add(v)
+
+        selected: dict[tuple, list] = {key: [] for key in order}
+        selected_signatures: set[tuple] = set()
+        evaluated_cache: dict[int, object] = {}
+
+        def signature(config):
+            return tuple((a.prop.key, a.value.value if a.value is not None else None, a.hidden)
+                         for a in config.assignments)
+
+        def candidate_score(config):
+            values = shared_of(config)
+            return (
+                -sum(1 for k, v in values if v is not None and v not in covered[k]),
+                tuple(usage[k][v] for k, v in values if v is not None),
+                tuple(available[k][v] for k, v in values if v is not None),
+                rng.random(),
+            )
+
+        def choose(key, *, only_uncovered=False):
+            best = None
+            best_score = None
+            for config in groups[key]:
+                sig = signature(config)
+                if sig in selected_signatures:
+                    continue
+                values = shared_of(config)
+                if only_uncovered and not any(v is not None and v not in covered[k] for k, v in values):
+                    continue
+                evaluated = evaluated_cache.get(id(config), ...)
+                if evaluated is ...:
+                    evaluated = evaluate(config)
+                    evaluated_cache[id(config)] = evaluated
                 if evaluated is None:
                     continue
-                kept[key] = (options[i], evaluated)
-                for k, v in shared_of(options[i]):
+                score = candidate_score(config)
+                if best is None or score < best_score:
+                    best, best_score = (config, evaluated), score
+            if best is None:
+                return False
+            config, evaluated = best
+            selected[key].append((config, evaluated))
+            selected_signatures.add(signature(config))
+            for k, v in shared_of(config):
+                if v is not None:
                     usage[k][v] += 1
-                    if k in must_values and v in must_values[k]:
-                        covered[k].add(v)
+                    covered[k].add(v)
+            return True
+
+        # Baseline: one unique valid configuration for every varying combination.
+        for key in visit:
+            choose(key)
+
+        # Expansion: only add rows while a value offered by the engine remains uncovered.
+        # This is the key case where shared values outnumber the normal varying combinations.
+        while any(universes[k] - covered[k] for k in scored):
+            best_key = None
+            best_gain = 0
+            best_choice = None
+            # Evaluate candidates and choose the one that covers the greatest number of still-missing values.
+            for key in visit:
+                for config in groups[key]:
+                    sig = signature(config)
+                    if sig in selected_signatures:
+                        continue
+                    values = shared_of(config)
+                    gain = sum(1 for k, v in values if v is not None and v not in covered[k])
+                    if gain <= best_gain:
+                        continue
+                    evaluated = evaluated_cache.get(id(config), ...)
+                    if evaluated is ...:
+                        evaluated = evaluate(config)
+                        evaluated_cache[id(config)] = evaluated
+                    if evaluated is None:
+                        continue
+                    best_key, best_gain, best_choice = key, gain, (config, evaluated)
+            if best_choice is None:
                 break
+            config, evaluated = best_choice
+            selected[best_key].append((config, evaluated))
+            selected_signatures.add(signature(config))
+            for k, v in shared_of(config):
+                if v is not None:
+                    usage[k][v] += 1
+                    covered[k].add(v)
+
         for key in order:
-            if key in kept:
-                config, evaluated = kept[key]
+            for config, evaluated in selected[key]:
                 emit(config, *evaluated)
+
         return {k: vals - covered.get(k, set()) for k, vals in must_values.items() if vals - covered.get(k, set())}
 
     @staticmethod
