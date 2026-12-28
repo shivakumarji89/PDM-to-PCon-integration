@@ -514,13 +514,27 @@ class CetSifValidationPage(BasePage):
             return
         self._finalize_validation_elapsed()
         self._release_sif_run("Cancelled", False)
+        # Match OBX cancellation semantics: cancelled runs are discarded, not
+        # presented as completed/exportable results or offered for recovery.
+        self._results = []
+        self._pending_lines = []
+        self._dispatch_remaining = []
+        self._completed_count = 0
+        self._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
+        self._render_table()
         self._save_session()
-        if self._results:
-            self._write_checkpoint()
+        self._delete_checkpoint()
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("CANCELLED")
-        self._file_label.setText(f"{self._terminal_cancel_message} {len(self._results)} completed line(s) retained.")
-        self._export_btn.setEnabled(bool(self._results))
+        self._file_label.setText(self._terminal_cancel_message)
+        self._progress_bar.setValue(0)
+        self._progress_percent.setText("0% · cancelled")
+        for key in ("completed", "matched", "mismatch", "unresolved"):
+            self._set_metric(key, "0")
+        self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
+        self._set_metric("eta", "-")
+        self._export_btn.setEnabled(False)
+        self._sync_validation_buttons()
 
     def _on_sif_worker_failed(self, message):
         if self._terminal_error is None:
@@ -534,16 +548,38 @@ class CetSifValidationPage(BasePage):
         if self._active_control is None:
             return
         message = self._terminal_error or "Validation failed."
+        self._finalize_validation_elapsed()
         self._release_sif_run(message, False)
+        # Match OBX failure handling: clear partial output so a retry is clean.
+        self._results = []
+        self._pending_lines = []
+        self._dispatch_remaining = []
+        self._completed_count = 0
+        self._live = {"lines": 0, "ok": 0, "mismatch": 0, "unresolved": 0}
+        self._render_table()
+        self._save_session()
+        self._delete_checkpoint()
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("FAILED")
+        self._progress_bar.setValue(0)
+        self._progress_percent.setText("0% · failed")
+        self._export_btn.setEnabled(False)
+        self._sync_validation_buttons()
         QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\n{message}")
 
     def _update_live_progress(self):
-        elapsed=max(0.0,time.perf_counter()-self._validation_start_time); rate=self._completed_count/elapsed if elapsed else 0.0
-        percent=min(100,int(self._completed_count*100/max(1,self._total_count))); self._progress_bar.setValue(percent)
-        self._progress_percent.setText(f"{percent}% · {rate:.1f} rows/s"); self._set_metric("elapsed",self._format_duration(elapsed))
-        eta=(self._total_count-self._completed_count)/rate if rate else 0.0; self._set_metric("eta",self._format_duration(eta) if self._completed_count else "-")
+        # Include completed run segments so elapsed time and throughput remain
+        # continuous across repeated pause/resume cycles.
+        elapsed = self._current_validation_elapsed()
+        rate = self._completed_count / elapsed if elapsed else 0.0
+        percent = min(100, int(self._completed_count * 100 / max(1, self._total_count)))
+        self._progress_bar.setValue(percent)
+        speed_text = f"{rate:.1f} rows/s" if rate > 0 else "- rows/s"
+        self._progress_percent.setText(f"{percent}% · {speed_text}")
+        self._set_metric("elapsed", self._format_duration(elapsed))
+        remaining = max(0, self._total_count - self._completed_count)
+        eta = remaining / rate if rate else 0.0
+        self._set_metric("eta", self._format_duration(eta) if rate else "-")
 
     @staticmethod
     def _format_duration(seconds):
@@ -662,7 +698,14 @@ class CetSifValidationPage(BasePage):
 
     def _on_line_done(self, r) -> None:
         """A single line finished validating - append it live and bump counters."""
+        control = getattr(self, "_active_control", None)
+        if control is not None and control.is_cancelled():
+            return
+        if any(existing.seq == r.seq for existing in self._results):
+            return
         self._results.append(r)
+        self._export_action.setEnabled(True)
+        self._export_btn.setEnabled(True)
         self._live["lines"] += 1
         key = "ok" if r.status == "ok" else ("mismatch" if r.status == "price_mismatch" else "unresolved")
         self._live[key] += 1
