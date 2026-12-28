@@ -516,7 +516,8 @@ class MainWindow(QMainWindow):
         self._manager.step_changed.connect(lambda *_: self._refresh_app_header())
 
     def _build_left_panel(self) -> QWidget:
-        from PySide6.QtWidgets import QComboBox, QVBoxLayout
+        from PySide6.QtWidgets import QVBoxLayout
+        from ui.components.dropdown import DropdownSelector as QComboBox
         from core.config import PDM_DATABASE_PRESETS
 
         container = QWidget()
