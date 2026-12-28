@@ -234,6 +234,9 @@ def test_sif_pause_waits_for_both_workers_before_finalizing(monkeypatch):
     page._active_reporter = Mock()
     page._dispatch_workers = 2
     page._dispatch_sites = {}
+    page._terminal_error = None
+    page._pause_finalization_pending = False
+    page._pause_reason = "Validation paused."
     finalize = Mock()
     monkeypatch.setattr(page, "_finalize_sif_pause", finalize)
 
