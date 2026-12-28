@@ -94,6 +94,27 @@ class _SifWorker(QRunnable):
         self.service, self.currency, self.lines = service, currency, list(lines)
         self.date, self.reporter, self.control, self.signals = date, reporter, control, signals
 
+    @staticmethod
+    def _is_connection_error(exc):
+        current = exc
+        seen = set()
+        while current is not None and id(current) not in seen:
+            seen.add(id(current))
+            if isinstance(current, PDMConnectionError):
+                return True
+            message = str(current).lower()
+            markers = (
+                "08001", "08s01", "connectionread", "general network error",
+                "communication link failure", "tcp provider", "connection is broken",
+                "connection was closed", "server has gone away", "connection reset",
+                "connection aborted", "network is unreachable", "network path was not found",
+                "connection timeout", "connect timeout", "timed out",
+            )
+            if any(marker in message for marker in markers):
+                return True
+            current = getattr(current, "__cause__", None) or getattr(current, "__context__", None)
+        return False
+
     def _emit(self, name, payload):
         if shiboken6.isValid(self.signals):
             getattr(self.signals, name).emit(payload)
@@ -157,11 +178,7 @@ class _SifWorker(QRunnable):
                     self._emit("paused", (sites, pending, "Validation paused."))
                     return
                 # Connection recovery: retry only lines without a streamed result.
-                text = str(exc).lower()
-                connection_error = isinstance(exc, PDMConnectionError) or any(
-                    marker in text for marker in ("08001", "08s01", "connection", "timed out", "tcp provider", "network")
-                )
-                if not connection_error or attempts >= 3:
+                if not self._is_connection_error(exc) or attempts >= 3:
                     self._emit("failed", str(exc))
                     return
                 # A streamed result is already complete even when the service
