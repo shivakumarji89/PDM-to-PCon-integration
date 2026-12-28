@@ -1047,6 +1047,7 @@ def test_sif_unique_result_expansion_rechecks_each_source_price():
     page._refresh_export_actions = lambda: None
     page._update_live_progress = lambda: None
     page._result_matches_filter = lambda _result: False
+    page._set_metric = lambda *_args: None
     page._last_checkpoint_count = 0
     page._save_session = lambda: None
     page._write_checkpoint = lambda **_kwargs: None
