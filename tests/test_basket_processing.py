@@ -194,7 +194,7 @@ def test_batches_are_created_staged_independently_and_map_back_to_identities(env
     before = runner.sha256_of(src)
     job = ProcessingJob.create(src, base, FakeExecutor(), ProcessingConfig(batch_size=4))
     batches = job.state.batches
-    assert [len(b.identities) for b in batches] == [4, 4, 2] and len({b.batch_id for b in batches}) == 3
+    assert [len(b.identities) for b in batches] == [4, 3, 3] and len({b.batch_id for b in batches}) == 3
     seen = set()
     for b in batches:
         staged = read_records(b.input_ref)
@@ -222,7 +222,7 @@ def test_batch_size_is_validated():
 
 def test_initial_batches_are_balanced_and_never_exceed_the_configured_limit(env):
     tmp, base = env
-    cases = ((6000, [3000, 3000]), (9000, [4500, 4500]), (10000, [3334, 3333, 3333]),
+    cases = ((6000, [3000, 3000]), (9000, [4500, 4500]), (10000, [5000, 5000]),
              (15000, [5000, 5000, 5000]))
     for total, expected in cases:
         source = make_obx(tmp / f"balanced-{total}.obx", total)
