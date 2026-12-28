@@ -354,6 +354,7 @@ class CetSifValidationPage(BasePage):
         self._pause_reason = "Validation paused."
         self._terminal_error = None
         self._terminal_cancel_message = "Validation cancelled."
+        self._recovery_attempt = 0
         self._pause_finalization_pending = False
         self._validation_start_time = time.perf_counter()
         self._total_count = len(self._lines)
@@ -366,6 +367,7 @@ class CetSifValidationPage(BasePage):
         host.reporter.begin(max(1, len(lines)), title="Validate SIF", subject=f"{len(lines)} pending line(s)")
         self._set_run_button_state("Pause Validation")
         self._progress_state.setText("VALIDATING")
+        self._update_sif_bottom_status()
         self._sync_validation_buttons()
         self._monitor = getattr(self, "_monitor", None)
         if self._monitor is None:
