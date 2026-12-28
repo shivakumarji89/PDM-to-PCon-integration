@@ -291,7 +291,6 @@ class CetSifValidationPage(BasePage):
         self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
         self._table.setRowCount(0)
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"0")
-        self._toggle_btn.setEnabled(True)
         self._export_btn.setEnabled(False)
 
     def _on_line_done(self, r) -> None:
@@ -304,7 +303,8 @@ class CetSifValidationPage(BasePage):
         self._set_metric("completed",str(self._live["lines"])); self._set_metric("matched",str(self._live["ok"]))
         self._set_metric("mismatch",str(self._live["mismatch"])); self._set_metric("unresolved",str(self._live["unresolved"]))
         self._update_live_progress()
-        if self._show_all or r.status != "ok":
+        selected = {"matched": "ok", "mismatch": "price_mismatch", "unresolved": "unresolved"}.get(self._active_filter)
+        if selected is None or r.status == selected:
             self._append_row(r)
 
     def _on_results(self, payload) -> None:
@@ -319,7 +319,6 @@ class CetSifValidationPage(BasePage):
         self._set_metric("completed",str(len(results))); self._set_metric("matched",str(ok))
         self._set_metric("mismatch",str(mism)); self._set_metric("unresolved",str(unres))
         self._set_metric("skipped","0"); self._set_metric("duplicate","0")
-        self._toggle_btn.setEnabled(True)
         self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
         self._render_table()
@@ -391,7 +390,6 @@ class CetSifValidationPage(BasePage):
     def _reset_results(self) -> None:
         self._results=[]; self._completed_count=0; self._table.setRowCount(0)
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"-")
-        self._toggle_btn.setChecked(True); self._toggle_btn.setEnabled(False)
         self._export_action.setEnabled(False); self._export_btn.setEnabled(False)
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
 
@@ -498,7 +496,7 @@ class CetSifValidationPage(BasePage):
 
         paths = sorted(
             str(p)
-            for p in folder_path.iterdir()
+            for p in folder_path.rglob("*")
             if p.is_file() and p.suffix.lower() == ".sif"
         )
 
@@ -555,6 +553,11 @@ class CetSifValidationPage(BasePage):
         run = ReportedTask(self)
         self._validation_run = run
         self._validation_running = True
+        self._completed_count = 0
+        self._total_count = len(self._lines)
+        self._validation_start_time = time.perf_counter()
+        self._timer.start()
+        self._progress_state.setText("VALIDATING")
         self._sync_validation_buttons()
         reporter = run.reporter
         monitor = self._progress_monitor()
@@ -611,7 +614,6 @@ class CetSifValidationPage(BasePage):
         self._table.setRowCount(0)
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"):
             self._set_metric(key,"0")
-        self._toggle_btn.setEnabled(True)
         self._export_action.setEnabled(False)
         self._export_btn.setEnabled(False)
 
@@ -627,10 +629,15 @@ class CetSifValidationPage(BasePage):
         self._set_metric("mismatch",str(self._live["mismatch"]))
         self._set_metric("unresolved",str(self._live["unresolved"]))
         self._update_live_progress()
-        if self._show_all or r.status != "ok":
+        selected = {"matched": "ok", "mismatch": "price_mismatch", "unresolved": "unresolved"}.get(self._active_filter)
+        if selected is None or r.status == selected:
             self._append_row(r)
 
     def _on_results(self, payload) -> None:
+        self._timer.stop()
+        self._progress_bar.setValue(100)
+        self._progress_percent.setText("100% · completed")
+        self._progress_state.setText("COMPLETED")
         self._validation_running = False
         self._sync_validation_buttons()
         sites, results = payload
@@ -644,7 +651,6 @@ class CetSifValidationPage(BasePage):
         self._set_metric("unresolved", str(unres))
         self._set_metric("skipped", "0")
         self._set_metric("duplicate", "0")
-        self._toggle_btn.setEnabled(True)
         self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
         self._render_table()
@@ -664,7 +670,7 @@ class CetSifValidationPage(BasePage):
 
     def _on_toggle_all(self, checked: bool) -> None:
         self._show_all = checked
-        self._toggle_btn.setText("Show errors only" if checked else "Show all lines")
+        self._active_filter = "all" if checked else "price_mismatch"
         self._render_table()
 
     def _on_export(self) -> None:
