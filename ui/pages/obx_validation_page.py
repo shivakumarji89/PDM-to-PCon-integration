@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
-from ui.components.date_picker import SharedDateEdit as QDateEdit
+from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
