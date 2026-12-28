@@ -1,3 +1,4 @@
+import json
 import os
 from threading import Event
 from types import SimpleNamespace
@@ -365,4 +366,106 @@ def test_sif_restore_session_recognizes_completed_run_and_export_state():
     assert page._metrics["unresolved"].text() == "Unresolved: 1"
     assert page._metrics["elapsed"].text() == "Elapsed: 1:05"
     assert page._table.rowCount() == 2
+    page.deleteLater()
+
+
+
+def test_sif_checkpoint_resume_restores_results_pending_lines_and_elapsed(tmp_path, monkeypatch):
+    source = tmp_path / "orders.sif"
+    source.write_text("SIF source", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._source_path = str(source)
+    page._lines = [
+        SifLine(seq=1, base="A", currency="USD"),
+        SifLine(seq=2, base="B", currency="USD"),
+        SifLine(seq=3, base="C", currency="USD"),
+    ]
+    page._currency = "USD"
+    page._duplicate_seq_set = set()
+    page._validation_date.setDate(
+        __import__("PySide6.QtCore", fromlist=["QDate"]).QDate.fromString(
+            "25-Oct-2026", "dd-MMM-yyyy"
+        )
+    )
+    stat = source.stat()
+    result = SifResult(seq=1, sku="A", currency="USD", status="ok")
+    checkpoint = page._checkpoint_path()
+    checkpoint.write_text(json.dumps({
+        "version": 1,
+        "paths": [str(source.resolve())],
+        "files": [{
+            "path": str(source.resolve()),
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+        }],
+        "validation_date": "25-Oct-2026",
+        "elapsed_seconds": 37.5,
+        "results": [result.__dict__],
+    }), encoding="utf-8")
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question",
+        Mock(return_value=__import__(
+            "PySide6.QtWidgets", fromlist=["QMessageBox"]
+        ).QMessageBox.StandardButton.Yes),
+    )
+
+    page._offer_checkpoint_resume()
+
+    assert [row.seq for row in page._results] == [1]
+    assert [line.seq for line in page._pending_lines] == [2, 3]
+    assert page._completed_count == 1
+    assert page._validation_elapsed_seconds == 37.5
+    assert page._progress_state.text() == "PAUSED"
+    assert page._launch_btn.text() == "Resume Validation"
+    assert page._export_btn.isEnabled()
+    assert page._metrics["completed"].text() == "Completed: 1"
+    assert page._metrics["elapsed"].text() == "Elapsed: 0:37"
+    assert checkpoint.is_file()
+    page.deleteLater()
+
+
+def test_sif_checkpoint_resume_rejects_changed_source_file(tmp_path, monkeypatch):
+    source = tmp_path / "orders.sif"
+    source.write_text("original", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    page._duplicate_seq_set = set()
+    page._validation_date.setDate(
+        __import__("PySide6.QtCore", fromlist=["QDate"]).QDate.fromString(
+            "25-Oct-2026", "dd-MMM-yyyy"
+        )
+    )
+    stat = source.stat()
+    checkpoint = page._checkpoint_path()
+    checkpoint.write_text(json.dumps({
+        "version": 1,
+        "paths": [str(source.resolve())],
+        "files": [{
+            "path": str(source.resolve()),
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+        }],
+        "validation_date": "25-Oct-2026",
+        "elapsed_seconds": 10,
+        "results": [SifResult(seq=1, sku="A", status="ok").__dict__],
+    }), encoding="utf-8")
+    source.write_text("source changed after checkpoint", encoding="utf-8")
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    assert page._pending_lines == []
+    assert page._progress_state.text() == "READY"
     page.deleteLater()
