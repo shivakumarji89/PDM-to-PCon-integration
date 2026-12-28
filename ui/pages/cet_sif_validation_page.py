@@ -164,6 +164,11 @@ class _SifWorker(QRunnable):
                 if not connection_error or attempts >= 3:
                     self._emit("failed", str(exc))
                     return
+                # A streamed result is already complete even when the service
+                # fails later in the same batch. Never submit it again.
+                pending = [line for line in pending if line.seq not in completed]
+                if not pending:
+                    break
                 attempts += 1
                 self.reporter.note(f"PDM connection lost. Retrying pending lines ({attempts}/3)...")
         self._emit("finished", (sites, sorted(completed.values(), key=lambda r: int(r.seq))))
