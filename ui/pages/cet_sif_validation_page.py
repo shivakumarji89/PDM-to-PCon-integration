@@ -497,7 +497,10 @@ class CetSifValidationPage(BasePage):
     def _on_sif_worker_cancelled(self, message):
         self._terminal_cancel_message = message or "Validation cancelled."
         if self._complete_sif_worker():
-            self._finalize_sif_cancel()
+            if self._terminal_error:
+                self._finalize_sif_failure()
+            else:
+                self._finalize_sif_cancel()
 
     def _finalize_sif_cancel(self):
         if self._active_control is None:
