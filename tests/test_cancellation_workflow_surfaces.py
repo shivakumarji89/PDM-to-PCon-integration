@@ -827,3 +827,141 @@ def test_sif_checkpoint_resume_rejects_validation_date_mismatch_before_prompt(
     question.assert_not_called()
     assert page._results == []
     page.deleteLater()
+
+
+
+def _write_valid_sif_checkpoint(page, source, **overrides):
+    stat = source.stat()
+    payload = {
+        "version": 1,
+        "paths": [str(source.resolve())],
+        "files": [{
+            "path": str(source.resolve()),
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+        }],
+        "validation_date": page._validation_date.date().toString("dd-MMM-yyyy"),
+        "elapsed_seconds": 4.5,
+        "results": [SifResult(seq=1, sku="A", status="ok").__dict__],
+    }
+    payload.update(overrides)
+    page._checkpoint_path().write_text(json.dumps(payload), encoding="utf-8")
+
+
+@pytest.mark.parametrize("results", [
+    [None],
+    ["not-an-object"],
+    [{"seq": "1", "status": "ok"}],
+    [{"seq": 1, "status": "unknown"}],
+    [{"seq": 999, "status": "ok"}],
+    [{"seq": 1, "status": "ok"}, {"seq": 1, "status": "ok"}],
+])
+def test_sif_checkpoint_rejects_invalid_result_records_before_prompt(
+    tmp_path, monkeypatch, results
+):
+    source = tmp_path / "orders.sif"
+    source.write_text("PN=A", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    _write_valid_sif_checkpoint(page, source, results=results)
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    page.deleteLater()
+
+
+def test_sif_checkpoint_rejects_incomplete_source_fingerprints(tmp_path, monkeypatch):
+    source = tmp_path / "orders.sif"
+    second = tmp_path / "other.sif"
+    source.write_text("PN=A", encoding="utf-8")
+    second.write_text("PN=B", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source), str(second)]
+    page._lines = [
+        SifLine(seq=1, base="A", currency="USD"),
+        SifLine(seq=2, base="B", currency="USD"),
+    ]
+    page._currency = "USD"
+    stat = source.stat()
+    _write_valid_sif_checkpoint(page, source, paths=[
+        str(source.resolve()), str(second.resolve())
+    ], files=[{
+        "path": str(source.resolve()),
+        "size": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
+    }])
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    page.deleteLater()
+
+
+def test_sif_checkpoint_rejects_source_file_modified_after_checkpoint(tmp_path, monkeypatch):
+    source = tmp_path / "orders.sif"
+    source.write_text("PN=A", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    _write_valid_sif_checkpoint(page, source)
+    source.write_text("PN=A\\nPN=B", encoding="utf-8")
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    page.deleteLater()
+
+
+def test_sif_loader_skips_empty_or_unparseable_sources_and_keeps_valid_files(
+    tmp_path, monkeypatch
+):
+    valid = tmp_path / "valid.sif"
+    empty = tmp_path / "empty.sif"
+    malformed = tmp_path / "malformed.sif"
+    valid.write_text("PN=A", encoding="utf-8")
+    empty.write_text("no order lines", encoding="utf-8")
+    malformed.write_text("broken", encoding="utf-8")
+    service = SimpleNamespace(parse_sif=lambda content: (
+        ("USD", [SifLine(seq=1, base="A", currency="USD")])
+        if content == "PN=A" else
+        (_ for _ in ()).throw(ValueError("bad SIF")) if content == "broken" else
+        ("", [])
+    ))
+    warnings = []
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.warning",
+        lambda *args: warnings.append(args[-1]),
+    )
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=service))
+
+    page._load_paths([str(valid), str(empty), str(malformed)])
+
+    assert page._paths == [str(valid)]
+    assert [line.base for line in page._lines] == ["A"]
+    assert len(warnings) == 2
+    page.deleteLater()
