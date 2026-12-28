@@ -15,6 +15,7 @@ $arguments = @(
     "--onefile",
     "--name", "CET_SIF_Validation",
     "--add-data", "resources;resources",
+    "--additional-hooks-dir", "qa_build/hooks",
     "--hidden-import", "pyodbc",
     "cet_sif_main.py"
 )
