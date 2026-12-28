@@ -26,6 +26,7 @@ if (Test-Path "resources/millerknoll.ico") {
         "--name", "CET_SIF_Validation",
         "--icon", "resources/millerknoll.ico",
         "--add-data", "resources;resources",
+        "--additional-hooks-dir", "qa_build/hooks",
         "--hidden-import", "pyodbc",
         "cet_sif_main.py"
     )
