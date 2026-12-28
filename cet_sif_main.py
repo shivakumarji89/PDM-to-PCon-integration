@@ -15,7 +15,7 @@ if __name__ == "__main__":
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QIcon
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 
 from core.application_context import ApplicationContext
 from core.config import AppConfig
@@ -69,8 +69,15 @@ class CetSifWindow(QMainWindow):
         self.setMinimumSize(980, 620)
 
         self._context = ApplicationContext(AppConfig.load())
-        self._page = CetSifValidationPage(self._context, self)
-        self.setCentralWidget(self._page)
+        # Keep the page inside a small host gutter so rounded headers, toolbar
+        # borders and table edges never touch or clip against the window frame.
+        host = QWidget(self)
+        host_layout = QVBoxLayout(host)
+        host_layout.setContentsMargins(10, 10, 10, 10)
+        host_layout.setSpacing(0)
+        self._page = CetSifValidationPage(self._context, host)
+        host_layout.addWidget(self._page, 1)
+        self.setCentralWidget(host)
 
         icon_path = RESOURCES_DIR / "millerknoll.ico"
         if icon_path.is_file():
