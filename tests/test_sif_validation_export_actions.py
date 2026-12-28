@@ -158,3 +158,63 @@ def test_sif_worker_converts_unexpected_exception_to_failed_signal():
     ).run()
 
     assert failures == ["unexpected service failure"]
+
+
+def test_sif_consolidated_export_includes_currency_and_elapsed_time(tmp_path):
+    from services.sif_validation_service import SifValidationService
+
+    target = tmp_path / "consolidated.csv"
+    results = [
+        SifResult(seq=1, sku="A", currency="USD", plc="Office", qty=1,
+                  sif_price=100.0, pdm_price=100.0, status="ok"),
+        SifResult(seq=2, sku="B", currency="EUR", plc="Office", qty=2,
+                  sif_price=90.0, pdm_price=95.0, status="price_mismatch",
+                  message="price mismatch"),
+    ]
+
+    SifValidationService(None).export_csv(
+        str(target), "USD", results, include_currency=True, elapsed_seconds=65,
+    )
+
+    with target.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[0] == [
+        "SKU", "Currency", "Category (PLC)", "PDM List Price",
+        "SIF List Price", "SIF Qty", "Result",
+    ]
+    assert rows[1][1] == "USD"
+    assert rows[2][1] == "EUR"
+    assert rows[-1] == ["Validation Elapsed Time", "1:05"]
+
+
+def test_sif_completed_run_auto_exports_consolidated_report(tmp_path, monkeypatch):
+    source = tmp_path / "orders.sif"
+    source.write_text("source", encoding="utf-8")
+    service = SimpleNamespace(export_csv=Mock(), validate=Mock())
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=service))
+    page._paths = [str(source)]
+    page._currency = "USD"
+    page._results = [SifResult(seq=1, sku="A", currency="USD", status="ok")]
+    page._validation_elapsed_seconds = 42.0
+
+    class Busy:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def update_status(self, message):
+            pass
+
+    monkeypatch.setattr("ui.widgets.busy_popup.BusyPopup", Busy)
+
+    assert page._export_consolidated() is True
+    args = service.export_csv.call_args
+    assert Path(args.args[0]).name == "SIF_Validation_Consolidated.csv"
+    assert args.kwargs["include_currency"] is True
+    assert args.kwargs["elapsed_seconds"] == 42.0
+    page.deleteLater()
