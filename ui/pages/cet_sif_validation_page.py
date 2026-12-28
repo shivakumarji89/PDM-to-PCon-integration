@@ -185,6 +185,7 @@ class CetSifValidationPage(BasePage):
         self._results: list = []
         self._source_path = ""
         self._active_filter = "all"
+        self._duplicate_seq_set: set[int] = set()
         self._validation_running = False
         self._validation_start_time = 0.0
         self._validation_elapsed_seconds = 0.0
@@ -620,7 +621,9 @@ class CetSifValidationPage(BasePage):
         self._file_label.setText(
             f"{Path(label).name if len(paths) == 1 else label}  \u2014  "
             f"{len(lines)} line(s), currency {', '.join(c or '?' for c in currencies)}")
+        self._duplicate_seq_set = self._duplicate_source_seqs(lines)
         self._reset_results()
+        self._set_metric("duplicate", str(len(self._duplicate_seq_set)))
         self._save_session()
         self._offer_checkpoint_resume()
         self._sync_validation_buttons()
@@ -658,8 +661,7 @@ class CetSifValidationPage(BasePage):
         self._set_metric("completed",str(self._live["lines"])); self._set_metric("matched",str(self._live["ok"]))
         self._set_metric("mismatch",str(self._live["mismatch"])); self._set_metric("unresolved",str(self._live["unresolved"]))
         self._update_live_progress()
-        selected = {"matched": "ok", "mismatch": "price_mismatch", "unresolved": "unresolved"}.get(self._active_filter)
-        if selected is None or r.status == selected:
+        if self._result_matches_filter(r):
             self._append_row(r)
         if self._live["lines"] - self._last_checkpoint_count >= 100:
             self._save_session()
@@ -677,7 +679,10 @@ class CetSifValidationPage(BasePage):
         unres = sum(1 for r in results if r.status == "unresolved")
         self._set_metric("completed",str(len(results))); self._set_metric("matched",str(ok))
         self._set_metric("mismatch",str(mism)); self._set_metric("unresolved",str(unres))
-        self._set_metric("skipped","0"); self._set_metric("duplicate","0")
+        skipped = sum(1 for result in results if result.status == "skipped")
+        duplicate = sum(1 for result in results if self._seq_key(result.seq) in self._duplicate_seq_set)
+        self._set_metric("skipped", str(skipped))
+        self._set_metric("duplicate", str(duplicate))
         self._export_action.setEnabled(bool(results))
         self._export_btn.setEnabled(bool(results))
         self._render_table()
@@ -906,18 +911,43 @@ class CetSifValidationPage(BasePage):
         self._export_action.setEnabled(False); self._export_btn.setEnabled(False)
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
 
+    @staticmethod
+    def _duplicate_source_seqs(lines: list) -> set[int]:
+        """Return every SIF source line whose currency/article key is repeated."""
+        counts: dict[tuple[str, str], int] = {}
+        keys_by_seq: dict[int, tuple[str, str]] = {}
+        for line in lines:
+            key = (
+                str(getattr(line, "currency", "") or "").strip().upper(),
+                " ".join(str(getattr(line, "base", "") or "").strip().upper().split()),
+            )
+            seq = int(getattr(line, "seq", 0) or 0)
+            keys_by_seq[seq] = key
+            counts[key] = counts.get(key, 0) + 1
+        return {seq for seq, key in keys_by_seq.items() if key[1] and counts.get(key, 0) > 1}
+
+    def _result_matches_filter(self, result) -> bool:
+        key = self._active_filter
+        if key == "all":
+            return True
+        if key == "matched":
+            return result.status == "ok"
+        if key == "price_mismatch":
+            return result.status == "price_mismatch"
+        if key == "unresolved":
+            return result.status == "unresolved"
+        if key == "skipped":
+            return result.status == "skipped"
+        if key == "duplicate":
+            return self._seq_key(result.seq) in self._duplicate_seq_set
+        return True
+
     def _render_table(self) -> None:
-        status_by_filter = {
-            "matched": "ok",
-            "price_mismatch": "price_mismatch",
-            "unresolved": "unresolved",
-        }
-        selected_status = status_by_filter.get(self._active_filter)
-        rows = self._results if selected_status is None else [
-            result for result in self._results if result.status == selected_status
-        ]
-        rows = sorted(rows, key=lambda r: self._seq_key(r.seq))
-        self._table.setSortingEnabled(False)  # global standardize_table() re-enables it; we order rows ourselves
+        rows = sorted(
+            (result for result in self._results if self._result_matches_filter(result)),
+            key=lambda r: self._seq_key(r.seq),
+        )
+        self._table.setSortingEnabled(False)
         self._table.setRowCount(0)
         for r in rows:
             self._put_row(self._table.rowCount(), r)
