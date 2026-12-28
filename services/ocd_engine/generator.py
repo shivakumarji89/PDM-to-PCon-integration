@@ -927,12 +927,16 @@ class OcdArticleGenerator:
                 for prop, value in shared:
                     if value is not None:
                         projected[prop][value] += 1
-                imbalance = sum(
-                    sum(projected[prop][value] ** 2 for value in universes[prop])
-                    for prop in scored
-                )
+                # Balance each shared property independently, in stable property-key order.
+                # A dependent property (e.g. Plug=P2 only when Country=E) must not
+                # outweigh the distribution of its source property (Country).
+                balance = []
+                for prop in sorted(scored):
+                    counts = [projected[prop][value] for value in universes[prop]]
+                    balance.extend((max(counts, default=0) - min(counts, default=0),
+                                    sum(count * count for count in counts)))
                 # Baseline rows must balance the full varying space; coverage is handled in the expansion pass.
-                score = (imbalance, rng.random())
+                score = (*balance, rng.random())
                 if best is None or score < best_score:
                     best, best_score = (config, result, sig), score
             if best is None:
