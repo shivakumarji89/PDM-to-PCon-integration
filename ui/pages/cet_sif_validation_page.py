@@ -303,6 +303,9 @@ class CetSifValidationPage(BasePage):
         if getattr(self, "_active_control", None) is not None:
             self._on_pause_resume()
             return
+        if self._launch_btn.text() == "Resume Validation" and getattr(self, "_pending_lines", None):
+            self._start_sif_validation(self._pending_lines, fresh=False)
+            return
         if not self._lines:
             return
         self._pending_lines = list(self._lines)
@@ -351,12 +354,18 @@ class CetSifValidationPage(BasePage):
         date = self._validation_date.date().toString("dd-MMM-yyyy")
         QThreadPool.globalInstance().start(_SifWorker(service, self._currency, list(lines), date, host.reporter, host.control, signals))
 
-    def _release_sif_run(self):
+    def _release_sif_run(self, terminal_message=None, success=False):
         host = getattr(self, "_run_host", None)
+        reporter = getattr(host, "reporter", None) if host is not None else None
         self._active_control = None
         self._active_reporter = None
         self._validation_running = False
         self._timer.stop()
+        if reporter is not None:
+            if terminal_message is not None:
+                reporter.finish(success, terminal_message)
+            if getattr(self, "_monitor", None) is not None:
+                self._monitor.unbind_reporter(reporter)
         if host is not None:
             host.release()
         self._sync_validation_buttons()
@@ -364,17 +373,15 @@ class CetSifValidationPage(BasePage):
     def _on_sif_worker_finished(self, payload):
         sites, results = payload
         self._pending_lines = []
-        self._release_sif_run()
+        self._release_sif_run("Completed", True)
         self._set_run_button_state("Start Validation")
         self._on_results((sites, sorted(self._results, key=lambda r: self._seq_key(r.seq))))
-        if self._active_reporter is not None:
-            self._active_reporter.finish(True, "Completed")
 
     def _on_sif_worker_paused(self, payload):
         sites, remaining, reason = payload
         completed = {r.seq for r in self._results}
         self._pending_lines = [line for line in self._lines if line.seq not in completed]
-        self._release_sif_run()
+        self._release_sif_run("Paused", False)
         self._set_run_button_state("Resume Validation")
         self._progress_state.setText("PAUSED")
         self._file_label.setText(reason)
@@ -382,14 +389,14 @@ class CetSifValidationPage(BasePage):
         self._launch_btn.setEnabled(bool(self._pending_lines))
 
     def _on_sif_worker_cancelled(self, message):
-        self._release_sif_run()
+        self._release_sif_run("Cancelled", False)
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("CANCELLED")
         self._file_label.setText(f"{message} {len(self._results)} completed line(s) retained.")
         self._export_btn.setEnabled(bool(self._results))
 
     def _on_sif_worker_failed(self, message):
-        self._release_sif_run()
+        self._release_sif_run(message, False)
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("FAILED")
         QMessageBox.warning(self, "CET SIF Validation", f"Validation failed:\\n{message}")
