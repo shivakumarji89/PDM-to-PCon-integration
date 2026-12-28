@@ -379,7 +379,7 @@ class ObxValidationPage(BasePage):
         progress_stack.setMaximumHeight(self._launch_btn.sizeHint().height())
         layout.addSpacing(theme.SPACE_2)
         layout.addWidget(progress_stack, 1)
-        self._export_btn = DropdownButton(
+        self._export_btn = SplitDropdownButton(
             "Export...",
             container,
             icon=self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton),
