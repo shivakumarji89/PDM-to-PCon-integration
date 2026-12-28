@@ -6,6 +6,9 @@ Only SIF parsing, SIF-specific validation data, and SIF report content differ.
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
+import json
+import threading
 import time
 
 from PySide6.QtCore import QDate, Qt, QTimer
@@ -49,7 +52,7 @@ from core.errors import PDMConnectionError
 from ui.workers.background_task import task_host
 from core.progress import ProgressReporter
 from services.cancellable_sif_validation_service import CancellableSifValidationService
-from services.sif_validation_service import SifValidationService
+from services.sif_validation_service import SifResult, SifValidationService
 
 
 class _SifSignals(QObject):
@@ -186,6 +189,11 @@ class CetSifValidationPage(BasePage):
         self._validation_start_time = 0.0
         self._completed_count = 0
         self._total_count = 0
+        self._last_checkpoint_count = 0
+        self._checkpoint_lock = threading.Lock()
+        self._checkpoint_generation = 0
+        self._checkpoint_in_flight = False
+        self._session = self._context.workflow_session("sif_validation")
         self._timer = QTimer(self)
         self._timer.setInterval(500)
         self._timer.timeout.connect(self._update_live_progress)
@@ -403,7 +411,10 @@ class CetSifValidationPage(BasePage):
         sites, remaining, reason = payload
         completed = {r.seq for r in self._results}
         self._pending_lines = [line for line in self._lines if line.seq not in completed]
+        self._finalize_validation_elapsed()
         self._release_sif_run("Paused", False)
+        self._save_session()
+        self._write_checkpoint()
         self._set_run_button_state("Resume Validation")
         self._progress_state.setText("PAUSED")
         self._file_label.setText(reason)
@@ -411,7 +422,11 @@ class CetSifValidationPage(BasePage):
         self._launch_btn.setEnabled(bool(self._pending_lines))
 
     def _on_sif_worker_cancelled(self, message):
+        self._finalize_validation_elapsed()
         self._release_sif_run("Cancelled", False)
+        self._save_session()
+        if self._results:
+            self._write_checkpoint()
         self._set_run_button_state("Start Validation")
         self._progress_state.setText("CANCELLED")
         self._file_label.setText(f"{message} {len(self._results)} completed line(s) retained.")
@@ -506,6 +521,8 @@ class CetSifValidationPage(BasePage):
             f"{Path(label).name if len(paths) == 1 else label}  \u2014  "
             f"{len(lines)} line(s), currency {', '.join(c or '?' for c in currencies)}")
         self._reset_results()
+        self._save_session()
+        self._offer_checkpoint_resume()
         self._sync_validation_buttons()
 
     def _on_failed(self, message: str) -> None:
@@ -544,6 +561,10 @@ class CetSifValidationPage(BasePage):
         selected = {"matched": "ok", "mismatch": "price_mismatch", "unresolved": "unresolved"}.get(self._active_filter)
         if selected is None or r.status == selected:
             self._append_row(r)
+        if self._live["lines"] - self._last_checkpoint_count >= 100:
+            self._save_session()
+            self._write_checkpoint(background=True)
+            self._last_checkpoint_count = self._live["lines"]
 
     def _on_results(self, payload) -> None:
         self._timer.stop(); self._progress_bar.setValue(100); self._progress_percent.setText("100% · completed"); self._progress_state.setText("COMPLETED")
@@ -625,10 +646,162 @@ class CetSifValidationPage(BasePage):
             msg += "\n\nFailed:\n" + "\n".join(failed)
         QMessageBox.information(self, "CET SIF Validation", msg)
 
+
+    def _checkpoint_path(self) -> Path | None:
+        paths = getattr(self, "_paths", [])
+        if not paths:
+            return None
+        digest = hashlib.sha1("|".join(str(Path(p).resolve()) for p in paths).encode()).hexdigest()[:12]
+        return Path(paths[0]).parent / f".sif_validation_{digest}.checkpoint.json"
+
+    def _write_checkpoint(self, background: bool = False) -> None:
+        path = self._checkpoint_path()
+        if path is None or not self._results:
+            return
+        files = []
+        for item in getattr(self, "_paths", []):
+            source = Path(item)
+            if source.is_file():
+                stat = source.stat()
+                files.append({"path": str(source.resolve()), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
+        payload = {
+            "version": 1,
+            "paths": [str(Path(p).resolve()) for p in getattr(self, "_paths", [])],
+            "files": files,
+            "validation_date": self._validation_date.date().toString("dd-MMM-yyyy"),
+            "elapsed_seconds": self._current_validation_elapsed(),
+            "results": [r.__dict__ for r in self._results],
+        }
+        generation = self._checkpoint_generation
+        def write() -> None:
+            try:
+                encoded = json.dumps(payload, separators=(",", ":"))
+                with self._checkpoint_lock:
+                    if generation == self._checkpoint_generation:
+                        path.write_text(encoded, encoding="utf-8")
+            except OSError:
+                pass
+        if not background:
+            write()
+            return
+        if self._checkpoint_in_flight:
+            return
+        from ui.workers.background_task import BackgroundTask
+        def work(_emit):
+            try:
+                write()
+            finally:
+                self._checkpoint_in_flight = False
+        self._checkpoint_in_flight = True
+        QThreadPool.globalInstance().start(BackgroundTask(work))
+
+    def _delete_checkpoint(self) -> None:
+        path = self._checkpoint_path()
+        if path is None:
+            return
+        with self._checkpoint_lock:
+            self._checkpoint_generation += 1
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def _offer_checkpoint_resume(self) -> None:
+        path = self._checkpoint_path()
+        if path is None or not path.is_file():
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            expected = [str(Path(p).resolve()) for p in getattr(self, "_paths", [])]
+            if payload.get("paths") != expected:
+                return
+            if payload.get("validation_date") != self._validation_date.date().toString("dd-MMM-yyyy"):
+                return
+            for item in payload.get("files", []):
+                source = Path(item["path"])
+                stat = source.stat()
+                if stat.st_size != item["size"] or stat.st_mtime_ns != item["mtime_ns"]:
+                    return
+            data = payload.get("results", [])
+            if not data:
+                return
+            answer = QMessageBox.question(
+                self, "Resume SIF Validation",
+                f"An interrupted validation checkpoint contains {len(data)} completed line(s).\\n\\nResume the remaining lines?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+        except (OSError, ValueError, TypeError, KeyError):
+            return
+        if answer != QMessageBox.StandardButton.Yes:
+            self._delete_checkpoint()
+            return
+        self._results = [SifResult(**item) for item in data]
+        completed = {result.seq for result in self._results}
+        self._pending_lines = [line for line in self._lines if line.seq not in completed]
+        self._validation_elapsed_seconds = float(payload.get("elapsed_seconds", 0.0) or 0.0)
+        self._render_table()
+        self._set_metric("completed", str(len(self._results)))
+        self._set_metric("matched", str(sum(r.status == "ok" for r in self._results)))
+        self._set_metric("mismatch", str(sum(r.status == "price_mismatch" for r in self._results)))
+        self._set_metric("unresolved", str(sum(r.status == "unresolved" for r in self._results)))
+        self._set_metric("elapsed", self._format_duration(self._validation_elapsed_seconds))
+        self._export_action.setEnabled(bool(self._results))
+        self._export_btn.setEnabled(bool(self._results))
+        if self._pending_lines:
+            self._set_run_button_state("Resume Validation")
+            self._launch_btn.setEnabled(True)
+            self._progress_state.setText("PAUSED")
+            self._file_label.setText("Recovered interrupted validation; resume to process remaining lines.")
+        else:
+            self._delete_checkpoint()
+
+    def _save_session(self) -> None:
+        self._session.update({
+            "currency": self._currency,
+            "lines": self._lines,
+            "results": self._results,
+            "pending_lines": getattr(self, "_pending_lines", []),
+            "paths": list(getattr(self, "_paths", [])),
+            "source_path": self._source_path,
+            "file_of_seq": dict(getattr(self, "_file_of_seq", {})),
+            "currency_of_path": dict(getattr(self, "_currency_of_path", {})),
+            "validation_elapsed_seconds": self._validation_elapsed_seconds,
+        })
+
+    def _restore_session(self) -> None:
+        session = self._session
+        if not session.get("lines"):
+            return
+        self._currency = session.get("currency", "")
+        self._lines = list(session.get("lines", []))
+        self._results = list(session.get("results", []))
+        self._pending_lines = list(session.get("pending_lines", []))
+        self._paths = list(session.get("paths", []))
+        self._source_path = session.get("source_path", "")
+        self._file_of_seq = dict(session.get("file_of_seq", {}))
+        self._currency_of_path = dict(session.get("currency_of_path", {}))
+        self._validation_elapsed_seconds = float(session.get("validation_elapsed_seconds", 0.0))
+        self._render_table()
+
+    def refresh(self) -> None:
+        self._restore_session()
+
+    def _current_validation_elapsed(self) -> float:
+        if self._validation_start_time <= 0:
+            return self._validation_elapsed_seconds
+        return self._validation_elapsed_seconds + max(0.0, time.perf_counter() - self._validation_start_time)
+
+    def _finalize_validation_elapsed(self) -> None:
+        self._validation_elapsed_seconds = self._current_validation_elapsed()
+        if self._active_reporter is not None:
+            self._active_reporter.stop_timer()
+        self._validation_start_time = 0.0
+
     # -- rendering ------------------------------------------------------
 
     def _reset_results(self) -> None:
-        self._results=[]; self._completed_count=0; self._table.setRowCount(0)
+        self._results=[]; self._completed_count=0; self._last_checkpoint_count=0; self._table.setRowCount(0)
         for key in ("completed","matched","mismatch","unresolved","skipped","duplicate"): self._set_metric(key,"-")
         self._export_action.setEnabled(False); self._export_btn.setEnabled(False)
         self._progress_bar.setValue(0); self._progress_percent.setText("0% · - rows/s")
