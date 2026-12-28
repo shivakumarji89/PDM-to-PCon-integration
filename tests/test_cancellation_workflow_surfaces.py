@@ -758,3 +758,72 @@ def test_sif_worker_repeated_pause_resume_preserves_each_line_once():
     assert [result.seq for result in all_streamed] == [1, 2, 3]
     assert len(final) == 1
     assert [result.seq for result in final[0][1]] == [3]
+
+
+
+@pytest.mark.parametrize("checkpoint_text", ["[]", "null", "{not-json"])
+def test_sif_checkpoint_resume_rejects_malformed_payload_shapes_before_prompt(
+    tmp_path, monkeypatch, checkpoint_text
+):
+    source = tmp_path / "orders.sif"
+    source.write_text("SIF source", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    checkpoint = page._checkpoint_path()
+    checkpoint.write_text(checkpoint_text, encoding="utf-8")
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    assert getattr(page, "_pending_lines", []) == []
+    page.deleteLater()
+
+
+def test_sif_checkpoint_resume_rejects_validation_date_mismatch_before_prompt(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "orders.sif"
+    source.write_text("SIF source", encoding="utf-8")
+    page = CetSifValidationPage(SimpleNamespace(
+        sif_validation_service=SimpleNamespace(validate=Mock()),
+    ))
+    page._paths = [str(source)]
+    page._lines = [SifLine(seq=1, base="A", currency="USD")]
+    page._currency = "USD"
+    page._validation_date.setDate(
+        __import__("PySide6.QtCore", fromlist=["QDate"]).QDate.fromString(
+            "25-Oct-2026", "dd-MMM-yyyy"
+        )
+    )
+    stat = source.stat()
+    page._checkpoint_path().write_text(json.dumps({
+        "version": 1,
+        "paths": [str(source.resolve())],
+        "files": [{
+            "path": str(source.resolve()),
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+        }],
+        "validation_date": "24-Oct-2026",
+        "elapsed_seconds": 4,
+        "results": [SifResult(seq=1, sku="A", status="ok").__dict__],
+    }), encoding="utf-8")
+    question = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.question", question,
+    )
+
+    page._offer_checkpoint_resume()
+
+    question.assert_not_called()
+    assert page._results == []
+    page.deleteLater()
