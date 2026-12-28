@@ -113,6 +113,8 @@ class SharedDateEdit(QDateEdit):
         super().__init__(*args, **kwargs)
         self.setCalendarPopup(True)
         self.setProperty("sharedDropdown", True)
+        self.setFont(theme.font("normal"))
+        self.setFixedHeight(theme.CONTROL_HEIGHT)
 
     def calendarWidget(self) -> QCalendarWidget:
         calendar = super().calendarWidget()
