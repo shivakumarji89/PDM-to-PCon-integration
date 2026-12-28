@@ -152,6 +152,7 @@ def _program(widget, name):
     for index in range(widget._program.count()):
         if widget._program.itemData(index).program == name:
             widget._program.setCurrentIndex(index)
+            widget._program.activated.emit(index)
             return
     raise AssertionError(f"program {name} not offered")
 
@@ -610,6 +611,20 @@ def test_load_catalogue_populates_manufacturers_from_repository(page):
     assert "Catalogue updated automatically: 3 program(s), 2 manufacturer(s)" in widget._catalogue_status.text()
     assert "1 folder(s) without OCD data skipped" in widget._catalogue_status.text()
 
+
+def test_reselecting_current_program_reloads_its_articles(page, monkeypatch):
+    widget = page
+    widget._load_catalogue()
+    drain()
+    _select(widget._manufacturer, "MK")
+
+    calls = []
+    monkeypatch.setattr(widget, "_load_articles", lambda: calls.append(widget._selected_program().program))
+
+    _program(widget, "demo")
+    _program(widget, "demo")
+
+    assert calls == ["demo", "demo"]
 
 def test_manufacturer_program_series_cascade_and_reset(page):
     widget = _loaded(page)
