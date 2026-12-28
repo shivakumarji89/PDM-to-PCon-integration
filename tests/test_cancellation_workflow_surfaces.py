@@ -512,3 +512,122 @@ def test_sif_checkpoint_resume_rejects_unsupported_version_before_prompt(tmp_pat
     assert page._results == []
     assert getattr(page, "_pending_lines", []) == []
     page.deleteLater()
+
+
+
+def test_sif_multi_file_export_sorts_rows_uses_each_currency_and_disambiguates_names(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    first = tmp_path / "north" / "orders.sif"
+    second = tmp_path / "south" / "orders.sif"
+    empty = tmp_path / "empty" / "unused.sif"
+    for source in (first, second, empty):
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("source", encoding="utf-8")
+
+    calls = []
+    service = SimpleNamespace(
+        export_csv=lambda path, currency, rows: calls.append(
+            (Path(path).name, currency, [row.seq for row in rows])
+        )
+    )
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=service))
+    page._paths = [str(first), str(second), str(empty)]
+    page._file_of_seq = {1: str(first), 2: str(second), 3: str(first)}
+    page._currency_of_path = {
+        str(first): "USD",
+        str(second): "EUR",
+        str(empty): "GBP",
+    }
+    page._results = [
+        SifResult(seq=3, sku="A3", currency="USD", status="ok"),
+        SifResult(seq=2, sku="B2", currency="EUR", status="ok"),
+        SifResult(seq=1, sku="A1", currency="USD", status="ok"),
+    ]
+
+    class Busy:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def update_status(self, message):
+            pass
+
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QFileDialog.getExistingDirectory",
+        Mock(return_value=str(tmp_path / "reports")),
+    )
+    monkeypatch.setattr("ui.widgets.busy_popup.BusyPopup", Busy)
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.information", Mock()
+    )
+
+    page._on_export()
+
+    assert calls == [
+        ("north__orders.csv", "USD", [1, 3]),
+        ("south__orders.csv", "EUR", [2]),
+    ]
+    page.deleteLater()
+
+
+def test_sif_multi_file_export_reports_per_file_write_failures(tmp_path, monkeypatch):
+    first = tmp_path / "first.sif"
+    second = tmp_path / "second.sif"
+    first.write_text("first", encoding="utf-8")
+    second.write_text("second", encoding="utf-8")
+    attempted = []
+
+    def export(path, currency, rows):
+        attempted.append((path, currency, [row.seq for row in rows]))
+        if path.endswith("second.csv"):
+            raise OSError("disk unavailable")
+
+    service = SimpleNamespace(export_csv=export)
+    page = CetSifValidationPage(SimpleNamespace(sif_validation_service=service))
+    page._paths = [str(first), str(second)]
+    page._file_of_seq = {1: str(first), 2: str(second)}
+    page._currency_of_path = {str(first): "USD", str(second): "EUR"}
+    page._results = [
+        SifResult(seq=1, sku="A", currency="USD", status="ok"),
+        SifResult(seq=2, sku="B", currency="EUR", status="ok"),
+    ]
+
+    class Busy:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def update_status(self, message):
+            pass
+
+    info = Mock()
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QFileDialog.getExistingDirectory",
+        Mock(return_value=str(tmp_path / "reports")),
+    )
+    monkeypatch.setattr("ui.widgets.busy_popup.BusyPopup", Busy)
+    monkeypatch.setattr(
+        "ui.pages.cet_sif_validation_page.QMessageBox.information", info
+    )
+
+    page._on_export()
+
+    assert len(attempted) == 2
+    assert attempted[0][1:] == ("USD", [1])
+    assert attempted[1][1:] == ("EUR", [2])
+    assert "Exported 1 per-file report(s)" in info.call_args.args[2]
+    assert "second.sif: disk unavailable" in info.call_args.args[2]
+    page.deleteLater()
