@@ -962,6 +962,10 @@ class CetSifValidationPage(BasePage):
             return
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
+            # A checkpoint must be a JSON object with the supported schema.
+            # Reject malformed top-level values before accessing any fields.
+            if not isinstance(payload, dict):
+                return
             # Reject unknown checkpoint formats before asking the user to resume.
             if payload.get("version") != 1:
                 return
