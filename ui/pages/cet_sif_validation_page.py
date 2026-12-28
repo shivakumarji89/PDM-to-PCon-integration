@@ -414,8 +414,15 @@ class CetSifValidationPage(BasePage):
                 terminal.connect(self._run_host.worker_finished)
             self._run_host.workers += 1
             self._dispatch_workers += 1
+            worker_service = self._worker_service
+            if isinstance(worker_service, CancellableSifValidationService):
+                # Keep per-worker skipped-item state isolated while sharing the
+                # lookup cache so concurrent workers do not overwrite each other.
+                worker_service = CancellableSifValidationService(
+                    self._context, worker_service._lookup_cache,
+                )
             QThreadPool.globalInstance().start(
-                _SifWorker(self._worker_service, self._currency, chunk, date,
+                _SifWorker(worker_service, self._currency, chunk, date,
                            self._active_reporter, control, signals)
             )
         if self._dispatch_workers == 0 and control.is_cancelled():
