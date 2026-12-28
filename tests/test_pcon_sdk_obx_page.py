@@ -433,7 +433,7 @@ def test_generation_reports_duplicates_and_unpriced_skus(gen_page):
     _generate(widget, "GBP")                            # SIDE1 has no GBP price
     assert _results(widget) == ["SIDE1 S", "SIDE1 L"]
     assert "2 duplicate SKU(s) removed" in widget._generation_status.text()
-    assert "0 total priced and 2 unpriced" in widget._generation_status.text()
+    assert "Automatically priced 0 SKU(s); 2 remain unpriced" in widget._generation_status.text()
     assert set(_results(widget, 6)) == {
         "unpriced: no usable B price row for key (none) on %s in GBP: no row in GBP on %s; currencies valid then: EUR"
         % ((widget._price_date.date().toString("yyyyMMdd"),) * 2)}
