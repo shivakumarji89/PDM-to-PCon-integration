@@ -441,6 +441,11 @@ class CetSifValidationPage(BasePage):
                 f"Loaded feed batch of {len(self._dispatch_batch_remaining)} SIF line(s)."
             )
         round_lines = self._dispatch_batch_remaining[:16]
+        # Remove submitted lines from the not-yet-fed queue immediately. A
+        # successful worker call is terminal even when an injected service
+        # streams no result rows; paused runs rebuild pending lines from the
+        # original source list, while connection retries stay inside the worker.
+        self._dispatch_remaining = self._dispatch_remaining[len(round_lines):]
         chunks = [round_lines[index:index + 8] for index in range(0, len(round_lines), 8)]
         self._dispatch_workers = 0
         date = self._validation_date.date().toString("dd-MMM-yyyy")
