@@ -42,7 +42,8 @@ class SplitDropdownButton(QComboBox):
 
     def __init__(
         self, text: str = "", parent: QWidget | None = None, *,
-        menu: QMenu | None = None, tooltip: str = "", object_name: str = "",
+        menu: QMenu | None = None, icon: QIcon | None = None,
+        tooltip: str = "", object_name: str = "",
     ) -> None:
         super().__init__(parent)
         self.setObjectName(object_name or "sharedSplitDropdown")
@@ -51,7 +52,10 @@ class SplitDropdownButton(QComboBox):
         self.setFixedHeight(DROPDOWN_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.addItem(text)
+        if icon is not None and not icon.isNull():
+            self.addItem(icon, text)
+        else:
+            self.addItem(text)
         self._menu = menu
         if tooltip:
             self.setToolTip(tooltip)
