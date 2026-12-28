@@ -33,7 +33,6 @@ from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPalette, QP
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -73,7 +72,7 @@ from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
-from ui.components.dropdown import CONTROL_HEIGHT
+from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
 from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
 from ui.widgets.maintenance_source_tabs import (
@@ -306,17 +305,16 @@ class _CollapsibleCard(QGroupBox):
     "_add_visual_value",
     "_remove_visual_value",
     "_apply_sliced",
+    "_on_item_changed",
+    "_delete_definition",
     "_on_attr_item_changed",
     "_commit_property_inferred",
     "_reload_options_from_pdm",
     "_on_option_value_changed",
     "_on_option_master_changed",
     "_add_selected_option_value",
-    "_on_visual_master_changed",
     "_on_visual_value_changed",
     "_add_selected_visual_value",
-    "_on_item_changed",
-    "_delete_definition",
     "_sync_development_article_sets",
 )
 class ClassCreationPage(MaintenanceSourceMixin, BasePage):
@@ -1676,9 +1674,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     # -- data --------------------------------------------------------------
     def _lockable_widgets(self) -> list:
         views = self._page_item_views()
+        # Only the Visual/Misc property-name table is editable in MDB mode.
+        # Attribute/Option tables, visual values and hidden backing trees stay locked.
+        visual_master = getattr(self, "_visual_master", None)
         return [
             getattr(self, "_group_mode_combo", None),
-            *views,
+            *(view for view in views if view is not visual_master),
         ]
 
     def _lock_embedded_editors(self) -> None:
@@ -4119,6 +4120,34 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
+        if self.is_mdb_view():
+            # MDB-only editing is deliberately limited to the engineering
+            # property vocabulary; width/type/usage/text-block and values are
+            # class assignments and remain PDM-only.
+            if item.column() != 0 or not meta:
+                return
+            if meta == ("__add__",):
+                name = item.text().strip()
+                if name and name != "Type to add a property...":
+                    created = self._context.engineering_property_service.create_property(
+                        self._context.active_snapshot, name
+                    )
+                    if created is not None:
+                        self._context.snapshot_manager.mark_modified()
+                self._mdb_render_key = None
+                self.refresh()
+                return
+            definition = meta[0]
+            if isinstance(definition, str):
+                return
+            new_name = item.text().strip()
+            if new_name and self._context.engineering_property_service.rename_property(
+                self._context.active_snapshot, definition.id, new_name
+            ):
+                self._context.snapshot_manager.mark_modified()
+            self._mdb_render_key = None
+            self.refresh()
+            return
         if meta == ("__add__",) and item.column() == 0:
             name = item.text().strip()
             if name and name != "Type to add a property...":
@@ -4229,6 +4258,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_master.setItem(row, 0, item)
             wi = QTableWidgetItem(str(int(getattr(cls_prop, "width", 0) or 0)))
             wi.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            if self.is_mdb_view():
+                wi.setFlags(wi.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._visual_master.setItem(row, 1, wi)
             ignore = QCheckBox()
             ignore.setChecked(self._ignore_state_for_property(definition.id))
@@ -4279,6 +4310,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "Text-block key used by the Text exporter. Value text keys are generated "
                 "from this key plus the effective value code."
             )
+            if self.is_mdb_view():
+                text_block_item.setFlags(text_block_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._visual_master.setItem(row, 5, text_block_item)
             self._visual_master.setItem(row, 6, QTableWidgetItem(self._relation_object(definition.name)))
         add_row = self._visual_master.rowCount()
@@ -4288,7 +4321,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         add_item.setForeground(Qt.GlobalColor.gray)
         self._visual_master.setItem(add_row, 0, add_item)
         for col in range(1, 7):
-            self._visual_master.setItem(add_row, col, QTableWidgetItem(""))
+            blank = QTableWidgetItem("")
+            blank.setFlags(blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self._visual_master.setItem(add_row, col, blank)
         self._visual_master.resizeRowsToContents()
         self._visual_values.setRowCount(0)
         self._populating = False
@@ -4688,11 +4723,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     )
                     child.setData(_COL_NAME, Qt.ItemDataRole.UserRole + 1, {_COL_NAME})
                     child.setData(_COL_CODE, Qt.ItemDataRole.UserRole + 1, {_COL_CODE})
-                    child.setFlags(
-                        Qt.ItemFlag.ItemIsEnabled
-                        | Qt.ItemFlag.ItemIsSelectable
-                        | Qt.ItemFlag.ItemIsEditable
+                    child_flags = (
+                        Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                     )
+                    if not self.is_mdb_view():
+                        child_flags |= Qt.ItemFlag.ItemIsEditable
+                    child.setFlags(child_flags)
                 if cls_prop and cls_prop.values:
                     item.setExpanded(True)
         # Trailing "type to add" row (no buttons).
@@ -4717,6 +4753,15 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if not data:
             return
         kind, obj = data
+
+        # In the MDB working copy, Class Creation exposes only the independent
+        # Visual/Misc property vocabulary. Attribute/option selection and class
+        # value editing still depend on PDM-derived data and remain read-only.
+        if self.is_mdb_view() and not (
+            (kind == _KIND_DEFINITION and column == _COL_NAME)
+            or (kind == _KIND_ADD and column == _COL_NAME)
+        ):
+            return
 
         if kind == _KIND_GROUP and column == _COL_NAME:
             self._rename_group_inline(obj, item.text(_COL_NAME))
@@ -4807,10 +4852,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if kind == _KIND_DEFINITION:
             if column == _COL_NAME:
                 new_name = item.text(_COL_NAME).strip()
-                if new_name:
-                    self._context.engineering_property_service.rename_property(
-                        self._context.active_snapshot, obj.id, new_name
-                    )
+                if new_name and self._context.engineering_property_service.rename_property(
+                    self._context.active_snapshot, obj.id, new_name
+                ):
+                    self._context.snapshot_manager.mark_modified()
                 self.refresh()
             elif column == _COL_TEXTBLOCK:
                 cls = self._visual_class()
@@ -4825,9 +4870,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if kind == _KIND_ADD and column == _COL_NAME:
             name = item.text(_COL_NAME).strip()
             if name and name != _ADD_HINT:
-                self._context.engineering_property_service.create_property(
+                created = self._context.engineering_property_service.create_property(
                     self._context.active_snapshot, name
                 )
+                if created is not None:
+                    self._context.snapshot_manager.mark_modified()
             self.refresh()
             return
 
@@ -4835,9 +4882,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         """Remove the engineered property (or a value row) under ``item``."""
         data = item.data(_COL_NAME, Qt.ItemDataRole.UserRole)
         if data and data[0] == _KIND_DEFINITION:
-            self._context.engineering_property_service.delete_property(
+            if self._context.engineering_property_service.delete_property(
                 self._context.active_snapshot, data[1].id
-            )
+            ):
+                self._context.snapshot_manager.mark_modified()
             self.refresh()
             return True
         if data and data[0] == _KIND_CLASS_VALUE:

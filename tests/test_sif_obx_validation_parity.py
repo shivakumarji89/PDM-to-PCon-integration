@@ -1288,6 +1288,7 @@ def test_sif_validation_uses_legacy_base_price_path_and_keeps_option_increments(
     assert calls[0][0][2] == "2026-09-28"
     assert results[0].pdm_price == 105.0
     assert results[0].status == "ok"
+    assert results[0].currency == "EUR"
 
 
 def test_sif_verifies_options_without_ol_without_changing_base_only_pricing(monkeypatch):

@@ -2112,6 +2112,7 @@ class ProductPage(BasePage):
         # Publish the COMPLETE snapshot + engineering to every workspace at once.
         reporter.advance("Finalizing Workspaces")
         self._context.adopt_loaded_pdm_snapshot()
+        self._repository_workspace.sync_pdm_to_mdb_action()
         self._prepare_maintenance_scope()
         self._refresh_display(products[0], 0.0, result.warnings)
         self.product_loaded.emit(f"Family: {family_name}")
@@ -2300,6 +2301,7 @@ class ProductPage(BasePage):
                     )
             self._context.engineering_initialization_service.initialize(pdm_snapshot)
         self._context.register_pdm_snapshot(pdm_snapshot)
+        self._repository_workspace.sync_pdm_to_mdb_action()
         if self._context_module == WorkbenchModule.MAINTENANCE:
             if self._context.mdb_import_snapshot is not None:
                 self._repository_workspace._repository_status.setText(

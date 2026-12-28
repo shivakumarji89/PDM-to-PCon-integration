@@ -299,7 +299,38 @@ def test_manufacturer_repository_status_shows_built_metatype_progress(page, monk
 
     page._refresh_manufacturer_repository_status(config)
 
-    assert page._hm_repository_status._text.text() == "HM  (12/52)"
-    assert page._knoll_repository_status._text.text() == "Knoll  (8/35)"
-    assert "Metatypes built / total series" in page._hm_repository_status.toolTip()
+    assert QThreadPool.globalInstance().waitForDone(10000)
+    QCoreApplication.processEvents()
+    detail = page._active_repository_group._second.text()
+    assert "HM (12/52)" in detail
+    assert "Knoll (8/35)" in detail
+    assert "Metatypes built / total series" in page._active_repository_group.toolTip()
+
+def test_product_studio_reload_menu_fetches_mdb_pdm(app, monkeypatch):
+    from core.enums import WorkflowStep
+    from ui.main_window import MainWindow
+
+    window = MainWindow()
+    try:
+        window._on_module_selected(WorkbenchModule.PRODUCT_STUDIO)
+        page = window._pages[WorkflowStep.PRODUCT]
+        workspace = page._repository_workspace
+
+        assert workspace._refresh_pdm_btn.isHidden()
+        actions = {
+            action.text(): action
+            for action in page._workflow_reload_menu.actions()
+        }
+        assert "Fetch PDM for MDB" in actions
+        assert "Reload Workflow" in actions
+
+        calls = []
+        monkeypatch.setattr(
+            workspace, "refresh_pdm",
+            lambda force=True: calls.append(force),
+        )
+        actions["Fetch PDM for MDB"].trigger()
+        assert calls == [True]
+    finally:
+        _dispose_window(window)
 

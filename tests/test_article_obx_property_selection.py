@@ -181,8 +181,9 @@ def test_every_property_is_shared_by_default_and_shared_means_distribute(generat
     assert [(r.key, r.mode) for r in rules] == [(MATERIAL, MODE_SHARED), (SIZE, MODE_SHARED)]
     assert upper_bound(merged, choices) == 1
     outcome = _generate(generator, ["CHAIR1"], rules)
-    assert len(outcome.skus) == 1 and outcome.skus[0].final_article in CHAIR1_FINALS     # shared never multiplies
-    assert {"Material", "Size"} <= set(_vals(outcome.skus[0]))                            # and is still present
+    assert len(outcome.skus) == 2
+    assert {(_vals(s)["Material"], _vals(s)["Size"]) for s in outcome.skus} == {
+        ("W", "L"), ("M", "S")}                                                # cover both values without needless rows
 
 
 # ------------------------------------------------------- shared: distributed, not locked
@@ -462,8 +463,10 @@ def test_setting_column_shows_only_the_control_of_the_rows_mode(mt):
     assert not row.setting_button.isVisible() and not row.source_box.isVisible()
     _set_mode(row, MODE_SHARED)
     assert row.setting_button.isVisible() and not row.source_box.isVisible()
-    other = _row(dialog, "Depth")                                           # other rows are not affected
-    assert other.stack.currentWidget() is other.setting_button.parentWidget()
+    other = _row(dialog, "Depth")                                           # Attribute rows default to Vary independently
+    assert dialog.mode_of(other) == MODE_VARY
+    assert other.stack.currentWidget() not in (other.setting_button.parentWidget(), other.source_box)
+    assert not other.setting_button.isVisible() and not other.source_box.isVisible()
     dialog.close()
 
 
@@ -489,9 +492,9 @@ def test_status_and_footer_show_concise_text_and_flag_problems(mt):
     assert dialog.error.isHidden()                                          # no empty red box when all is fine
     width, depth = _row(dialog, "Width"), _row(dialog, "Depth")
     _set_mode(width, MODE_SHARED)                                      # Attribute defaults to Vary; exercise Shared first
-    assert width.item.text(3) == "distributed · 3 value(s)"
+    assert width.item.text(3) == "distributed · 3 valid value(s)"
     _set_mode(width, MODE_VARY)
-    assert width.item.text(3) == "varies · 3 value(s)"
+    assert width.item.text(3) == "varies · 3 valid value(s)"
     _set_mode(depth, MODE_MATCH)                                            # incomplete match: flagged, Generate blocked
     assert "choose the property" in depth.item.text(3) and depth.item.font(3).bold()
     dialog.generate_button.click()
@@ -602,7 +605,7 @@ def test_match_follows_a_shared_property_and_stays_with_its_assigned_value(mt):
     rules = _mt_rules(Width=MODE_SHARED, Depth=("match", "Width"), Height=MODE_SHARED, Finish=MODE_VARY,
                       Edge=MODE_SHARED, Country=MODE_SHARED)
     outcome = _generate(mt, ["MT1"], rules)
-    assert len(outcome.skus) == 3                                     # Depth did not multiply the varying space
+    assert len(outcome.skus) == 4                                     # expand one row to cover all four shared Width values
     assert all(_vm(s)["Depth"] == _vm(s)["Width"] for s in outcome.skus)
     assert len({_vm(s)["Width"] for s in outcome.skus}) >= 2            # distributed across the SKUs
     f3 = next(s for s in outcome.skus if _vm(s)["Finish"] == "F3")
@@ -613,12 +616,13 @@ def test_match_chains_resolve_through_every_link(mt):
     rules = _mt_rules(Width=MODE_VARY, Depth=("match", "Width"), Height=("match", "Depth"), Finish=MODE_SHARED,
                       Edge=MODE_SHARED, Country=MODE_SHARED)
     outcome = _generate(mt, ["MT1"], rules)
-    assert len(outcome.skus) == 3
+    assert len(outcome.skus) == 4   # shared Edge has four engine-valid values to cover
     assert all(_vm(s)["Width"] == _vm(s)["Depth"] == _vm(s)["Height"] for s in outcome.skus)
     shared_root = _mt_rules(Width=MODE_SHARED, Depth=("match", "Width"), Height=("match", "Depth"), Finish=MODE_VARY,
                             Edge=MODE_SHARED, Country=MODE_SHARED)
     outcome = _generate(mt, ["MT1"], shared_root)                      # a chain whose root is shared
-    assert len(outcome.skus) == 3 and all(_vm(s)["Width"] == _vm(s)["Depth"] == _vm(s)["Height"] for s in outcome.skus)
+    assert len(outcome.skus) == 4  # shared Edge has four engine-valid values to cover
+    assert all(_vm(s)["Width"] == _vm(s)["Depth"] == _vm(s)["Height"] for s in outcome.skus)
 
 
 def test_match_follows_a_hand_pinned_source(mt):

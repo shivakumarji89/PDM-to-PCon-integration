@@ -13,7 +13,7 @@ from data_centre.domains.text_master.ocd_classification import OcdClassification
 from data_centre.domains.text_master.ocd_repository_loader import (
     OcdRepositorySeries, OcdRepositoryTextSourceLoader,
 )
-from data_centre.storage.database import DataCentreDatabase, _MIGRATIONS
+from data_centre.storage.database import DataCentreDatabase, SCHEMA_VERSION, _MIGRATIONS
 from test_data_centre_ocd_source_loader import _repository
 
 SCOPE = {"source_system": "OCD", "series": [{"series_id": "S1"}]}
@@ -287,7 +287,7 @@ def test_legacy_mapping_without_ledger_row_is_adopted_not_restaged(service, scan
     assert rows(service, "SELECT COUNT(*) AS n FROM text_source_observations")[0]["n"] == 1
 
 
-def test_schema_v3_database_migrates_to_v4_keeping_existing_data(tmp_path):
+def test_schema_v3_database_migrates_to_current_schema_keeping_existing_data(tmp_path):
     path = tmp_path / "v3.sqlite3"
     connection = sqlite3.connect(path)
     for version in (1, 2, 3):
@@ -302,7 +302,7 @@ def test_schema_v3_database_migrates_to_v4_keeping_existing_data(tmp_path):
     database = DataCentreDatabase(path)
     database.initialize()
     with database.read_connection() as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert migrated.execute("SELECT COUNT(*) FROM text_source_observations").fetchone()[0] == 0
         assert migrated.execute("SELECT category FROM ocd_classification_overrides").fetchone()[0] == "Option"
     assert list(path.parent.glob("v3.sqlite3.pre-migration-*.bak"))

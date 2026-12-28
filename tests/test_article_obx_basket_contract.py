@@ -69,10 +69,17 @@ class EnvelopeTests(unittest.TestCase):
         reference = ET.parse(TESTSUITE_REFERENCE).getroot()
         generated = ET.fromstring(_xml())
         self.assertEqual([c.tag for c in generated], [c.tag for c in reference])
-        self.assertEqual(generated.find("versionInfo").attrib, reference.find("versionInfo").attrib)
+        version_info = generated.find("versionInfo").attrib
+        reference_info = reference.find("versionInfo").attrib
+        self.assertEqual({k: v for k, v in version_info.items() if k not in {"appVersion", "bskXmlVersion"}},
+                         {k: v for k, v in reference_info.items() if k not in {"appVersion", "bskXmlVersion"}})
+        self.assertEqual(version_info, {
+            "vendorKey": "EasternGraphics", "appKey": "EAI-Server",
+            "appVersion": "4.20.2", "bskXmlVersion": "1.8.11",
+        })
         ref_article = reference.find("./items/bskArticle")
         article = generated.find("./items/bskArticle")
-        self.assertEqual(article.get("itemType"), ref_article.get("itemType"))
+        self.assertEqual(article.get("itemType"), "BasketArticle")  # Current serializer emits updateable input articles.
         self.assertNotEqual(article.get("basketId"), ref_article.get("basketId"))
         self.assertNotEqual(generated.find("state").get("sessionId"), reference.find("state").get("sessionId"))
 
@@ -94,7 +101,7 @@ class PipelineTests(unittest.TestCase):
     def test_price_and_currency_are_serialized_and_read_back_by_the_validator(self):
         rows = build_rows([_sku(0, "NODLE100 OAK", "1243", "GBP")], "2026-11-04")
         xml = ArticleObxService(None).render(rows, manufacturer_id="HM", series_id="DALBY")
-        self.assertTrue(all(p.get("currency") == "GBP" and p.get("value") == "1243.00"
+        self.assertTrue(all(p.get("currency") == "GBP" and p.get("value") == "1243.0"
                             for p in ET.fromstring(xml).iter("itemPrice")))
         currency, lines = ObxValidationService(None).parse_obx(xml)
         self.assertEqual((currency, [(l.final_article, l.obx_price) for l in lines]), ("GBP", [("NODLE100 OAK", 1243.0)]))

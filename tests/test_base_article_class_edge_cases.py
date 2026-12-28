@@ -167,7 +167,7 @@ def test_property_with_no_values_gets_no_invented_values():
     snap.article_sets = [ArticleSet(id="s", base_code="BASE", article_ids=["1"], properties=[
         SetAttribute(id="p1", name="Colour", values=[SetValue(id="c1", article_ids=["other"])])])]
     classes = _single_base(snap, ["1"])
-    assert _props(classes["BASE_ATTRIBUTE"])["p1"].values == []   # not all of Colour's PDM values
+    assert "p1" not in _props(classes["BASE_ATTRIBUTE"])  # a property with no carried values is not assigned
     _check_integrity(snap)
 
 

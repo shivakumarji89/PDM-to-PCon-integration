@@ -87,19 +87,23 @@ def test_all_39_mdb_articles_are_processed_and_accounted_for(monkeypatch):
     assert s == {
         "articles_received": 39,
         "full_items_for_identity": 3 + 33 * 2 + 3,      # 72
-        "identity_resolved": 3 + 33 * 2 + 2,            # 71: only ABSENT is unknown to PDM
+        "identity_resolved": 72,                         # MDB base length resolves ABSENT's split
         "via_pdm_notes": 3 + 33 * 2 + 1,                # 70
         "via_master_fallback": 1,
-        "identity_unresolved": 1,
-        "sent_to_price_lookup": 71,
+        "identity_unresolved": 0,
+        "sent_to_price_lookup": 72,
         "with_price": 3 + 33 * 2 + 1,                   # 70
-        "without_price": 1,
+        "without_price": 2,                              # NOPRICE + ABSENT
         "price_records": (3 + 33 * 2 + 1) * 2,          # EUR + GBP base records
     }
-    # Every article is accounted for, with a specific reason when excluded.
+    # Every article is accounted for. MDB prefix evidence can resolve the split,
+    # but it cannot manufacture a PDM price for an item absent from PDM.
     assert set(res.article_status) == set(NOMAD) | set(SER)
     assert res.article_status[FALLBACK].startswith("priced")
-    assert "item not found in PDM" in res.article_status[ABSENT]
+    absent_full = ABSENT + "AF"
+    assert res.identity_report.identities[absent_full].source == "mdb_article_prefix"
+    assert "item not found in PDM" in res.identity_report.identities[absent_full].reason
+    assert "no list price" in res.article_status[ABSENT]
     assert "no list price" in res.article_status[NOPRICE]
     assert sum(v.startswith("priced") for v in res.article_status.values()) == 37
     bases = {r.article_code for r in res.records if r.level == "B"}

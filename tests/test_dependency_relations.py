@@ -358,16 +358,18 @@ class ExportBindingTests(unittest.TestCase):
             snap, {"program": "TEST"}
         )
 
+        # XOCD exports the relation entry name (BA_...), while the Workbench
+        # relation object keeps its display name (B_...).
         by_name = {row[3]: row[1] for row in obj_rows}
-        self.assertEqual(set(by_name), {"B_Top_A", "B_Top_B"})
-        self.assertEqual(value_relobj["top:T1"], by_name["B_Top_A"])
-        self.assertEqual(value_relobj["top:T2"], by_name["B_Top_A"])
-        self.assertEqual(value_relobj["top:T3"], by_name["B_Top_B"])
+        self.assertEqual(set(by_name), {"BA_Top_A", "BA_Top_B"})
+        self.assertEqual(value_relobj["top:T1"], by_name["BA_Top_A"])
+        self.assertEqual(value_relobj["top:T2"], by_name["BA_Top_A"])
+        self.assertEqual(value_relobj["top:T3"], by_name["BA_Top_B"])
         self.assertNotIn("leg:A", value_relobj)  # parents carry no precondition
         self.assertEqual(property_relobj, {})
         self.assertTrue(all(row[4:] == ["1", "C"] for row in obj_rows))
         bodies = {row[1]: row[3] for row in rel_rows}
-        self.assertEqual(bodies["B_Top_A"], "(SPECIFIED Leg) AND (Leg IN ('A'))")
+        self.assertEqual(bodies["BA_Top_A"], "(SPECIFIED Leg) AND (Leg IN ('A'))")
 
 
 class DisplayTests(unittest.TestCase):

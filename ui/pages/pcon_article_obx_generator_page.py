@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -39,9 +38,11 @@ from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components.date_picker import SharedDateEdit as QDateEdit
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import SplitDropdownButton
 from ui.dialogs.basket_processing_dialog import BasketProcessingDialog
 from ui.dialogs.basket_validation_dialog import BasketValidationDialog
+from services.basket_validation.obx_records import read_records, ObxRecordError
+from services.basket_validation import processing
 from services.ocd_engine.catalogue import (
     CatalogueScan,
     OcdArticle,
@@ -131,6 +132,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._outcome_price_date = ""
         self._validator_handoff = shared_handoff()
         self._run: ReportedTask | None = None
+        self._pending_article_load = False
         self._exported_obx_paths: list[Path] = []
         self._basket_validation_dialog = None
         self._basket_processing_dialog = None
@@ -184,7 +186,9 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program = QComboBox(self)
         self._program.setMinimumWidth(200)
         self._program.setMaximumWidth(300)
-        self._program.currentIndexChanged.connect(self._on_program_changed)
+        # activated fires even when the user re-selects the current program;
+        # currentIndexChanged does not, so it cannot support an explicit reload.
+        self._program.activated.connect(lambda _index: self._on_program_changed())
         row.addWidget(self._program)
         # Series is derived from the selected program; keep its selector internal.
         self._series = QComboBox(self)
@@ -209,7 +213,7 @@ class PconArticleObxGeneratorPage(BasePage):
         # Article lists load automatically when a program or series is selected.
         # Keep the related export and validator handoff actions in one dropdown,
         # matching the compact QToolButton style used by "Load OBX..." in Validation.
-        self._obx_actions_button = DropdownButton(
+        self._obx_actions_button = SplitDropdownButton(
             "OBX Actions",
             self,
             object_name="pconObxActions",
@@ -224,23 +228,23 @@ class PconArticleObxGeneratorPage(BasePage):
             "Create a temporary OBX for validation; the exported OBX file is not touched.")
         self._validator_action.triggered.connect(self._prepare_for_validator)
         self._obx_actions_button.setMenu(obx_menu)
+        # Both the label area and arrow open the same menu. Using the shared
+        # selector-based split control makes OBX Actions visually identical
+        # to Grouped while preserving menu-only behaviour.
+        self._obx_actions_button.clicked.connect(
+            lambda: obx_menu.popup(
+                self._obx_actions_button.mapToGlobal(
+                    self._obx_actions_button.rect().bottomLeft()
+                )
+            )
+        )
         self._obx_actions_button.setEnabled(False)
         row.addWidget(self._obx_actions_button)
-        self._diagnostics_button = self._button("Price Selected", self._price_generated_skus)
-        self._diagnostics_button.setEnabled(False)
-        self._diagnostics_button.setToolTip(
-            "Apply the selected currency and price date from ocd_price.csv to the already-generated SKU list. "
-            "This does not enumerate SKUs again.")
-        row.addWidget(self._diagnostics_button)
-        self._basket_validation_button = self._button("Basket Validation", self._on_basket_validation)
-        self._basket_validation_button.setToolTip(
-            "Validate through pCon.basket CE: OBX import, article update, migration handling, OBX export and validation.")
-        row.addWidget(self._basket_validation_button)
-        self._basket_processing_button = self._button("Basket Processing", self._on_basket_processing)
-        self._basket_processing_button.setToolTip(
-            "Process a large OBX through pCon.basket CE in batches (Workers 1/2) with a recovery worker (Worker 3), "
-            "checkpoints and a final UpToDate validation. Unfinished jobs can be resumed.")
-        row.addWidget(self._basket_processing_button)
+        self._basket_automation_button = self._button("Basket Automation", self._on_basket_automation, primary=True)
+        self._basket_automation_button.setToolTip(
+            "Automatically inspect the OBX SKU count. Up to 5,000 uses standard validation; larger files use "
+            "balanced batches of no more than 5,000, with checkpoints, recovery and final validation.")
+        row.addWidget(self._basket_automation_button)
         layout.addLayout(row)
 
         self._catalogue_status = QLabel("", self)
@@ -393,12 +397,11 @@ class PconArticleObxGeneratorPage(BasePage):
         self._obx_actions_button.setEnabled(idle and has_exportable)
         self._export_action.setEnabled(idle and has_exportable)
         self._validator_action.setEnabled(idle and has_exportable)
-        selected_skus = bool(self._result_table.selectionModel().selectedRows()) if hasattr(self, "_result_table") else False
-        self._diagnostics_button.setEnabled(idle and usable and self._outcome is not None and selected_skus)
-        dialog = self._basket_validation_dialog
-        self._basket_validation_button.setEnabled(idle and not (dialog is not None and dialog.isVisible()))
+        validation_dialog = self._basket_validation_dialog
         processing_dialog = self._basket_processing_dialog
-        self._basket_processing_button.setEnabled(idle and not (processing_dialog is not None and processing_dialog.isVisible()))
+        active_basket_dialog = ((validation_dialog is not None and validation_dialog.isVisible())
+                                or (processing_dialog is not None and processing_dialog.isVisible()))
+        self._basket_automation_button.setEnabled(idle and not active_basket_dialog)
 
     def _basket_validation_files(self) -> list[Path]:
         """OBX files exported in this session that still exist; otherwise the user picks them."""
@@ -410,36 +413,55 @@ class PconArticleObxGeneratorPage(BasePage):
             self._settings.value(_SETTINGS_PREFIX + "outputPath", "", type=str), "OBX files (*.obx)")
         return [Path(p) for p in picked]
 
-    def _on_basket_validation(self) -> None:
-        """Basket Validation: behaviour lives in ``services.basket_validation``; the dialog runs it in a QThread."""
+    def _on_basket_automation(self) -> None:
+        """Select the Basket workflow from the actual <bskArticle> count in the OBX."""
         if self._run is not None and self._run.active:
             return
         files = self._basket_validation_files()
         if not files:
             self._set_status(self._catalogue_status,
-                             "Basket Validation: no OBX file selected. Export OBX first or choose a file.", theme.COLOR_WARNING)
+                             "Basket Automation: no OBX file selected. Export OBX first or choose a file.", theme.COLOR_WARNING)
             return
-        dialog = BasketValidationDialog(files, parent=self)
-        self._basket_validation_dialog = dialog
-        dialog.finished.connect(lambda _=0: self._on_basket_validation_closed(dialog))
-        self._update_controls()
-        dialog.open()
+        try:
+            counts = [(path, len(read_records(path))) for path in files]
+        except (ObxRecordError, OSError, ValueError) as exc:
+            self._set_status(self._catalogue_status, f"Basket Automation could not inspect the OBX: {exc}", theme.COLOR_ERROR)
+            return
+        if any(count < 1 for _, count in counts):
+            empty = ", ".join(path.name for path, count in counts if count < 1)
+            self._set_status(self._catalogue_status, f"Basket Automation: no article records found in {empty}.", theme.COLOR_WARNING)
+            return
 
-    def _on_basket_processing(self) -> None:
-        """Basket Processing: behaviour lives in ``services.basket_validation.processing``; the dialog runs it in a QThread."""
-        if self._run is not None and self._run.active:
+        total = sum(count for _, count in counts)
+        if all(count <= processing.MAX_BATCH for _, count in counts):
+            self._set_status(
+                self._catalogue_status,
+                f"Basket Automation: {total:,} SKU(s) detected; starting standard validation "
+                f"(maximum {processing.MAX_BATCH:,}).")
+            dialog = BasketValidationDialog([path for path, _ in counts], parent=self)
+            self._basket_validation_dialog = dialog
+            dialog.finished.connect(lambda _=0: self._on_basket_validation_closed(dialog))
+            self._update_controls()
+            dialog.open()
             return
-        files = self._basket_validation_files()
-        source = None
-        if len(files) == 1:
-            source = files[0]
-        elif files:
-            names = [str(f) for f in files]
-            choice, ok = QInputDialog.getItem(self, "Basket Processing", "Source OBX (one file per job):", names, 0, False)
+
+        if len(counts) == 1:
+            source, sku_count = counts[0]
+        else:
+            oversized = [(path, count) for path, count in counts if count > processing.MAX_BATCH]
+            choices = [f"{path} ({count:,} SKUs)" for path, count in oversized]
+            choice, ok = QInputDialog.getItem(
+                self, "Basket Automation", "Choose the oversized OBX to process as a batch job:", choices, 0, False)
             if not ok:
                 return
-            source = Path(choice)
-        dialog = BasketProcessingDialog(source, parent=self)      # no source: the dialog can still resume an unfinished job
+            source, sku_count = oversized[choices.index(choice)]
+
+        batch_count = (sku_count + processing.MAX_BATCH - 1) // processing.MAX_BATCH
+        self._set_status(
+            self._catalogue_status,
+            f"Basket Automation: {sku_count:,} SKU(s) detected; starting {batch_count:,} balanced batch(es), "
+            f"each no larger than {processing.MAX_BATCH:,}.")
+        dialog = BasketProcessingDialog(source, parent=self, autostart=True)
         self._basket_processing_dialog = dialog
         dialog.finished.connect(lambda _=0: self._update_controls())
         self._update_controls()
@@ -489,19 +511,27 @@ class PconArticleObxGeneratorPage(BasePage):
                 finished(result)
             finally:
                 self._update_controls()
+                _schedule_pending_article_load()
 
         target = status or self._generation_status
+
+        def _schedule_pending_article_load() -> None:
+            if self._pending_article_load:
+                self._pending_article_load = False
+                QTimer.singleShot(0, self, self._load_articles)
 
         def _failed(message: str) -> None:
             self._run = None
             self._update_controls()
             self._set_status(target, f"{title} failed: {message}", theme.COLOR_ERROR)
             self._show_error(title, f"{title} failed:\n\n{message}")
+            _schedule_pending_article_load()
 
         def _cancelled(message: str) -> None:
             self._run = None
             self._update_controls()
             self._set_status(target, message, theme.COLOR_WARNING)
+            _schedule_pending_article_load()
 
         run.start(lambda emit: work(reporter), finished=_done, failed=_failed, cancelled=_cancelled)
 
@@ -807,6 +837,9 @@ class PconArticleObxGeneratorPage(BasePage):
             self._load_articles()
 
     def _load_articles(self) -> None:
+        if self._run is not None and self._run.active:
+            self._pending_article_load = True
+            return
         if not self._execution_allowed("Load Articles"):
             return
         program = self._selected_program()
@@ -831,6 +864,13 @@ class PconArticleObxGeneratorPage(BasePage):
             return articles, currencies
 
         def finished(result):
+            # A program/series change can start another load while this worker is
+            # still running. Never let an older result overwrite the current choice.
+            if self._selected_program() != program or (self._series.currentData() or "") != series_id:
+                # _load_articles records the newest selection as pending while
+                # this worker is active. _start drains that request after this
+                # completion; do not launch a second request from this callback.
+                return
             articles, currencies = result
             self._fill_currencies(currencies)
             self._on_articles_loaded(articles, label)
@@ -952,15 +992,16 @@ class PconArticleObxGeneratorPage(BasePage):
         self._result_model.clear()
         self._validation_label.setText("")
         self._generation_status.setText("Enumerating valid SKUs with the OCD Engine…")
+        currency = self._currency.currentText().strip()
         price_date = self._price_date.date().toString("yyyy-MM-dd")
         fabric_property = self._fabric_property.currentData() or ""
 
         def work(reporter):
-            reporter.note("Reading the OCD data")
+            reporter.note("Reading OCD data and generating/pricing valid SKUs")
             _ = generator.dataset
-            outcome = generator.generate(numbers, rules, price=False,
-                                         max_configurations=None, fabric_property=fabric_property,
-                                         reporter=reporter)
+            outcome = generator.generate(
+                numbers, rules, currency=currency, price_date=price_date,
+                max_configurations=None, fabric_property=fabric_property, reporter=reporter)
             outcome.warnings[:0] = pinned_article_warnings(numbers, outcome, rules)
             # Everything proportional to the result size happens here, off the GUI thread; the GUI only
             # swaps a reference (see ``_on_generated``).
@@ -968,7 +1009,7 @@ class PconArticleObxGeneratorPage(BasePage):
             return outcome
 
         def finished(outcome):
-            self._outcome_program, self._outcome_price_date = program, ""
+            self._outcome_program, self._outcome_price_date = program, price_date
             self._on_generated(outcome)
 
         self._start("Generating valid SKUs", work, finished, steps=len(numbers),
@@ -992,7 +1033,10 @@ class PconArticleObxGeneratorPage(BasePage):
             f"{', ' + str(outcome.duplicates) + ' duplicate SKU(s) removed' if outcome.duplicates else ''}"
             f"{incomplete}."
         )
-        summary += " Pricing not run; filter the list, select SKU rows, then click Price Selected."
+        summary += (
+            f" Automatically priced {len(outcome.exportable):,} SKU(s); "
+            f"{outcome.unpriced:,} remain unpriced for {self._outcome_price_date}."
+        )
         self._generation_status.setText(summary)
         self._generation_status.setStyleSheet(
             f"color: {theme.COLOR_OK if outcome.skus and not outcome.truncated else theme.COLOR_WARNING};")
@@ -1001,50 +1045,6 @@ class PconArticleObxGeneratorPage(BasePage):
         self._generation_status.setToolTip("\n".join(outcome.fabric_notes[:40]))
         self._update_controls()
 
-    def _price_generated_skus(self) -> None:
-        """Apply the chosen OCD CSV price list to the existing SKU rows without re-enumerating."""
-        if not self._execution_allowed("Price Selected"):
-            return
-        outcome, program = self._outcome, self._outcome_program
-        if outcome is None or program is None or not outcome.skus:
-            QMessageBox.information(self, "Price Selected", "Generate valid SKUs first.")
-            return
-        selected_rows = sorted({index.row() for index in self._result_table.selectionModel().selectedRows()})
-        source_rows = [self._result_proxy.mapToSource(self._result_proxy.index(row, 0)).row()
-                       for row in selected_rows]
-        if not source_rows:
-            QMessageBox.information(self, "Price Selected", "Filter the SKU list and select one or more rows first.")
-            return
-        currency = self._currency.currentText().strip()
-        price_date = self._price_date.date().toString("yyyy-MM-dd")
-        generator = self._generator_for(program)
-        skus = [outcome.skus[row] for row in source_rows]
-        self._generation_status.setText(
-            f"Applying {currency or 'selected'} prices from ocd_price.csv to {len(skus):,} selected SKU(s)…")
-
-        def work(reporter):
-            reporter.note(f"Pricing {len(skus):,} selected SKU(s)")
-            return generator.price_skus(skus, currency=currency, price_date=price_date, reporter=reporter)
-
-        def finished(priced_skus):
-            for source_row, priced_sku in zip(source_rows, priced_skus):
-                outcome.skus[source_row] = priced_sku
-            self._outcome_price_date = price_date
-            self._result_model.set_results(outcome.skus)
-            self._update_result_count()
-            self._generation_status.setText(
-                f"Price selection complete: {len(priced_skus):,} selected SKU(s) processed; "
-                f"{len(outcome.exportable):,} total priced and {outcome.unpriced:,} unpriced SKU(s) "
-                f"in {currency} for {price_date}. Other rows were not changed.")
-            self._generation_status.setStyleSheet(
-                f"color: {theme.COLOR_OK if priced_skus and all(s.price is not None for s in priced_skus) else theme.COLOR_WARNING};")
-            self._update_controls()
-            self._show_price_diagnostics()
-
-        pricing_steps = max(1, (len(skus) + 499) // 500)
-        self._start("Price Selected", work, finished, steps=pricing_steps,
-                    subject=f"{len(skus):,} selected SKU(s) - {currency} - {price_date}")
-
     def _update_result_count(self, *args) -> None:
         if not hasattr(self, "_result_count"):
             return
@@ -1052,37 +1052,6 @@ class PconArticleObxGeneratorPage(BasePage):
         total = self._result_model.rowCount()
         selected = len(self._result_table.selectionModel().selectedRows()) if self._result_table.selectionModel() else 0
         self._result_count.setText(f"{visible:,} of {total:,} SKUs · {selected:,} selected")
-
-    def _price_diagnostics_text(self) -> str:
-        """Diagnostics for the selected result row, or the first one; empty when nothing was generated."""
-        outcome, program = self._outcome, self._outcome_program
-        if outcome is None or program is None or not outcome.skus:
-            return ""
-        rows = self._result_table.selectionModel().selectedRows() if self._result_table.selectionModel() else []
-        source_row = self._result_proxy.mapToSource(rows[0]).row() if rows else 0
-        sku = outcome.skus[source_row]
-        try:
-            lines = self._generator_for(program).price_diagnostics(
-                sku.base_article, varconds=sku.varconds, currency=sku.currency,
-                price_date=self._outcome_price_date, factors=dict(sku.pricing_factors))
-        except GenerationError as exc:
-            lines = [str(exc)]
-        return "\n".join([f"selected: {program.program} / {sku.base_article} / {sku.final_article}",
-                          f"price key(s) derived for this SKU: {list(sku.varconds) or '(none)'}", *lines])
-
-    def _show_price_diagnostics(self) -> None:
-        text = self._price_diagnostics_text()
-        if not text:
-            QMessageBox.information(self, "Price Diagnostics", "Generate valid SKUs first.")
-            return
-        box = QMessageBox(self)
-        box.setWindowTitle("Price Diagnostics")
-        box.setText("Price lookup for the selected SKU")
-        view = QPlainTextEdit(text, box)
-        view.setReadOnly(True)
-        view.setMinimumSize(720, 320)
-        box.layout().addWidget(view, 1, 0, 1, box.layout().columnCount())
-        box.exec()
 
     # ------------------------------------------------------------------ export
     def _export_obx(self) -> None:

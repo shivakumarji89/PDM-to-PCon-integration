@@ -1,6 +1,6 @@
 """Step 23 tests. NO pCon, NO real update. Mock pages imitate the pCon dialogs; the code under test is step23_batch_obx.process_after_update / compute_status /
 run_batch / write_reports and pcon_migration (BatchMigrationPolicy, monitor_update). Popup decisions are injected with the popup's mock-only --self-test-click.
-usage: step23_tests.py [--only NAME ...]"""
+usage: python step23_mock_validation.py [--only NAME ...]"""
 import argparse
 import csv
 import json

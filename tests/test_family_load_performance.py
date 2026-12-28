@@ -142,6 +142,7 @@ class FakeFamilyRepo:
 def make_service(repo):
     context = NS(
         config=NS(pdm_server="srv", pdm_database="db"),
+        active_snapshot=None,
         snapshot_manager=SnapshotManager(),
         set_product_registry=Mock(),
         engineering_reduction_service=NS(materialize_article_sets=lambda s: []),
@@ -445,6 +446,8 @@ def test_single_product_can_be_added_to_an_existing_session():
 
     initial = service.load_family([products[0]], "Existing").snapshot
     service.context.snapshot_manager.load_snapshot(initial)
+    # ApplicationContext exposes the manager's current snapshot directly.
+    service.context.active_snapshot = initial
 
     result = service.add_family_to_session([products[1]], "Single Product")
 

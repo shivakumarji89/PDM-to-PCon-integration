@@ -25,15 +25,22 @@ def _qapp():
 def _window():
     from ui.oap_studio import tabs
     from ui.main_window import MainWindow
+    from ui.pages.pcon_article_obx_generator_page import PconArticleObxGeneratorPage
+
     previous, tabs.SYNCHRONOUS = tabs.SYNCHRONOUS, True
-    w = MainWindow()                      # one window: building it is the expensive part
-    w.resize(1500, 900)
-    w.show()
-    try:
-        yield w
-    finally:
-        w.close()
-        tabs.SYNCHRONOUS = previous
+    # The shared-shell tests do not exercise catalogue scanning. Prevent the
+    # Article OBX Generator's zero-delay startup check from launching an
+    # unrelated filesystem worker while these UI tests process Qt events.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(PconArticleObxGeneratorPage, "_check_catalogue", lambda self: None)
+        w = MainWindow()                  # one window: building it is the expensive part
+        try:
+            w.resize(1500, 900)
+            w.show()
+            yield w
+        finally:
+            w.close()
+            tabs.SYNCHRONOUS = previous
 
 
 @pytest.fixture()

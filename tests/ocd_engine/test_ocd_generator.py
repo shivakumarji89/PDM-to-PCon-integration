@@ -109,7 +109,7 @@ def test_duplicate_final_numbers_are_removed_and_counted(generator):
 
 def test_generation_outcome_tracks_selected_and_truncated_articles(generator, monkeypatch):
     monkeypatch.setattr(generator_module, "MAX_NODES", 1)
-    outcome = generator.generate(["CHAIR1", "SIDE1"])
+    outcome = generator.generate(["CHAIR1", "SIDE1"], currency="EUR", price_date=DATE)
 
     assert outcome.selected_articles == ("CHAIR1", "SIDE1")
     assert outcome.truncated_articles == ["CHAIR1", "SIDE1"]

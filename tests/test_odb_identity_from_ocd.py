@@ -53,11 +53,14 @@ class OdbIdentityFromOcdTests(unittest.TestCase):
 
         self.assertEqual((row["com_ODBMF"], row["com_ODBPK"]), ("kno", "ratiorebuild"))
 
-    def test_odb_name_proposal_is_separate_and_flagged_unverified(self):
+    def test_article_export_does_not_invent_an_odb_name_without_explicit_mapping(self):
         result, row = self._export()
 
-        self.assertEqual(row["com_ODBName"], "W_BASE")
-        self.assertTrue(any("W_<article code>" in w and "not verified" in w for w in result["warnings"]))
+        # Geometry/object names must come from an explicit ODB mapping. The
+        # Article exporter must not guess W_<article code> or emit a proposal
+        # warning that could be mistaken for a verified geometry assignment.
+        self.assertNotIn("com_ODBName", row)
+        self.assertFalse(any("W_<article code>" in w for w in result["warnings"]))
 
     def test_missing_program_identity_falls_back_to_previous_behaviour_and_warns(self):
         self.snapshot.product = SimpleNamespace(id="p1")   # no label -> no Program Code

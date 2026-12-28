@@ -5,11 +5,14 @@ synthetic fabric range of ``tests/ocd_engine/test_ocd_fabric_override.py``.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QThreadPool
 from PySide6.QtWidgets import QApplication, QMessageBox
+
+from core.progress import ProgressReporter
 
 import ui.pages.pcon_article_obx_generator_page as page_module
 from services.ocd_engine.catalogue import OcdCatalogueService
@@ -24,9 +27,10 @@ def app():
 
 
 def drain(timeout_ms: int = 10000) -> None:
+    # All page jobs are synchronous in this module. Do not pump the Windows Qt
+    # event loop here: processing unrelated COM-backed events triggers
+    # RPC_E_CANTCALLOUT_ININPUTSYNCCALL (0x8001010d) in this test process.
     assert QThreadPool.globalInstance().waitForDone(timeout_ms)
-    for _ in range(20):
-        QCoreApplication.processEvents()
 
 
 def dispose(widget) -> None:
@@ -62,6 +66,35 @@ def drain_run(widget) -> None:
 def _make_page(monkeypatch, tmp_path, **build_kw):
     # The Property Selection popup is modal; these tests are about the fabric option, so every property varies.
     monkeypatch.setattr(PconArticleObxGeneratorPage, "_ask_property_rules", lambda self, d, n, resolved=None: [])
+    # These tests verify the fabric selector and generator contract, not Qt's worker
+    # lifecycle. Run this page's background jobs inline to avoid Windows COM/Qt
+    # exceptions while the test drains the global QThreadPool.
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_check_catalogue", lambda self: None)
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_progress_monitor", lambda self: Mock())
+
+    def run_inline(self, title, work, finished, *, steps=1, subject="", status=None,
+                   show_progress=True, indeterminate=False):
+        reporter = ProgressReporter(self)
+        reporter.begin(max(1, steps), title=title, subject=subject)
+        if indeterminate:
+            reporter.set_indeterminate(True)
+        self._run = SimpleNamespace(active=True)
+        try:
+            result = work(reporter)
+        except Exception as exc:
+            self._run = None
+            reporter.finish(False, str(exc))
+            self._update_controls()
+            self._set_status(status or self._generation_status, f"{title} failed: {exc}")
+            if hasattr(self, "_show_error"):
+                self._show_error(title, f"{title} failed:\\n\\n{exc}")
+        else:
+            self._run = None
+            reporter.finish(True, "Completed")
+            finished(result)
+            self._update_controls()
+
+    monkeypatch.setattr(PconArticleObxGeneratorPage, "_start", run_inline)
     monkeypatch.setattr(page_module.QMessageBox, "information", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "warning", Mock())
     monkeypatch.setattr(page_module.QMessageBox, "critical", Mock())

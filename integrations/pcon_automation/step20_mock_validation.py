@@ -2,7 +2,7 @@
 Runs pcon_migration.monitor_update() against a LOCAL MOCK page that imitates the pCon dialog markup (class names, button roles, texts) in a separate,
 non-persistent Chromium - the pCon profile / live pCon window are not touched. Everything here is SIMULATED and labelled so in the reports.
 The mock 'decision' injection (--self-test-click in the popup) exists only here; a real run always waits for a human click.
-usage: step20_migration_test.py [--only NAME ...] [--manual]   (--manual: do not inject a decision; YOU click the popup)"""
+usage: step20_mock_validation.py [--only NAME ...] [--manual]   (--manual: do not inject a decision; YOU click the popup)"""
 import argparse
 import csv
 import json

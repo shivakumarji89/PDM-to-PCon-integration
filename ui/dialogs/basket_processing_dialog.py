@@ -48,7 +48,7 @@ class ProcessingThread(QThread):
 class BasketProcessingDialog(QDialog):
     def __init__(self, source: Path | None, executor=None, jobs_base: Path | None = None, parent=None, autostart: bool = False) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Basket Processing (three workers)")
+        self.setWindowTitle("Basket Automation - Batch Processing")
         self.resize(760, 640)
         self._source = Path(source) if source else None
         self._executor = executor or AutomationExecutor(entry.default_config())
@@ -65,8 +65,9 @@ class BasketProcessingDialog(QDialog):
         defaults = processing.ProcessingConfig()
         self.batch_spin = QSpinBox(self)
         self.batch_spin.setRange(processing.UI_MIN_BATCH, processing.MAX_BATCH)
-        self.batch_spin.setValue(defaults.batch_size)
-        self.batch_spin.setToolTip("Articles per normal batch. 50 is not a proven pCon limit; failed batches are retried smaller.")
+        self.batch_spin.setValue(processing.MAX_BATCH)
+        self.batch_spin.setEnabled(False)
+        self.batch_spin.setToolTip("Maximum articles per batch. Automatic Basket Automation balances batches evenly within the 5,000-SKU ceiling.")
         self.attempts_spin = QSpinBox(self)
         self.attempts_spin.setRange(1, 10)
         self.attempts_spin.setValue(defaults.max_attempts)
@@ -205,7 +206,7 @@ class BasketProcessingDialog(QDialog):
         self.start_button.setEnabled(not running and self._source is not None)
         self.resume_button.setEnabled(not running and bool(processing.find_unfinished_jobs(self._jobs_base)))
         self.cancel_button.setEnabled(running)
-        self.batch_spin.setEnabled(not running)
+        self.batch_spin.setEnabled(False)
         self.attempts_spin.setEnabled(not running)
         has_job = self._job_dir is not None
         self.report_button.setEnabled(has_job and (self._job_dir / "report.md").is_file())

@@ -26,7 +26,7 @@ from core.errors import PDMConnectionError
 from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
 from ui import theme
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import DropdownButton, SplitDropdownButton
 from ui.components.shared_toolbar import SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import task_host
@@ -307,12 +307,19 @@ class ObxValidationPage(BasePage):
         container = SharedToolbar(self)
         container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = container.controls_layout
-        self._load_btn = DropdownButton("Load OBX...", container)
+        self._load_btn = SplitDropdownButton("Load OBX...", container)
         load_menu = QMenu(self._load_btn)
         load_menu.addAction("Select file(s)...", self._on_load)
         load_menu.addAction("Select folder (including subfolders)...", self._on_load_folder)
         load_menu.addAction("Load from Article OBX Generator", self._on_load_from_generator)
         self._load_btn.setMenu(load_menu)
+        # Load is menu-only: either the label or arrow opens the menu while
+        # retaining the exact shared QComboBox selector appearance.
+        self._load_btn.clicked.connect(
+            lambda: load_menu.popup(
+                self._load_btn.mapToGlobal(self._load_btn.rect().bottomLeft())
+            )
+        )
         self._launch_btn = QPushButton("Start Validation", container)
         self._launch_btn.setEnabled(False)
         self._launch_btn.setObjectName("obxPrimaryAction")
@@ -328,7 +335,6 @@ class ObxValidationPage(BasePage):
         )
         self._set_run_button_state("Start Validation")
         self._launch_btn.clicked.connect(self._on_run_toggle)
-        self._load_btn.setFixedSize(self._launch_btn.sizeHint())
         self._cancel_btn = QPushButton("Cancel", container)
         self._cancel_btn.setEnabled(False)
         self._cancel_btn.clicked.connect(self._on_cancel)
@@ -373,13 +379,11 @@ class ObxValidationPage(BasePage):
         progress_stack.setMaximumHeight(self._launch_btn.sizeHint().height())
         layout.addSpacing(theme.SPACE_2)
         layout.addWidget(progress_stack, 1)
-        self._export_btn = DropdownButton(
+        self._export_btn = SplitDropdownButton(
             "Export...",
             container,
             icon=self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton),
         )
-        # Match the height of the primary validation action.
-        self._export_btn.setFixedHeight(28)
         export_menu = QMenu(self._export_btn)
         self._individual_export_action = export_menu.addAction(
             "Export Individual CSVs...", self._on_export
@@ -402,6 +406,11 @@ class ObxValidationPage(BasePage):
         for action in (self._failed_all_action, self._failed_mismatch_action, self._failed_unresolved_action):
             action.setEnabled(False)
         self._export_btn.setMenu(export_menu)
+        self._export_btn.clicked.connect(
+            lambda: export_menu.popup(
+                self._export_btn.mapToGlobal(self._export_btn.rect().bottomLeft())
+            )
+        )
         self._refresh_export_menu_enabled()
         layout.addWidget(self._export_btn)
         return container
@@ -1562,7 +1571,7 @@ class ObxValidationPage(BasePage):
             return
         answer = QMessageBox.question(
             self, "Resume OBX Validation",
-            f"An interrupted validation checkpoint contains {len(data)} completed line(s).\n\nResume the remaining articles?",
+            f"An interrupted validation checkpoint contains {len(data)} completed line(s).\\n\\nResume the remaining articles?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -1582,13 +1591,12 @@ class ObxValidationPage(BasePage):
         self._set_metric("elapsed", self._format_duration(int(self._validation_elapsed_seconds)))
         self._set_metric("skipped", str(self._skipped_count))
         self._set_metric("duplicate", str(self._duplicate_count))
-        self._individual_export_action.setEnabled(True)
-        self._set_failed_export_actions_enabled(True)
+        self._individual_export_action.setEnabled(bool(self._results))
+        self._set_failed_export_actions_enabled(bool(self._results))
         if self._pending_lines:
             self._start_validation(self._pending_lines, fresh=False)
         else:
             self._delete_checkpoint()
-
     def _save_session(self) -> None:
         session = self._session
         session.update({

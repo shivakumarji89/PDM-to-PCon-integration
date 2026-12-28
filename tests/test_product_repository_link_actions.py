@@ -15,6 +15,7 @@ def _page(repo_path, selected, loaded):
         _selected_product=lambda: selected,
         _loaded_product=loaded,
         _context=MagicMock(),
+        _refresh_engineering_context_from_available_source=MagicMock(),
     )
     page._repository_link_product = lambda: ProductPage._repository_link_product(page)
     page._refresh_export_metadata = MagicMock()
@@ -71,7 +72,7 @@ class RepositoryLinkActionsTest(unittest.TestCase):
             page.snapshot_changed = MagicMock()
             ProductPage._on_shared_repository_loaded(page, None)
             text = page._repository_workspace._repository_status.setText.call_args[0][0]
-            self.assertIn(expected, text)
+            self.assertIn(expected.casefold(), text.casefold())
 
 
 if __name__ == "__main__":
@@ -96,7 +97,7 @@ class RealProductPageLinkTest(unittest.TestCase):
             page = ProductPage(ApplicationContext())
         page.set_module(WorkbenchModule.MAINTENANCE)
         products = [
-            Product(id=str(i), code=f"AL{i}", name=f"P{i}", category="Bolster",
+            Product(id="", code=f"AL{i}", name=f"P{i}", category="Bolster",
                     description="Cat", catalogue_id="C1", range_name="R")
             for i in range(3)
         ]

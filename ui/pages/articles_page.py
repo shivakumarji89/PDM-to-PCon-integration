@@ -152,10 +152,7 @@ class _ArticleTextDelegate(QStyledItemDelegate):
 
 
 @read_only_in_mdb(
-    "_apply_set", "_auto_reduce_all_sets", "_on_copy_long_to_short",
-    "_on_filter_components", "_on_rebuild_from_class_creation",
-    "_on_apply_base_length", "_on_item_changed", "_on_base_length_cell_changed",
-    "_on_clear_length", "_on_clear_long", "_on_clear_short",
+    "_auto_reduce_all_sets", "_on_rebuild_from_class_creation",
 )
 class ArticlesPage(MaintenanceSourceMixin, BasePage):
     """Engineering reduction workspace for the active snapshot's articles."""
@@ -181,6 +178,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._active_family_id: str | None = None  # None = all families
         self._active_set_ids: frozenset[str] | None = None  # None = all sets
         self._filtered: list[tuple] = []  # rows currently shown
+        # MDB component exclusions are presentation-only; never write them to a snapshot.
+        self._mdb_component_excluded_ranges: set[str] = set()
         self._export_selected_article_ids: set[str] = set()
         self._base_len_by_member: dict[str, int] = {}  # member id -> base length
         self._set_len_by_ids: dict = {}  # set ids -> Class-Creation-derived length
@@ -510,6 +509,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_header_checkbox.setFixedSize(18, 18)
         self._export_header_checkbox.clicked.connect(self._on_export_header_checkbox_clicked)
         def position_export_header_checkbox(*_args):
+            # A queued geometry signal can arrive after Qt has destroyed this
+            # page's header during workspace navigation.
+            if (
+                not shiboken6.isValid(header)
+                or not shiboken6.isValid(self._export_header_checkbox)
+            ):
+                return
             section_x = header.sectionViewportPosition(_COL_SOURCE)
             self._export_header_checkbox.move(
                 section_x + 4,
@@ -869,6 +875,46 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         form.addRow("Readiness:", self._s_readiness)
         return box
 
+    def _begin_refresh(self) -> bool:
+        """Invalidate the MDB table when its external PDM grouping source changes.
+
+        The MDB working snapshot can stay the same object while PDM enrichment
+        or Product Range metadata arrives/changes in place. The shared source
+        mixin normally renders an MDB snapshot once by identity, which would
+        otherwise leave the Articles range headers stale until a PDM tab visit.
+        """
+        if self.is_mdb_view():
+            pdm_snapshot = self._pdm_relation_snapshot()
+            articles = getattr(pdm_snapshot, "articles", None) or []
+            product_ranges = getattr(pdm_snapshot, "product_range", None) or {}
+            reconciliation = getattr(
+                getattr(self._context, "real", self._context),
+                "mdb_pdm_reconciliation", None,
+            )
+            dependency_key = (
+                id(pdm_snapshot) if pdm_snapshot is not None else None,
+                tuple(
+                    (str(getattr(article, "id", "")),
+                     str(getattr(article, "code", "") or ""),
+                     str(getattr(article, "product_id", "") or ""))
+                    for article in articles
+                ),
+                tuple(sorted(
+                    (str(key), str(value))
+                    for key, value in product_ranges.items()
+                )),
+                repr(reconciliation),
+            )
+            if dependency_key != getattr(
+                self, "_mdb_pdm_grouping_dependency_key", None
+            ):
+                self._mdb_render_key = None
+                self._pdm_range_order_cache = None
+                self._mdb_pdm_grouping_dependency_key = dependency_key
+        else:
+            self._mdb_pdm_grouping_dependency_key = None
+        return super()._begin_refresh()
+
     # -- data / refresh ----------------------------------------------------
     def refresh(self) -> None:
         """Reload engineering members from the active snapshot and rebuild."""
@@ -1193,13 +1239,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         )
 
     def _lockable_widgets(self) -> list:
-        return [
-            getattr(self, name, None)
-            for name in (
-                "_components_btn", "_base_len_spin",
-                "_table",
-            )
-        ]
+        # Filter Components is safe in MDB mode: its MDB exclusions are held
+        # only in this page's view state, not in the working snapshot.
+        return []
 
     def _validate_articles(self):
         """Validate the active source once, then reuse it during tab redraws."""
@@ -1689,10 +1731,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def _on_copy_long_to_short(self) -> None:
         """Copy each shown article's Long Text into its Short Text."""
         service = self._context.engineering_member_service
+        changed = False
         for _family, member, article in self._filtered:
-            service.set_short_description(
+            changed = service.set_short_description(
                 member, self._effective_long_text(member, article)
-            )
+            ) or changed
+        if changed and self.is_mdb_view():
+            self._context.snapshot_manager.mark_modified()
         self._apply_filter()
 
     def _on_filter_components(self) -> None:
@@ -1704,12 +1749,18 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         if snapshot is None:
             return
-        # Work off the full pre-exclusion baseline (if any) so already-excluded
-        # ranges still appear - ticked - and can be restored.
-        base = getattr(snapshot, "exclusion_baseline", None)
+        # In MDB mode the PDM snapshot supplies Product Range metadata for
+        # articles brought across from PDM. Keep exclusions page-local so this
+        # read-only view never mutates either the MDB working copy or PDM.
+        metadata_snapshot = (
+            self._context.pdm_snapshot
+            if self.is_mdb_view() and self._context.pdm_snapshot is not None
+            else snapshot
+        )
+        base = getattr(metadata_snapshot, "exclusion_baseline", None)
         product_range = (base["product_range"] if base
-                         else getattr(snapshot, "product_range", None)) or {}
-        articles = base["articles"] if base else snapshot.articles
+                         else getattr(metadata_snapshot, "product_range", None)) or {}
+        articles = base["articles"] if base else metadata_snapshot.articles
         if not product_range:
             return
         counts: dict[str, int] = {}
@@ -1720,7 +1771,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         ranges = sorted(counts) or sorted(set(product_range.values()))
         if len(ranges) < 2:
             return  # single range: nothing to separate out
-        excluded = set(getattr(snapshot, "ignored_ranges", None) or [])
+        excluded = (
+            set(self._mdb_component_excluded_ranges)
+            if self.is_mdb_view()
+            else set(getattr(snapshot, "ignored_ranges", None) or [])
+        )
 
         dialog = QDialog(self)
         dialog.setWindowTitle("Filter Components / Accessories")
@@ -1758,6 +1813,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             if listw.item(i).checkState() == Qt.CheckState.Checked
         }
         if chosen == excluded:
+            return
+        if self.is_mdb_view():
+            self._mdb_component_excluded_ranges = set(chosen)
+            self._apply_filter()
             return
         with BusyPopup("Applying exclusions", self):
             self._context.pdm_service.set_excluded_ranges(snapshot, chosen)
@@ -1975,7 +2034,46 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         term = self._search.text().strip().lower()
 
         filtered: list[tuple] = []
+        mdb_excluded_pdm_ranges = {}
+        if self.is_mdb_view() and self._mdb_component_excluded_ranges:
+            from services.pdm_mdb_relations import (
+                pdm_articles_by_code,
+                reconciliation_by_code,
+                resolve_pdm_product_ids,
+            )
+
+            pdm_snapshot = self._context.pdm_snapshot
+            if pdm_snapshot is not None:
+                baseline = getattr(pdm_snapshot, "exclusion_baseline", None)
+                pdm_ranges = (
+                    baseline["product_range"] if baseline
+                    else getattr(pdm_snapshot, "product_range", None)
+                ) or {}
+                pdm_index = pdm_articles_by_code(pdm_snapshot)
+                recon_index = reconciliation_by_code(
+                    getattr(self._context, "mdb_pdm_reconciliation", None)
+                )
+                # Resolve MDB article codes to their PDM product IDs. MDB and
+                # PDM product IDs are not guaranteed to be the same.
+                for _family, _member, article in self._rows:
+                    if article is None:
+                        continue
+                    product_ids = resolve_pdm_product_ids(
+                        getattr(article, "code", ""), pdm_index, recon_index
+                    )
+                    ranges = {
+                        str(pdm_ranges.get(str(pid), "") or "").strip()
+                        for pid in product_ids
+                    }
+                    mdb_excluded_pdm_ranges[str(getattr(article, "id", ""))] = (
+                        ranges & self._mdb_component_excluded_ranges
+                    )
         for family, member, article in self._rows:
+            if (
+                article is not None
+                and mdb_excluded_pdm_ranges.get(str(getattr(article, "id", "")))
+            ):
+                continue
             if self._active_family_id is not None and (
                 family is None or family.id != self._active_family_id
             ):
@@ -2137,7 +2235,88 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """
         if not rows:
             return []
-        snapshot = self._context.active_snapshot
+        if self._mdb_view_with_pdm():
+            return self._mdb_rows_grouped_by_pdm_ranges(rows)
+        return self._native_product_range_groups(self._context.active_snapshot, rows)
+
+    _NOT_IN_PDM_GROUP = "Not found in PDM"
+
+    def _mdb_view_with_pdm(self) -> bool:
+        is_mdb_view = getattr(self, "is_mdb_view", None)
+        if not callable(is_mdb_view) or not is_mdb_view():
+            return False
+        return self._pdm_relation_snapshot() is not None
+
+    def _pdm_relation_snapshot(self):
+        context = getattr(self._context, "real", self._context)
+        return (getattr(context, "mdb_pdm_snapshot", None)
+                or getattr(context, "pdm_snapshot", None))
+
+    def _pdm_view_range_order(self, pdm_snapshot) -> list[str]:
+        """Product Range names in the order the PDM Articles view shows them."""
+        cache = getattr(self, "_pdm_range_order_cache", None)
+        if cache is not None and cache[0] is pdm_snapshot and cache[1] == len(pdm_snapshot.articles or []):
+            return cache[2]
+        engineering = getattr(pdm_snapshot, "engineering", None)
+        pdm_rows: list[tuple] = []
+        if engineering is not None and getattr(engineering, "families", None):
+            member_service = self._context.engineering_member_service
+            index = member_service.index_articles(pdm_snapshot)
+            for family in engineering.families:
+                for member in family.members:
+                    pdm_rows.append((family, member, member_service.get_article(
+                        pdm_snapshot, member, index=index)))
+        else:
+            pdm_rows = [(None, None, article) for article in (pdm_snapshot.articles or [])]
+        order = [name for name, _ in self._native_product_range_groups(pdm_snapshot, pdm_rows)]
+        self._pdm_range_order_cache = (pdm_snapshot, len(pdm_snapshot.articles or []), order)
+        return order
+
+    def _mdb_rows_grouped_by_pdm_ranges(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
+        """Group MDB working-copy rows exactly as their PDM articles group in the PDM view.
+
+        Relationships come from PDM only: MDB article code -> PDM article(s)
+        (exact code, or the enrichment reconciliation's items) -> PDM product
+        id(s) -> PDM Product Range. A row related to several PDM products in
+        different ranges appears in each range. MDB product_id and MDB range
+        metadata are never consulted.
+        """
+        from services.pdm_mdb_relations import (
+            pdm_articles_by_code, range_name, reconciliation_by_code,
+            resolve_pdm_product_ids,
+        )
+        pdm_snapshot = self._pdm_relation_snapshot()
+        context = getattr(self._context, "real", self._context)
+        pdm_index = pdm_articles_by_code(pdm_snapshot)
+        recon_index = reconciliation_by_code(getattr(context, "mdb_pdm_reconciliation", None))
+        buckets: dict[str, list[tuple]] = {}
+        for record in rows:
+            article = record[2]
+            code = getattr(article, "code", "") if article is not None else ""
+            product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index) if code else []
+            if not product_ids:
+                buckets.setdefault(self._NOT_IN_PDM_GROUP, []).append(record)
+                continue
+            names = list(dict.fromkeys(
+                range_name(pdm_snapshot, pid) or "Unassigned" for pid in product_ids))
+            for name in names:
+                buckets.setdefault(name, []).append(record)
+        order = self._pdm_view_range_order(pdm_snapshot)
+        rank = {name: position for position, name in enumerate(order)}
+        tail = {"Unassigned": len(order) + 1, self._NOT_IN_PDM_GROUP: len(order) + 2}
+
+        def sort_key(item):
+            name = item[0]
+            if name in tail:
+                return (tail[name], "")
+            return (rank.get(name, len(order)), name.casefold())
+
+        return sorted(buckets.items(), key=sort_key)
+
+    def _native_product_range_groups(
+        self, snapshot, rows: list[tuple]
+    ) -> list[tuple[str, list[tuple]]]:
+        """The PDM Articles view rule: article.product_id -> snapshot.product_range."""
         product_ranges = (
             getattr(snapshot, "product_range", None) or {}
             if snapshot is not None else {}
@@ -2689,7 +2868,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._base_len_spin.setFocus()
             return
         value = int(raw_value)
-        self._apply_set(ids, value, persist_user_override=True)
+        self._apply_set(
+            ids, value, persist_user_override=not self.is_mdb_view()
+        )
         self._context.snapshot_manager.mark_modified()
 
     def _on_cell_double_clicked(self, row: int, column: int) -> None:
@@ -2885,6 +3066,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """Clear manual base-length overrides for the shown Article rows."""
         snapshot = self._context.active_snapshot
         member_service = self._context.engineering_member_service
+        if self.is_mdb_view():
+            changed = False
+            for _family, member, article in self._filtered:
+                self._base_len_by_member.pop(getattr(member, "id", ""), None)
+                if article is not None:
+                    code = str(getattr(article, "code", "") or "")
+                    if code and snapshot is not None:
+                        snapshot.base_length_overrides.pop(code, None)
+                if getattr(member, "reduced_article", ""):
+                    changed = member_service.set_reduced_article(member, "") or changed
+            if changed or self._filtered:
+                self._context.snapshot_manager.mark_modified()
+                self._invalidate_validation(snapshot)
+                self._apply_filter()
+            return
         is_development = (
             getattr(self.window(), "_active_module", None) == WorkbenchModule.DEVELOPMENT
         )
@@ -2911,15 +3107,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """Clear the Long Text modification on the shown rows (revert to the
         default product name, not blank)."""
         service = self._context.engineering_member_service
+        changed = False
         for _family, member, _article in self._filtered:
-            service.set_long_description(member, "")
+            changed = service.set_long_description(member, "") or changed
+        if changed and self.is_mdb_view():
+            self._context.snapshot_manager.mark_modified()
         self._apply_filter()
 
     def _on_clear_short(self) -> None:
         """Clear the Short Text override on the shown rows (revert to default)."""
         service = self._context.engineering_member_service
+        changed = False
         for _family, member, _article in self._filtered:
-            service.set_short_description(member, "")
+            changed = service.set_short_description(member, "") or changed
+        if changed and self.is_mdb_view():
+            self._context.snapshot_manager.mark_modified()
         self._apply_filter()
 
     # -- details -----------------------------------------------------------

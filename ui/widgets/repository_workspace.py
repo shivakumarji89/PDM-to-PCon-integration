@@ -14,6 +14,8 @@ from pathlib import Path
 
 import shiboken6
 
+from ui.widgets.maintenance_source_tabs import SOURCE_MDB
+
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -162,11 +164,15 @@ class RepositoryWorkspace(QWidget):
         self._clear_repository_btn.setEnabled(False)
         self._clear_repository_btn.clicked.connect(self.clear_repository)
         buttons.addWidget(self._clear_repository_btn)
-        self._refresh_pdm_btn = QPushButton("Refresh PDM", repository_section)
+        self._refresh_pdm_btn = QPushButton("Fetch PDM", repository_section)
         self._refresh_pdm_btn.setToolTip(
-            "Retrieve (or retry retrieving) the PDM records for the loaded MDB's articles")
+            "Optionally retrieve PDM records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(False)
         self._refresh_pdm_btn.clicked.connect(lambda: self.refresh_pdm(force=True))
+        # In Product Studio the action lives in the shared Reload dropdown.
+        # Keep the widget alive because retrieval callbacks update its state,
+        # but do not show a duplicate button in the embedded presentation.
+        self._refresh_pdm_btn.setVisible(not self._embedded)
         buttons.addWidget(self._refresh_pdm_btn)
 
         self._pdm_report_btn = QPushButton("PDM Report...", repository_section)
@@ -174,6 +180,8 @@ class RepositoryWorkspace(QWidget):
         self._pdm_report_btn.setEnabled(False)
         self._pdm_report_btn.clicked.connect(self.show_pdm_report)
         buttons.addWidget(self._pdm_report_btn)
+
+        # PDM reconciliation and PDM → MDB review share the PDM Report entry point.
 
         # These are compact action buttons, not equal-width toolbar segments.
         # The shared stylesheet can give QPushButton a broad minimum width;
@@ -492,9 +500,13 @@ class RepositoryWorkspace(QWidget):
         )
         self._clear_repository_btn.setEnabled(True)
         self._refresh_pdm_btn.setEnabled(True)
+        self.sync_pdm_report_action()
         self.repository_loaded.emit(snapshot)
-        # The MDB import is complete and usable; PDM enrichment is a separate, failure-isolated step.
-        if self._auto_populate_pdm():
+        # Product Studio is MDB-first: let the user decide whether to enrich it
+        # from PDM. Other modules retain their established automatic behaviour.
+        if self._active_module() == WorkbenchModule.PRODUCT_STUDIO:
+            self._offer_pdm_enrichment(snapshot)
+        elif self._auto_populate_pdm():
             QTimer.singleShot(0, lambda: shiboken6.isValid(self) and self.refresh_pdm(
                 force=False, mdb_snapshot=snapshot))
 
@@ -510,13 +522,26 @@ class RepositoryWorkspace(QWidget):
         return getattr(self.window(), "_active_module", None)
 
     def _auto_populate_pdm(self) -> bool:
-        """Populate PDM for every module that opens an MDB workspace.
+        """Keep legacy automatic enrichment outside the MDB-first Product Studio."""
+        return self._active_module() != WorkbenchModule.PRODUCT_STUDIO
 
-        The PDM and MDB source tabs must describe the same currently opened
-        workspace. Module-specific scope preparation remains in ``refresh_pdm``;
-        the retrieval/publishing lifecycle itself is shared.
-        """
-        return True
+    def _offer_pdm_enrichment(self, mdb_snapshot) -> None:
+        """Ask before retrieving PDM for a newly loaded Product Studio MDB."""
+        name = (self._context.maintenance_repository_info or {}).get("name", "")
+        subject = name or Path(self._repository_path_value).name or "the loaded MDB"
+        self._set_pdm_status(
+            f"{subject} loaded. You can continue MDB-only or fetch matching PDM data.")
+        prompt = QMessageBox(QMessageBox.Icon.Question, "MDB Loaded", 
+            f"{subject} is ready to use. Would you like to fetch corresponding PDM data?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        prompt.button(QMessageBox.StandardButton.Yes).setText("Fetch PDM")
+        prompt.button(QMessageBox.StandardButton.No).setText("Continue MDB-only")
+        prompt.setDefaultButton(QMessageBox.StandardButton.No)
+        if prompt.exec() == QMessageBox.StandardButton.Yes:
+            self.refresh_pdm(force=True, mdb_snapshot=mdb_snapshot)
+        else:
+            self._set_pdm_status(
+                f"{subject} loaded. Working in MDB-only mode; PDM can be fetched later.")
 
     def _set_pdm_status(self, text: str) -> None:
         self._repository_status.setText(text)
@@ -606,8 +631,11 @@ class RepositoryWorkspace(QWidget):
         recon = outcome.reconciliation
         reporter.log("success" if recon.complete else "warning", recon.status_line())
         self._set_pdm_status(recon.status_line())
+        self._refresh_pdm_btn.setText("Refresh PDM")
+        self._refresh_pdm_btn.setToolTip(
+            "Refresh the PDM reference records for the loaded MDB's articles")
         self._refresh_pdm_btn.setEnabled(True)
-        self._pdm_report_btn.setEnabled(bool(recon.articles))
+        self.sync_pdm_report_action()
         self.pdm_retrieval_finished.emit(recon)
         if published:
             self.pdm_populated.emit(outcome.snapshot)
@@ -621,15 +649,68 @@ class RepositoryWorkspace(QWidget):
         self._context.register_mdb_pdm_reconciliation(recon)
         self._set_pdm_status(recon.message)
         self._refresh_pdm_btn.setEnabled(self._context.mdb_import_snapshot is not None)
-        self._pdm_report_btn.setEnabled(False)
+        self.sync_pdm_report_action()
         self.pdm_retrieval_finished.emit(recon)
 
-    def show_pdm_report(self) -> None:
-        recon = self._context.mdb_pdm_reconciliation
-        if recon is None:
+
+
+    def show_pdm_to_mdb_review(self) -> None:
+        """Review PDM proposals and apply only accepted article rows to MDB working copy."""
+        from PySide6.QtWidgets import QDialog, QMessageBox
+        context = self._context
+        changes = context.preview_pdm_to_mdb_changes()
+        if not changes:
+            QMessageBox.information(
+                self, "Review PDM → MDB",
+                "No PDM articles or MDB working-copy articles are available to compare.")
             return
+        from ui.dialogs.mdb_pdm_reconciliation_dialog import PdmToMdbReviewDialog
+        dialog = PdmToMdbReviewDialog(changes, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        accepted = dialog.accepted_changes()
+        if not accepted:
+            return
+        result = context.apply_pdm_to_mdb_working_copy(accepted)
+        # Show the refreshed MDB working copy in each page's existing MDB tab.
+        window = self.window()
+        for page in (getattr(window, "_pages", {}) or {}).values():
+            tabs = getattr(page, "_source_tabs", None)
+            if tabs is None or not shiboken6.isValid(tabs) or tabs.isHidden():
+                continue
+            if tabs.source != SOURCE_MDB:
+                tabs.set_source(SOURCE_MDB)  # emits source_changed -> page refresh
+            else:
+                refresh = getattr(page, "refresh", None)
+                if callable(refresh):
+                    refresh()
+        self._set_pdm_status(
+            f"PDM → MDB applied: {result['updated']} updated, {result['added']} added, "
+            f"{result['unchanged']} already current. Imported MDB baseline and PDM unchanged.")
+
+    def sync_pdm_report_action(self) -> None:
+        """Enable the consolidated report for reconciliation or PDM → MDB review."""
+        recon = self._context.mdb_pdm_reconciliation
+        has_reconciliation = bool(recon is not None and recon.articles)
+        has_review = (
+            self._active_module() == WorkbenchModule.PRODUCT_STUDIO
+            and self._context.mdb_working_snapshot is not None
+            and (self._context.mdb_pdm_snapshot is not None or self._context.pdm_snapshot is not None)
+        )
+        self._pdm_report_btn.setEnabled(has_reconciliation or has_review)
+
+    def show_pdm_report(self) -> None:
+        recon = self._context.mdb_pdm_reconciliation or MdbPdmReconciliation()
         from ui.dialogs.mdb_pdm_reconciliation_dialog import MdbPdmReconciliationDialog
-        MdbPdmReconciliationDialog(recon, self, recover=self.recover_pdm_article).exec()
+        review_available = (
+            self._active_module() == WorkbenchModule.PRODUCT_STUDIO
+            and self._context.mdb_working_snapshot is not None
+            and (self._context.mdb_pdm_snapshot is not None or self._context.pdm_snapshot is not None)
+        )
+        MdbPdmReconciliationDialog(
+            recon, self, recover=self.recover_pdm_article,
+            review=self.show_pdm_to_mdb_review if review_available else None,
+        ).exec()
 
     def recover_pdm_article(self, code: str, dialog) -> None:
         """PDM Report -> Load from PDM: retrieve ONE failed article and merge it.

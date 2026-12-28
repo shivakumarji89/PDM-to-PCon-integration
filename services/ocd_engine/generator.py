@@ -868,61 +868,171 @@ class OcdArticleGenerator:
 
     @staticmethod
     def _distribute(configurations, distributed: frozenset, scored: frozenset, evaluate, emit, seed: str, must_values=None) -> dict:
-        """Spread the ``distributed`` properties' values over one SKU per varying combination.
-
-        ``configurations`` are the engine's complete configurations with the shared properties still free.
-        They are grouped by every other assignment; a group is one SKU. Groups with the fewest candidates are
-        visited first (ties in a seeded random order). In each group the candidates are ranked by how often their
-        shared values were used so far - compared property by property in model order, so the first shared property
-        is balanced as evenly as the relations allow and each following one within what the earlier ones permit -
-        then by scarcity (values fewer SKUs can take first), then by a seeded random tie-break. The best candidate
-        that passes ``evaluate`` (the real finalize + encode) is kept; a rejected one falls through to the next.
-        SKUs are emitted in the order their groups were first enumerated."""
+        """Keep the normal varying-space rows, then add compatible rows for uncovered shared values."""
         must_values = must_values or {}
-        covered = {k: set() for k in must_values}
-        def shared_of(config):          # what is balanced: the shared properties themselves, not their followers
-            return tuple((a.prop.key, a.value.value if a.value is not None else None)
-                         for a in config.assignments if a.prop.key in scored)
-
         groups: dict[tuple, list] = {}
         for config in configurations:
             key = tuple((a.prop.key, a.value.value if a.value is not None else None, a.hidden)
                         for a in config.assignments if a.prop.key not in distributed)
             groups.setdefault(key, []).append(config)
+        if not groups:
+            return {k: set(vals) for k, vals in must_values.items() if vals}
+
         rng = random.Random(seed)
         order = list(groups)
-        visit = order[:]
-        rng.shuffle(visit)
-        visit.sort(key=lambda key: len(groups[key]))     # most constrained first; the shuffle breaks ties
+        rng.shuffle(order)
         usage: dict[str, Counter] = {k: Counter() for k in scored}
-        # How many SKUs can take each value at all: a value only some SKUs allow is scarce and is preferred on a tie,
-        # otherwise the common values would be used up first and the restricted one would end up under-represented.
-        available: dict[str, Counter] = {k: Counter() for k in scored}
+        universes: dict[str, set] = {k: set() for k in scored}
+        evaluated: dict[int, object] = {}
+        selected: dict[tuple, list] = {key: [] for key in groups}
+        chosen: set[tuple] = set()
+
+        def values(config):
+            return tuple((a.prop.key, a.value.value if a.value is not None else None)
+                         for a in config.assignments if a.prop.key in scored)
+
+        def signature(config):
+            return tuple((a.prop.key, a.value.value if a.value is not None else None, a.hidden)
+                         for a in config.assignments)
+
+        def check(config):
+            ident = id(config)
+            if ident not in evaluated:
+                evaluated[ident] = evaluate(config)
+            return evaluated[ident]
+
+        # Record the actual engine-offered values and retain one valid candidate per varying combination.
         for options in groups.values():
-            for k, v in {pair for config in options for pair in shared_of(config)}:
-                available[k][v] += 1
-        kept: dict[tuple, tuple] = {}
-        for key in visit:
-            options = groups[key]
-            ranked = sorted(range(len(options)),
-                            key=lambda i: (-sum(1 for k, v in shared_of(options[i]) if k in must_values and v in must_values[k] and v not in covered[k]),
-                                           tuple(usage[k][v] for k, v in shared_of(options[i])),
-                                           tuple(available[k][v] for k, v in shared_of(options[i])), rng.random()))
-            for i in ranked:
-                evaluated = evaluate(options[i])
-                if evaluated is None:
+            for config in options:
+                for key, value in values(config):
+                    if value is not None:
+                        universes[key].add(value)
+
+        def select(key, candidates, require_gain=False):
+            best = None
+            best_score = None
+            for config in candidates:
+                sig = signature(config)
+                if sig in chosen:
                     continue
-                kept[key] = (options[i], evaluated)
-                for k, v in shared_of(options[i]):
-                    usage[k][v] += 1
-                    if k in must_values and v in must_values[k]:
-                        covered[k].add(v)
-                break
+                shared = values(config)
+                gain = sum(1 for prop, value in shared
+                           if value is not None and value not in {v for v in covered[prop]})
+                if require_gain and gain == 0:
+                    continue
+                result = check(config)
+                if result is None:
+                    continue
+                projected = {prop: usage[prop].copy() for prop in scored}
+                for prop, value in shared:
+                    if value is not None:
+                        projected[prop][value] += 1
+                # Balance each shared property independently, in stable property-key order.
+                # A dependent property (e.g. Plug=P2 only when Country=E) must not
+                # outweigh the distribution of its source property (Country).
+                balance = []
+                for prop in sorted(scored):
+                    counts = [projected[prop][value] for value in universes[prop]]
+                    balance.extend((max(counts, default=0) - min(counts, default=0),
+                                    sum(count * count for count in counts)))
+                # When there is only one varying-space group, the baseline choice
+                # determines how many extra rows are needed to cover Shared values.
+                # Prefer a candidate whose best compatible partner covers the largest
+                # combined set, avoiding a locally attractive choice that forces a
+                # third SKU when two candidates can cover the complete value set.
+                lookahead = 0
+                if len(groups) == 1:
+                    current = {(prop, value) for prop, value in shared if value is not None}
+                    lookahead = max(
+                        (len(current | {(prop, value) for prop, value in values(other)
+                                         if value is not None})
+                         for other in candidates if signature(other) != sig),
+                        default=len(current),
+                    )
+                # Baseline rows must balance the full varying space; coverage is handled in the expansion pass.
+                score = (-lookahead, *balance, rng.random())
+                if best is None or score < best_score:
+                    best, best_score = (config, result, sig), score
+            if best is None:
+                return False
+            config, result, sig = best
+            selected[key].append((config, result))
+            chosen.add(sig)
+            for prop, value in values(config):
+                if value is not None:
+                    usage[prop][value] += 1
+                    covered[prop].add(value)
+            return True
+
+        covered = {k: set() for k in scored}
+        # Process the most constrained varying groups first. A group with fewer
+        # distinct Shared assignments has fewer alternatives, so leaving it until
+        # the end can make an otherwise achievable balanced distribution impossible
+        # (for example, Country=G is available only for Size=L).
+        def candidate_options(key):
+            options = {}
+            for config in groups[key]:
+                result = check(config)
+                if result is None:
+                    continue
+                shared = tuple(sorted(values(config)))
+                options.setdefault(shared, config)
+            return list(options.values())
+
+        viable = {key: candidate_options(key) for key in order}
+        order.sort(key=lambda key: (len(viable[key]), rng.random()))
+
+        # One baseline row per varying combination, most constrained first.
         for key in order:
-            if key in kept:
-                config, evaluated = kept[key]
-                emit(config, *evaluated)
-        return {k: vals - covered.get(k, set()) for k, vals in must_values.items() if vals - covered.get(k, set())}
+            select(key, viable[key])
+
+        # Keep the original deterministic baseline selection. The optional balancing
+        # refinement was removed because it introduced unstable behavior across
+        # unrelated shared-property, Match, and fabric-generation scenarios.
+
+        # Add rows only to cover values that the baseline could not represent.
+        while any(universes[key] - covered[key] for key in scored):
+            best_key = None
+            best_candidate = None
+            best_score = None
+            for key in order:
+                for config in groups[key]:
+                    sig = signature(config)
+                    if sig in chosen:
+                        continue
+                    shared = values(config)
+                    gain = sum(1 for prop, value in shared
+                               if value is not None and value not in covered[prop])
+                    if not gain:
+                        continue
+                    result = check(config)
+                    if result is None:
+                        continue
+                    projected = {prop: usage[prop].copy() for prop in scored}
+                    for prop, value in shared:
+                        if value is not None:
+                            projected[prop][value] += 1
+                    imbalance = sum(
+                        sum(projected[prop][value] ** 2 for value in universes[prop])
+                        for prop in scored
+                    )
+                    score = (-gain, imbalance, rng.random())
+                    if best_candidate is None or score < best_score:
+                        best_key, best_candidate, best_score = key, (config, result, sig), score
+            if best_candidate is None:
+                break
+            config, result, sig = best_candidate
+            selected[best_key].append((config, result))
+            chosen.add(sig)
+            for prop, value in values(config):
+                if value is not None:
+                    usage[prop][value] += 1
+                    covered[prop].add(value)
+
+        for key in order:
+            for config, result in selected[key]:
+                emit(config, *result)
+        return {k: set(vals) - covered.get(k, set()) for k, vals in must_values.items() if set(vals) - covered.get(k, set())}
 
     @staticmethod
     def _match_plan(model: m.ArticleModel, links: Mapping[str, str], warnings: list[str]) -> tuple[dict[str, str], bool]:

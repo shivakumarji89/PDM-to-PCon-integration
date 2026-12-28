@@ -33,7 +33,7 @@ from services.basket_validation.register import (
 
 WORKERS = ("worker1", "worker2", "worker3")
 NORMAL_WORKERS, RECOVERY_WORKER = ("worker1", "worker2"), "worker3"
-MIN_BATCH, MAX_BATCH, DEFAULT_BATCH = 1, 50, 40
+MIN_BATCH, MAX_BATCH, DEFAULT_BATCH = 1, 5000, 5000
 UI_MIN_BATCH = 10                                       # range offered in the UI; recovery goes down to 1
 MAX_SESSIONS = len(WORKERS)
 RECOVERED_OUTPUT = "RECOVERED_OUTPUT"
@@ -194,9 +194,16 @@ class ProcessingJob:
                          identity_fields=identity_fields, notes=notes)
         job = cls(store, state, executor, config, on_event)
         pending = [a for a in articles.values() if a.status == PENDING]
-        for n, start in enumerate(range(0, len(pending), config.batch_size), start=1):
-            chunk = pending[start:start + config.batch_size]
-            state.batches.append(BatchRecord(f"N{n:04d}", "normal", [a.identity for a in chunk]))
+        # Use the minimum number of batches within the configured ceiling, then balance their sizes.
+        # Example: 10,000 articles -> 3,334 / 3,333 / 3,333.
+        batch_count = (len(pending) + config.batch_size - 1) // config.batch_size
+        base_size, remainder = divmod(len(pending), batch_count) if batch_count else (0, 0)
+        start = 0
+        for n in range(batch_count):
+            size = base_size + (1 if n < remainder else 0)
+            chunk = pending[start:start + size]
+            state.batches.append(BatchRecord(f"N{n + 1:04d}", "normal", [a.identity for a in chunk]))
+            start += size
         job._stage_all_normal()
         store.save(state)
         store.log("events", f"job {job_id} created: {len(articles)} articles, {len(state.batches)} normal batches, "

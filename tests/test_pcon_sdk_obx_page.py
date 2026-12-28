@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import xml.etree.ElementTree as ET
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from unittest.mock import Mock
@@ -32,9 +33,21 @@ def app():
 
 
 def drain(timeout_ms: int = 10000) -> None:
-    assert QThreadPool.globalInstance().waitForDone(timeout_ms)
-    for _ in range(20):
-        QCoreApplication.processEvents()
+    # A completed catalogue request can queue the latest selection as a second
+    # worker. Drain both worker execution and the queued Qt completion/timer
+    # callbacks until no follow-up task remains.
+    pool = QThreadPool.globalInstance()
+    for _ in range(10):
+        assert pool.waitForDone(timeout_ms)
+        for _ in range(20):
+            QCoreApplication.processEvents()
+        if pool.activeThreadCount() == 0:
+            # Process one more event batch so a zero-delay queued reload can start.
+            for _ in range(5):
+                QCoreApplication.processEvents()
+            if pool.activeThreadCount() == 0:
+                return
+    raise AssertionError("Background tasks did not settle")
 
 
 def dispose(widget) -> None:
@@ -151,6 +164,7 @@ def _program(widget, name):
     for index in range(widget._program.count()):
         if widget._program.itemData(index).program == name:
             widget._program.setCurrentIndex(index)
+            widget._program.activated.emit(index)
             return
     raise AssertionError(f"program {name} not offered")
 
@@ -234,33 +248,18 @@ def _results(widget, column=2):
     return [model.text(r, column) for r in range(model.rowCount())]
 
 
-def _generate(widget):
-    """Generation is unpriced: it only enumerates the valid SKUs (pricing is a separate, on-demand step)."""
+def _generate(widget, currency="EUR"):
+    """Generate and price every valid SKU in one engine run."""
+    if currency:
+        widget._currency.setCurrentText(currency)
     widget._generate()
     drain()
-    while widget._run is not None:           # reading the properties and generating are two background runs
+    while widget._run is not None:
         drain()
 
 
-def _price(widget, currency="EUR", rows=None):
-    """Price the selected SKU rows (all by default) with the chosen currency, as the Price Selected button does."""
-    widget._currency.setCurrentText(currency)
-    if rows is None:
-        widget._result_table.selectAll()
-    else:
-        selection = widget._result_table.selectionModel()
-        selection.clearSelection()
-        for row in rows:
-            selection.select(widget._result_proxy.index(row, 0),
-                             QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
-    widget._price_generated_skus()
-    drain()
-
-
 def _generate_and_price(widget, currency="EUR"):
-    _generate(widget)
-    _price(widget, currency)
-
+    _generate(widget, currency)
 
 def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
     _boxes(monkeypatch)      # the page loads its catalogue itself; with no repository configured that reports an error
@@ -271,7 +270,7 @@ def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
                     "_bridge", "_catalog", "_generation", "_discard_planning"):
         assert not hasattr(widget, removed)
     texts = {button.text() for button in widget.findChildren(page_module.QPushButton)}
-    assert "Price Selected" in texts
+    assert "Price Diagnostics" not in texts
     assert {a.text() for a in widget._obx_actions_button.menu().actions()} == {"Export OBX", "Prepare for Validator"}
     assert "Load Articles" not in texts and "Export OBX" not in texts   # articles load automatically; export is in the dropdown
     assert "Generate Valid SKUs" not in texts      # generation starts when the article dialog is accepted
@@ -280,56 +279,89 @@ def test_page_has_no_plugin_connection_controls(no_plugin, monkeypatch):
     assert widget.header.title_label.text() == "Article OBX Generator (OCD Engine)"
 
 
-# ---- Basket Validation: button + isolated entry point (runner behaviour: tests/test_basket_validation.py) ----
-def test_basket_validation_button_matches_the_existing_controls(page):
+# ---- Automatic Basket workflow selection ----
+def _write_basket_obx(path, count):
+    root = ET.Element("cutBuffer")
+    items = ET.SubElement(root, "items")
+    for i in range(count):
+        article = ET.SubElement(items, "bskArticle", {"basketId": f"basket-{i}", "itemType": "BasketAggregate"})
+        ET.SubElement(article, "artNr", {"type": "base"}).text = f"BASE-{i}"
+        ET.SubElement(article, "artNr", {"type": "ofmlvarcode"}).text = f"VC-{i}"
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+    return path
+
+
+def test_basket_automation_is_the_only_basket_action(page):
     widget = page
-    buttons = [b for b in widget.findChildren(page_module.QPushButton) if b.text() == "Basket Validation"]
-    assert len(buttons) == 1
-    button = buttons[0]
-    assert button is widget._basket_validation_button
-    price = widget._diagnostics_button
-    assert button.parent() is price.parent() and button.minimumHeight() == price.minimumHeight()
-    # Same stylesheet as its neighbour apart from the per-button object name.
-    assert button.styleSheet().replace(button.objectName(), "X") == price.styleSheet().replace(price.objectName(), "X")
-    assert button.isEnabled()                          # idle; it needs no catalogue or generated SKUs
-    assert {b.text() for b in widget.findChildren(page_module.QPushButton)} >= {"Price Selected", "Basket Validation"}
+    buttons = [b.text() for b in widget.findChildren(page_module.QPushButton)]
+    assert buttons.count("Basket Automation") == 1
+    assert "Basket Validation" not in buttons and "Basket Processing" not in buttons
+    assert widget._basket_automation_button.isEnabled()
     assert {a.text() for a in widget._obx_actions_button.menu().actions()} == {"Export OBX", "Prepare for Validator"}
 
 
-def test_basket_validation_click_opens_the_dialog_for_the_exported_obx(page, tmp_path, monkeypatch):
-    obx = tmp_path / "exported.obx"
-    obx.write_text("<x/>")
+def test_basket_automation_routes_up_to_5000_to_standard_validation(page, tmp_path, monkeypatch):
+    obx = _write_basket_obx(tmp_path / "small.obx", 5000)
     shown = []
 
     class FakeDialog:
         result = None
         error = None
-
         def __init__(self, files, parent=None):
             shown.append(list(files))
             self.finished = Mock()
-
         def open(self):
             pass
-
         def isVisible(self):
             return True
 
     monkeypatch.setattr(page_module, "BasketValidationDialog", FakeDialog)
     page._exported_obx_paths.append(obx)
-    page._basket_validation_button.click()
+    page._basket_automation_button.click()
     assert shown == [[obx]]
-    assert not page._basket_validation_button.isEnabled()     # disabled while the dialog is open
-    page_module.QMessageBox.information.assert_not_called()
+    assert "5,000 SKU(s)" in page._catalogue_status.text()
+    assert not page._basket_automation_button.isEnabled()
 
 
-def test_basket_validation_without_files_asks_for_a_file_and_starts_nothing(page, monkeypatch):
+def test_basket_automation_routes_over_5000_to_batch_processing(page, tmp_path, monkeypatch):
+    obx = _write_basket_obx(tmp_path / "large.obx", 6000)
+    shown = []
+
+    class FakeDialog:
+        def __init__(self, source, parent=None, autostart=False):
+            shown.append((source, autostart))
+            self.finished = Mock()
+        def open(self):
+            pass
+        def isVisible(self):
+            return True
+
+    monkeypatch.setattr(page_module, "BasketProcessingDialog", FakeDialog)
+    page._exported_obx_paths.append(obx)
+    page._basket_automation_button.click()
+    assert shown == [(obx, True)]
+    assert "2 balanced batch(es)" in page._catalogue_status.text()
+    assert not page._basket_automation_button.isEnabled()
+
+
+def test_basket_automation_without_files_starts_nothing(page, monkeypatch):
     monkeypatch.setattr(page_module.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([], "")))
     created = []
     monkeypatch.setattr(page_module, "BasketValidationDialog", lambda *a, **k: created.append(1))
-    page._basket_validation_button.click()
+    page._basket_automation_button.click()
     assert created == []
     assert "no OBX file selected" in page._catalogue_status.text()
+
+
+def test_basket_automation_button_is_disabled_while_a_task_runs(page):
+    widget = page
+    assert widget._basket_automation_button.isEnabled()
+    widget._run = Mock()
+    widget._update_controls()
+    assert not widget._basket_automation_button.isEnabled()
+    widget._run = None
+    widget._update_controls()
+    assert widget._basket_automation_button.isEnabled()
 
 
 def test_basket_validation_entry_is_enabled_and_pulls_in_no_ocd_engine_or_playwright():
@@ -344,18 +376,6 @@ def test_basket_validation_entry_is_enabled_and_pulls_in_no_ocd_engine_or_playwr
     result = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().endswith("LOADED:"), result.stdout
-
-
-def test_basket_validation_button_is_disabled_while_a_task_runs(page):
-    widget = page
-    assert widget._basket_validation_button.isEnabled()
-    widget._run = Mock()
-    widget._update_controls()
-    assert not widget._basket_validation_button.isEnabled()
-    widget._run = None
-    widget._update_controls()
-    assert widget._basket_validation_button.isEnabled()
-    # The page fixture owns cleanup; do not dispose it here as well.
 
 
 def test_page_module_has_no_pcon_runtime_dependency(monkeypatch):
@@ -383,21 +403,14 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
     assert generation_available(widget) and not widget._obx_actions_button.isEnabled()
 
     widget._price_date.setDate(QDate.fromString("2026-01-15", "yyyy-MM-dd"))
-    _generate(widget)                        # automatic: no property inspection needed, and no pricing yet
+    _generate(widget)                        # automatic SKU generation and pricing
     assert _results(widget) == CHAIR1_FINALS
-    assert _results(widget, 5) == ["", "", ""]
+    assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
     assert _results(widget, 4)[1] == "Material=W; Size=L"
     assert "Generated 3 valid unique SKU(s)" in widget._generation_status.text()
-    assert "Pricing not run" in widget._generation_status.text()
-    assert not widget._obx_actions_button.isEnabled()        # unpriced SKUs cannot be exported
-    assert not widget._diagnostics_button.isEnabled()        # Price Selected needs selected rows
-
-    widget._result_table.selectAll()
-    assert widget._diagnostics_button.isEnabled()
-    _price(widget, "EUR")
+    assert "Automatically priced 3 SKU(s); 0 remain unpriced" in widget._generation_status.text()
+    assert widget._obx_actions_button.isEnabled()             # priced SKUs are immediately exportable
     assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
-    assert "Price selection complete: 3 selected SKU(s) processed; 3 total priced and 0 unpriced" in \
-        widget._generation_status.text()
     assert widget._obx_actions_button.isEnabled() and widget._export_action.isEnabled()
     assert not (tmp_path / "page.obx").exists()          # generating and pricing do not write; Export does
 
@@ -407,8 +420,14 @@ def test_page_runs_the_complete_standalone_workflow(gen_page, tmp_path):
     assert "Exported 3 SKU(s)" in widget._generation_status.text()
     assert "3 article line(s) read back" in widget._generation_status.text()
     assert widget._validation_label.text() == ""
-    text = (tmp_path / "page.obx").read_text(encoding="utf-8")
-    assert "DEMO_OPT.Material=W;DEMO_OPT.Size=L" in text and 'value="125.00"' in text
+    root = ET.fromstring((tmp_path / "page.obx").read_text(encoding="utf-8"))
+    articles = root.findall("./items/bskArticle")
+    assert any(article.findtext("./artNr[@type='ofmlvarcode']") ==
+               "DEMO_OPT.Material=W;DEMO_OPT.Size=L" for article in articles)
+    sale_prices = [float(price.get("value")) for article in articles
+                   for price in article.findall("./itemPrice")
+                   if price.get("type") == "sale" and price.get("pd") == "1"]
+    assert 125.0 in sale_prices
 
 
 def test_selected_program_series_and_articles_reach_the_generator(tmp_path, monkeypatch, generation_root, no_plugin):
@@ -420,75 +439,42 @@ def test_selected_program_series_and_articles_reach_the_generator(tmp_path, monk
             seen.update(db_dir=self.db_dir, articles=list(article_numbers), **kwargs)
             return super().generate(article_numbers, rules, **kwargs)
 
-        def price_skus(self, skus, **kwargs):
-            seen["priced"] = (len(skus), kwargs["currency"], kwargs["price_date"])
-            return super().price_skus(skus, **kwargs)
-
     widget = PconArticleObxGeneratorPage(
         context=None, catalogue=OcdCatalogueService(generation_root), generator_factory=Spy)
     _open_demo(widget)
     _pick(widget, "chair1")
     widget._price_date.setDate(QDate.fromString("2026-02-03", "yyyy-MM-dd"))
-    _generate(widget)
+    _generate(widget, "GBP")
     assert seen["db_dir"] == generation_root / "demo" / "ANY" / "1" / "db"
     assert seen["articles"] == ["CHAIR1"]
-    assert (seen["price"], seen["max_configurations"]) == (False, None)      # complete, unpriced enumeration
-    assert "priced" not in seen
-    _price(widget, "GBP")
-    assert seen["priced"] == (3, "GBP", "2026-02-03")                          # pricing gets the chosen currency/date
+    assert (seen["max_configurations"], seen["currency"], seen["price_date"]) == (None, "GBP", "2026-02-03")
+    assert seen.get("price", True) is True
+    assert len(widget._outcome.exportable) == 3
     dispose(widget)
 
 
 def test_generation_reports_duplicates_and_unpriced_skus(gen_page):
     widget = gen_page
     _pick(widget, "side1")
-    _generate(widget)
+    _generate(widget, "GBP")                            # SIDE1 has no GBP price
     assert _results(widget) == ["SIDE1 S", "SIDE1 L"]
     assert "2 duplicate SKU(s) removed" in widget._generation_status.text()
-    _price(widget, "GBP")                                # SIDE1 has no GBP price
-    assert "0 total priced and 2 unpriced" in widget._generation_status.text()
+    assert "Automatically priced 0 SKU(s); 2 remain unpriced" in widget._generation_status.text()
     assert set(_results(widget, 6)) == {
         "unpriced: no usable B price row for key (none) on %s in GBP: no row in GBP on %s; currencies valid then: EUR"
         % ((widget._price_date.date().toString("yyyyMMdd"),) * 2)}
     assert not widget._obx_actions_button.isEnabled()      # nothing priced, nothing to export
 
 
-def test_price_diagnostics_explain_the_selected_row(gen_page):
-    widget = gen_page
-    assert not widget._diagnostics_button.isEnabled()      # nothing generated yet
-    _pick(widget, "side1")
-    _generate(widget)
-    assert not widget._diagnostics_button.isEnabled()      # generated, but no SKU rows selected
-    _price(widget, "GBP", rows=[1])                        # SIDE1 only has an EUR price
-    page_module.QMessageBox.exec.assert_called()           # pricing shows the diagnostics for the selection
-    widget._result_table.selectRow(1)                      # repricing resets the model, so select the row again
-    assert widget._diagnostics_button.isEnabled()
-    text = widget._price_diagnostics_text()
-    assert "SIDE1 L" in text.splitlines()[0] and "demo" in text.splitlines()[0]
-    assert "price key(s) derived for this SKU: ['SIZE=L']" in text
-    assert "keys ['', 'SIZE=L']" in text
-    assert "ocd_price.csv" in text and "currencies ['EUR']" in text
-    assert "B:(none): 1 candidate(s) -> fixed 1 -> date 1 -> scale 1 -> currency 0" in text
-    assert "result: unpriced - no usable B price row for key (none)" in text
-    _price(widget, "EUR", rows=[1])
-    widget._result_table.selectRow(1)
-    assert "result: 50.00 EUR" in widget._price_diagnostics_text()
-    assert _results(widget, 5)[0] == ""                    # the unselected row was not priced
-
-
 def test_currency_must_be_chosen_when_the_repository_has_several(gen_page):
     widget = gen_page
     _pick(widget, "chair1")
-    _generate(widget)
     widget._currency.setCurrentIndex(-1)
     widget._currency.setCurrentText("")
-    widget._result_table.selectAll()
-    widget._price_generated_skus()
-    drain()
+    _generate(widget, "")
     assert "Choose a currency (EUR, GBP)" in widget._generation_status.text()
     PconArticleObxGeneratorPage._show_error.assert_called_once()
-    assert _results(widget, 5) == ["", "", ""]
-    assert widget._diagnostics_button.isEnabled()      # can be retried
+    assert _results(widget, 5) == []
 
 
 def test_malformed_article_data_is_reported_and_the_page_recovers(gen_page):
@@ -506,8 +492,9 @@ def test_missing_data_tables_are_reported(monkeypatch, ocd_root, no_plugin):
     widget = PconArticleObxGeneratorPage(context=None, catalogue=OcdCatalogueService(ocd_root))
     _open_demo(widget)
     assert not widget._currency.count()
+    widget._currency.setCurrentText("EUR")
     _pick(widget, "chair1")
-    _generate(widget)
+    _generate(widget, "EUR")
     assert "ocd_property, ocd_propertyvalue" in widget._generation_status.text()
     dispose(widget)
 
@@ -559,37 +546,36 @@ def test_export_failure_is_reported(gen_page, tmp_path, monkeypatch):
     PconArticleObxGeneratorPage._show_error.assert_called_once()
 
 
-def test_export_requires_priced_skus(gen_page, tmp_path):
+def test_generation_prices_skus_before_export_is_enabled(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
-    _generate(widget)                                    # generated but not priced
-    widget._export_obx()
-    drain()
-    page_module.QMessageBox.information.assert_called_with(widget, "Export OBX", "Generate valid SKUs with a price first.")
+    _generate(widget, "EUR")
+    assert widget._outcome.exportable
+    assert widget._obx_actions_button.isEnabled()
     assert not (tmp_path / "page.obx").exists()
 
 
-def test_only_priced_skus_are_exported(gen_page, tmp_path):
+def test_all_automatically_priced_skus_are_exported(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
-    _generate(widget)
-    _price(widget, "EUR", rows=[0, 2])                   # row 1 stays unpriced
-    assert _results(widget, 5) == ["100.00 EUR", "", "100.00 EUR"]
+    _generate(widget, "EUR")
+    assert _results(widget, 5) == ["100.00 EUR", "125.00 EUR", "100.00 EUR"]
     widget._export_obx()
     drain()
-    assert "Exported 2 SKU(s)" in widget._generation_status.text()
-    text = (tmp_path / "page.obx").read_text(encoding="utf-8")
-    assert 'value="100.00"' in text and 'value="125.00"' not in text
+    assert "Exported 3 SKU(s)" in widget._generation_status.text()
+    root = ET.fromstring((tmp_path / "page.obx").read_text(encoding="utf-8"))
+    articles = root.findall("./items/bskArticle")
+    assert len(articles) == 3
+    sale_prices = [float(price.get("value")) for article in articles
+                   for price in article.findall("./itemPrice")
+                   if price.get("type") == "sale" and price.get("pd") == "1"]
+    assert sale_prices == [100.0, 125.0, 100.0]
 
 
-def test_prepare_for_validator_requires_priced_skus_and_writes_a_temporary_obx(gen_page, tmp_path):
+def test_prepare_for_validator_uses_automatically_priced_skus(gen_page, tmp_path):
     widget = gen_page
     _pick(widget, "chair1")
     _generate(widget)
-    widget._prepare_for_validator()
-    page_module.QMessageBox.information.assert_called_with(
-        widget, "Prepare for Validator", "Generate valid SKUs with a price first.")
-    _price(widget, "EUR")
     widget._prepare_for_validator()
     drain()
     assert "Temporary OBX ready (3 article line(s))" in widget._generation_status.text()
@@ -621,7 +607,7 @@ def _names(table, column=0):
 def test_controls_wait_for_their_prerequisites(page):
     widget = page
     for control in (widget._manufacturer, widget._program, widget._series, widget._article_filter,
-                    widget._obx_actions_button, widget._diagnostics_button):
+                    widget._obx_actions_button):
         assert not control.isEnabled()
     assert "automatically" in widget._catalogue_status.text().lower()
     _loaded(page)
@@ -637,6 +623,20 @@ def test_load_catalogue_populates_manufacturers_from_repository(page):
     assert "Catalogue updated automatically: 3 program(s), 2 manufacturer(s)" in widget._catalogue_status.text()
     assert "1 folder(s) without OCD data skipped" in widget._catalogue_status.text()
 
+
+def test_reselecting_current_program_reloads_its_articles(page, monkeypatch):
+    widget = page
+    widget._load_catalogue()
+    drain()
+    _select(widget._manufacturer, "MK")
+
+    calls = []
+    monkeypatch.setattr(widget, "_load_articles", lambda: calls.append(widget._selected_program().program))
+
+    _program(widget, "demo")
+    _program(widget, "demo")
+
+    assert calls == ["demo", "demo"]
 
 def test_manufacturer_program_series_cascade_and_reset(page):
     widget = _loaded(page)

@@ -19,6 +19,33 @@ def test_rebuild_skips_property_values_without_an_order_code():
             ],
         )
     ]
+    snapshot.engineering = SimpleNamespace(
+        classes=[
+            SimpleNamespace(
+                name="BASE_ATTRIBUTE",
+                properties=[
+                    SimpleNamespace(
+                        property_id="property-1",
+                        property_name="Finish",
+                        text_block="Finish",
+                        values=[
+                            SimpleNamespace(
+                                value_id="value-without-code",
+                                code="",
+                                value="Uncoded finish",
+                            ),
+                            SimpleNamespace(
+                                value_id="value-with-code",
+                                code="",
+                                value="Polished",
+                            ),
+                        ],
+                    )
+                ],
+            )
+        ],
+        families=[],
+    )
     context = SimpleNamespace(
         engineering_class_service=SimpleNamespace(
             resolve_config_codes=lambda _snapshot: {}

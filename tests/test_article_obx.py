@@ -695,7 +695,7 @@ class ArticleObxXmlTests(unittest.TestCase):
         root = ET.fromstring(result)
         article = root.find("./items/bskArticle")
         self.assertIsNotNone(article)
-        self.assertEqual(article.find("itemPrice").get("value"), "125.00")
+        self.assertEqual(article.find("itemPrice").get("value"), "125.0")
         self.assertEqual(article.find("itemPrice").get("currency"), "EUR")
         self.assertEqual(article.find("priceDate").get("value"), "03-Sep-2026")
 

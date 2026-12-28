@@ -5,7 +5,10 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QApplication, QAbstractItemView, QPushButton, QTableWidgetItem,
+)
 import shiboken6
 
 from core.application_context import ApplicationContext
@@ -73,7 +76,7 @@ def test_tab_resolves_to_matching_snapshot(cls):
     page = _page(cls, ctx)
     assert page.source_snapshot() is ctx.pdm_snapshot
     _select(page, "mdb")
-    assert page.source_snapshot() is ctx.mdb_import_snapshot
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
     _select(page, "pdm")
     assert page.source_snapshot() is ctx.pdm_snapshot
 
@@ -155,26 +158,73 @@ def test_text_page_can_derive_text_blocks_on_refresh():
     assert page._all_blocks == ctx.pdm_snapshot.text_blocks
 
 
-def test_mdb_text_is_read_only(monkeypatch):
+def test_mdb_text_edits_only_the_working_snapshot(monkeypatch):
     ctx = _context()
     page = _page(TextPage, ctx)
     _select(page, "mdb")
-    calls = []
-    monkeypatch.setattr(ctx.snapshot_manager, "mark_modified", lambda: calls.append(1))
-    before = copy.deepcopy(ctx.mdb_import_snapshot)
+    global_calls = []
+    monkeypatch.setattr(
+        ctx.snapshot_manager, "mark_modified", lambda: global_calls.append(True)
+    )
+
+    assert page._table.isEnabled()
+    assert page._table not in page._lockable_widgets()
+    assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
     assert not page._fill_btn.isEnabled()
-    page._fill_btn.setEnabled(True)  # page code re-enabling must not stick
-    assert not page._fill_btn.isEnabled()
+    assert not page._scan_master_btn.isEnabled()
+
+    english_column = next(
+        column for column, language in page._language_columns.items()
+        if language == "en"
+    )
+    english_item = next(
+        page._table.item(row, english_column)
+        for row in range(page._table.rowCount())
+        if page._table.item(row, 1) is not None
+        and page._table.item(row, 1).text() == "MDB_text"
+    )
+    english_item.setText("edited in working copy")
+
+    working_block = next(
+        block for block in ctx.mdb_working_snapshot.text_blocks
+        if block.name == "MDB_text"
+    )
+    imported_block = next(
+        block for block in ctx.mdb_import_snapshot.text_blocks
+        if block.name == "MDB_text"
+    )
+    assert working_block.en == "edited in working copy"
+    assert imported_block.en == "x"
+    assert ctx.mdb_working_snapshot != ctx.mdb_import_snapshot
+    assert page._context.snapshot_manager.is_modified()
+    assert global_calls == []
+
     page._on_fill_from_en()
     page._on_rebuild()
-    page._on_item_changed(QTableWidgetItem("edited"))
-    assert calls == []
-    assert ctx.mdb_import_snapshot == before
+    assert imported_block.en == "x"
     _select(page, "pdm")
     assert page._fill_btn.isEnabled()
 
 
-def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
+def test_mdb_working_snapshot_dirty_state_is_isolated_from_global_manager(monkeypatch):
+    ctx = _context()
+    page = _page(TextPage, ctx)
+    _select(page, "mdb")
+    global_calls = []
+    monkeypatch.setattr(
+        ctx.snapshot_manager, "mark_modified", lambda: global_calls.append(True)
+    )
+
+    page._context.snapshot_manager.mark_modified()
+
+    assert page._context.snapshot_manager.get_active_snapshot() is ctx.mdb_working_snapshot
+    assert page._context.snapshot_manager.is_modified()
+    assert ctx.mdb_import_snapshot.articles[0].code == "ABC123"
+    assert ctx.pdm_snapshot.metadata.source == "PDM"
+    assert global_calls == []
+
+
+def test_mdb_relation_edits_only_the_working_snapshot(monkeypatch):
     ctx = _context()
     page = _page(RelationPage, ctx)
     calls = []
@@ -186,11 +236,31 @@ def test_mdb_relation_does_not_ensure_or_rebuild(monkeypatch):
             monkeypatch.setattr(svc, name, lambda *a, _n=name, **k: calls.append(_n))
     _select(page, "mdb")
     page.on_enter()
+
+    assert page._table.isEnabled()
+    assert page._table not in page._lockable_widgets()
+    assert not page._value_table_btn.isEnabled()
+
+    # The detail editor is enabled only after a relation row is selected.
+    relation = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_IMPORTED")
+    page._select_relation(relation)
+    assert page._name_edit.isEnabled()
+    assert page._body_edit.isEnabled()
+    page._name_edit.setText("PA_EDITED")
+    page._on_name_edited()
+    page._body_edit.setPlainText("edited = 1")
+    page._on_body_changed()
+
+    working = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_EDITED")
+    imported = next(r for r in ctx.mdb_import_snapshot.relation_objects if r.name == "PA_IMPORTED")
+    assert working.body == "edited = 1"
+    assert imported.body == "x = 1"
+    assert imported.name == "PA_IMPORTED"
+    assert page._context.snapshot_manager.is_modified()
+
     page._on_rebuild()
-    page._on_new()
-    page._on_delete()
     assert calls == []
-    assert [r.name for r in page._all_relations] == ["PA_IMPORTED", "B_IMPORTED"]
+    assert [r.name for r in ctx.mdb_import_snapshot.relation_objects] == ["PA_IMPORTED", "B_IMPORTED"]
 
 
 def test_mdb_pricing_computes_from_imported_mdb_without_pdm_snapshot(monkeypatch):
@@ -257,12 +327,27 @@ def test_mdb_class_creation_skips_ensure_standard_classes(monkeypatch):
     assert calls == [1]  # PDM behaviour unchanged
 
 
-def test_mdb_articles_does_not_reduce(monkeypatch):
+def test_mdb_articles_exposes_editable_working_table_but_keeps_bulk_controls_locked():
     ctx = _context()
     page = _page(ArticlesPage, ctx)
-    # Page construction may start PDM validation on a worker; let it finish before patching.
-    from PySide6.QtCore import QThreadPool
-    QThreadPool.globalInstance().waitForDone()
+    _select(page, "mdb")
+
+    assert page._table.isEnabled()
+    assert page._table not in page._lockable_widgets()
+    assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
+    assert page._base_len_spin.isEnabled()
+    assert page._components_btn.isEnabled()
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
+
+
+def test_mdb_articles_does_not_reduce(monkeypatch):
+    # This test checks MDB behavior, not the unrelated live PDM validation worker.
+    # Prevent the page's initial refresh from launching that background task.
+    monkeypatch.setattr(ArticlesPage, "_start_auto_reduce_validation", lambda *a, **k: None)
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
     calls = []
     monkeypatch.setattr(
         ctx.engineering_reduction_service, "validate_article_sets",
@@ -271,7 +356,7 @@ def test_mdb_articles_does_not_reduce(monkeypatch):
     _select(page, "mdb")
     page._on_apply_base_length()
     assert calls == []
-    assert not page._base_len_spin.isEnabled()
+    assert page._base_len_spin.isEnabled()
 
 
 def _capture_compute(monkeypatch, page):
@@ -289,13 +374,23 @@ def _capture_compute(monkeypatch, page):
     return captured, dialogs
 
 
-def test_mdb_only_workspace_computes_from_default_pdm_tab(monkeypatch):
-    """Regression: MDB loaded, no PDM product, PDM tab selected -> no 'Load a product first'."""
+@pytest.mark.parametrize("cls", PAGES)
+def test_mdb_only_workspace_defaults_to_loaded_mdb(cls):
+    """MDB-first Product Studio pages must not open on an empty PDM source."""
+    ctx = ApplicationContext()
+    ctx.register_mdb_import_snapshot(_snapshot("MDB"))
+    assert ctx.pdm_snapshot is None
+    page = _page(cls, ctx)
+    assert page.current_source() == "mdb"
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
+
+
+def test_mdb_only_workspace_computes_from_default_mdb_tab(monkeypatch):
     ctx = ApplicationContext()
     ctx.register_mdb_import_snapshot(_snapshot("MDB"))
     assert ctx.pdm_snapshot is None
     page = _page(PricingPage, ctx)
-    assert page.current_source() == "pdm" and page._context.active_snapshot is None
+    assert page.current_source() == "mdb" and page._context.active_snapshot is ctx.mdb_working_snapshot
     captured, dialogs = _capture_compute(monkeypatch, page)
     before = copy.deepcopy(ctx.mdb_import_snapshot)
     page._on_compute()
@@ -333,3 +428,164 @@ def test_pdm_workflow_still_computes_from_pdm_snapshot(monkeypatch):
     page._on_compute()
     assert dialogs == [] and "task" in captured and not page.is_mdb_view()
     assert page._pricing_snapshot is ctx.pdm_snapshot
+
+
+
+def test_mdb_class_creation_edits_visual_property_vocabulary_only():
+    ctx = _context()
+    page = _page(ClassCreationPage, ctx)
+    _select(page, "mdb")
+    before_import = copy.deepcopy(ctx.mdb_import_snapshot)
+    before_pdm = copy.deepcopy(ctx.pdm_snapshot)
+    table = page._visual_master
+
+    # Only the property-name column is editable; class assignments and
+    # PDM-derived Attribute/Option controls remain locked.
+    assert table.isEnabled()
+    assert table not in page._lockable_widgets()
+    assert page._attr_master in page._lockable_widgets()
+    assert page._opt_master in page._lockable_widgets()
+    assert page._visual_values in page._lockable_widgets()
+
+    add_item = table.item(table.rowCount() - 1, 0)
+    add_item.setText("MDB Visual Property")
+
+    created = next(
+        p for p in ctx.mdb_working_snapshot.engineering.properties
+        if p.name == "MDB Visual Property"
+    )
+    assert created is not None
+    assert not any(
+        p.name == "MDB Visual Property"
+        for p in ctx.mdb_import_snapshot.engineering.properties
+    )
+    assert page._context.snapshot_manager.is_modified()
+
+    row = next(
+        row for row in range(table.rowCount())
+        if table.item(row, 0) is not None
+        and table.item(row, 0).text() == "MDB Visual Property"
+    )
+    table.item(row, 0).setText("MDB Visual Renamed")
+    assert created.name == "MDB Visual Renamed"
+
+    # Width and text-block are class-assignment fields, not MDB vocabulary edits.
+    assert not (table.item(row, 1).flags() & Qt.ItemFlag.ItemIsEditable)
+    assert not (table.item(row, 5).flags() & Qt.ItemFlag.ItemIsEditable)
+    assert ctx.mdb_import_snapshot == before_import
+    assert ctx.pdm_snapshot == before_pdm
+
+def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
+    from types import SimpleNamespace
+
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+    before_import = copy.deepcopy(ctx.mdb_import_snapshot)
+    before_pdm = copy.deepcopy(ctx.pdm_snapshot)
+
+    assert page._base_len_spin.isEnabled()
+    assert not page._components_btn.isEnabled()
+
+    page._base_len_spin.setText("3")
+    page._export_selected_article_ids = {"MDB:1"}
+    monkeypatch.setattr(page, "_visible_export_article_ids", lambda: {"MDB:1"})
+    monkeypatch.setattr(page, "_selected_removal_article_ids", lambda: set())
+    applied = {}
+    monkeypatch.setattr(
+        page, "_apply_set",
+        lambda ids, value, **kwargs: applied.update(
+            ids=set(ids), value=value, persist_user_override=kwargs.get("persist_user_override")
+        ),
+    )
+    page._on_apply_base_length()
+    assert applied == {
+        "ids": {"MDB:1"}, "value": 3, "persist_user_override": False
+    }
+
+    member = SimpleNamespace(id="member-1", reduced_article="ABC")
+    article = SimpleNamespace(id="MDB:1", code="ABC123")
+    page._filtered = [(None, member, article)]
+    monkeypatch.setattr(
+        ctx.engineering_member_service, "set_reduced_article",
+        lambda target, value: (setattr(target, "reduced_article", value) or True),
+    )
+    monkeypatch.setattr(page, "_apply_filter", lambda: None)
+    page._on_clear_length()
+
+    assert member.reduced_article == ""
+    assert "ABC123" not in ctx.mdb_working_snapshot.base_length_overrides
+    assert page._context.snapshot_manager.is_modified()
+    assert ctx.mdb_import_snapshot == before_import
+    assert ctx.pdm_snapshot == before_pdm
+
+def test_mdb_articles_invalidates_cached_view_when_pdm_metadata_arrives():
+    # The MDB snapshot identity stays constant while PDM Product Range metadata
+    # can be enriched in place after the first MDB render.
+    ctx = _context()
+    pdm = ctx.pdm_snapshot
+    pdm.product_range = {}
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+
+    # Simulate an already-rendered MDB view with a cached identity key.
+    page._mdb_render_key = ("same-mdb-snapshot",)
+    page._pdm_range_order_cache = (pdm, len(pdm.articles), ["Old Range"])
+    page._mdb_pdm_grouping_dependency_key = None
+
+    # Late-arriving range metadata must invalidate the stale cached render.
+    pdm.product_range["PDM_PRODUCT"] = "Ali Tables"
+    page._begin_refresh()
+
+    assert page._mdb_render_key != ("same-mdb-snapshot",)
+    assert page._pdm_range_order_cache is None
+    assert page._mdb_pdm_grouping_dependency_key is not None
+
+
+def test_mdb_articles_component_filter_is_view_only(monkeypatch):
+    from types import SimpleNamespace
+
+    ctx = _context()
+    page = _page(ArticlesPage, ctx)
+    _select(page, "mdb")
+    assert page._components_btn.isEnabled()
+
+    # MDB product IDs differ from PDM product IDs. The reconciliation
+    # links each MDB article code to its corresponding PDM article.
+    ctx.pdm_snapshot.product_range = {
+        "PDM_MAIN": "Main Product",
+        "PDM_HARDWARE": "Hardware",
+    }
+    ctx.pdm_snapshot.articles = [
+        SimpleNamespace(id="PDM:MAIN", code="PDM_MAIN_ART", product_id="PDM_MAIN"),
+        SimpleNamespace(id="PDM:HW", code="PDM_HARDWARE_ART", product_id="PDM_HARDWARE"),
+    ]
+    ctx._mdb_pdm_reconciliation = SimpleNamespace(articles={
+        "MAIN001": SimpleNamespace(items=["PDM_MAIN_ART"], product_ids=["PDM_MAIN"]),
+        "HARDWARE1": SimpleNamespace(items=["PDM_HARDWARE_ART"], product_ids=["PDM_HARDWARE"]),
+    })
+    main = SimpleNamespace(
+        id="MDB:MAIN", code="MAIN001", description="Main",
+        product_id="MDB_PRODUCT_MAIN",
+    )
+    hardware = SimpleNamespace(
+        id="MDB:HW", code="HARDWARE1", description="Hardware",
+        product_id="MDB_PRODUCT_HARDWARE",
+    )
+    page._rows = [
+        (None, SimpleNamespace(reduced_article=""), main),
+        (None, SimpleNamespace(reduced_article=""), hardware),
+    ]
+    page._mdb_component_excluded_ranges = {"Hardware"}
+    monkeypatch.setattr(page, "_validate_articles", lambda: None)
+    monkeypatch.setattr(page, "_populate", lambda rows: None)
+    monkeypatch.setattr(page, "_update_status", lambda: None)
+
+    before_mdb = copy.deepcopy(ctx.mdb_working_snapshot)
+    before_pdm = copy.deepcopy(ctx.pdm_snapshot)
+    page._apply_filter()
+
+    assert [row[2].id for row in page._filtered] == ["MDB:MAIN"]
+    assert ctx.mdb_working_snapshot == before_mdb
+    assert ctx.pdm_snapshot == before_pdm
+    assert page._mdb_component_excluded_ranges == {"Hardware"}

@@ -139,7 +139,7 @@ def test_refresh_creates_classes_again_after_the_article_set_sync():
     service = ctx.engineering_class_service
     original = service.ensure_classes_for_basis
     service.ensure_classes_for_basis = lambda *a, **k: events.append("ensure") or original(*a, **k)
-    page._sync_development_article_sets = lambda: events.append("sync")
+    page._sync_development_article_sets = lambda: events.append("sync") or True
     page.is_mdb_view = lambda: False
 
     page.refresh()

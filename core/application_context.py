@@ -98,6 +98,11 @@ class ApplicationContext:
         self.snapshot_manager: SnapshotManager = SnapshotManager()
         self._pdm_snapshot: Snapshot | None = None
         self._mdb_import_snapshot: Snapshot | None = None
+        # Mutable Product Studio working copy; the imported repository snapshot
+        # remains the immutable baseline used for reconciliation and provenance.
+        self._mdb_working_snapshot: Snapshot | None = None
+        #: Bumped on every in-place change of the working copy so MDB views re-render.
+        self._mdb_working_revision = 0
         self._mdb_export_snapshot: Snapshot | None = None
         self._qa_snapshot: Snapshot | None = None
         #: Reconciliation of the last MDB -> PDM retrieval, and the PDM snapshot it published.
@@ -258,6 +263,25 @@ class ApplicationContext:
         return self._mdb_import_snapshot
 
     @property
+    def mdb_working_snapshot(self) -> Snapshot | None:
+        """Mutable Product Studio copy, kept separate from the imported MDB baseline."""
+        return self._mdb_working_snapshot
+
+    def prepare_mdb_working_snapshot(self, source: Snapshot | None = None) -> Snapshot:
+        """Create an independent working copy from the imported MDB baseline."""
+        source = source or self._mdb_import_snapshot
+        if source is None:
+            raise ValueError("An MDB Import Snapshot is required to prepare the working snapshot")
+        snapshot = copy.deepcopy(source)
+        snapshot.id = uuid4().hex
+        # Keep the MDB source marker so existing MDB-aware services continue
+        # to recognize the working copy; identity, not the marker, separates roles.
+        snapshot.metadata.source = "MDB"
+        self._mdb_working_snapshot = snapshot
+        self._mdb_working_revision += 1
+        return snapshot
+
+    @property
     def mdb_export_snapshot(self) -> Snapshot | None:
         return self._mdb_export_snapshot
 
@@ -279,6 +303,547 @@ class ApplicationContext:
     def register_mdb_pdm_reconciliation(self, reconciliation, published_snapshot=None) -> None:
         self._mdb_pdm_reconciliation = reconciliation
         self._mdb_pdm_snapshot = published_snapshot
+        if published_snapshot is not None:
+            # Automatic: link the retrieved PDM structure into the MDB working copy.
+            self._auto_link_pdm_into_mdb(published_snapshot)
+
+    _PDM_TO_MDB_FIELDS = (
+        "name", "description", "status", "source", "notes",
+        "is_super_item", "weight_kg", "volume_l", "height", "width", "depth",
+    )
+    #: Per-article maps keyed by article id that travel with a newly added PDM article.
+    _PDM_ARTICLE_ID_MAPS = (
+        "article_property_value_ids", "article_short_texts", "article_long_texts",
+        "article_class_ids", "article_code_scheme_ids",
+    )
+
+    def _pdm_to_mdb_pair(self, pdm_snapshot: Snapshot | None):
+        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
+        return source, self._mdb_working_snapshot
+
+    def preview_pdm_to_mdb_changes(self, pdm_snapshot: Snapshot | None = None) -> list[dict]:
+        """Compare PDM (read-only) against the editable MDB working copy.
+
+        MDB articles are related to PDM articles by exact code or through the
+        MDB -> PDM enrichment reconciliation (MDB base code -> PDM items). Each
+        returned entry has ``kind``:
+
+        * ``matched``        - related to PDM, no field differences
+        * ``changed``        - field / Product Range differences (``fields``: mdb vs pdm)
+        * ``new``            - PDM article not related to any MDB article
+        * ``missing_in_pdm`` - MDB article with no PDM relation (informational;
+          it is never deleted)
+
+        Nothing is mutated; the imported MDB baseline is not read at all.
+        """
+        from services.pdm_mdb_relations import (
+            code_key, pdm_articles_by_code, range_name, reconciliation_by_code,
+            resolve_pdm_articles, resolve_pdm_product_ids,
+        )
+        source, target = self._pdm_to_mdb_pair(pdm_snapshot)
+        if source is None or target is None:
+            return []
+        pdm_index = pdm_articles_by_code(source)
+        recon_index = reconciliation_by_code(self._mdb_pdm_reconciliation)
+        mdb_ranges = getattr(target, "product_range", {}) or {}
+        related_pdm: set[int] = set()
+        changes: list[dict] = []
+        for current in (target.articles or []):
+            code = str(current.code or "").strip()
+            if not code:
+                continue
+            related = resolve_pdm_articles(code, pdm_index, recon_index)
+            related_pdm.update(id(article) for article in related)
+            product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index)
+            if not product_ids:
+                record = recon_index.get(code_key(code))
+                changes.append({
+                    "code": code, "kind": "missing_in_pdm", "fields": {},
+                    "reason": (getattr(record, "reason", "") or getattr(record, "status", "")
+                               if record is not None else "No PDM article with this code"),
+                })
+                continue
+            proposed: dict = {}
+            exact = next((a for a in related if code_key(a.code) == code_key(code)), None)
+            if exact is not None:
+                for name in self._PDM_TO_MDB_FIELDS:
+                    new_value = getattr(exact, name, None)
+                    old_value = getattr(current, name, None)
+                    if new_value in (None, "") or new_value == old_value:
+                        continue
+                    proposed[name] = {"mdb": old_value, "pdm": new_value}
+            pdm_ranges = list(dict.fromkeys(
+                name for name in (range_name(source, pid) for pid in product_ids) if name))
+            mdb_range = str(mdb_ranges.get(str(current.product_id or ""), "") or "").strip()
+            if pdm_ranges and mdb_range not in pdm_ranges:
+                proposed["product_range"] = {"mdb": mdb_range or None,
+                                             "pdm": ", ".join(pdm_ranges)}
+            changes.append({
+                "code": code, "kind": "changed" if proposed else "matched",
+                "fields": proposed,
+                "pdm_article_id": getattr(exact, "id", None) if exact is not None else None,
+                "pdm_product_ids": product_ids,
+            })
+        seen_new: set[str] = set()
+        for incoming in (source.articles or []):
+            code = str(incoming.code or "").strip()
+            if not code or id(incoming) in related_pdm or code_key(code) in seen_new:
+                continue
+            seen_new.add(code_key(code))
+            proposed = {
+                name: {"mdb": None, "pdm": getattr(incoming, name, None)}
+                for name in self._PDM_TO_MDB_FIELDS
+                if getattr(incoming, name, None) not in (None, "")
+            }
+            pdm_range = range_name(source, incoming.product_id)
+            if pdm_range:
+                proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
+            changes.append({
+                "code": code, "kind": "new", "fields": proposed,
+                "pdm_article_id": incoming.id,
+                "pdm_product_ids": [str(incoming.product_id or "")],
+            })
+        return changes
+
+    def apply_pdm_to_mdb_working_copy(
+        self, accepted, pdm_snapshot: Snapshot | None = None
+    ) -> dict:
+        """Apply explicitly accepted PDM proposals to the MDB working copy.
+
+        ``accepted`` is either an iterable of article codes (all proposed
+        fields) or a mapping ``code -> iterable of field names``. PDM is
+        read-only and the imported MDB baseline is never touched. Existing MDB
+        article identities (id, code, product_id) are kept; only accepted
+        fields with a non-empty PDM value are written. New PDM articles are
+        copied in and given an engineering member so the Articles workspace
+        shows them. Nothing is ever deleted.
+        """
+        from services.pdm_mdb_relations import code_key
+        source, target = self._pdm_to_mdb_pair(pdm_snapshot)
+        if source is None or target is None:
+            raise ValueError("Both PDM reference data and an MDB working copy are required.")
+        if target is self._mdb_import_snapshot:
+            raise RuntimeError("Refusing to modify the imported MDB baseline.")
+        if isinstance(accepted, dict):
+            selection = {code_key(code): (None if fields is None else set(fields))
+                         for code, fields in accepted.items()}
+        else:
+            selection = {code_key(code): None for code in (accepted or [])}
+        selection = {key: fields for key, fields in selection.items() if key}
+        result = {"updated": 0, "added": 0, "unchanged": 0}
+        if not selection:
+            return result
+        proposals = {code_key(c["code"]): c for c in self.preview_pdm_to_mdb_changes(source)}
+        target_by_code = {code_key(a.code): a for a in (target.articles or []) if code_key(a.code)}
+        source_by_id = {str(a.id): a for a in (source.articles or []) if a.id}
+        used_ids = {str(a.id) for a in (target.articles or []) if a.id}
+        touched_products: set[str] = set()
+        added_any = False
+        for key, fields in selection.items():
+            proposal = proposals.get(key)
+            if proposal is None or proposal["kind"] not in ("changed", "new"):
+                continue
+            wanted = set(proposal["fields"]) if fields is None else (fields & set(proposal["fields"]))
+            if proposal["kind"] == "new":
+                incoming = source_by_id.get(str(proposal.get("pdm_article_id")))
+                if incoming is None or key in target_by_code:
+                    continue
+                clone = copy.deepcopy(incoming)
+                if not clone.id or str(clone.id) in used_ids:
+                    clone.id = uuid4().hex
+                used_ids.add(str(clone.id))
+                target.articles.append(clone)
+                target_by_code[key] = clone
+                for name in self._PDM_ARTICLE_ID_MAPS:
+                    src = getattr(source, name, None) or {}
+                    dst = getattr(target, name, None)
+                    if isinstance(dst, dict) and str(incoming.id) in src:
+                        dst[str(clone.id)] = copy.deepcopy(src[str(incoming.id)])
+                touched_products.update(p for p in proposal.get("pdm_product_ids", []) if p)
+                result["added"] += 1
+                added_any = True
+                continue
+            current = target_by_code.get(key)
+            if current is None:
+                continue
+            changed = False
+            for name in wanted - {"product_range"}:
+                value = proposal["fields"][name]["pdm"]
+                if value in (None, "") or getattr(current, name, None) == value:
+                    continue
+                setattr(current, name, value)
+                changed = True
+            if "product_range" in wanted:
+                touched_products.update(p for p in proposal.get("pdm_product_ids", []) if p)
+                changed = True
+            result["updated" if changed else "unchanged"] += 1
+        # PDM product metadata is added under PDM product ids only; existing
+        # MDB product entries are never overwritten.
+        for name in ("product_range", "product_order_code_format"):
+            src = getattr(source, name, None) or {}
+            dst = getattr(target, name, None)
+            if not isinstance(dst, dict):
+                continue
+            for pid in touched_products:
+                if pid in src and pid not in dst:
+                    dst[pid] = copy.deepcopy(src[pid])
+        if added_any:
+            if target.product is None and source.product is not None:
+                target.product = copy.deepcopy(source.product)
+            if target.product is not None:
+                target.product.articles = list(target.articles)
+            try:
+                self.engineering_initialization_service.sync(target)
+            except Exception:  # pragma: no cover - engineering is a view aid only
+                import logging
+                logging.getLogger(__name__).exception("Engineering sync after PDM -> MDB apply failed")
+        self._mdb_working_revision += 1
+        return result
+
+    #: Per-article maps (keyed by article id / ItemId) carried with a linked PDM article.
+    _PDM_LINKED_ID_MAPS = _PDM_ARTICLE_ID_MAPS + (
+        "article_components", "article_varcond_terms", "article_prefix_length",
+    )
+    #: Per-article maps keyed by article code.
+    _PDM_LINKED_CODE_MAPS = ("base_length_overrides", "component_head_attrs")
+    #: Per-product maps (keyed by PDM product id); existing MDB entries are kept.
+    _PDM_LINKED_PRODUCT_MAPS = (
+        "product_range", "product_order_code_format",
+        "product_property_value_ids", "product_option_value_ids",
+    )
+    #: Id-keyed record collections shared by the linked articles.
+    _PDM_LINKED_COLLECTIONS = (
+        "properties", "property_values", "options", "option_values", "relation_objects",
+    )
+    #: Attribute-workspace maps keyed by PDM property / value / option / class /
+    #: scheme ids. PDM ids never collide with native MDB ids (``mdb:...``), so a
+    #: key-absent merge is additive and idempotent and never overwrites MDB data.
+    _PDM_LINKED_STRUCTURE_MAPS = (
+        "attribute_range", "value_range", "attribute_category",
+        "attribute_value_exclusions", "attribute_option_dependencies",
+        "option_option_dependencies", "option_increments",
+        "config_code_overrides", "config_value_codes", "config_ignore_overrides",
+        "class_group_names", "mdb_export_property_overrides", "mdb_class_types",
+        "code_schemes",
+    )
+    #: Grouping configuration taken from PDM only when the MDB had no articles.
+    _PDM_LINKED_GROUPING_FIELDS = (
+        "class_group_basis", "split_classes_by_group",
+    )
+    #: ``workflow_state`` key recording what was linked from PDM (provenance).
+    PDM_LINK_STATE_KEY = "pdm_link"
+
+    @property
+    def mdb_working_revision(self) -> int:
+        """Bumped whenever the MDB working copy changes in place (link / edit)."""
+        return self._mdb_working_revision
+
+    def bump_mdb_working_revision(self, *_args) -> None:
+        self._mdb_working_revision += 1
+
+    @classmethod
+    def pdm_link_state(cls, snapshot: Snapshot | None) -> dict:
+        """Provenance of PDM-linked records in an MDB working copy (may be empty)."""
+        state = getattr(snapshot, "workflow_state", None)
+        if not isinstance(state, dict):
+            return {}
+        value = state.get(cls.PDM_LINK_STATE_KEY)
+        return value if isinstance(value, dict) else {}
+
+    def link_pdm_structure_into_mdb_working_copy(
+        self, pdm_snapshot: Snapshot | None = None, scope: str = "related"
+    ) -> dict:
+        """Make the PDM product structure available in the MDB working copy.
+
+        Automatic, structural and additive (PDM read-only, imported MDB baseline
+        untouched, nothing deleted, no existing MDB article value changed):
+
+        * ``scope="all"`` (Load to Session) or an empty working copy -> every
+          PDM article of the snapshot is linked in;
+        * ``scope="related"`` on a populated copy -> each MDB article is matched
+          to PDM by exact code, the enrichment reconciliation items, or the PDM
+          base it is (``NOATE1`` -> the PDM variant items grouped under it).
+
+        A linked PDM article is copied with its own id (when free) together with
+        its property-value / text / class / code-scheme / BOM / varcond / prefix
+        links and its PDM engineering family + member (``reduced_article``). The
+        complete Attribute workspace structure is merged as well: properties,
+        values, options, relation objects, text blocks, attribute/value ranges,
+        configuration codes, engineering property definitions, engineering
+        classes (widths, type, usage, text block, relation object, values) and
+        relationships. Records are de-duplicated by id and, for classes and
+        engineering properties, by name, so repeated retrieval never duplicates
+        them and native MDB classes/properties are never overwritten. Every
+        linked record id is recorded in ``workflow_state["pdm_link"]`` so the
+        MDB workspace can keep PDM-linked and native MDB records apart.
+
+        Changed values of articles already in the MDB are left for the existing
+        PDM -> MDB review (``preview_pdm_to_mdb_changes`` / apply).
+        """
+        from models.engineering_family import EngineeringFamily
+        from services.pdm_mdb_relations import (
+            code_key, pdm_articles_by_base, pdm_articles_by_code, reconciliation_by_code,
+            resolve_pdm_articles,
+        )
+        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
+        target = self._mdb_working_snapshot
+        result = {"linked": 0, "matched_mdb": 0, "structure": 0}
+        if source is None or target is None or source is target:
+            return result
+        if target is self._mdb_import_snapshot:
+            raise RuntimeError("Refusing to modify the imported MDB baseline.")
+        target_codes = {code_key(a.code) for a in (target.articles or []) if code_key(a.code)}
+        was_empty = not target_codes
+        if was_empty or scope == "all":
+            wanted = [a for a in (source.articles or []) if code_key(a.code)]
+        else:
+            pdm_index = pdm_articles_by_code(source)
+            try:   # same tier-3 fallback the PDM Articles view uses
+                price_base_of = self.xocd_export_service._price_base_of(source)
+            except Exception:
+                price_base_of = {}
+            base_index = pdm_articles_by_base(source, price_base_of)
+            recon_index = reconciliation_by_code(self._mdb_pdm_reconciliation)
+            wanted, seen = [], set()
+            for current in (target.articles or []):
+                key = code_key(current.code)
+                if not key:
+                    continue
+                related = resolve_pdm_articles(key, pdm_index, recon_index)
+                related += base_index.get(key, [])
+                if related:
+                    result["matched_mdb"] += 1
+                for article in related:
+                    if id(article) not in seen:
+                        seen.add(id(article))
+                        wanted.append(article)
+        if not wanted:
+            return result
+        if not isinstance(getattr(target, "workflow_state", None), dict):
+            target.workflow_state = {}
+        link_state = target.workflow_state.setdefault(self.PDM_LINK_STATE_KEY, {})
+        for name in ("article_ids", "property_ids", "option_ids", "class_ids", "definition_ids"):
+            link_state.setdefault(name, [])
+        linked_ids = {name: set(map(str, link_state[name])) for name in
+                      ("article_ids", "property_ids", "option_ids", "class_ids", "definition_ids")}
+
+        def remember(kind: str, rid) -> None:
+            rid = str(rid or "")
+            if rid and rid not in linked_ids[kind]:
+                linked_ids[kind].add(rid)
+                link_state[kind].append(rid)
+
+        added: list[tuple] = []   # (pdm article, clone)
+        used_ids = {str(a.id) for a in (target.articles or []) if a.id is not None}
+        for incoming in wanted:
+            key = code_key(incoming.code)
+            if key in target_codes:
+                continue          # already in the MDB: values go through review only
+            clone = copy.deepcopy(incoming)
+            if clone.id is None or str(clone.id) in used_ids:
+                clone.id = uuid4().hex
+            used_ids.add(str(clone.id))
+            target.articles.append(clone)
+            target_codes.add(key)
+            added.append((incoming, clone))
+            remember("article_ids", clone.id)
+        # Grouping configuration: an empty MDB adopts the PDM workspace layout.
+        if was_empty:
+            for name in self._PDM_LINKED_GROUPING_FIELDS:
+                if hasattr(source, name):
+                    setattr(target, name, copy.deepcopy(getattr(source, name)))
+            if not (getattr(target, "ignored_ranges", None) or []):
+                target.ignored_ranges = list(getattr(source, "ignored_ranges", None) or [])
+        for name in self._PDM_LINKED_ID_MAPS:
+            src = getattr(source, name, None) or {}
+            dst = getattr(target, name, None)
+            if not isinstance(dst, dict):
+                continue
+            for incoming, clone in added:
+                value = src.get(str(incoming.id), src.get(incoming.id))
+                if value is not None and str(clone.id) not in dst:
+                    dst[str(clone.id)] = copy.deepcopy(value)
+        for name in self._PDM_LINKED_CODE_MAPS:
+            src = getattr(source, name, None) or {}
+            dst = getattr(target, name, None)
+            if not isinstance(dst, dict):
+                continue
+            for incoming, _clone in added:
+                code = str(incoming.code or "").strip()
+                if code in src and code not in dst:
+                    dst[code] = copy.deepcopy(src[code])
+        product_ids = {str(i.product_id) for i in wanted if i.product_id}
+        for name in self._PDM_LINKED_PRODUCT_MAPS:
+            src = getattr(source, name, None) or {}
+            dst = getattr(target, name, None)
+            if not isinstance(dst, dict):
+                continue
+            for pid in product_ids:
+                if pid in src and pid not in dst:
+                    dst[pid] = copy.deepcopy(src[pid])
+        structure = 0
+        for name in self._PDM_LINKED_COLLECTIONS:
+            src = getattr(source, name, None) or []
+            dst = getattr(target, name, None)
+            if not isinstance(dst, list):
+                continue
+            known = {str(getattr(r, "id", "")) for r in dst}
+            for record in src:
+                rid = str(getattr(record, "id", "") or "")
+                if rid and rid not in known:
+                    dst.append(copy.deepcopy(record))
+                    known.add(rid)
+                    structure += 1
+                    if name == "properties":
+                        remember("property_ids", rid)
+                    elif name == "options":
+                        remember("option_ids", rid)
+        for name in self._PDM_LINKED_STRUCTURE_MAPS:
+            src = getattr(source, name, None) or {}
+            dst = getattr(target, name, None)
+            if not isinstance(dst, dict) or not isinstance(src, dict):
+                continue
+            for key, value in src.items():
+                if key not in dst:
+                    dst[key] = copy.deepcopy(value)
+        # Text blocks (property / value display keys) by name.
+        known_blocks = {str(getattr(b, "name", "") or "") for b in (target.text_blocks or [])}
+        for block in (getattr(source, "text_blocks", None) or []):
+            name = str(getattr(block, "name", "") or "")
+            if name and name not in known_blocks:
+                target.text_blocks.append(copy.deepcopy(block))
+                known_blocks.add(name)
+        structure += self._link_pdm_engineering_structure(source, target, added, remember)
+        result["structure"] = structure
+        if not added and not structure:
+            return result
+        # Article sets referencing only articles now present in the working copy.
+        present = {str(a.id) for a in target.articles}
+        known_sets = {str(s.id) for s in (target.article_sets or [])}
+        for aset in (source.article_sets or []):
+            ids = [str(x) for x in (getattr(aset, "article_ids", None) or [])]
+            if str(aset.id) not in known_sets and ids and all(x in present for x in ids):
+                target.article_sets.append(copy.deepcopy(aset))
+                known_sets.add(str(aset.id))
+        # Product hierarchy: the working copy's product root lists its articles.
+        if target.product is None and source.product is not None:
+            target.product = copy.deepcopy(source.product)
+        if target.product is not None:
+            target.product.articles = list(target.articles)
+        # Engineering hierarchy: mirror the PDM family + member of each linked article.
+        families = target.engineering.families
+        family_by_id = {str(f.id): f for f in families}
+        clone_of = {str(i.id): c for i, c in added}
+        for pdm_family in (getattr(source.engineering, "families", None) or []):
+            for pdm_member in pdm_family.members:
+                clone = clone_of.pop(str(pdm_member.article_id), None)
+                if clone is None:
+                    continue
+                family = family_by_id.get(str(pdm_family.id))
+                if family is None:
+                    family = EngineeringFamily(id=pdm_family.id, name=pdm_family.name, members=[])
+                    families.append(family)
+                    family_by_id[str(family.id)] = family
+                member = copy.deepcopy(pdm_member)
+                member.id = uuid4().hex
+                member.article_id = clone.id
+                member.family_id = family.id
+                family.members.append(member)
+        if added:
+            self.engineering_initialization_service.sync(target)   # any article without a PDM member
+        result["linked"] = len(added)
+        self.bump_mdb_working_revision()
+        return result
+
+    @staticmethod
+    def _link_pdm_engineering_structure(source, target, added, remember) -> int:
+        """Merge PDM engineering property definitions, classes and relationships.
+
+        De-duplicated by id and (case-insensitively) by name: a PDM class or
+        engineering property whose name already exists in the MDB working copy
+        is not copied again and never overwrites the MDB record; class property
+        assignments of copied classes are remapped onto the existing definition.
+        """
+        src_eng = getattr(source, "engineering", None)
+        dst_eng = getattr(target, "engineering", None)
+        if src_eng is None or dst_eng is None:
+            return 0
+        changed = 0
+        def_by_id = {str(d.id): d for d in dst_eng.properties}
+        def_by_name = {str(d.name or "").casefold(): d for d in dst_eng.properties if d.name}
+        def_remap: dict[str, str] = {}
+        for definition in (src_eng.properties or []):
+            did = str(definition.id or "")
+            if not did:
+                continue
+            if did in def_by_id:
+                def_remap[did] = did
+                continue
+            existing = def_by_name.get(str(definition.name or "").casefold())
+            if existing is not None:
+                def_remap[did] = str(existing.id)
+                continue
+            clone = copy.deepcopy(definition)
+            dst_eng.properties.append(clone)
+            def_by_id[did] = clone
+            if clone.name:
+                def_by_name[str(clone.name).casefold()] = clone
+            def_remap[did] = did
+            remember("definition_ids", did)
+            changed += 1
+        class_ids = {str(c.id) for c in dst_eng.classes}
+        class_names = {str(c.name or "").casefold() for c in dst_eng.classes}
+        for cls in (src_eng.classes or []):
+            cid, cname = str(cls.id or ""), str(cls.name or "").casefold()
+            if not cid or cid in class_ids or (cname and cname in class_names):
+                continue
+            clone = copy.deepcopy(cls)
+            for assignment in clone.properties:
+                pid = str(assignment.property_id or "")
+                assignment.property_id = def_remap.get(pid, pid)
+            dst_eng.classes.append(clone)
+            class_ids.add(cid)
+            class_names.add(cname)
+            remember("class_ids", cid)
+            changed += 1
+        # Relationships: article-keyed views follow the cloned article ids.
+        src_rel = getattr(src_eng, "relationships", None)
+        dst_rel = getattr(dst_eng, "relationships", None)
+        if src_rel is not None and dst_rel is not None:
+            for incoming, clone in added:
+                aid, cid = str(incoming.id), str(clone.id)
+                props = src_rel.article_to_properties.get(aid)
+                if props is not None and cid not in dst_rel.article_to_properties:
+                    dst_rel.article_to_properties[cid] = list(props)
+                values = src_rel.article_property_values.get(aid)
+                if values is not None and cid not in dst_rel.article_property_values:
+                    dst_rel.article_property_values[cid] = dict(values)
+            for pid, values in (src_rel.property_to_values or {}).items():
+                merged = dst_rel.property_to_values.setdefault(pid, [])
+                for value in values:
+                    if value not in merged:
+                        merged.append(value)
+        return changed
+
+    def link_loaded_pdm_product_into_mdb(self, pdm_snapshot: Snapshot | None = None) -> dict:
+        """Load to Session: link the complete loaded PDM product into the MDB copy."""
+        if self._mdb_working_snapshot is None:
+            return {"linked": 0, "matched_mdb": 0, "structure": 0}
+        try:
+            return self.link_pdm_structure_into_mdb_working_copy(pdm_snapshot, scope="all")
+        except Exception:  # pragma: no cover - linking must never break a load
+            import logging
+            logging.getLogger(__name__).exception("PDM -> MDB structure linking failed")
+            return {"linked": 0, "matched_mdb": 0, "structure": 0}
+
+    def _auto_link_pdm_into_mdb(self, pdm_snapshot: Snapshot | None = None) -> None:
+        if self._mdb_working_snapshot is None:
+            return
+        try:
+            self.link_pdm_structure_into_mdb_working_copy(pdm_snapshot)
+        except Exception:  # pragma: no cover - linking must never break a load
+            import logging
+            logging.getLogger(__name__).exception("PDM -> MDB structure linking failed")
 
     def register_mdb_import_snapshot(self, snapshot: Snapshot | None) -> None:
         """Store imported MDB state and invalidate PDM data enriched for an older MDB.
@@ -292,7 +857,12 @@ class ApplicationContext:
         if snapshot is not self._mdb_import_snapshot:
             self._mdb_pdm_reconciliation = None  # describes the previous MDB
             self._mdb_pdm_snapshot = None
+            self._mdb_working_snapshot = (
+                self.prepare_mdb_working_snapshot(snapshot) if snapshot is not None else None
+            )
         self._mdb_import_snapshot = snapshot
+        if snapshot is not None and self._pdm_snapshot is not None:
+            self._auto_link_pdm_into_mdb(self._pdm_snapshot)
         if self._snapshot_source == "mdb_import":
             if snapshot is None:
                 self.snapshot_manager.clear_snapshot()
@@ -336,6 +906,8 @@ class ApplicationContext:
         if snapshot is not self._pdm_snapshot:
             self._mdb_export_snapshot = None
         self._pdm_snapshot = snapshot
+        if snapshot is not None:
+            self._auto_link_pdm_into_mdb(snapshot)
         if self._snapshot_source == "pdm":
             if snapshot is None:
                 self.snapshot_manager.clear_snapshot()
@@ -376,6 +948,7 @@ class ApplicationContext:
             self._mdb_export_snapshot = None
         else:
             self._mdb_import_snapshot = None
+            self._mdb_working_snapshot = None
         self.snapshot_manager.clear_snapshot()
 
     def set_product_registry(self, products) -> None:

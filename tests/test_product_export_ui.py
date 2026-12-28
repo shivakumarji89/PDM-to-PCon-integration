@@ -64,10 +64,14 @@ def test_panel_shows_distinct_line_and_program_labels():
     page._context.register_pdm_snapshot(Snapshot(product=product))
     with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
         page._refresh_export_metadata(product)
-    assert page._info_product_line.text() == "RATIODESKS" and page._info_line_label.text() == "RATIODESKS"
-    assert page._info_program.text() == "ratiodesks" and page._info_program_label.text() == "Ratio Desks"
+    # Product line and program codes are retained as canonical defaults for
+    # export editing; the current panel displays the program label only.
+    assert page._identity_defaults["product_line"] == "RATIODESKS"
+    assert page._identity_defaults["program"] == "ratiodesks"
+    assert page._identity_defaults["program_label"] == "Ratio Desks"
+    assert page._info_program_label.text() == "Ratio Desks"
     page._reset_display()
-    assert page._info_line_label.text() == page._info_program_label.text() == "-"
+    assert page._info_program_label.text() == "-"
 
 
 class _SyncRunner:

@@ -19,12 +19,15 @@ class DropdownButton(QToolButton):
             self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.setPopupMode(popup_mode)
         self.setProperty("sharedDropdown", True)
-        self.setFont(theme.font("button"))
+        self.setFont(theme.font("normal"))
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(DROPDOWN_HEIGHT)
         if object_name: self.setObjectName(object_name)
         if tooltip: self.setToolTip(tooltip)
         if menu is not None: self.setMenu(menu)
+        # The application-wide sharedDropdown QSS owns the visual contract.
+        # Do not layer workflow button-role styling over it: that changes font
+        # weight and Qt's effective height for this control.
         self.style().unpolish(self)
         self.style().polish(self)
 
@@ -39,7 +42,8 @@ class SplitDropdownButton(QComboBox):
 
     def __init__(
         self, text: str = "", parent: QWidget | None = None, *,
-        menu: QMenu | None = None, tooltip: str = "", object_name: str = "",
+        menu: QMenu | None = None, icon: QIcon | None = None,
+        tooltip: str = "", object_name: str = "",
     ) -> None:
         super().__init__(parent)
         self.setObjectName(object_name or "sharedSplitDropdown")
@@ -48,7 +52,10 @@ class SplitDropdownButton(QComboBox):
         self.setFixedHeight(DROPDOWN_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.addItem(text)
+        if icon is not None and not icon.isNull():
+            self.addItem(icon, text)
+        else:
+            self.addItem(text)
         self._menu = menu
         if tooltip:
             self.setToolTip(tooltip)

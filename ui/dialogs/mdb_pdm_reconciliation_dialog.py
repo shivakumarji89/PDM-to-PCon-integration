@@ -1,9 +1,10 @@
 """MDB <-> PDM reconciliation report: run summary + one traceable row per MDB article."""
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QDialogButtonBox, QHeaderView, QLabel, QProgressBar,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QAbstractItemView, QDialog, QDialogButtonBox, QHeaderView, QLabel,
+    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from models.mdb_pdm_reconciliation import FETCH_FAILED, MdbPdmReconciliation
@@ -38,10 +39,12 @@ class MdbPdmReconciliationDialog(QDialog):
     :meth:`recovery_finished`; the dialog only shows progress and the refreshed report.
     """
 
-    def __init__(self, reconciliation: MdbPdmReconciliation, parent=None, recover=None) -> None:
+    def __init__(self, reconciliation: MdbPdmReconciliation, parent=None, recover=None,
+                 review=None) -> None:
         super().__init__(parent)
         self._recon = reconciliation
         self._recover = recover
+        self._review = review
         self._rows: list[str] = []
         self._busy = False
         self.setWindowTitle("MDB ↔ PDM Reconciliation")
@@ -84,10 +87,20 @@ class MdbPdmReconciliationDialog(QDialog):
         self.load_btn.clicked.connect(self._on_load_clicked)
         if recover is not None:
             buttons.addButton(self.load_btn, QDialogButtonBox.ButtonRole.ActionRole)
+        if review is not None:
+            self.review_btn = QPushButton("Review PDM → MDB", self)
+            self.review_btn.setToolTip(
+                "Compare PDM proposals with the MDB working copy and apply selected changes.")
+            self.review_btn.clicked.connect(self._on_review_clicked)
+            buttons.addButton(self.review_btn, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.rejected.connect(self.reject)
         buttons.clicked.connect(lambda b: self.accept() if b is not self.load_btn else None)
         layout.addWidget(buttons)
         self.refresh()
+
+    def _on_review_clicked(self) -> None:
+        if self._review is not None:
+            self._review()
 
     # -- report -------------------------------------------------------------------
     def refresh(self) -> None:
@@ -153,3 +166,107 @@ class MdbPdmReconciliationDialog(QDialog):
         self._set_busy(False, message)
         self.progress_label.setStyleSheet("" if ok else "color: #b00020;")
         self.refresh()
+
+
+
+class PdmToMdbReviewDialog(QDialog):
+    """Field-level review of PDM proposals before applying them to the MDB working copy.
+
+    One checkable row per proposed field change and per new PDM article. MDB
+    articles without a PDM relation are listed for information only and can
+    never be applied (nothing is deleted).
+    """
+
+    _KIND_LABELS = {
+        "changed": "Changed", "new": "New in PDM", "missing_in_pdm": "Missing in PDM",
+    }
+
+    def __init__(self, changes: list[dict], parent=None) -> None:
+        super().__init__(parent)
+        self._changes = list(changes or [])
+        self.setWindowTitle("Review PDM → MDB Changes")
+        self.resize(1150, 640)
+        layout = QVBoxLayout(self)
+        self.summary = QLabel(self)
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        self.table = QTableWidget(0, 6, self)
+        self.table.setHorizontalHeaderLabels(
+            ["Apply", "Article", "Status", "Field", "MDB value (current)", "PDM value (proposed)"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.verticalHeader().hide()
+        header = self.table.horizontalHeader()
+        for col in range(4):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        #: Per table row: (code, field name or None for a whole new article) or None.
+        self._row_keys: list = []
+        counts = {"matched": 0, "changed": 0, "new": 0, "missing_in_pdm": 0}
+
+        def text(value) -> str:
+            return "" if value is None else str(value)
+
+        def add_row(key, code, kind, field_name, mdb_value, pdm_value, checkable):
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            check = QTableWidgetItem()
+            if checkable:
+                check.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+                check.setCheckState(Qt.CheckState.Checked)
+            else:
+                check.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            self.table.setItem(row, 0, check)
+            for col, value in ((1, code), (2, self._KIND_LABELS.get(kind, kind)),
+                               (3, field_name), (4, mdb_value), (5, pdm_value)):
+                self.table.setItem(row, col, QTableWidgetItem(value))
+            self._row_keys.append(key if checkable else None)
+
+        for change in self._changes:
+            code = str(change.get("code") or "")
+            kind = str(change.get("kind") or "changed")
+            counts[kind] = counts.get(kind, 0) + 1
+            fields = change.get("fields") or {}
+            if kind == "changed":
+                for name, values in fields.items():
+                    add_row((code, name), code, kind, name,
+                            text(values.get("mdb")), text(values.get("pdm")), True)
+            elif kind == "new":
+                detail = "; ".join(
+                    f"{name}: {values.get('pdm')}" for name, values in fields.items())
+                add_row((code, None), code, kind, "(whole article)", "", detail, True)
+            elif kind == "missing_in_pdm":
+                add_row(None, code, kind, "", "kept unchanged",
+                        text(change.get("reason")) or "No PDM relation", False)
+        self.summary.setText(
+            f"Matching: {counts['matched']:,}   Changed: {counts['changed']:,}   "
+            f"New in PDM: {counts['new']:,}   MDB articles missing in PDM: "
+            f"{counts['missing_in_pdm']:,}.\n"
+            "Only checked rows are applied to the MDB working copy. The imported MDB "
+            "baseline and PDM are never modified, and no MDB article is deleted."
+        )
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel, self)
+        buttons.button(QDialogButtonBox.StandardButton.Apply).setText("Apply Selected to MDB")
+        buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(self.table)
+        layout.addWidget(buttons)
+
+    def accepted_changes(self) -> dict[str, set[str] | None]:
+        """``code -> accepted field names`` (``None`` = whole new article)."""
+        accepted: dict[str, set[str] | None] = {}
+        for row, key in enumerate(self._row_keys):
+            item = self.table.item(row, 0)
+            if key is None or item is None or item.checkState() != Qt.CheckState.Checked:
+                continue
+            code, field_name = key
+            if field_name is None:
+                accepted[code] = None
+            else:
+                accepted.setdefault(code, set()).add(field_name)
+        return accepted
+
+    def accepted_codes(self) -> list[str]:
+        return list(self.accepted_changes())

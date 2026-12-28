@@ -516,7 +516,8 @@ class MainWindow(QMainWindow):
         self._manager.step_changed.connect(lambda *_: self._refresh_app_header())
 
     def _build_left_panel(self) -> QWidget:
-        from PySide6.QtWidgets import QComboBox, QVBoxLayout
+        from PySide6.QtWidgets import QVBoxLayout
+        from ui.components.dropdown import DropdownSelector as QComboBox
         from core.config import PDM_DATABASE_PRESETS
 
         container = QWidget()
@@ -861,8 +862,27 @@ class MainWindow(QMainWindow):
                 if callable(refresh_pdm):
                     menu.addSeparator()
                     pdm_action = menu.addAction("Refresh PDM")
-                    pdm_action.setToolTip("Fetch the latest source data from PDM.")
+                    pdm_action.setToolTip(
+                        "Refresh the Product page's PDM hierarchy."
+                    )
                     pdm_action.triggered.connect(refresh_pdm)
+
+                # Product Studio's MDB enrichment is owned by the embedded
+                # RepositoryWorkspace, not ProductPage.refresh_pdm (which
+                # refreshes the product hierarchy). Keep the two operations
+                # explicit and route Fetch PDM through its existing workflow.
+                repository_workspace = getattr(page, "_repository_workspace", None)
+                fetch_mdb_pdm = getattr(repository_workspace, "refresh_pdm", None)
+                if step == WorkflowStep.PRODUCT and callable(fetch_mdb_pdm):
+                    menu.addSeparator()
+                    fetch_mdb_pdm_action = menu.addAction("Fetch PDM for MDB")
+                    fetch_mdb_pdm_action.setToolTip(
+                        "Retrieve PDM records matching the articles in the loaded MDB."
+                    )
+                    fetch_mdb_pdm_action.triggered.connect(
+                        lambda _checked=False, workspace=repository_workspace:
+                            workspace.refresh_pdm(force=True)
+                    )
 
                 if step == WorkflowStep.TEXT:
                     reload_english = getattr(page, "_show_reload_english_menu", None)

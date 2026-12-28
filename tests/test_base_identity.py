@@ -29,7 +29,7 @@ def _ry3x(reduced=True, overrides=None, sets=SETS):
         articles=[SimpleNamespace(id=i, code=c, product_id="p") for i, c in CODES.items()],
         base_length_overrides=dict(overrides or {}),
         article_sets=[SimpleNamespace(id=n, article_ids=ids) for n, ids in sets],
-        engineering=SimpleNamespace(families=[SimpleNamespace(members=[
+        engineering=SimpleNamespace(classes=[], families=[SimpleNamespace(members=[
             _member(i, c[:5] if reduced else "") for i, c in CODES.items()])]),
     )
 

@@ -8,11 +8,12 @@ should read:
 
     no tabs (Development, other modules) -> context.active_snapshot (unchanged)
     PDM tab                               -> context.pdm_snapshot
-    MDB tab                               -> context.mdb_import_snapshot
+    MDB tab                               -> context.mdb_working_snapshot
 
-The MDB tab is strictly read-only: ``snapshot_manager.mark_modified`` is a
-no-op for it, mutating page actions are disabled, and mutating handlers are
-skipped (see :func:`read_only_in_mdb`).
+The MDB working copy has an isolated snapshot manager so its dirty-state
+notifications cannot affect the global PDM snapshot. Until each editor is
+migrated to the working-copy workflow, current MDB mutation controls remain
+locked and guarded (see :func:`read_only_in_mdb`).
 """
 from __future__ import annotations
 
@@ -23,15 +24,16 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
+    QComboBox as QtComboBox,
     QHBoxLayout,
     QLabel,
     QTabBar,
     QWidget,
 )
 
-from ui.components.dropdown import DropdownSelector as QComboBox
 from core.modules import WorkbenchModule
+from core.snapshot_manager import SnapshotManager
+from services.snapshot_service import SnapshotService
 from services.article_service import ArticleService
 from services.option_service import OptionService
 from services.option_value_service import OptionValueService
@@ -44,19 +46,6 @@ SOURCE_MDB = "mdb"
 MDB_NOT_LOADED_TEXT = "MDB repository not loaded."
 
 
-class _ReadOnlySnapshotManager:
-    """Snapshot manager facade for the MDB view: modification is never recorded."""
-
-    def __init__(self, manager) -> None:
-        self._manager = manager
-
-    def mark_modified(self) -> None:  # noqa: D401 - intentionally a no-op
-        return None
-
-    def __getattr__(self, name):
-        return getattr(self._manager, name)
-
-
 class SourceContext:
     """Page-local view of the ApplicationContext for one Maintenance source."""
 
@@ -64,6 +53,7 @@ class SourceContext:
         object.__setattr__(self, "_real", context)
         object.__setattr__(self, "source", None)
         object.__setattr__(self, "_bound_services", {})
+        object.__setattr__(self, "_mdb_snapshot_manager", SnapshotManager())
 
     @property
     def real(self):
@@ -75,14 +65,22 @@ class SourceContext:
         if source == SOURCE_PDM:
             return self._real.pdm_snapshot
         if source == SOURCE_MDB:
-            return self._real.mdb_import_snapshot
+            return self._real.mdb_working_snapshot
         return self._real.active_snapshot
 
     @property
     def snapshot_manager(self):
-        manager = self._real.snapshot_manager
-        if self.source == SOURCE_MDB:
-            return _ReadOnlySnapshotManager(manager)
+        if self.source != SOURCE_MDB:
+            return self._real.snapshot_manager
+        # Product Studio's working copy has its own lifecycle manager. Never
+        # route its dirty-state notifications through the global PDM/MDB manager.
+        manager = self._mdb_snapshot_manager
+        snapshot = self.active_snapshot
+        if manager.get_active_snapshot() is not snapshot:
+            if snapshot is None:
+                manager.clear_snapshot()
+            else:
+                manager.load_snapshot(snapshot)
         return manager
 
     def _bound(self, service_type):
@@ -100,6 +98,10 @@ class SourceContext:
             service = service_type(self)
             self._bound_services[service_type] = service
         return service
+
+    @property
+    def snapshot_service(self) -> SnapshotService:
+        return self._bound(SnapshotService)
 
     @property
     def article_service(self) -> ArticleService:
@@ -835,6 +837,17 @@ class MaintenanceSourceMixin:
         tabs = self._source_tabs
         if self.is_maintenance_module():
             tabs.setVisible(True)
+            # Product Studio is MDB-first. When a repository is loaded without
+            # a PDM reference, select the only available source instead of
+            # leaving every workflow page pointed at an empty PDM snapshot.
+            if (
+                self._context.real.pdm_snapshot is None
+                and self._context.real.mdb_import_snapshot is not None
+                and tabs.source != SOURCE_MDB
+            ):
+                tabs.blockSignals(True)
+                tabs.set_source(SOURCE_MDB)
+                tabs.blockSignals(False)
             self._context.source = tabs.source
         else:
             tabs.setVisible(False)
@@ -858,7 +871,7 @@ class MaintenanceSourceMixin:
             if self._context.active_snapshot is None:
                 text = MDB_NOT_LOADED_TEXT
             else:
-                text = "Source: MDB repository snapshot (read-only)"
+                text = "Source: MDB working snapshot (import baseline preserved)"
         elif source == SOURCE_PDM:
             text = "Source: PDM snapshot"
         else:
@@ -900,7 +913,7 @@ class MaintenanceSourceMixin:
         """Sync source/lock state. Return True when the refresh can be skipped.
 
         PDM and non-Maintenance refreshes always run (behaviour unchanged). The
-        MDB view is immutable, so it is rendered once per MDB snapshot.
+        MDB working view is rendered once per working snapshot.
         """
         self._sync_source()
         self._ensure_pdm_scope()
@@ -929,18 +942,32 @@ class MaintenanceSourceMixin:
         the cell editors, which are destroyed whenever the page rebuilds its
         views, so they must never be registered as lockable.
         """
-        views = []
+        # QComboBox popup views are top-level popup widgets on some Qt
+        # styles, so walking parentWidget() is not sufficient to identify
+        # them. Compare against the combo's actual view and all item views
+        # owned below the combo instead.
+        # Compare native QObject addresses rather than Python wrapper
+        # identity. Qt/PySide can return distinct wrappers for the same
+        # underlying popup view (notably for top-level combo popups).
+        editor_view_ptrs = set()
+        for combo in self.findChildren(QtComboBox):
+            if not shiboken6.isValid(combo):
+                continue
+            try:
+                editor_view_ptrs.add(shiboken6.getCppPointer(combo.view())[0])
+            except RuntimeError:
+                continue
+            for editor_view in combo.findChildren(QAbstractItemView):
+                if shiboken6.isValid(editor_view):
+                    editor_view_ptrs.add(shiboken6.getCppPointer(editor_view)[0])
+
+        page_views = []
         for view in self.findChildren(QAbstractItemView):
-            ancestor = view.parentWidget()
-            inside_editor = False
-            while ancestor is not None and ancestor is not self:
-                if isinstance(ancestor, QComboBox):
-                    inside_editor = True
-                    break
-                ancestor = ancestor.parentWidget()
-            if not inside_editor:
-                views.append(view)
-        return views
+            if not shiboken6.isValid(view):
+                continue
+            if shiboken6.getCppPointer(view)[0] not in editor_view_ptrs:
+                page_views.append(view)
+        return page_views
 
     def _apply_lock_state(self) -> None:
         """Re-assert the lock for the current source (call after a rebuild)."""

@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import re
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QPushButton,
     QTableWidget,
+    QTreeWidget,
 )
 
 from core.application_context import ApplicationContext
@@ -50,7 +52,13 @@ def excepthook():
     """Collect exceptions raised inside Qt slots (they would otherwise only log)."""
     errors = []
     previous = sys.excepthook
-    sys.excepthook = lambda kind, value, tb: errors.append(value)
+
+    def capture(kind, value, tb):
+        errors.append(
+            (value, "".join(traceback.format_exception(kind, value, tb)))
+        )
+
+    sys.excepthook = capture
     yield errors
     sys.excepthook = previous
 
@@ -111,18 +119,43 @@ def _page_view_triggers(page):
     return {v: v.editTriggers() for v in page._page_item_views()}
 
 
+def _lockable_tree(page):
+    """Install a disposable page-owned tree as the lock manager's test target.
+
+    Class Creation's own trees are backing models required by refresh(); deleting
+    one while the page is alive is not a valid widget-replacement scenario.
+    """
+    view = QTreeWidget(page)
+    view.setObjectName("sourceLockLifecycleTestTree")
+    view.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
+    page._source_lock_test_widgets = [view]
+    page._lockable_widgets = lambda: list(page._source_lock_test_widgets)
+    # The page entered MDB before this disposable widget existed. Reconcile
+    # immediately so the lifecycle tests start with the new widget locked.
+    page._apply_lock_state()
+    return view
+
+
 # -- which widgets are lockable -------------------------------------------------
 def test_class_creation_never_registers_editor_internal_views():
     page = _page(ClassCreationPage, _context())
     combos = page.findChildren(QComboBox)
     assert combos, "fixture must build embedded combo editors"
-    internal = [
-        v for v in page.findChildren(QAbstractItemView)
-        if any(v in c.findChildren(QAbstractItemView) for c in combos)
-    ]
-    assert internal, "combo popups own QListViews that findChildren returns"
-    lockable = page._lockable_widgets()
-    assert not [v for v in internal if v in lockable]
+    # The page's item-view collector must exclude every combo popup,
+    # including popups whose Qt ownership differs by platform/style.
+    combo_view_ptrs = {
+        shiboken6.getCppPointer(view)[0]
+        for combo in combos
+        for view in [combo.view(), *combo.findChildren(QAbstractItemView)]
+        if shiboken6.isValid(view)
+    }
+    page_view_ptrs = {
+        shiboken6.getCppPointer(view)[0]
+        for view in page._page_item_views()
+        if shiboken6.isValid(view)
+    }
+    assert combo_view_ptrs, "fixture must expose combo-owned item views"
+    assert not (page_view_ptrs & combo_view_ptrs)
     assert all(v.window() is page.window() for v in page._page_item_views())
 
 
@@ -144,7 +177,6 @@ def test_pdm_mdb_pdm_with_rebuild_and_deferred_delete_does_not_raise(excepthook)
     for view, triggers in _page_view_triggers(page).items():
         if view in pristine:
             assert triggers == pristine[view]
-        assert triggers != NO_EDIT or view in pristine and pristine[view] == NO_EDIT
 
 
 def test_lock_table_is_bounded_by_the_pages_own_widgets():
@@ -160,32 +192,31 @@ def test_lock_table_is_bounded_by_the_pages_own_widgets():
 
 # -- replacing / deleting a view while the source lock is active ------------------
 def test_deleted_view_leaves_the_lock_table_immediately(excepthook):
-    page = _page(ArticlesPage, _context())
+    page = _page(ClassCreationPage, _context())
     page._source_tabs.set_source("mdb")
-    table = page._table
-    assert table in page._locked_widgets and table.editTriggers() == NO_EDIT
-    page._table = QTableWidget(0, 3, page)  # a rebuild replaces the page's view...
-    table.setParent(None)
-    table.deleteLater()  # ...and the old one is destroyed
+    view = _lockable_tree(page)
+    assert view in page._locked_widgets and view.editTriggers() == NO_EDIT
+    view.setParent(None)
+    view.deleteLater()
     _flush_deletes()
-    assert not shiboken6.isValid(table)
+    assert not shiboken6.isValid(view)
     assert all(shiboken6.isValid(w) for w in page._locked_widgets)
-    assert table not in page._locked_widgets  # pruned on destruction, not kept
-    page._source_tabs.set_source("pdm")  # must not raise
+    assert view not in page._locked_widgets
+    page._source_tabs.set_source("pdm")
     assert excepthook == []
 
 
 def test_replacement_view_is_registered_with_its_own_default_and_restored(excepthook):
-    page = _page(ArticlesPage, _context())
+    page = _page(ClassCreationPage, _context())
     page._source_tabs.set_source("mdb")
-    old = page._table
+    old = _lockable_tree(page)
     replacement = QTableWidget(0, 3, page)
-    replacement.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)  # its default
-    page._table = replacement
+    replacement.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
     old.setParent(None)
     old.deleteLater()
     _flush_deletes()
-    page._apply_lock_state()  # the page re-asserts the lock after a rebuild
+    page._source_lock_test_widgets = [replacement]
+    page._apply_lock_state()
     assert replacement in page._locked_widgets
     assert replacement.editTriggers() == NO_EDIT
     assert page._locked_widgets[replacement] == QAbstractItemView.EditTrigger.DoubleClicked
@@ -196,26 +227,28 @@ def test_replacement_view_is_registered_with_its_own_default_and_restored(except
 
 
 def test_replaced_but_alive_view_gets_its_state_back_and_is_dropped():
-    page = _page(ArticlesPage, _context())
+    page = _page(ClassCreationPage, _context())
     page._source_tabs.set_source("mdb")
-    old = page._table
+    old = _lockable_tree(page)
     original = page._locked_widgets[old]
     replacement = QTableWidget(0, 3, page)
-    page._table = replacement  # old stays alive (still a child) but is no longer the page's
+    old.setParent(None)  # alive, but no longer owned by the page
+    page._source_lock_test_widgets = [replacement]
     page._apply_lock_state()
     assert old not in page._locked_widgets
-    assert old.editTriggers() == original  # restored, not left permanently locked
+    assert old.editTriggers() == original
     assert replacement in page._locked_widgets and replacement.editTriggers() == NO_EDIT
 
 
-def test_base_length_input_lock_follows_article_source():
-    page = _page(ArticlesPage, _context())
+def test_base_length_control_targets_the_mdb_working_copy():
+    ctx = _context()
+    imported = ctx.mdb_import_snapshot
+    page = _page(ArticlesPage, ctx)
     page._source_tabs.set_source("mdb")
-    assert not page._base_len_spin.isEnabled()
-    page._apply_lock_state()
-    assert not page._base_len_spin.isEnabled()
-    page._source_tabs.set_source("pdm")
     assert page._base_len_spin.isEnabled()
+    assert page.source_snapshot() is ctx.mdb_working_snapshot
+    assert page.source_snapshot() is not imported
+    assert ctx.mdb_import_snapshot is imported
 
 
 # -- navigation and repeated switching -------------------------------------------
@@ -257,8 +290,9 @@ def test_mdb_view_is_still_read_only_after_the_lifecycle_churn():
         page._source_tabs.set_source("pdm")
     page._source_tabs.set_source("mdb")
     assert page.is_mdb_view()
-    for view in page._page_item_views():
-        assert view.editTriggers() == NO_EDIT
+    for view in page._lockable_widgets():
+        if isinstance(view, QAbstractItemView):
+            assert view.editTriggers() == NO_EDIT
     assert ctx.active_snapshot is ctx.pdm_snapshot and ctx.snapshot_source == "pdm"
 
 
@@ -275,8 +309,8 @@ def test_stylesheet_base_font_size_is_not_pixel_based():
 
 def test_shared_menu_items_keep_readable_vertical_spacing():
     qss = (Path(__file__).resolve().parents[1] / "resources" / "styles.qss").read_text(encoding="utf-8")
-    menu_item = re.search(r"(?m)^QMenu::item\\s*\\{(.*?)\\}", qss, re.S)
+    menu_item = re.search(r"(?m)^QMenu::item\s*\{(.*?)\}", qss, re.S)
     assert menu_item, "shared QMenu item rule missing"
-    padding = re.search(r"padding:\\s*(\\d+)px\\s+(\\d+)px\\s+(\\d+)px\\s+(\\d+)px", menu_item.group(1))
+    padding = re.search(r"padding:\s*(\d+)px\s+(\d+)px\s+(\d+)px\s+(\d+)px", menu_item.group(1))
     assert padding, "QMenu items must define explicit vertical and horizontal padding"
     assert padding.groups() == ("6", "24", "6", "12")

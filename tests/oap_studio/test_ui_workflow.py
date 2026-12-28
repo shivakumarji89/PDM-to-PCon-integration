@@ -744,7 +744,10 @@ def test_open_folder_needs_a_generated_package(page, monkeypatch, tmp_path):
     complete_project(page, monkeypatch, tmp_path)
     messages = []
     monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text, *a, **k: messages.append(text))
-    page.generation_tab.open_button.click()
+    # The action is correctly disabled until a package exists; exercise the
+    # guarded handler directly to verify its warning path.
+    assert not page.generation_tab.open_button.isEnabled()
+    page.generation_tab.open_folder()
     assert messages and "no generated package" in messages[-1]
     opened = []
     monkeypatch.setattr(generation_tab.QDesktopServices, "openUrl", lambda url: opened.append(url.toLocalFile()) or True)

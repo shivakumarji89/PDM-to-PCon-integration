@@ -4,6 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCalendarWidget, QDateEdit, QToolButton
+from ui import theme
 
 
 _CALENDAR_STYLE = """
@@ -112,6 +113,9 @@ class SharedDateEdit(QDateEdit):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.setCalendarPopup(True)
+        self.setProperty("sharedDropdown", True)
+        self.setFont(theme.font("normal"))
+        self.setFixedHeight(theme.CONTROL_HEIGHT)
 
     def calendarWidget(self) -> QCalendarWidget:
         calendar = super().calendarWidget()

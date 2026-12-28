@@ -38,11 +38,11 @@ def test_export_writes_one_priced_article_per_sku_with_verified_varcode(skus, tm
     first = chair[1]                                                      # CHAIR1 W L
     assert first.find("artNr[@type='ofmlvarcode']").text == "DEMO_OPT.Material=W;DEMO_OPT.Size=L"
     price = first.find("itemPrice")
-    assert (price.get("value"), price.get("currency")) == ("125.00", "EUR")
+    assert (price.get("value"), price.get("currency")) == ("125.0", "EUR")
     assert first.find("priceDate").get("value") == DATE
     assert first.find("manufacturer").get("id") == "MK"
-    assert {f.get("name"): f.get("value") for f in first.findall("feature")} == {"Material": "W", "Size": "L"}
-    assert not first.findall("artNr[@type='varcode']")                    # pCon's resolved output is never written
+    assert {f.get("name"): f.get("value") for f in first.findall("features/feature")} == {"Material": "W", "Size": "L"}
+    assert first.find("artNr[@type='varcode']") is not None  # resolved article/variant lookup key is included
 
 
 def test_series_comes_from_each_article_and_falls_back_to_the_given_one(skus, tmp_path):

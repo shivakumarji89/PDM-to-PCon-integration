@@ -1,7 +1,7 @@
 """Step 22: mock tests for ONE GLOBAL MIGRATION DECISION PER BATCH (pcon_migration.BatchMigrationPolicy). No pCon update is executed.
 Each mock 'file' gets its own page with its own dialog, so a policy decision must be APPLIED by a separate Yes/No click on every file's dialog.
 All results are SIMULATED. The popup decision is injected with the popup's --self-test-click (mock only); a live run always needs a human click.
-usage: step22_batch_policy_mock_test.py [--only NAME ...]"""
+usage: step22_batch_policy_mock_validation.py [--only NAME ...]"""
 import argparse
 import csv
 import json
@@ -26,7 +26,7 @@ ap.add_argument("--only", nargs="*")
 args = ap.parse_args()
 
 # the mock page is the one used (and validated) in step20
-_s20 = Path(r"C:\pcon_automation\step20_migration_test.py").read_text(encoding="utf-8")
+_s20 = Path(r"C:\pcon_automation\step20_mock_validation.py").read_text(encoding="utf-8")
 MOCK = re.search(r'MOCK = r"""(.*?)"""\n\nSCENARIOS', _s20, re.S).group(1)
 
 BATCHES = {

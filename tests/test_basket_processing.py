@@ -194,7 +194,7 @@ def test_batches_are_created_staged_independently_and_map_back_to_identities(env
     before = runner.sha256_of(src)
     job = ProcessingJob.create(src, base, FakeExecutor(), ProcessingConfig(batch_size=4))
     batches = job.state.batches
-    assert [len(b.identities) for b in batches] == [4, 4, 2] and len({b.batch_id for b in batches}) == 3
+    assert [len(b.identities) for b in batches] == [4, 3, 3] and len({b.batch_id for b in batches}) == 3
     seen = set()
     for b in batches:
         staged = read_records(b.input_ref)
@@ -214,10 +214,22 @@ def test_already_uptodate_articles_are_skipped_not_batched(env):
 
 
 def test_batch_size_is_validated():
-    for bad in (0, 51):
+    for bad in (0, 5001):
         with pytest.raises(ValueError):
             ProcessingConfig(batch_size=bad)
-    assert ProcessingConfig().batch_size == 40 and ProcessingConfig(batch_size=50).batch_size == 50
+    assert ProcessingConfig().batch_size == 5000 and ProcessingConfig(batch_size=5000).batch_size == 5000
+
+
+def test_initial_batches_are_balanced_and_never_exceed_the_configured_limit(env):
+    tmp, base = env
+    cases = ((6000, [3000, 3000]), (9000, [4500, 4500]), (10000, [5000, 5000]),
+             (15000, [5000, 5000, 5000]))
+    for total, expected in cases:
+        source = make_obx(tmp / f"balanced-{total}.obx", total)
+        job = ProcessingJob.create(source, base / f"job-{total}", FakeExecutor(), ProcessingConfig(batch_size=5000))
+        sizes = [len(batch.identities) for batch in job.state.batches]
+        assert sizes == expected
+        assert max(sizes) <= 5000
 
 
 # ------------------------------------------------------------------ happy path / workers
@@ -611,7 +623,8 @@ def test_processing_dialog_shows_workers_and_idle_worker3(env, monkeypatch):
     tmp, base = env
     src = make_obx(tmp / "src.obx", 6)
     dialog = BasketProcessingDialog(src, executor=FakeExecutor(), jobs_base=base, autostart=False)
-    assert dialog.batch_spin.minimum() == 10 and dialog.batch_spin.maximum() == 50 and dialog.batch_spin.value() == 40
+    assert dialog.batch_spin.minimum() == 10 and dialog.batch_spin.maximum() == 5000 and dialog.batch_spin.value() == 5000
+    assert not dialog.batch_spin.isEnabled()
     dialog.start()
     assert dialog.wait(30000)
     for _ in range(30):
@@ -844,6 +857,7 @@ _REAL_OUT = Path.home() / "Downloads" / "Project_191226-223930.obx"
 _REAL_MID = Path.home() / "Downloads" / "Project_191226-223230.obx"
 
 
+@pytest.mark.skipif(os.environ.get("RUN_REAL_PCON_TESTS") != "1", reason="opt-in real pCon data test; set RUN_REAL_PCON_TESTS=1 to run")
 @pytest.mark.skipif(not (_REAL_SRC.is_file() and _REAL_OUT.is_file() and _REAL_MID.is_file()), reason="real pCon round-trip files not available")
 def test_real_1414_article_round_trip_reconciles_unambiguously(env):
     tmp, base = env

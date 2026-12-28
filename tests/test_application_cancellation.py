@@ -29,7 +29,10 @@ def app():
 
 
 def flush():
-    QCoreApplication.processEvents()
+    # Deliver only queued Qt signal calls and deferred deletions. A full
+    # processEvents() pump can dispatch unrelated COM-backed events on Windows.
+    assert QThreadPool.globalInstance().waitForDone(5000)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.MetaCall)
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 

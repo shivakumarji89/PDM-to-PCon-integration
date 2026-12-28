@@ -412,7 +412,7 @@ def _select_relation(page):
     panel = page._varcond_panel
     _wait_for_load(panel)
     panel._relations.setCurrentRow(0)
-    panel._compute_button.click()
+    panel._compute_combo.activated.emit(1)
     _wait_for_load(panel)
 
 
@@ -510,7 +510,7 @@ def test_compute_relation_locks_and_restores_the_actions_combo_while_sources_loa
     page, live_calls, loads = _panel_page(WorkbenchModule.MAINTENANCE, monkeypatch)
     panel = page._varcond_panel
     panel._relations.setCurrentRow(0)
-    panel._compute_button.click()
+    panel._compute_combo.activated.emit(1)
     assert panel._maintenance_load_task is not None and not panel._actions_combo.isEnabled()
     _wait_for_load(panel)
     assert panel._actions_combo.isEnabled() and loads == [["GESCRNNU.105508F"]]
@@ -541,7 +541,7 @@ def test_substitution_suggestions_use_class_creation_property_id_mapping(monkeyp
     suggestions = panel._class_creation_substitution_suggestions(
         ["GESCRNNU.105508F"]
     )
-    assert suggestions == {"Fabric_Type": "FabricType_Class"}
+    assert suggestions == {"Fabric_Type": "FabricTypeClass"}
 
 
 def test_substitution_suggestions_leave_ambiguous_class_creation_matches_unset(monkeypatch):
