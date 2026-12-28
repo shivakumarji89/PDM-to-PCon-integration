@@ -923,9 +923,15 @@ class OcdArticleGenerator:
                 result = check(config)
                 if result is None:
                     continue
-                score = (-gain,
-                         tuple(usage[prop][value] for prop, value in shared if value is not None),
-                         rng.random())
+                projected = {prop: usage[prop].copy() for prop in scored}
+                for prop, value in shared:
+                    if value is not None:
+                        projected[prop][value] += 1
+                imbalance = sum(
+                    sum(projected[prop][value] ** 2 for value in universes[prop])
+                    for prop in scored
+                )
+                score = (-gain, imbalance, rng.random())
                 if best is None or score < best_score:
                     best, best_score = (config, result, sig), score
             if best is None:
@@ -962,9 +968,15 @@ class OcdArticleGenerator:
                     result = check(config)
                     if result is None:
                         continue
-                    score = (-gain,
-                             tuple(usage[prop][value] for prop, value in shared if value is not None),
-                             rng.random())
+                    projected = {prop: usage[prop].copy() for prop in scored}
+                    for prop, value in shared:
+                        if value is not None:
+                            projected[prop][value] += 1
+                    imbalance = sum(
+                        sum(projected[prop][value] ** 2 for value in universes[prop])
+                        for prop in scored
+                    )
+                    score = (-gain, imbalance, rng.random())
                     if best_candidate is None or score < best_score:
                         best_key, best_candidate, best_score = key, (config, result, sig), score
             if best_candidate is None:
