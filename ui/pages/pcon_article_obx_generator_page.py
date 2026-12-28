@@ -511,22 +511,27 @@ class PconArticleObxGeneratorPage(BasePage):
                 finished(result)
             finally:
                 self._update_controls()
-                if self._pending_article_load:
-                    self._pending_article_load = False
-                    QTimer.singleShot(0, self, self._load_articles)
+                _schedule_pending_article_load()
 
         target = status or self._generation_status
+
+        def _schedule_pending_article_load() -> None:
+            if self._pending_article_load:
+                self._pending_article_load = False
+                QTimer.singleShot(0, self, self._load_articles)
 
         def _failed(message: str) -> None:
             self._run = None
             self._update_controls()
             self._set_status(target, f"{title} failed: {message}", theme.COLOR_ERROR)
             self._show_error(title, f"{title} failed:\n\n{message}")
+            _schedule_pending_article_load()
 
         def _cancelled(message: str) -> None:
             self._run = None
             self._update_controls()
             self._set_status(target, message, theme.COLOR_WARNING)
+            _schedule_pending_article_load()
 
         run.start(lambda emit: work(reporter), finished=_done, failed=_failed, cancelled=_cancelled)
 
@@ -862,11 +867,9 @@ class PconArticleObxGeneratorPage(BasePage):
             # A program/series change can start another load while this worker is
             # still running. Never let an older result overwrite the current choice.
             if self._selected_program() != program or (self._series.currentData() or "") != series_id:
-                # _start allows only one worker at a time. If the user changed
-                # program/series while this request was running, its result is
-                # stale; now that this worker has finished, load the latest choice.
-                if self._selected_program() is not None:
-                    self._load_articles()
+                # _load_articles records the newest selection as pending while
+                # this worker is active. _start drains that request after this
+                # completion; do not launch a second request from this callback.
                 return
             articles, currencies = result
             self._fill_currencies(currencies)
