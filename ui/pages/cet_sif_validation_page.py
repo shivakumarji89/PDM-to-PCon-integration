@@ -110,10 +110,15 @@ class _SifWorker(QRunnable):
             try:
                 self.control.checkpoint()
                 with cancellation_scope(self.control.cancellation_token):
+                    kwargs = {
+                        "validation_date": self.date,
+                        "stage": self.reporter.note,
+                        "on_result": on_result,
+                    }
+                    if isinstance(self.service, CancellableSifValidationService):
+                        kwargs["operation_control"] = self.control
                     found_sites, results = self.service.validate(
-                        self.currency, pending, validation_date=self.date,
-                        stage=self.reporter.note, on_result=on_result,
-                        operation_control=self.control,
+                        self.currency, pending, **kwargs,
                     )
                 sites.update(found_sites or {})
                 for result in results:
@@ -341,7 +346,14 @@ class CetSifValidationPage(BasePage):
         self._monitor.set_cancellable(True)
         self._monitor.cancel_requested.connect(host.control.cancel)
         self._monitor.show()
-        service = CancellableSifValidationService(self._context)
+        service = getattr(self._context, "sif_validation_service", None)
+        if service is None or not callable(getattr(service, "validate", None)):
+            service = CancellableSifValidationService(self._context)
+        elif not isinstance(service, CancellableSifValidationService):
+            # Preserve injected/test services; production context can expose the
+            # cancellable service directly to enable cooperative PDM pause/cancel.
+            pass
+        self._validation_run = type("SifRunState", (), {"active": True})()
         signals = _SifSignals(host)
         signals.line_done.connect(self._on_line_done)
         signals.finished.connect(self._on_sif_worker_finished)
@@ -360,6 +372,9 @@ class CetSifValidationPage(BasePage):
         self._active_control = None
         self._active_reporter = None
         self._validation_running = False
+        run_state = getattr(self, "_validation_run", None)
+        if run_state is not None:
+            run_state.active = False
         self._timer.stop()
         if reporter is not None:
             if terminal_message is not None:
