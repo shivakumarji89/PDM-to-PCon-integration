@@ -972,7 +972,7 @@ def test_sif_loader_skips_empty_or_unparseable_sources_and_keeps_valid_files(
     (0, 0),
     (1, 1),
     (16, 16),
-    (17, 32),
+    (17, 17),
     (64, 32),
     (256, 64),
     (1024, 128),
