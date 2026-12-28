@@ -1020,7 +1020,7 @@ class CetSifValidationPage(BasePage):
     def _sync_validation_buttons(self) -> None:
         running = self._validation_running
         self._load_btn.setEnabled(not running)
-        self._launch_btn.setEnabled(bool(self._lines) and (not running or self._launch_btn.text() == "Resume Validation"))
+        self._launch_btn.setEnabled(bool(self._lines))
         self._cancel_btn.setEnabled(running)
         self._export_action.setEnabled(bool(self._results) and not running)
         self._export_btn.setEnabled(bool(self._results) and not running)
