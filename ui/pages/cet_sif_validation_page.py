@@ -9,7 +9,6 @@ flagged. Self-contained and easily disconnectable - set
 from __future__ import annotations
 
 from pathlib import Path
-#from unittest import signals
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMessageBox,
+    QMenu,
     QPushButton,
     QSizePolicy,
     QTableWidget,
@@ -31,7 +31,8 @@ from PySide6.QtWidgets import (
 from ui.components.date_picker import SharedDateEdit as QDateEdit
 from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
-from ui.components.shared_toolbar import SharedSourceToolbarRow, SharedToolbar
+from ui.components.dropdown import SplitDropdownButton
+from ui.components.shared_toolbar import SharedToolbar
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
 from ui.workers.background_task import ReportedTask
@@ -69,43 +70,26 @@ class CetSifValidationPage(BasePage):
     # -- construction ---------------------------------------------------
 
     def _build_controls(self) -> QWidget:
-        container = QWidget(self)
-        layout = QVBoxLayout(container)
-        standard_layout(layout, "section")
-        layout.addWidget(SectionHeader(
-            "Order file", "Load a CET SIF file, then launch item entry to validate every line against PDM."))
-        toolbar = SharedToolbar(container)
+        toolbar = SharedToolbar(self)
         row = toolbar.controls_layout
-        self._load_btn = QPushButton("Load SIF File...", container)
-        self._load_btn.clicked.connect(self._on_load)
-        self._folder_btn = QPushButton("Load Folder...", container)
-        self._folder_btn.clicked.connect(self._on_load_folder)
-        self._launch_btn = QPushButton("Start Validation", container)
-        self._launch_btn.setEnabled(False)
-        self._launch_btn.setObjectName("sifPrimaryAction")
-        self._launch_btn.setStyleSheet(
-            f"QPushButton#sifPrimaryAction {{ background:#2563EB; color:white; border:1px solid #1D4ED8; "
-            f"border-radius:{theme.BUTTON_BORDER_RADIUS}px; min-height:{theme.CONTROL_HEIGHT}px; "
-            f"max-height:{theme.CONTROL_HEIGHT}px; padding:0 {theme.BUTTON_PADDING_X}px; font-weight:600; }}"
-            "QPushButton#sifPrimaryAction:hover { background:#1D4ED8; }"
-            "QPushButton#sifPrimaryAction:disabled { background:#E8EDF5; color:#8A96A8; border-color:#D5DDE8; }")
-        self._launch_btn.clicked.connect(self._on_launch)
-        self._export_btn = QPushButton("Export CSV...", container)
-        self._export_btn.setEnabled(False)
-        self._export_btn.clicked.connect(self._on_export)
+        self._load_btn = SplitDropdownButton("Load SIF...", toolbar)
+        menu = QMenu(self._load_btn)
+        menu.addAction("Load SIF file(s)...", self._on_load)
+        menu.addAction("Load folder...", self._on_load_folder)
+        self._load_btn.setMenu(menu)
+        self._load_btn.clicked.connect(lambda: menu.popup(
+            self._load_btn.mapToGlobal(self._load_btn.rect().bottomLeft())))
         row.addWidget(self._load_btn)
-        row.addWidget(self._folder_btn)
-        row.addWidget(QLabel("Validation date:", container))
-        self._validation_date = QDateEdit(container)
+        row.addWidget(QLabel("Validation date:", toolbar))
+        self._validation_date = QDateEdit(toolbar)
         self._validation_date.setDisplayFormat("dd-MMM-yyyy")
         self._validation_date.setCalendarPopup(True)
         self._validation_date.setDate(QDate.currentDate())
         row.addWidget(self._validation_date)
-        layout.addWidget(SharedSourceToolbarRow(None, toolbar, container))
-        self._file_label = QLabel("No file loaded.", container)
-        self._file_label.setStyleSheet(f"color: {theme.MUTED};")
-        layout.addWidget(self._file_label)
-        return container
+        self._file_label = QLabel("READY  No SIF file loaded.", toolbar)
+        self._file_label.setStyleSheet(f"color:{theme.MUTED};")
+        row.addWidget(self._file_label, 1)
+        return toolbar
 
     def _build_results(self) -> QWidget:
         container = QWidget(self)
@@ -123,13 +107,12 @@ class CetSifValidationPage(BasePage):
         self._toggle_btn.toggled.connect(self._on_toggle_all)
         head.addWidget(self._toggle_btn)
         layout.addLayout(head)
-        self._grid = StatisticsGrid(columns=4, parent=container)
+        self._grid = StatisticsGrid(columns=6, parent=container)
         layout.addWidget(self._grid)
-
         self._table = QTableWidget(0, 8, container)
         self._table.setHorizontalHeaderLabels(
             ["#", "SKU", "Category (PLC)", "Qty", "SIF price", "PDM price", "Source date", "Result"])
-        self._table.setSortingEnabled(False)  # we control row order by seq; sorting would scatter cells
+        self._table.setSortingEnabled(False)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
