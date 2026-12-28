@@ -89,6 +89,19 @@ class CetSifValidationPage(BasePage):
         self._file_label = QLabel("READY  No SIF file loaded.", toolbar)
         self._file_label.setStyleSheet(f"color:{theme.MUTED};")
         row.addWidget(self._file_label, 1)
+        self._launch_btn = QPushButton("Start Validation", toolbar)
+        self._launch_btn.setEnabled(False)
+        self._launch_btn.setObjectName("sifPrimaryAction")
+        self._launch_btn.setStyleSheet(
+            f"QPushButton#sifPrimaryAction {{ background:{theme.WB_GREEN}; color:white; "
+            f"border:1px solid {theme.WB_GREEN}; border-radius:{theme.BUTTON_BORDER_RADIUS}px; "
+            f"min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; "
+            f"padding:0 {theme.BUTTON_PADDING_X}px; font-weight:600; }}"
+            "QPushButton#sifPrimaryAction:disabled { background:#E8EDF5; color:#8A96A8; border-color:#D5DDE8; }")
+        self._launch_btn.clicked.connect(self._on_launch)
+        self._export_btn = QPushButton("Export CSV...", toolbar)
+        self._export_btn.setEnabled(False)
+        self._export_btn.clicked.connect(self._on_export)
         return toolbar
 
     def _build_results(self) -> QWidget:
