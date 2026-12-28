@@ -39,7 +39,7 @@ from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components.date_picker import SharedDateEdit as QDateEdit
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
-from ui.components.dropdown import DropdownButton
+from ui.components.dropdown import SplitDropdownButton
 from ui.dialogs.basket_processing_dialog import BasketProcessingDialog
 from ui.dialogs.basket_validation_dialog import BasketValidationDialog
 from services.ocd_engine.catalogue import (
@@ -209,7 +209,7 @@ class PconArticleObxGeneratorPage(BasePage):
         # Article lists load automatically when a program or series is selected.
         # Keep the related export and validator handoff actions in one dropdown,
         # matching the compact QToolButton style used by "Load OBX..." in Validation.
-        self._obx_actions_button = DropdownButton(
+        self._obx_actions_button = SplitDropdownButton(
             "OBX Actions",
             self,
             object_name="pconObxActions",
@@ -224,6 +224,16 @@ class PconArticleObxGeneratorPage(BasePage):
             "Create a temporary OBX for validation; the exported OBX file is not touched.")
         self._validator_action.triggered.connect(self._prepare_for_validator)
         self._obx_actions_button.setMenu(obx_menu)
+        # Both the label area and arrow open the same menu. Using the shared
+        # selector-based split control makes OBX Actions visually identical
+        # to Grouped while preserving menu-only behaviour.
+        self._obx_actions_button.clicked.connect(
+            lambda: obx_menu.popup(
+                self._obx_actions_button.mapToGlobal(
+                    self._obx_actions_button.rect().bottomLeft()
+                )
+            )
+        )
         self._obx_actions_button.setEnabled(False)
         row.addWidget(self._obx_actions_button)
         self._diagnostics_button = self._button("Price Selected", self._price_generated_skus)
