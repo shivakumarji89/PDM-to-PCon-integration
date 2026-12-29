@@ -239,12 +239,12 @@ class PconArticleObxGeneratorPage(BasePage):
             )
         )
         self._obx_actions_button.setEnabled(False)
-        row.addWidget(self._obx_actions_button)
+        self.header.add_action(self._obx_actions_button, "secondary")
         self._basket_automation_button = self._button("Basket Automation", self._on_basket_automation, primary=True)
         self._basket_automation_button.setToolTip(
             "Automatically inspect the OBX SKU count. Up to 5,000 uses standard validation; larger files use "
             "balanced batches of no more than 5,000, with checkpoints, recovery and final validation.")
-        row.addWidget(self._basket_automation_button)
+        self.header.add_action(self._basket_automation_button, "primary")
         layout.addLayout(row)
 
         self._catalogue_status = QLabel("", self)
