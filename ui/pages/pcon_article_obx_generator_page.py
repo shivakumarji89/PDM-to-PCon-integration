@@ -203,7 +203,9 @@ class PconArticleObxGeneratorPage(BasePage):
         self._currency.setMaximumWidth(100)
         self._currency.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self._currency.setMinimumContentsLength(3)
-        self._currency.setToolTip("Currency used for price resolution.")
+        self._currency.setToolTip("Choose the pricing currency after selecting a manufacturer.")
+        self._currency.setCurrentText("EUR")
+        self._currency.setEnabled(False)
         row.addWidget(self._currency)
 
         row.addSpacing(8)
@@ -422,7 +424,11 @@ class PconArticleObxGeneratorPage(BasePage):
         has_program = self._selected_program() is not None
         has_selection = bool(self._article_table.selectedIndexes())
         usable = not self._workspace_error
+        manufacturer_selected = bool(self._manufacturer.currentData())
         self._manufacturer.setEnabled(idle and self._manufacturer.count() > 0)
+        # Currency is chosen after manufacturer selection, before the user
+        # chooses a program. Program loading later refreshes supported options.
+        self._currency.setEnabled(idle and manufacturer_selected)
         self._program.setEnabled(idle and usable and self._program.count() > 0)
         self._series.setEnabled(idle and self._series.count() > 1)
         self._article_filter.setEnabled(bool(self._articles))
@@ -840,6 +846,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program.blockSignals(False)
         # Do not load the first program implicitly when only the manufacturer changes.
         # Wait until the user chooses a program.
+        self._currency.setCurrentText("EUR")
+        self._update_controls()
         self._on_program_changed(auto_load=False)
 
     def _on_program_changed(self, *, auto_load: bool = True) -> None:
