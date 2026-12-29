@@ -199,10 +199,10 @@ class PconArticleObxGeneratorPage(BasePage):
         row.addWidget(QLabel("Currency:"))
         self._currency = QComboBox(self)
         self._currency.setEditable(True)
-        self._currency.setMinimumWidth(112)
-        self._currency.setMaximumWidth(125)
+        self._currency.setMinimumWidth(72)
+        self._currency.setMaximumWidth(100)
         self._currency.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self._currency.setMinimumContentsLength(5)
+        self._currency.setMinimumContentsLength(3)
         self._currency.setToolTip("Currency used for price resolution.")
         row.addWidget(self._currency)
 
