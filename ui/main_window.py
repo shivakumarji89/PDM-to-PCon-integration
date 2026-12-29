@@ -925,7 +925,7 @@ class MainWindow(QMainWindow):
                 page._workflow_reload_menu = menu
 
             # Keep export controls limited to the ProductStudio/Maintenance module.
-            if step in maintenance_steps and (
+            if not qa_module and step in maintenance_steps and (
                 not hasattr(page, "_maintenance_export_mdb_button")
                 or not shiboken6.isValid(page._maintenance_export_mdb_button)
             ):
@@ -975,12 +975,15 @@ class MainWindow(QMainWindow):
 
             if step in maintenance_steps:
                 export_button = getattr(page, "_maintenance_export_mdb_button", None)
-                if (
-                    export_button is not None
-                    and shiboken6.isValid(export_button)
-                    and header._actions.indexOf(export_button) < 0
-                ):
-                    header.add_action(export_button, "secondary")
+                if export_button is not None and shiboken6.isValid(export_button):
+                    # The shared Product page is also used by QA, but MDB
+                    # export belongs only to Product Studio/Maintenance.
+                    export_button.setVisible(not qa_module)
+                    if (
+                        not qa_module
+                        and header._actions.indexOf(export_button) < 0
+                    ):
+                        header.add_action(export_button, "secondary")
                 page._maintenance_export_header = header
 
     def _reload_workflow(self, page: BasePage) -> None:
