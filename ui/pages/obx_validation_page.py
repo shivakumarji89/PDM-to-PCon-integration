@@ -283,21 +283,19 @@ class ObxValidationPage(BasePage):
         self.header.add_action(action_column, role=None)
         self.add_content(controls)
         self._progress_panel = self._build_progress_panel()
-        # Reuse the existing elapsed and ETA metric cards under the action buttons,
-        # avoiding duplicate values that could drift out of sync.
+        # Elapsed and ETA stay as lightweight text beneath the actions,
+        # not boxed metric cards that compete for space in the compact header.
         for key in ("elapsed", "eta"):
             metric = self._metrics[key]
             metric.setParent(action_column)
-            # These are compact header indicators, not full-size dashboard cards.
-            # setFixedHeight also clears the 44px minimum set for the main metric grid.
             metric.setFixedHeight(theme.CONTROL_HEIGHT)
             metric.setStyleSheet(
-                f"QPushButton {{ text-align: left; min-height:{theme.CONTROL_HEIGHT}px; max-height:{theme.CONTROL_HEIGHT}px; padding: 0 {theme.BUTTON_PADDING_X}px; "
-                f"border: 1px solid #D7DEE8; border-radius: {theme.BUTTON_BORDER_RADIUS}px; "
-                "background: #F8FAFC; color: #334155; font-weight: 500; }"
+                "QLabel { background: transparent; border: none; padding: 0; "
+                "color: #64748B; font-weight: 500; }"
             )
-            metric.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            metric.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             self._time_metrics_row.addWidget(metric)
+        self._time_metrics_row.addStretch(1)
         self.add_content(self._progress_panel)
         self.add_content(self._build_results())
         self._update_bottom_status()
@@ -452,7 +450,7 @@ class ObxValidationPage(BasePage):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         # Status and progress now live beside the validation date in the toolbar.
-        self._metrics: dict[str, QPushButton] = {};
+        self._metrics: dict[str, QWidget] = {};
         self._metric_filters: dict[str, QPushButton] = {}
         metrics = [
             ("completed", "Completed"), ("matched", "Matched"),
@@ -507,14 +505,13 @@ class ObxValidationPage(BasePage):
                 )
                 self._metric_filters[filter_key] = label
             else:
-                # Use the same button widget and stylesheet as the clickable
-                # metrics so both rows have identical text inset and alignment.
-                label = QPushButton(f"{title}: -", panel)
-                label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                label.setMinimumWidth(0)
-                label.setStyleSheet(neutral_card_style)
-                label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                label.setCursor(Qt.CursorShape.ArrowCursor)
+                # Elapsed and ETA are plain text indicators in the compact header.
+                label = QLabel(f"{title}: -", panel)
+                label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+                label.setStyleSheet(
+                    "QLabel { background: transparent; border: none; padding: 0; "
+                    "color: #64748B; font-weight: 500; }"
+                )
             self._metrics[key] = label
             # Elapsed and ETA are reused in the compact header under the action
             # buttons; do not leave empty placeholders for them in the grid.
