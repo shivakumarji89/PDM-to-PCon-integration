@@ -352,7 +352,9 @@ class PconArticleObxGeneratorPage(BasePage):
         box = QWidget(self)
         layout = QVBoxLayout(box)
         self._generation_status = QLabel("No generation run yet.", self)
+        self._generation_status.setObjectName("pconObxGenerationStatus")
         self._generation_status.setWordWrap(True)
+        self._generation_status.setStyleSheet("background: transparent; border: none;")
 
         # Virtual model: hundreds of thousands of SKUs are shown without building a widget item per cell.
         self._result_model = SkuResultsModel(self)
@@ -392,7 +394,10 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         footer.addWidget(self._generation_status)
         self._validation_label = QLabel("", self)
+        self._validation_label.setObjectName("pconObxValidationStatus")
         self._validation_label.setWordWrap(True)
+        self._validation_label.setStyleSheet("background: transparent; border: none;")
+        self._validation_label.hide()
         self._validation_label.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
         )
@@ -580,7 +585,11 @@ class PconArticleObxGeneratorPage(BasePage):
     @staticmethod
     def _set_status(label: QLabel, text: str, color: str | None = None) -> None:
         label.setText(text)
-        label.setStyleSheet(f"color: {color};" if color else "")
+        label.setStyleSheet(
+            f"background: transparent; border: none; color: {color};"
+            if color else "background: transparent; border: none;"
+        )
+        label.setVisible(bool(text))
 
     def _catalogue_service(self) -> OcdCatalogueService:
         if self._workspaces:
@@ -691,9 +700,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._populate_articles()
         self._refresh_fabric_choices()
         self._result_model.clear()
-        self._generation_status.setText("No generation run yet.")
-        self._generation_status.setStyleSheet("")
-        self._validation_label.setText("")
+        self._set_status(self._generation_status, "No generation run yet.")
+        self._set_status(self._validation_label, "")
         self._update_controls()
 
     def _on_manufacturer_selected(self) -> None:
@@ -1023,7 +1031,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._outcome = None
         self._result_model.clear()
         self._validation_label.setText("")
-        self._generation_status.setText("Enumerating valid SKUs with the OCD Engine…")
+        self._set_status(self._generation_status, "Enumerating valid SKUs with the OCD Engine…")
         currency = self._currency.currentText().strip()
         price_date = self._price_date.date().toString("yyyy-MM-dd")
         fabric_property = self._fabric_property.currentData() or ""
@@ -1071,8 +1079,9 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         self._generation_status.setText(summary)
         self._generation_status.setStyleSheet(
+            "background: transparent; border: none; "
             f"color: {theme.COLOR_OK if outcome.skus and not outcome.truncated else theme.COLOR_WARNING};")
-        self._validation_label.setText(" ".join(outcome.warnings[:5]))
+        self._set_status(self._validation_label, " ".join(outcome.warnings[:5]))
         # one line per fabric colour decision: type, mechanism, candidates, rejections, chosen colour and why
         self._generation_status.setToolTip("\n".join(outcome.fabric_notes[:40]))
         self._update_controls()
@@ -1139,9 +1148,11 @@ class PconArticleObxGeneratorPage(BasePage):
     def _on_validator_snapshot(self, snapshot) -> None:
         text = (f"Temporary OBX ready ({snapshot.article_count} article line(s)). In OBX Validation choose "
                 f"Load OBX... > Load from Article OBX Generator.")
-        self._generation_status.setText(text)
-        self._generation_status.setStyleSheet(f"color: {theme.COLOR_OK if snapshot.ok else theme.COLOR_ERROR};")
-        self._validation_label.setText(" ".join(snapshot.problems))
+        self._set_status(
+            self._generation_status, text,
+            theme.COLOR_OK if snapshot.ok else theme.COLOR_ERROR,
+        )
+        self._set_status(self._validation_label, " ".join(snapshot.problems))
 
     def _on_exported(self, summary) -> None:
         if getattr(summary, "path", None):
@@ -1150,10 +1161,12 @@ class PconArticleObxGeneratorPage(BasePage):
                 f"{summary.article_lines} article line(s) read back")
         if summary.skipped_unpriced:
             text += f", {summary.skipped_unpriced} unpriced SKU(s) not exported"
-        self._generation_status.setText(text + ".")
-        self._generation_status.setStyleSheet(f"color: {theme.COLOR_OK if summary.ok else theme.COLOR_ERROR};")
+        self._set_status(
+            self._generation_status, text + ".",
+            theme.COLOR_OK if summary.ok else theme.COLOR_ERROR,
+        )
         problems = list(summary.problems)
         if summary.missing_final_articles:
             problems.append("Missing: " + ", ".join(summary.missing_final_articles[:10]))
-        self._validation_label.setText(" ".join(problems))
+        self._set_status(self._validation_label, " ".join(problems))
 
