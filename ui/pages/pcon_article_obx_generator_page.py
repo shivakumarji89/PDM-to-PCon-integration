@@ -157,7 +157,10 @@ class PconArticleObxGeneratorPage(BasePage):
         catalogue = self._build_catalogue_box()
         results = self._build_generation_box()
         for section in (catalogue, results):
+            # Keep one visible workspace frame only. Child sections are flat
+            # content regions so they do not render nested group-box borders.
             section.setTitle("")
+            section.setFlat(True)
             section.setStyleSheet("QGroupBox { border: 0; margin: 0; padding: 0; }")
             workspace_layout.addWidget(section)
         standard_layout(workspace_layout, "card")
