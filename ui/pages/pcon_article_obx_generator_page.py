@@ -93,11 +93,7 @@ class PconArticleObxGeneratorPage(BasePage):
                  generator_factory: Callable[[Path], OcdArticleGenerator] | None = None) -> None:
         super().__init__(
             title="Article OBX Generator (OCD Engine)",
-            description=(
-                "Select base articles and generate every valid SKU automatically. The standalone "
-                "OCD Engine evaluates relations, dependent properties and constraints; "
-                "the valid configured articles are exported to one OBX."
-            ),
+            description="Select articles, generate valid SKUs, and export them to OBX.",
             parent=parent,
             show_placeholder=False,
             content_stretch=True,
