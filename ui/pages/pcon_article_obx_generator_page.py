@@ -172,7 +172,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._normalize_group_boxes(workspace)
         # This is a dense data workspace, so use a tighter inset than a
         # standard content card while retaining a small breathing margin.
-        workspace_layout.setContentsMargins(4, 4, 4, 4)
+        workspace_layout.setContentsMargins(6, 6, 6, 6)
         workspace_layout.setSpacing(theme.SPACE_1)
         for region in (catalogue, results):
             region_layout = region.layout()
