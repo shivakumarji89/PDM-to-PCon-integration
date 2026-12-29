@@ -169,8 +169,16 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         workspace_layout.addWidget(catalogue)
         workspace_layout.addWidget(results, 1)
-        standard_layout(workspace_layout, "card")
         self._normalize_group_boxes(workspace)
+        # This is a dense data workspace, so use a tighter inset than a
+        # standard content card while retaining a small breathing margin.
+        workspace_layout.setContentsMargins(4, 4, 4, 4)
+        workspace_layout.setSpacing(theme.SPACE_1)
+        for region in (catalogue, results):
+            region_layout = region.layout()
+            if region_layout is not None:
+                region_layout.setContentsMargins(0, 0, 0, 0)
+                region_layout.setSpacing(theme.SPACE_1)
         self._content.addWidget(workspace, 1)
 
     def _button(self, text: str, slot, *, primary: bool = False) -> QPushButton:
