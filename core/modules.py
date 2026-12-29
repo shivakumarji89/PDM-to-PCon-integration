@@ -136,8 +136,8 @@ MODULE_WORKFLOWS: dict[WorkbenchModule, tuple[WorkflowStep, ...]] = {
         WorkflowStep.BULK_REPOSITORY_LINK,
     ),
     # QA owns the OCD-backed Article OBX generator and validation flow.
+    # It does not open an MDB through the Product workspace.
     WorkbenchModule.QA_VALIDATION: (
-        WorkflowStep.PRODUCT,
         WorkflowStep.PCON_ARTICLE_OBX_GENERATOR,
         WorkflowStep.OBX_VALIDATION,
         WorkflowStep.CET_SIF_VALIDATION,
