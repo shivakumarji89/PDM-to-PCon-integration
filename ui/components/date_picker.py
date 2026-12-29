@@ -180,9 +180,11 @@ class SharedCalendarDropdown(QWidget):
         )
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._button)
+        layout.addWidget(self._button, alignment=Qt.AlignmentFlag.AlignVCenter)
         self.setProperty("sharedDropdown", True)
-        self.setFixedHeight(self._button.height())
+        # Keep the full QComboBox frame inside the wrapper instead of letting
+        # the bottom edge sit flush against the wrapper's clipped boundary.
+        self.setFixedHeight(self._button.height() + 2)
 
     def date(self) -> QDate:
         return self._date.date()
