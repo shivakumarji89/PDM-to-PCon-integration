@@ -909,8 +909,10 @@ class PconArticleObxGeneratorPage(BasePage):
         self._populate_articles()
         if self._articles:
             self._article_table.clearSelection()
-            self._set_status(self._catalogue_status,
-                             f"Loaded {len(self._articles)} article(s) of {label}.", theme.COLOR_OK)
+            # A successful article load is reflected in the article picker;
+            # avoid a persistent success banner in the compact workspace.
+            self._catalogue_status.clear()
+            self._catalogue_status.setStyleSheet("")
         else:
             self._set_status(self._catalogue_status,
                              f"No articles found for {label}.", theme.COLOR_WARNING)
