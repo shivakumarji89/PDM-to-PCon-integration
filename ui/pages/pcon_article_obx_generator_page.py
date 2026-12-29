@@ -209,6 +209,19 @@ class PconArticleObxGeneratorPage(BasePage):
         self._price_date.setDisplayFormat("dd-MMM-yyyy")
         self._price_date.setMaximumWidth(140)
         row.addWidget(self._price_date)
+
+        # Keep SKU filtering on the same compact control row as catalogue
+        # configuration so the results area can use its full vertical space.
+        row.addSpacing(12)
+        row.addWidget(QLabel("Filter SKUs:"))
+        self._result_filter = QLineEdit(self)
+        self._result_filter.setPlaceholderText(
+            "Article number, final SKU, variant, configuration or status"
+        )
+        self._result_filter.setClearButtonEnabled(True)
+        row.addWidget(self._result_filter, 1)
+        self._result_count = QLabel("0 SKUs", self)
+        row.addWidget(self._result_count)
         row.addSpacing(8)
         # Article lists load automatically when a program or series is selected.
         # Keep the related export and validator handoff actions in one dropdown,
@@ -326,16 +339,6 @@ class PconArticleObxGeneratorPage(BasePage):
         layout.addWidget(self._generation_status)
 
         # Virtual model: hundreds of thousands of SKUs are shown without building a widget item per cell.
-        result_filter_row = QHBoxLayout()
-        result_filter_row.addWidget(QLabel("Filter SKUs:"))
-        self._result_filter = QLineEdit(self)
-        self._result_filter.setPlaceholderText("Article number, final SKU, variant, configuration or status")
-        self._result_filter.setClearButtonEnabled(True)
-        result_filter_row.addWidget(self._result_filter, 1)
-        self._result_count = QLabel("0 SKUs", self)
-        result_filter_row.addWidget(self._result_count)
-        layout.addLayout(result_filter_row)
-
         self._result_model = SkuResultsModel(self)
         self._result_proxy = QSortFilterProxyModel(self)
         self._result_proxy.setSourceModel(self._result_model)
