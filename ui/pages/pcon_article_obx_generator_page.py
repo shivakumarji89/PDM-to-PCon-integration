@@ -747,9 +747,7 @@ class PconArticleObxGeneratorPage(BasePage):
         def finished(fingerprint: str) -> None:
             self._check_run = None
             if self._scan is not None and self._loaded_key == (str(service.root), fingerprint):
-                self._set_status(self._catalogue_status,
-                                 f"Catalogue up to date ({len(self._scan.programs)} program(s)); checking automatically.",
-                                 theme.COLOR_OK)
+                self._set_status(self._catalogue_status, "")
                 return
             QTimer.singleShot(0, self, self._load_catalogue)    # not from inside this task's completion callback
 
@@ -794,9 +792,7 @@ class PconArticleObxGeneratorPage(BasePage):
         if infos and hasattr(self._context, "repository_workspaces"):
             self._context.repository_workspaces.update(infos)
         if previous is not None and previous.root == scan.root and previous.programs == scan.programs and previous.skipped == scan.skipped:
-            self._set_status(self._catalogue_status,
-                             f"Catalogue up to date ({len(scan.programs)} program(s)); checking automatically.",
-                             theme.COLOR_OK)
+            self._set_status(self._catalogue_status, "")
             return
         self._apply_scan(scan, "Catalogue updated automatically")
 
@@ -829,9 +825,9 @@ class PconArticleObxGeneratorPage(BasePage):
             self._set_status(self._catalogue_status,
                              f"No OCD catalogue data found under {scan.root}.{skipped}", theme.COLOR_WARNING)
             return
-        self._set_status(self._catalogue_status,
-                         f"{headline}: {len(scan.programs)} program(s), "
-                         f"{len(scan.manufacturers())} manufacturer(s).{skipped}", theme.COLOR_OK)
+        # Successful catalogue discovery is reflected by the populated
+        # manufacturer/program selectors; do not reserve a banner row for it.
+        self._set_status(self._catalogue_status, "")
 
     def _on_manufacturer_changed(self) -> None:
         manufacturer_id = self._manufacturer.currentData()
