@@ -374,13 +374,21 @@ class PconArticleObxGeneratorPage(BasePage):
         self._result_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(self._result_table, 1)
 
-        footer = QHBoxLayout()
-        # Keep generation status at the bottom of the results workspace,
-        # below the table, alongside any validation warnings.
-        footer.addWidget(self._generation_status, 1)
+        footer = QVBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(theme.SPACE_1)
+        # Stack status and validation messages so each uses the full
+        # workspace width instead of splitting the footer into two columns.
+        self._generation_status.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        )
+        footer.addWidget(self._generation_status)
         self._validation_label = QLabel("", self)
         self._validation_label.setWordWrap(True)
-        footer.addWidget(self._validation_label, 1)
+        self._validation_label.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        )
+        footer.addWidget(self._validation_label)
         layout.addLayout(footer)
         return box
 
