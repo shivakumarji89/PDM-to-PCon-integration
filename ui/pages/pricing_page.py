@@ -298,7 +298,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
         self._date_calendar = create_shared_calendar(box, self._date.date())
         self._date_calendar.setSelectedDate(self._date.date())
-        self._date_calendar.clicked.connect(self._date.setDate)
+        self._date_calendar.clicked.connect(self._on_effective_date_selected)
         self._date.dateChanged.connect(self._date_calendar.setSelectedDate)
         self._date_calendar_menu = QMenu(self)
         calendar_action = QWidgetAction(self._date_calendar_menu)
@@ -536,6 +536,10 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             )
             return None
         return snapshot
+
+    def _on_effective_date_selected(self, value: QDate) -> None:
+        self._date.setDate(value)
+        self._date_calendar_menu.hide()
 
     def _on_compute(self) -> None:
         if self._pricing_in_progress():
