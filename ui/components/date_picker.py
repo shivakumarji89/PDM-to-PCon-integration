@@ -157,7 +157,7 @@ class SharedCalendarDropdown(QWidget):
         self._date.hide()
 
         self._calendar = create_shared_calendar(self, self._date.date())
-        self._calendar.clicked.connect(self._date.setDate)
+        self._calendar.clicked.connect(self._on_calendar_date_selected)
         self._date.dateChanged.connect(self._calendar.setSelectedDate)
         self._date.dateChanged.connect(self.dateChanged.emit)
 
@@ -185,6 +185,10 @@ class SharedCalendarDropdown(QWidget):
         # Keep the full QComboBox frame inside the wrapper instead of letting
         # the bottom edge sit flush against the wrapper's clipped boundary.
         self.setFixedHeight(self._button.height() + 2)
+
+    def _on_calendar_date_selected(self, value: QDate) -> None:
+        self._date.setDate(value)
+        self._menu.hide()
 
     def date(self) -> QDate:
         return self._date.date()
