@@ -156,8 +156,17 @@ class PconArticleObxGeneratorPage(BasePage):
         workspace_layout = QVBoxLayout(workspace)
         catalogue = self._build_catalogue_box()
         results = self._build_generation_box()
-        # The workspace is the only framed container. Catalogue and results
-        # are plain QWidget regions, not nested QGroupBoxes.
+        # The workspace is the only framed/surfaced container. Give the two
+        # inner regions transparent backgrounds so the global QWidget surface
+        # rule does not paint separate grey panels behind them.
+        catalogue.setObjectName("pconObxCatalogueRegion")
+        catalogue.setStyleSheet(
+            "QWidget#pconObxCatalogueRegion { background: transparent; border: none; }"
+        )
+        results.setObjectName("pconObxResultsRegion")
+        results.setStyleSheet(
+            "QWidget#pconObxResultsRegion { background: transparent; border: none; }"
+        )
         workspace_layout.addWidget(catalogue)
         workspace_layout.addWidget(results, 1)
         standard_layout(workspace_layout, "card")
