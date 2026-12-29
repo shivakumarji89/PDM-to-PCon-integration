@@ -204,6 +204,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._currency.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self._currency.setMinimumContentsLength(3)
         self._currency.setToolTip("Choose the pricing currency after selecting a manufacturer.")
+        self._currency.addItems(["EUR", "USD", "GBP", "INR", "CHF", "DKK", "NOK", "SEK", "PLN", "CZK"])
         self._currency.setCurrentText("EUR")
         self._currency.setEnabled(False)
         row.addWidget(self._currency)
@@ -627,17 +628,17 @@ class PconArticleObxGeneratorPage(BasePage):
         return self._generators[key]
 
     def _fill_currencies(self, currencies: list[str]) -> None:
-        current = self._currency.currentText().strip()
-        self._currency.clear()
-        self._currency.addItems(currencies)
-        if current and current.upper() in {value.upper() for value in currencies}:
-            self._currency.setCurrentText(current)
-        elif any(value.upper() == "EUR" for value in currencies):
-            self._currency.setCurrentText(next(value for value in currencies if value.upper() == "EUR"))
-        elif len(currencies) == 1:
-            self._currency.setCurrentIndex(0)
-        else:
-            self._currency.setCurrentText("EUR")
+        # Keep currency selection independent of program selection. Merge any
+        # repository-specific codes into the editable list without resetting
+        # the user's choice or delaying the control's availability.
+        current = self._currency.currentText().strip() or "EUR"
+        known = {self._currency.itemText(i).upper() for i in range(self._currency.count())}
+        for currency in currencies:
+            value = str(currency).strip()
+            if value and value.upper() not in known:
+                self._currency.addItem(value)
+                known.add(value.upper())
+        self._currency.setCurrentText(current)
 
     def _selected_articles(self) -> list[OcdArticle]:
         rows = sorted({index.row() for index in self._article_table.selectedIndexes()})
@@ -846,7 +847,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program.blockSignals(False)
         # Do not load the first program implicitly when only the manufacturer changes.
         # Wait until the user chooses a program.
-        self._currency.setCurrentText("EUR")
+        if not self._currency.currentText().strip():
+            self._currency.setCurrentText("EUR")
         self._update_controls()
         self._on_program_changed(auto_load=False)
 
