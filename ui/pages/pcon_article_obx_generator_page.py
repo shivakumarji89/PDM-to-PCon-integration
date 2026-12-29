@@ -156,13 +156,10 @@ class PconArticleObxGeneratorPage(BasePage):
         workspace_layout = QVBoxLayout(workspace)
         catalogue = self._build_catalogue_box()
         results = self._build_generation_box()
-        for section in (catalogue, results):
-            # Keep one visible workspace frame only. Child sections are flat
-            # content regions so they do not render nested group-box borders.
-            section.setTitle("")
-            section.setFlat(True)
-            section.setStyleSheet("QGroupBox { border: 0; margin: 0; padding: 0; }")
-            workspace_layout.addWidget(section)
+        # The workspace is the only framed container. Catalogue and results
+        # are plain QWidget regions, not nested QGroupBoxes.
+        workspace_layout.addWidget(catalogue)
+        workspace_layout.addWidget(results, 1)
         standard_layout(workspace_layout, "card")
         self._normalize_group_boxes(workspace)
         self._content.addWidget(workspace, 1)
@@ -175,8 +172,8 @@ class PconArticleObxGeneratorPage(BasePage):
         button.clicked.connect(slot)
         return button
 
-    def _build_catalogue_box(self) -> QGroupBox:
-        box = QGroupBox("Catalogue", self)
+    def _build_catalogue_box(self) -> QWidget:
+        box = QWidget(self)
         layout = QVBoxLayout(box)
         row = QHBoxLayout()
         row.addWidget(QLabel("Manufacturer:"))
@@ -321,8 +318,8 @@ class PconArticleObxGeneratorPage(BasePage):
         box.setMaximumHeight(78)
         return box
 
-    def _build_generation_box(self) -> QGroupBox:
-        box = QGroupBox("OBX Generation", self)
+    def _build_generation_box(self) -> QWidget:
+        box = QWidget(self)
         layout = QVBoxLayout(box)
         self._generation_status = QLabel("No generation run yet.", self)
         self._generation_status.setWordWrap(True)
