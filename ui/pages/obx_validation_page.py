@@ -278,7 +278,7 @@ class ObxValidationPage(BasePage):
         action_column_layout.addLayout(action_buttons)
         self._time_metrics_row = QHBoxLayout()
         self._time_metrics_row.setContentsMargins(0, 0, 0, 0)
-        self._time_metrics_row.setSpacing(theme.SPACE_1)
+        self._time_metrics_row.setSpacing(theme.SPACE_4)
         action_column_layout.addLayout(self._time_metrics_row)
         self.header.add_action(action_column, role=None)
         self.add_content(controls)
