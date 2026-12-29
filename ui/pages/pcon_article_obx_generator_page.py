@@ -315,6 +315,9 @@ class PconArticleObxGeneratorPage(BasePage):
         self._article_table.setMinimumHeight(300)
         self._article_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._article_table.itemSelectionChanged.connect(self._on_article_selection_changed)
+        # Double-clicking an article selects it and completes the dialog,
+        # using the same accepted handler as the Done button.
+        self._article_table.itemDoubleClicked.connect(lambda *_: self._article_dialog.accept())
         dialog_layout.addWidget(self._article_table, 1)
 
         dialog_actions = QHBoxLayout()
