@@ -336,7 +336,6 @@ class PconArticleObxGeneratorPage(BasePage):
         layout = QVBoxLayout(box)
         self._generation_status = QLabel("No generation run yet.", self)
         self._generation_status.setWordWrap(True)
-        layout.addWidget(self._generation_status)
 
         # Virtual model: hundreds of thousands of SKUs are shown without building a widget item per cell.
         self._result_model = SkuResultsModel(self)
@@ -367,6 +366,9 @@ class PconArticleObxGeneratorPage(BasePage):
         layout.addWidget(self._result_table, 1)
 
         footer = QHBoxLayout()
+        # Keep generation status at the bottom of the results workspace,
+        # below the table, alongside any validation warnings.
+        footer.addWidget(self._generation_status, 1)
         self._validation_label = QLabel("", self)
         self._validation_label.setWordWrap(True)
         footer.addWidget(self._validation_label, 1)
