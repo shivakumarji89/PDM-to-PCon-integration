@@ -813,6 +813,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QMessageBox
 
         maintenance_steps = tuple(module_workflows(WorkbenchModule.MAINTENANCE))
+        qa_module = self._active_module == WorkbenchModule.QA_VALIDATION
         for step in steps:
             page = self._pages.get(step)
             # Articles keeps BasePage.header for its legacy layout but displays
@@ -824,7 +825,7 @@ class MainWindow(QMainWindow):
             if header is None or not hasattr(header, "add_action"):
                 continue
 
-            if (
+            if not qa_module and (
                 not hasattr(page, "_workflow_reload_button")
                 or not shiboken6.isValid(page._workflow_reload_button)
             ):
@@ -959,12 +960,17 @@ class MainWindow(QMainWindow):
             # layout is rebuilt. Track actual layout membership as well as
             # the header reference so shared actions are restored if detached.
             reload_button = getattr(page, "_workflow_reload_button", None)
-            if (
-                reload_button is not None
-                and shiboken6.isValid(reload_button)
-                and header._actions.indexOf(reload_button) < 0
-            ):
-                header.add_action(reload_button, "secondary")
+            if reload_button is not None and shiboken6.isValid(reload_button):
+                # QA validation pages are read/validate/generate workspaces;
+                # they do not use the snapshot Reload action. Hide an existing
+                # button when switching into QA, then restore it in modules
+                # where the shared page supports Reload.
+                reload_button.setVisible(not qa_module)
+                if (
+                    not qa_module
+                    and header._actions.indexOf(reload_button) < 0
+                ):
+                    header.add_action(reload_button, "secondary")
             page._workflow_reload_header = header
 
             if step in maintenance_steps:
