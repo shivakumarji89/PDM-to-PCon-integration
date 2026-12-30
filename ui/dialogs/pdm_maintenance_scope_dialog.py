@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -10,7 +9,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.dropdown import DropdownSelector
 from models.product import Product
 
 
