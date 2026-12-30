@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QLineEdit,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -26,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.components import DialogTemplate
+from ui.components.filter_bar import SearchField
 
 _COLS = ["Program", "Item", "Current Base", "CAD Len", "Expected Base", "Override", "Status"]
 _STATUS_FILTERS = {"All": None, "Mismatch": "MISMATCH", "No CAD length": "NO_CAD", "OK": "OK"}
@@ -61,9 +61,7 @@ class BaseLengthDialog(DialogTemplate):
         self._status.setCurrentText("Mismatch" if mism else "All")
         self._status.currentIndexChanged.connect(self._apply_filter)
         row.addWidget(self._status)
-        self._search = QLineEdit(self)
-        self._search.setPlaceholderText("Search program / item / base...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(self, placeholder="Search program / item / base...", minimum_width=220)
         self._search.textChanged.connect(self._apply_filter)
         row.addWidget(self._search, 1)
         self.add_content_layout(row)
