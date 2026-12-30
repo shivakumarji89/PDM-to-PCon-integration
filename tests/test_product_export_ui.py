@@ -261,6 +261,51 @@ def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monk
     assert info.called and "Full MDB build completed" in info.call_args[0][2]
 
 
+
+def test_build_full_mdb_recovers_product_from_reopened_project_snapshot(monkeypatch):
+    page = _page()
+    product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
+    snapshot = Snapshot(product=product)
+    snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1"]}}
+    page._context.register_pdm_snapshot(snapshot)
+    page._repository_link_product = lambda: None  # project restore does not call PDM load handler
+    page._product_export_runner = _SyncRunner()
+    session = SimpleNamespace(
+        mdb_path="target.mdb", manufacturer_id="hmx", material_mf="hmx",
+        material_pk="basics", program_code="ratiodesks", package_id=246, comgroup_id=60,
+    )
+    calls = []
+
+    class FakeCoordinator:
+        def __init__(self, _ctx):
+            pass
+
+        def export_full_mdb(self, got_snapshot, got_session, selected):
+            calls.append((got_snapshot, got_session, selected))
+            return {"ok": True, "complete": True, "mdb_path": "target.mdb",
+                    "stages": [{"workflow": name, "ok": True, "result": {}}
+                               for name in ("product", "articles", "class_creation",
+                                            "properties_values", "text", "relations", "pricing")]}
+
+    monkeypatch.setattr(
+        "services.workflow_mdb_export_service.WorkflowMdbExportService", FakeCoordinator)
+    monkeypatch.setattr(
+        "ui.dialogs.workspace_type_dialog.ensure_workspace_type_known", lambda *a: True)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    info = MagicMock()
+    monkeypatch.setattr(QMessageBox, "information", info)
+    with patch.object(
+        ApplicationContext, "mdb_export_session_service",
+        MagicMock(get_active=lambda snap: session),
+    ):
+        page._on_build_full_mdb()
+
+    assert page._loaded_product is product
+    assert calls == [(snapshot, session, {"A1"})]
+    assert info.called and "Full MDB build completed" in info.call_args[0][2]
+
+
 def test_export_without_product_only_informs(monkeypatch):
     page = _page()
     info = MagicMock()
