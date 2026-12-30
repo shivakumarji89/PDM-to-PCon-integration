@@ -72,6 +72,7 @@ from services.mdb_classification_service import MdbClassificationService
 from services.class_creation_selection_service import build_class_creation_scope
 from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
+from ui.components.filter_bar import SearchField
 from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
 from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
@@ -358,9 +359,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         box = SharedToolbar(self)
         layout = box.controls_layout
 
-        self._search = QLineEdit(box)
-        self._search.setPlaceholderText("Search attributes, options or values...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(box, placeholder="Search attributes, options or values...", minimum_width=180)
         self._search.setMaximumWidth(320)
         # Debounce typing so a burst of keystrokes filters once, shortly after
         # the last one; Enter or clearing applies immediately.
