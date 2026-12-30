@@ -271,10 +271,12 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
             return {"ok": True, "inserted": 2}
 
     coordinator._service = lambda workflow: Owner(workflow)
+    progress = []
     result = coordinator.export_full_mdb(
         snapshot, session, {"a1", "a2"},
         product_options={"overwrite_existing": True},
         pricing_options={"list_targets": {"EUR": "EURO"}},
+        progress_callback=progress.append,
     )
 
     expected = [
@@ -291,6 +293,11 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
         for workflow, kwargs in calls if workflow != "pricing"
     )
     assert calls[-1][1]["list_targets"] == {"EUR": "EURO"}
+    assert [item["event"] for item in progress] == [
+        event for _ in expected for event in ("stage_started", "stage_completed")
+    ]
+    assert [item["stage"] for item in progress if item["event"] == "stage_started"] == expected
+    assert all(item["ok"] for item in progress if item["event"] == "stage_completed")
     assert statuses[0][0] == "pricing"
     assert statuses[1][0] == "saved"
 
