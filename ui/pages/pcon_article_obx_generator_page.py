@@ -67,6 +67,7 @@ from services.ocd_engine.generator import (
 from services.ocd_engine.property_selection import merge_descriptions, pinned_article_warnings
 from ui import theme
 from ui.components._styles import primary_button_qss, secondary_button_qss
+from ui.components.shared_toolbar import standardize_toolbar_controls
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.dialogs.property_variation_dialog import PropertyVariationDialog
 from ui.pages.base_page import BasePage
@@ -278,6 +279,12 @@ class PconArticleObxGeneratorPage(BasePage):
             "balanced batches of no more than 5,000, with checkpoints, recovery and final validation.")
         self.header.add_action(self._basket_automation_button, "primary")
         layout.addLayout(row)
+        standardize_toolbar_controls(box)
+        # SharedCalendarDropdown reserves two pixels for its complete outer frame;
+        # keep the neighbouring controls at the same physical height.
+        row_control_height = self._price_date.height()
+        for control in (self._manufacturer, self._currency, self._program, self._result_filter):
+            control.setFixedHeight(row_control_height)
 
         self._catalogue_status = QLabel("", self)
         self._catalogue_status.setWordWrap(True)
@@ -338,6 +345,10 @@ class PconArticleObxGeneratorPage(BasePage):
         dialog_actions.addWidget(close_button)
         dialog_layout.addLayout(dialog_actions)
         self._article_dialog.accepted.connect(self._on_article_dialog_done)
+        standardize_toolbar_controls(self._article_dialog)
+        dialog_control_height = self._fabric_property.height()
+        self._article_filter.setFixedHeight(dialog_control_height)
+        close_button.setFixedHeight(dialog_control_height)
         return box
 
     def _build_properties_box(self) -> QGroupBox:
