@@ -9,6 +9,7 @@ from models.oap_studio.model import SourceKind, key_fields
 from services.oap_studio.validator import source_status
 from ui import theme
 from ui.components.dropdown import DropdownSelector
+from ui.components.filter_bar import SearchField
 from ui.components.filter_bar import FilterBar
 from ui.oap_studio.common import (caption, fill_table, guarded, make_button, make_table, selected_data,
                                   show_error)
@@ -44,8 +45,7 @@ class SourcesTab(StudioTab):
         self.series = DropdownSelector(self)
         self.series.setObjectName("browseSeries")
         self.load_button = make_button("List articles", self, "secondary", "", self.list_articles, "browseList")
-        self.search = QLineEdit(self)
-        self.search.setPlaceholderText("Filter by identifier or label…")
+        self.search = SearchField(self, placeholder="Filter by identifier or label…", minimum_width=180)
         self.search.setObjectName("browseSearch")
         self.search.textChanged.connect(self._apply_filter)
 
