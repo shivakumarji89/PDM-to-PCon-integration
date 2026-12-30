@@ -960,6 +960,98 @@ class ProductPage(BasePage):
 
         runner.run(prepare, finished=prepared_ok, failed=prepare_failed)
 
+    def _on_build_full_mdb(self) -> None:
+        """Run all seven incremental workflow exporters against the active MDB session."""
+        from PySide6.QtWidgets import QMessageBox
+        from services.workflow_mdb_export_service import WorkflowMdbExportService
+        from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
+
+        title = "Build Full MDB"
+        snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
+                    else self._context.active_snapshot)
+        product = self._repository_link_product()
+        if (snapshot is None or snapshot.product is None or product is None
+                or snapshot.product.code != product.code):
+            QMessageBox.information(self, title, "Load a product first.")
+            return
+
+        sessions = self._context.mdb_export_session_service
+        try:
+            session = sessions.get_active(snapshot)
+        except Exception as exc:
+            QMessageBox.warning(
+                self, title,
+                "Create or attach the product MDB first using Export MDB.\n\n" + str(exc))
+            return
+        if session is None:
+            QMessageBox.information(
+                self, title,
+                "No active product MDB session. Use Export MDB first to create or attach the target.")
+            return
+        if not ensure_workspace_type_known(self, sessions, session, title):
+            return
+
+        article_state = (snapshot.workflow_state or {}).get("articles", {})
+        selected = {
+            str(value) for value in article_state.get("export_selected_article_ids", [])
+            if str(value)
+        }
+        if not selected:
+            QMessageBox.information(
+                self, title,
+                "No articles are selected for MDB export. Select the required articles in the Articles workflow first.")
+            return
+        if QMessageBox.question(
+            self, title,
+            f"Build the full MDB using {len(selected)} selected article(s)?\n\n"
+            f"Target: {session.mdb_path}\n\n"
+            "The seven stages will run in order: Product, Articles, Class Creation, "
+            "Properties & Values, Text, Relations and Pricing. The build stops if a stage fails.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+
+        runner = self._product_runner()
+        if not runner.begin(title):
+            QMessageBox.information(self, title, "An export is already running.")
+            return
+        coordinator = WorkflowMdbExportService(self._context)
+
+        def work(emit):
+            emit("Building the full MDB (seven workflow stages)...")
+            return coordinator.export_full_mdb(snapshot, session, selected)
+
+        def finished(result):
+            runner.end()
+            lines = [f"Target MDB: {result.get('mdb_path', session.mdb_path)}"]
+            for stage in result.get("stages", []):
+                name = stage.get("workflow", "").replace("_", " ").title()
+                status = "Succeeded" if stage.get("ok") else "FAILED"
+                lines.append(f"{name}: {status}")
+                if not stage.get("ok"):
+                    detail = stage.get("result", {}).get("error")
+                    if detail:
+                        lines.append(f"  {detail}")
+            if result.get("ok"):
+                QMessageBox.information(
+                    self, title,
+                    "Full MDB build completed.\n\n" + "\n".join(lines))
+                self.snapshot_changed.emit()
+                self._refresh_export_metadata(product)
+            else:
+                failed = result.get("failed_stage", "validation")
+                QMessageBox.critical(
+                    self, title,
+                    f"Full MDB build stopped at: {failed}.\n\n" +
+                    "\n".join(lines) + f"\n\n{result.get('error', 'Unknown error')}")
+
+        def failed(message):
+            runner.end()
+            QMessageBox.critical(self, title, f"Full MDB build failed.\n\n{message}")
+
+        runner.run(work, finished=finished, failed=failed)
+
     @staticmethod
     def _odb_result_text(odb: dict) -> str:
         """ODB half of the combined Product export result."""
