@@ -8,6 +8,7 @@ access goes through the service/repository layers.
 from __future__ import annotations
 from copy import deepcopy
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from ui.workers.background_task import ReportedTask
 
 import re
@@ -416,10 +417,8 @@ class ProductPage(BasePage):
         header_label.setObjectName("productExplorerHeaderLabel")
         explorer_header.addWidget(header_label, 1)
 
-        self._search_input = QLineEdit(box)
+        self._search_input = SearchField(box, placeholder="Filter hierarchy...", minimum_width=180)
         self._search_input.setObjectName("productHierarchyFilter")
-        self._search_input.setPlaceholderText("Filter hierarchy...")
-        self._search_input.setClearButtonEnabled(True)
         self._search_input.setFixedWidth(260)
         self._search_input.textChanged.connect(self._on_search_text_changed)
         explorer_header.addWidget(self._search_input, 0)
