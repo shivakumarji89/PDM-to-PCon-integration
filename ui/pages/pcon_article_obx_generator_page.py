@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
@@ -234,11 +235,10 @@ class PconArticleObxGeneratorPage(BasePage):
         # configuration so the results area can use its full vertical space.
         row.addSpacing(12)
         row.addWidget(QLabel("Filter SKUs:"))
-        self._result_filter = QLineEdit(self)
-        self._result_filter.setPlaceholderText(
-            "Article number, final SKU, variant, configuration or status"
+        self._result_filter = SearchField(
+            self, placeholder="Article number, final SKU, variant, configuration or status",
+            minimum_width=220,
         )
-        self._result_filter.setClearButtonEnabled(True)
         row.addWidget(self._result_filter, 1)
         self._result_count = QLabel("0 SKUs", self)
         row.addWidget(self._result_count)
@@ -298,8 +298,9 @@ class PconArticleObxGeneratorPage(BasePage):
         dialog_layout = QVBoxLayout(self._article_dialog)
         filter_row = QHBoxLayout()
         filter_row.addWidget(QLabel("Filter:"))
-        self._article_filter = QLineEdit(self._article_dialog)
-        self._article_filter.setPlaceholderText("Article number or label")
+        self._article_filter = SearchField(
+            self._article_dialog, placeholder="Article number or label", minimum_width=180
+        )
         self._article_filter.textChanged.connect(self._populate_articles)
         filter_row.addWidget(self._article_filter, 1)
         self._article_count = QLabel("0 articles", self._article_dialog)
