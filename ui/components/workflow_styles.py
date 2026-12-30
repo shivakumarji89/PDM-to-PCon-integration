@@ -8,6 +8,15 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QComboBox,
+    QDateEdit,
+    QDateTimeEdit,
+    QDoubleSpinBox,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QTimeEdit,
+    QToolButton,
     QAbstractItemView,
     QFrame,
     QGroupBox,
@@ -38,6 +47,27 @@ def standard_layout(layout, role: str = "section") -> None:
     layout.setSpacing(spacing)
 
 
+def standardize_control_sizes(root: QWidget) -> None:
+    """Apply the shared height to ordinary form controls in a page or dialog."""
+    control_types = (
+        QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox,
+        QDateEdit, QTimeEdit, QDateTimeEdit, QPushButton, QToolButton,
+    )
+    for widget_type in control_types:
+        for control in root.findChildren(widget_type):
+            if control.property("standardHeightExempt") or control.property("toolbarControlHeightExempt"):
+                continue
+            parent = control.parentWidget()
+            in_item_view = False
+            while parent is not None:
+                if isinstance(parent, QAbstractItemView):
+                    in_item_view = True
+                    break
+                parent = parent.parentWidget()
+            if not in_item_view:
+                control.setFixedHeight(theme.CONTROL_HEIGHT)
+
+
 def normalize_workflow_sections(root: QWidget) -> None:
     """Apply the single shared spacing rule to a workflow content subtree.
 
@@ -47,6 +77,7 @@ def normalize_workflow_sections(root: QWidget) -> None:
     Presentation only; widget sizing policies and business behavior are left
     untouched.
     """
+    standardize_control_sizes(root)
     root_layout = root.layout()
     if root_layout is not None:
         standard_layout(root_layout, "section")
