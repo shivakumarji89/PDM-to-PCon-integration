@@ -38,7 +38,8 @@ from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 from ui import theme
 from ui.components import SectionHeader, StatisticsGrid
 from ui.components.dropdown import SplitDropdownButton
-from ui.components.shared_toolbar import SharedToolbar
+from ui.components.shared_toolbar import SharedToolbar, standardize_toolbar_controls
+from ui.components.workflow_styles import set_button_role
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
 from ui.workers.background_task import ReportedTask
@@ -273,7 +274,7 @@ class CetSifValidationPage(BasePage):
             "QPushButton#sifPrimaryAction:disabled { background:#E8EDF5; color:#8A96A8; border-color:#D5DDE8; }"
         )
         self._launch_btn.clicked.connect(self._on_launch)
-        self._cancel_btn=QPushButton("Cancel",c); self._cancel_btn.setEnabled(False); self._cancel_btn.clicked.connect(self._on_cancel)
+        self._cancel_btn=QPushButton("Cancel",c); self._cancel_btn.setEnabled(False); set_button_role(self._cancel_btn, "danger"); self._cancel_btn.clicked.connect(self._on_cancel)
         self._validation_date_label=QLabel("Validation date:",c); self._validation_date=QDateEdit(c)
         self._validation_date.setDisplayFormat("dd-MMM-yyyy"); self._validation_date.setCalendarPopup(True); self._validation_date.setDate(QDate.currentDate())
         row.addWidget(self._load_btn); row.addWidget(self._validation_date_label); row.addWidget(self._validation_date)
@@ -301,6 +302,7 @@ class CetSifValidationPage(BasePage):
         self._export_btn.setMenu(em)
         self._export_btn.clicked.connect(lambda:em.popup(self._export_btn.mapToGlobal(self._export_btn.rect().bottomLeft())))
         self._export_btn.setEnabled(False); row.addWidget(self._export_btn)
+        standardize_toolbar_controls(c)
         return c
 
     def _build_progress_panel(self) -> QWidget:
