@@ -995,6 +995,14 @@ class MainWindow(QMainWindow):
                         and header._actions.indexOf(export_button) < 0
                     ):
                         header.add_action(export_button, "secondary")
+                full_button = getattr(page, "_maintenance_build_full_mdb_button", None)
+                if full_button is not None and shiboken6.isValid(full_button):
+                    full_button.setVisible(not qa_module)
+                    if (
+                        not qa_module
+                        and header._actions.indexOf(full_button) < 0
+                    ):
+                        header.add_action(full_button, "secondary")
                 page._maintenance_export_header = header
 
     def _reload_workflow(self, page: BasePage) -> None:
