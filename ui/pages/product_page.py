@@ -976,17 +976,38 @@ class ProductPage(BasePage):
             return
 
         sessions = self._context.mdb_export_session_service
+        coordinator = WorkflowMdbExportService(self._context)
         try:
             session = sessions.get_active(snapshot)
+            if session is None:
+                # An unchanged Product preview has no writable rows, so the
+                # Product-only dialog cannot bind a session. Attach the
+                # explicitly selected existing repository MDB directly.
+                state = coordinator.begin_product_export(
+                    snapshot, sessions, self._context.maintenance_repository_info)
+                target = state["target"]
+                if target["kind"] == "template":
+                    QMessageBox.information(
+                        self, title,
+                        "The selected repository is a template. Use Export MDB to create a product-specific MDB first.")
+                    return
+                if target["kind"] == "session" and target.get("session") is not None:
+                    session = target["session"]
+                else:
+                    session = state["exporter"].bind_session(
+                        sessions, snapshot, target["mdb_path"], state["identity"],
+                        template_kind=str(target.get("template_kind") or ""),
+                        rebind=bool(target.get("rebind")),
+                    )
         except Exception as exc:
             QMessageBox.warning(
                 self, title,
-                "Create or attach the product MDB first using Export MDB.\n\n" + str(exc))
+                "Could not attach the selected MDB as the active product session.\n\n" + str(exc))
             return
         if session is None:
             QMessageBox.information(
                 self, title,
-                "No active product MDB session. Use Export MDB first to create or attach the target.")
+                "No active product MDB session. Open the target MDB in Repository first.")
             return
         if not ensure_workspace_type_known(self, sessions, session, title):
             return
@@ -1016,7 +1037,6 @@ class ProductPage(BasePage):
         if not runner.begin(title):
             QMessageBox.information(self, title, "An export is already running.")
             return
-        coordinator = WorkflowMdbExportService(self._context)
 
         def work(emit):
             emit("Building the full MDB (seven workflow stages)...")
