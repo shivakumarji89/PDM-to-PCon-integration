@@ -31,9 +31,9 @@ class PdmMaintenanceScopeDialog(QDialog):
         ))
 
         form = QFormLayout()
-        self._series = QComboBox(self)
-        self._category = QComboBox(self)
-        self._catalog = QComboBox(self)
+        self._series = DropdownSelector(self)
+        self._category = DropdownSelector(self)
+        self._catalog = DropdownSelector(self)
         self._series.currentIndexChanged.connect(self._refresh_categories)
         self._category.currentIndexChanged.connect(self._refresh_catalogs)
         self._catalog.currentIndexChanged.connect(self._update_summary)
