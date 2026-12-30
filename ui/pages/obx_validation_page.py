@@ -27,7 +27,8 @@ from core.cancellation import OperationCancelled, cancellation_scope
 from core.validation_control import ValidationCancelled, ValidationControl, ValidationPaused
 from ui import theme
 from ui.components.dropdown import DropdownButton, SplitDropdownButton
-from ui.components.shared_toolbar import SharedToolbar
+from ui.components.shared_toolbar import SharedToolbar, standardize_toolbar_controls
+from ui.components.workflow_styles import set_button_role
 from ui.pages.base_page import BasePage
 from ui.workers.background_task import task_host
 
@@ -335,6 +336,7 @@ class ObxValidationPage(BasePage):
         self._launch_btn.clicked.connect(self._on_run_toggle)
         self._cancel_btn = QPushButton("Cancel", container)
         self._cancel_btn.setEnabled(False)
+        set_button_role(self._cancel_btn, "danger")
         self._cancel_btn.clicked.connect(self._on_cancel)
         self._validation_date_label = QLabel("Validation date:", container)
         self._validation_date = QDateEdit(container)
@@ -409,6 +411,7 @@ class ObxValidationPage(BasePage):
                 self._export_btn.mapToGlobal(self._export_btn.rect().bottomLeft())
             )
         )
+        standardize_toolbar_controls(container)
         self._refresh_export_menu_enabled()
         layout.addWidget(self._export_btn)
         return container
