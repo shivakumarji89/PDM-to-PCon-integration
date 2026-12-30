@@ -313,3 +313,110 @@ class WorkflowMdbExportService(BaseService):
             "dry_run": bool(dry_run),
             "mdb_path": session.mdb_path,
         }
+
+    # -- Full MDB build ------------------------------------------------------
+
+    FULL_BUILD_STAGES = (
+        "product",
+        "articles",
+        "class_creation",
+        "properties_values",
+        "text",
+        "relations",
+        "pricing",
+    )
+
+    def export_full_mdb(
+        self,
+        snapshot: Snapshot,
+        session: MdbExportSession,
+        selected_article_ids: set[str] | None = None,
+        *,
+        article_options: dict[str, Any] | None = None,
+        product_options: dict[str, Any] | None = None,
+        pricing_options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Build one complete product MDB by running the existing incremental owners.
+
+        The caller must initialize the destination MDB once and supply the complete
+        article selection. This method never copies/reinitializes the template and
+        never falls back to the legacy full-template exporter. Each stage is
+        fail-fast: later stages are not run when an earlier stage reports failure.
+        Pricing options are passed to the existing path-based pricing writer; the
+        caller is responsible for preparing the snapshot's price records for the
+        intended full-build scope.
+        """
+        selected = {str(value) for value in (selected_article_ids or set()) if str(value)}
+        if not selected:
+            return {
+                "ok": False,
+                "complete": False,
+                "mdb_path": str(getattr(session, "mdb_path", "") or ""),
+                "stages": [],
+                "error": "Select the articles to include in the full MDB build.",
+            }
+
+        validation_error = self._validate(snapshot, session, "product")
+        if validation_error:
+            return {
+                "ok": False,
+                "complete": False,
+                "mdb_path": str(getattr(session, "mdb_path", "") or ""),
+                "stages": [],
+                "error": validation_error,
+            }
+
+        options_by_stage = {
+            "product": dict(product_options or {}),
+            "articles": dict(article_options or {}),
+            "class_creation": {},
+            "properties_values": {},
+            "text": {},
+            "relations": {},
+            "pricing": dict(pricing_options or {}),
+        }
+        completed: list[dict[str, Any]] = []
+        for stage in self.FULL_BUILD_STAGES:
+            result = self.export(
+                snapshot,
+                session,
+                stage,
+                selected_article_ids=selected,
+                dry_run=False,
+                **options_by_stage[stage],
+            )
+            stage_result = {
+                "workflow": stage,
+                "ok": bool(result.get("ok")),
+                "result": result,
+            }
+            completed.append(stage_result)
+            if not result.get("ok"):
+                return {
+                    "ok": False,
+                    "complete": False,
+                    "mdb_path": session.mdb_path,
+                    "completed_stages": [item["workflow"] for item in completed[:-1]],
+                    "failed_stage": stage,
+                    "stages": completed,
+                    "error": result.get("error") or f"{stage} export failed.",
+                }
+
+            # The Pricing writer is path-based and does not persist session status.
+            # Record it here only after its own successful write/read-back.
+            if stage == "pricing":
+                sessions = self.context.mdb_export_session_service
+                sessions.record_workflow(session, "pricing", {
+                    "inserted": result.get("inserted", result.get("prices_inserted", 0)),
+                    "updated": result.get("updated", result.get("prices_updated", 0)),
+                    "unchanged": result.get("unchanged", 0),
+                })
+                sessions.save(session)
+
+        return {
+            "ok": True,
+            "complete": True,
+            "mdb_path": session.mdb_path,
+            "completed_stages": list(self.FULL_BUILD_STAGES),
+            "stages": completed,
+        }
