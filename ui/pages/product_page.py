@@ -832,6 +832,12 @@ class ProductPage(BasePage):
         snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
                     else self._context.active_snapshot)
         product = self._repository_link_product()
+        # Reopening a saved project restores its snapshot through ProjectService,
+        # not through ProductPage's PDM load handler. Recover the loaded Product
+        # from that restored snapshot so export does not require a redundant PDM reload.
+        if product is None and snapshot is not None and snapshot.product is not None:
+            product = snapshot.product
+            self._loaded_product = product
         if (snapshot is None or snapshot.product is None or product is None
                 or snapshot.product.code != product.code):
             QMessageBox.information(self, title, "Load a product first.")
