@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QTimeEdit,
     QToolButton,
     QAbstractItemView,
+    QCalendarWidget,
     QFrame,
     QGroupBox,
     QLabel,
@@ -60,7 +61,7 @@ def standardize_control_sizes(root: QWidget) -> None:
             parent = control.parentWidget()
             in_item_view = False
             while parent is not None:
-                if isinstance(parent, QAbstractItemView):
+                if isinstance(parent, (QAbstractItemView, QCalendarWidget)):
                     in_item_view = True
                     break
                 parent = parent.parentWidget()
