@@ -247,6 +247,9 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
     statuses = []
 
     class Sessions:
+        def product_key(self, snapshot_arg):
+            return "id:p-1"
+
         def record_workflow(self, session_arg, workflow, counts):
             statuses.append((workflow, counts))
 
