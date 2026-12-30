@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from services.ocd_engine.generator import MODE_MATCH, MODE_SHARED, MODE_VARY, PropertyRule
 from services.ocd_engine.property_selection import (
     GROUPS, Choice, MergedProperty, SelectionError, build_rules, match_problems, pin_conflicts, upper_bound,
@@ -102,9 +103,7 @@ class PropertyVariationDialog(QDialog):
 
         bar = QHBoxLayout()
         bar.setSpacing(theme.SPACE_2)
-        self.filter_edit = QLineEdit(self)
-        self.filter_edit.setPlaceholderText("Filter properties…")
-        self.filter_edit.setClearButtonEnabled(True)
+        self.filter_edit = SearchField(self, placeholder="Filter properties…", minimum_width=180)
         self.filter_edit.setMinimumHeight(_CONTROL_H)
         self.filter_edit.textChanged.connect(self._apply_filter)
         expand = QPushButton("Expand all", self)
