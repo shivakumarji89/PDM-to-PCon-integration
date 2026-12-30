@@ -342,3 +342,35 @@ def test_shared_design_system_exports_and_normalizes_common_controls(app):
         for control in (search, combo, date, spin)
     )
 
+
+
+def test_global_control_standardizer_respects_exemptions_and_embedded_editors(app):
+    from PySide6.QtWidgets import QCalendarWidget, QComboBox, QDateEdit, QLineEdit, QTableWidget, QWidget, QVBoxLayout
+    from ui.components.workflow_styles import standardize_control_sizes
+
+    root = QWidget()
+    layout = QVBoxLayout(root)
+    line = QLineEdit(root)
+    date = QDateEdit(root)
+    exempt = QLineEdit(root)
+    exempt.setProperty("standardHeightExempt", True)
+    table = QTableWidget(1, 1, root)
+    editor = QComboBox(table)
+    table.setCellWidget(0, 0, editor)
+    calendar = QCalendarWidget(root)
+    calendar_button = calendar.findChild(QToolButton)
+
+    layout.addWidget(line)
+    layout.addWidget(date)
+    layout.addWidget(exempt)
+    layout.addWidget(table)
+    layout.addWidget(calendar)
+
+    standardize_control_sizes(root)
+
+    assert line.height() == theme.CONTROL_HEIGHT
+    assert date.height() == theme.CONTROL_HEIGHT
+    assert exempt.maximumHeight() != theme.CONTROL_HEIGHT
+    assert editor.maximumHeight() != theme.CONTROL_HEIGHT
+    if calendar_button is not None:
+        assert calendar_button.maximumHeight() != theme.CONTROL_HEIGHT
