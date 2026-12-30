@@ -187,7 +187,7 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", info)
     with patch.object(
         ApplicationContext, "mdb_export_session_service",
-        MagicMock(get_active=lambda s, snap: session),
+        MagicMock(get_active=lambda snap: session),
     ):
         page._on_build_full_mdb()
 
