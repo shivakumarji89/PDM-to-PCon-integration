@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QDate
 
 from ui.components.dropdown import DropdownSelector as QComboBox, SplitDropdownButton
+from ui.components.filter_bar import SearchField
 from ui.components.date_picker import create_shared_calendar
 from core.engines.filtering import text_match
 from core.activity.models import ActivityType, LogLevel
@@ -277,9 +278,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         )
         self._currency.currentIndexChanged.connect(self._apply_filter)
 
-        self._search = QLineEdit(box)
-        self._search.setPlaceholderText("Search article, variant condition or text block...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(box, placeholder="Search article, variant condition or text block...", minimum_width=220)
         self._search.textChanged.connect(self._schedule_filter)
         controls.addWidget(self._search, 1)
 
