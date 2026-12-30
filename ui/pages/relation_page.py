@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from core.engines.filtering import text_match
 from models.relation_object import (
     RELATION_DOMAIN_LABELS,
@@ -102,9 +103,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
     def _build_toolbar(self) -> QWidget:
         box = SharedToolbar(self)
         layout = box.controls_layout
-        self._search = QLineEdit(box)
-        self._search.setPlaceholderText("Search relation name or body...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(box, placeholder="Search relation name or body...", minimum_width=180)
         # This workflow has several actions; let the search field yield width
         # before the toolbar row itself can overflow the application boundary.
         self._search.setProperty("toolbarMinimumWidth", 150)
