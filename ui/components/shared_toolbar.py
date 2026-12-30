@@ -25,6 +25,40 @@ from ui.components.dropdown import CONTROL_HEIGHT
 from ui.components.workflow_styles import standard_layout
 
 
+def standardize_control_sizes(root: QWidget) -> None:
+    """Apply the shared 28 px height contract to ordinary form controls.
+
+    This helper is intended for page/dialog form roots. It deliberately skips
+    table and tree editors, calendar popup internals, progress bars and widgets
+    explicitly marked as exempt so specialised UI keeps its intended geometry.
+    """
+    from PySide6.QtWidgets import QAbstractItemView, QCalendarWidget, QProgressBar
+
+    control_height = CONTROL_HEIGHT
+    excluded = (QAbstractItemView, QCalendarWidget, QProgressBar)
+    for widget_type in (QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox,
+                        QDateEdit, QTimeEdit, QDateTimeEdit, QPushButton, QToolButton):
+        for control in root.findChildren(widget_type):
+            if isinstance(control, excluded) or control.property("standardHeightExempt"):
+                continue
+            # Keep table-cell editors and controls inside table/tree views untouched.
+            parent = control.parentWidget()
+            inside_item_view = False
+            while parent is not None:
+                if isinstance(parent, QAbstractItemView):
+                    inside_item_view = True
+                    break
+                parent = parent.parentWidget()
+            if inside_item_view:
+                continue
+            if isinstance(control, (QPushButton, QToolButton)):
+                if control.property("toolbarControlHeightExempt"):
+                    continue
+                control.setFixedHeight(control_height)
+            else:
+                control.setFixedHeight(control_height)
+
+
 def standardize_toolbar_controls(toolbar: QWidget) -> None:
     """Apply precision-workbench sizing to controls in every workflow toolbar.
 
