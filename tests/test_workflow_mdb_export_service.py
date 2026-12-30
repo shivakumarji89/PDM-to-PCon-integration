@@ -240,3 +240,92 @@ def test_articles_session_preparation_is_centralized(monkeypatch, tmp_path):
     )
     assert result == {"session": "created-session", "created": True}
     assert calls == [("initialize", snapshot, tmp_path / "out", str(source))]
+
+def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    calls = []
+    statuses = []
+
+    class Sessions:
+        def record_workflow(self, session_arg, workflow, counts):
+            statuses.append((workflow, counts))
+
+        def save(self, session_arg):
+            statuses.append(("saved", session_arg))
+
+    coordinator.context.mdb_export_session_service = Sessions()
+
+    class Owner:
+        def __init__(self, workflow):
+            self.workflow = workflow
+
+        def export_to_session(self, snapshot_arg, session_arg, **kwargs):
+            calls.append((self.workflow, kwargs))
+            return {"ok": True, "inserted": 1}
+
+        def export(self, snapshot_arg, path, **kwargs):
+            calls.append((self.workflow, kwargs))
+            return {"ok": True, "inserted": 2}
+
+    coordinator._service = lambda workflow: Owner(workflow)
+    result = coordinator.export_full_mdb(
+        snapshot, session, {"a1", "a2"},
+        product_options={"overwrite_existing": True},
+        pricing_options={"list_targets": {"EUR": "EURO"}},
+    )
+
+    expected = [
+        "product", "articles", "class_creation", "properties_values",
+        "text", "relations", "pricing",
+    ]
+    assert result["ok"] is True
+    assert result["complete"] is True
+    assert result["completed_stages"] == expected
+    assert [workflow for workflow, _ in calls] == expected
+    assert all(kwargs["dry_run"] is False for _, kwargs in calls)
+    assert all(
+        kwargs.get("selected_article_ids") == {"a1", "a2"}
+        for workflow, kwargs in calls if workflow != "pricing"
+    )
+    assert calls[-1][1]["list_targets"] == {"EUR": "EURO"}
+    assert statuses[0][0] == "pricing"
+    assert statuses[1][0] == "saved"
+
+
+def test_full_mdb_build_stops_at_first_failed_stage(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    calls = []
+
+    class Owner:
+        def __init__(self, workflow):
+            self.workflow = workflow
+
+        def export_to_session(self, snapshot_arg, session_arg, **kwargs):
+            calls.append(self.workflow)
+            return {"ok": self.workflow != "text", "error": "text failed"}
+
+    coordinator._service = lambda workflow: Owner(workflow)
+    result = coordinator.export_full_mdb(snapshot, session, {"a1"})
+
+    assert result["ok"] is False
+    assert result["complete"] is False
+    assert result["failed_stage"] == "text"
+    assert result["completed_stages"] == [
+        "product", "articles", "class_creation", "properties_values",
+    ]
+    assert calls == [
+        "product", "articles", "class_creation", "properties_values", "text",
+    ]
+
+
+def test_full_mdb_build_requires_article_selection(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    coordinator._service = lambda workflow: (_ for _ in ()).throw(
+        AssertionError("empty selection must not start a workflow")
+    )
+
+    result = coordinator.export_full_mdb(snapshot, session, set())
+
+    assert result["ok"] is False
+    assert result["complete"] is False
+    assert "Select the articles" in result["error"]
