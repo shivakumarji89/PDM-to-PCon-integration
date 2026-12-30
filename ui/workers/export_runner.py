@@ -55,10 +55,18 @@ class ExportRunner(QObject):
             self._popup.raise_()
         return True
 
-    def status(self, text: Any) -> None:
-        """Update the popup's status line (GUI thread; also the work's progress callback)."""
-        if self._reporter is not None:
-            self._reporter.note(str(text))
+    def status(self, value: Any) -> None:
+        """Update live detail and advance completed stages from worker progress events."""
+        if self._reporter is None:
+            return
+        if isinstance(value, dict):
+            message = str(value.get("message") or "")
+            if message:
+                self._reporter.note(message)
+            if value.get("advance"):
+                self._reporter.advance(message)
+            return
+        self._reporter.note(str(value))
 
     def end(self) -> None:
         """Release the slot and close the popup. Safe to call more than once."""
@@ -77,6 +85,7 @@ class ExportRunner(QObject):
         *,
         finished: Callable[[Any], None],
         failed: Callable[[str], None],
+        total_steps: int = 1,
     ) -> None:
         """Run ``work(emit)`` on a worker thread; ``emit(text)`` updates the popup status.
 
@@ -101,7 +110,7 @@ class ExportRunner(QObject):
         self._reporter = task.reporter
         if self._popup is not None:
             self._popup.bind(task.reporter)
-        task.reporter.begin(1, title=self._title)
+        task.reporter.begin(total_steps, title=self._title)
         task.reporter.set_indeterminate(True)
         task.start(
             work,
