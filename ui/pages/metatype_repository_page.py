@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+    QAbstractItemView, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
     QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.dropdown import DropdownSelector
 from models.metatype_scan import EntryKind, MetatypeScanResult, ScanStatus
 from models.metatype_relationships import MetatypeRelationshipReport
 from models.metatype_tables import MetatypeFamilyTables
@@ -111,7 +111,7 @@ class MetatypeRepositoryPage(BasePage):
 
         pattern_row = QHBoxLayout()
         pattern_row.addWidget(QLabel("Kind of Metatype:", panel))
-        self.pattern_combo = QComboBox(panel)
+        self.pattern_combo = DropdownSelector(panel)
         self.pattern_combo.setObjectName("metatypePatternCombo")
         for option in self._patterns.options():
             self.pattern_combo.addItem(option.label, option.pattern.value)
