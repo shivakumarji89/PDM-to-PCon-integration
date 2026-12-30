@@ -83,7 +83,7 @@ class _SyncRunner:
     def end(self):
         pass
 
-    def run(self, work, *, finished, failed):
+    def run(self, work, *, finished, failed, total_steps=1):
         try:
             result = work(lambda *_: None)
         except Exception as exc:
