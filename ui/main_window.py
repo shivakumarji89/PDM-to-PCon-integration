@@ -40,6 +40,7 @@ from core.config import AppConfig
 from core.workflow import WORKFLOW_ITEMS, WorkflowStep
 from ui import theme
 from ui.components.workflow_footer import WorkflowFooterNav
+from ui.components.workflow_styles import standardize_control_sizes
 from ui.components.dropdown import SplitDropdownButton
 from core.modules import MODULE_ITEMS, WorkbenchModule, is_active_module, module_title, module_workflows
 from ui.pages.articles_page import ArticlesPage
@@ -1388,7 +1389,12 @@ class MainWindow(QMainWindow):
             QSettings().setValue("lastProjectPath", path)
 
     def _apply_design_standards(self) -> None:
-        """Apply shared table and tree UI standards after all pages are built."""
+        """Apply shared control, table and tree standards after all pages are built."""
+        # One application-level pass covers legacy pages and dialogs that do not
+        # yet mount through BasePage / DialogTemplate. The shared helper skips
+        # table editors and native calendar internals and honours explicit
+        # standardHeightExempt properties.
+        standardize_control_sizes(self)
         for table in self.findChildren(QTableWidget):
             standardize_table(table)
         for tree in self.findChildren(QTreeWidget):
