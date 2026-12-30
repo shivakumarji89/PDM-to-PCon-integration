@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from services.maintenance_parity_service import MaintenanceParityService
+from ui.components.workflow_styles import standardize_control_sizes
 from ui.workers.background_task import BackgroundTask
 
 
@@ -78,6 +79,7 @@ class MaintenanceParityDialog(QDialog):
         )
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
+        standardize_control_sizes(self)
 
     def _browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
