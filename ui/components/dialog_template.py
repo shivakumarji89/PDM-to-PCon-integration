@@ -84,10 +84,12 @@ class DialogTemplate(QDialog):
 
     def add_content_layout(self, layout: QLayout) -> None:
         self._content_layout.addLayout(layout)
+        standardize_control_sizes(self)
 
     # -- footer ------------------------------------------------------------
     def add_footer_button(self, button: QPushButton) -> None:
         self._footer_layout.addWidget(button)
+        standardize_control_sizes(self)
 
     # -- internals ---------------------------------------------------------
     def _divider(self) -> QFrame:
