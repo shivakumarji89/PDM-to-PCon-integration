@@ -161,7 +161,7 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
     page._context.register_pdm_snapshot(snapshot)
     page._repository_link_product = lambda: product
     page._product_export_runner = _SyncRunner()
-    session = SimpleNamespace(mdb_path="target.mdb")
+    session = SimpleNamespace(mdb_path="target.mdb", manufacturer_id="hmx", material_mf="hmx", material_pk="basics", program_code="ratiodesks", package_id=246, comgroup_id=60)
     calls = []
 
     class FakeCoordinator:
