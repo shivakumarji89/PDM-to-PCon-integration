@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from ui import theme
 from ui.components._styles import dialog_qss, divider_qss, label_color_qss
+from ui.components.workflow_styles import standardize_control_sizes
 
 
 class DialogTemplate(QDialog):
@@ -78,6 +79,7 @@ class DialogTemplate(QDialog):
 
     # -- content -----------------------------------------------------------
     def add_content(self, widget: QWidget) -> None:
+        standardize_control_sizes(widget)
         self._content_layout.addWidget(widget)
 
     def add_content_layout(self, layout: QLayout) -> None:
