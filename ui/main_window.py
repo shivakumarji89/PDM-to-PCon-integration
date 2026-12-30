@@ -954,6 +954,16 @@ class MainWindow(QMainWindow):
                 export_button.clicked.connect(export_handler)
 
                 page._maintenance_export_mdb_button = export_button
+                if step == WorkflowStep.PRODUCT and hasattr(page, "_on_build_full_mdb"):
+                    full_button = QPushButton("Build Full MDB", header)
+                    full_button.setToolTip(
+                        "Run Product, Articles, Class Creation, Properties & Values, "
+                        "Text, Relations and Pricing exports in sequence"
+                    )
+                    full_button.clicked.connect(
+                        lambda _checked=False, target=page: target._on_build_full_mdb()
+                    )
+                    page._maintenance_build_full_mdb_button = full_button
                 if step == WorkflowStep.PRICING and hasattr(page, "_restore_export_buttons"):
                     page._restore_export_buttons()
 
