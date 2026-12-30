@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.workflow_styles import standardize_control_sizes
 from services.price_list_targets import ListTargetPlan, label_key, resolve_targets
 
 
@@ -159,6 +160,7 @@ class PriceListTargetDialog(QDialog):
         for ccy in self._currencies:
             self._selection_changed(ccy)
         self._revalidate()
+        standardize_control_sizes(self)
 
     def product_version(self) -> str:
         """User-approved product-line version; blank means leave unchanged."""
