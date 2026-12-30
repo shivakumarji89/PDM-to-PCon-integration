@@ -335,6 +335,7 @@ class WorkflowMdbExportService(BaseService):
         article_options: dict[str, Any] | None = None,
         product_options: dict[str, Any] | None = None,
         pricing_options: dict[str, Any] | None = None,
+        progress_callback=None,
     ) -> dict[str, Any]:
         """Build one complete product MDB by running the existing incremental owners.
 
@@ -376,7 +377,14 @@ class WorkflowMdbExportService(BaseService):
             "pricing": dict(pricing_options or {}),
         }
         completed: list[dict[str, Any]] = []
-        for stage in self.FULL_BUILD_STAGES:
+        for stage_index, stage in enumerate(self.FULL_BUILD_STAGES, start=1):
+            if progress_callback is not None:
+                progress_callback({
+                    "event": "stage_started",
+                    "stage": stage,
+                    "index": stage_index,
+                    "total": len(self.FULL_BUILD_STAGES),
+                })
             result = self.export(
                 snapshot,
                 session,
@@ -391,6 +399,19 @@ class WorkflowMdbExportService(BaseService):
                 "result": result,
             }
             completed.append(stage_result)
+            if progress_callback is not None:
+                progress_callback({
+                    "event": "stage_completed",
+                    "stage": stage,
+                    "index": stage_index,
+                    "total": len(self.FULL_BUILD_STAGES),
+                    "ok": bool(result.get("ok")),
+                    "summary": (
+                        f"{result.get('inserted', 0)} inserted, "
+                        f"{result.get('updated', 0)} updated, "
+                        f"{result.get('unchanged', 0)} unchanged"
+                    ),
+                })
             if not result.get("ok"):
                 return {
                     "ok": False,
