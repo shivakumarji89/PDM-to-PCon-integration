@@ -313,3 +313,32 @@ def test_price_comparison_resizes_without_clipping(app, size):
     assert page.width() >= page.minimumWidth()
     assert page._table_card.isVisible()
     page.close()
+
+def test_shared_design_system_exports_and_normalizes_common_controls(app):
+    from PySide6.QtWidgets import QComboBox, QDateEdit, QLineEdit, QSpinBox, QWidget, QVBoxLayout
+    from ui.components import ActionRow, FilterBar, SearchField
+    from ui.components.workflow_styles import standardize_control_sizes
+
+    assert ActionRow is not None and FilterBar is not None
+    host = QWidget()
+    layout = QVBoxLayout(host)
+    search = SearchField(host, placeholder="Search records…")
+    combo = QComboBox(host)
+    date = QDateEdit(host)
+    spin = QSpinBox(host)
+    layout.addWidget(search)
+    layout.addWidget(combo)
+    layout.addWidget(date)
+    layout.addWidget(spin)
+
+    standardize_control_sizes(host)
+
+    assert search.placeholderText() == "Search records…"
+    assert search.isClearButtonEnabled()
+    assert all(
+        control.height() == theme.CONTROL_HEIGHT
+        and control.minimumHeight() == theme.CONTROL_HEIGHT
+        and control.maximumHeight() == theme.CONTROL_HEIGHT
+        for control in (search, combo, date, spin)
+    )
+
