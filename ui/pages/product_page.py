@@ -1050,8 +1050,22 @@ class ProductPage(BasePage):
             return
 
         def work(emit):
-            emit("Building the full MDB (seven workflow stages)...")
-            return coordinator.export_full_mdb(snapshot, session, selected)
+            emit({"message": "Starting full MDB build: 7 workflow stages"})
+            def report_stage(event):
+                stage = str(event.get("stage", "")).replace("_", " ").title()
+                index, total = event.get("index", 0), event.get("total", 7)
+                if event.get("event") == "stage_started":
+                    emit({"message": f"Stage {index}/{total}: {stage} — running..."})
+                elif event.get("event") == "stage_completed":
+                    status = "completed" if event.get("ok") else "failed"
+                    summary = str(event.get("summary") or "").strip()
+                    detail = f" — {summary}" if summary else ""
+                    emit({
+                        "message": f"Stage {index}/{total}: {stage} — {status}{detail}",
+                        "advance": bool(event.get("ok")),
+                    })
+            return coordinator.export_full_mdb(
+                snapshot, session, selected, progress_callback=report_stage)
 
         def finished(result):
             runner.end()
@@ -1081,7 +1095,7 @@ class ProductPage(BasePage):
             runner.end()
             QMessageBox.critical(self, title, f"Full MDB build failed.\n\n{message}")
 
-        runner.run(work, finished=finished, failed=failed)
+        runner.run(work, finished=finished, failed=failed, total_steps=7)
 
     @staticmethod
     def _odb_result_text(odb: dict) -> str:
