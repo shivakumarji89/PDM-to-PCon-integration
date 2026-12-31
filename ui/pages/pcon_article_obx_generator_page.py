@@ -206,7 +206,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._currency.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self._currency.setMinimumContentsLength(3)
         self._currency.setToolTip("Choose the pricing currency after selecting a manufacturer.")
-        self._currency.addItems(["EUR", "USD", "GBP", "INR", "CHF", "DKK", "NOK", "SEK", "PLN", "CZK"])
+        self._currency.clear()
         self._currency.setCurrentText("EUR")
         self._currency.setEnabled(False)
         row.addWidget(self._currency)
@@ -218,7 +218,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program.setMaximumWidth(300)
         # activated fires even when the user re-selects the current program;
         # currentIndexChanged does not, so it cannot support an explicit reload.
-        self._program.activated.connect(lambda _index: self._on_program_changed())
+        self._program.currentIndexChanged.connect(lambda _index: self._on_program_changed())
         row.addWidget(self._program)
         # Series is derived from the selected program; keep its selector internal.
         self._series = QComboBox(self)
@@ -643,17 +643,21 @@ class PconArticleObxGeneratorPage(BasePage):
         return self._generators[key]
 
     def _fill_currencies(self, currencies: list[str]) -> None:
-        # Keep currency selection independent of program selection. Merge any
-        # repository-specific codes into the editable list without resetting
-        # the user's choice or delaying the control's availability.
-        current = self._currency.currentText().strip() or "EUR"
-        known = {self._currency.itemText(i).upper() for i in range(self._currency.count())}
-        for currency in currencies:
-            value = str(currency).strip()
-            if value and value.upper() not in known:
-                self._currency.addItem(value)
-                known.add(value.upper())
-        self._currency.setCurrentText(current)
+        # Currency choices must come from the selected program's price data.
+        # Never carry currencies across programs or offer guessed currencies
+        # when the repository has no usable price table.
+        current = self._currency.currentText().strip()
+        values = list(dict.fromkeys(str(value).strip() for value in currencies if str(value).strip()))
+        self._currency.blockSignals(True)
+        self._currency.clear()
+        self._currency.addItems(values)
+        if current and current in values:
+            self._currency.setCurrentText(current)
+        elif "EUR" in values:
+            self._currency.setCurrentText("EUR")
+        elif values:
+            self._currency.setCurrentIndex(0)
+        self._currency.blockSignals(False)
 
     def _selected_articles(self) -> list[OcdArticle]:
         rows = sorted({index.row() for index in self._article_table.selectedIndexes()})
@@ -768,7 +772,7 @@ class PconArticleObxGeneratorPage(BasePage):
         def finished(fingerprint: str) -> None:
             self._check_run = None
             if self._scan is not None and self._loaded_key == (str(service.root), fingerprint):
-                self._set_status(self._catalogue_status, "")
+                self._set_status(self._catalogue_status, "Catalogue up to date")
                 return
             QTimer.singleShot(0, self, self._load_catalogue)    # not from inside this task's completion callback
 
@@ -846,9 +850,11 @@ class PconArticleObxGeneratorPage(BasePage):
             self._set_status(self._catalogue_status,
                              f"No OCD catalogue data found under {scan.root}.{skipped}", theme.COLOR_WARNING)
             return
-        # Successful catalogue discovery is reflected by the populated
-        # manufacturer/program selectors; do not reserve a banner row for it.
-        self._set_status(self._catalogue_status, "")
+        manufacturer_count = len(scan.manufacturers())
+        self._set_status(
+            self._catalogue_status,
+            f"{headline}: {len(scan.programs)} program(s), {manufacturer_count} manufacturer(s)",
+        )
 
     def _on_manufacturer_changed(self) -> None:
         manufacturer_id = self._manufacturer.currentData()
@@ -945,10 +951,10 @@ class PconArticleObxGeneratorPage(BasePage):
         self._populate_articles()
         if self._articles:
             self._article_table.clearSelection()
-            # A successful article load is reflected in the article picker;
-            # avoid a persistent success banner in the compact workspace.
-            self._catalogue_status.clear()
-            self._catalogue_status.setStyleSheet("")
+            self._set_status(
+                self._catalogue_status,
+                f"Loaded {len(self._articles)} article(s) of {label}",
+            )
         else:
             self._set_status(self._catalogue_status,
                              f"No articles found for {label}.", theme.COLOR_WARNING)
