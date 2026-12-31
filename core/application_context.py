@@ -26,6 +26,7 @@ from services.mdb_service import MDBService
 from services.xocd_export_service import XocdExportService
 from services.xocd_svn_service import XocdSvnService
 from services.ocd_export_service import OcdExportService
+from services.shared_full_export_service import SharedFullExportService
 from services.price_update_service import PriceUpdateService
 from services.version_update_service import VersionUpdateService
 from services.sif_validation_service import SifValidationService  # CET SIF (disconnectable)
@@ -1144,6 +1145,10 @@ class ApplicationContext:
         return self.get_service(OcdExportService)
 
     @property
+
+    @property
+    def shared_full_export_service(self) -> SharedFullExportService:
+        return self.get_service(SharedFullExportService)
     def price_update_service(self) -> PriceUpdateService:
         return self.get_service(PriceUpdateService)
 
