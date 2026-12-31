@@ -483,6 +483,7 @@ class WorkflowMdbExportService(BaseService):
             stage_result = {
                 "workflow": stage, "ok": bool(result.get("ok")),
                 "status": "succeeded" if result.get("ok") else "failed",
+                "skipped": False,
                 "result": result,
             }
             completed.append(stage_result)
