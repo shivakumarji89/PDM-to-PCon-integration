@@ -2289,14 +2289,25 @@ class MainWindow(QMainWindow):
             return
         try:
             export_snapshot = copy.deepcopy(snapshot) if copy_snapshot else snapshot
-            service = self._context.xocd_export_service
+            from core.export_contracts import ExportRequest, ExportScope, ExportTarget
+            service = self._context.shared_full_export_service
+            request = ExportRequest(
+                target=ExportTarget.XOCD_CSV,
+                destination=xocd,
+                scope=ExportScope(
+                    None if selected_ids is None else frozenset(selected_ids)
+                ),
+                options={"force": True},
+            )
         except Exception:
             runner.end()
             raise
 
         def work(emit):
-            return service.export_series(
-                export_snapshot, xocd, force=True, selected_article_ids=selected_ids)
+            outcome = service.export(export_snapshot, request)
+            if outcome.status.value == "failed":
+                raise RuntimeError(outcome.error or "XOCD export failed.")
+            return outcome.details["native_result"]
 
         def finished(result) -> None:
             runner.end()
@@ -2784,7 +2795,16 @@ class MainWindow(QMainWindow):
                 psvc = self._context.price_update_service
                 standardised = psvc.apply_registry(snapshot, psvc.registry_path())
             export_snapshot = self._context.prepare_mdb_export_snapshot(snapshot)
-            service = self._context.ocd_export_service
+            from core.export_contracts import ExportRequest, ExportScope, ExportTarget
+            service = self._context.shared_full_export_service
+            request = ExportRequest(
+                target=ExportTarget.OCD_MDB,
+                destination=destination,
+                scope=ExportScope(
+                    None if selected_article_ids is None else frozenset(selected_article_ids)
+                ),
+                options={"overwrite": True} if overwrite else {},
+            )
         except Exception:
             runner.end()
             raise
@@ -2801,11 +2821,10 @@ class MainWindow(QMainWindow):
             self._context.engineering_class_service.standardise_by_base_article(
                 export_snapshot, selected_article_ids)
             emit("Writing the MDB export...")
-            options = {"overwrite": True} if overwrite else {}
-            return service.export(
-                export_snapshot, destination, kind,
-                selected_article_ids=selected_article_ids, **options,
-            )
+            outcome = service.export(export_snapshot, request)
+            if outcome.status.value == "failed":
+                raise RuntimeError(outcome.error or "MDB export failed.")
+            return outcome.details["native_result"]
 
         def finished(result) -> None:
             runner.end()
