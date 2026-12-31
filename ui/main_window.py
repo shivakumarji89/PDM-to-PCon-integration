@@ -2305,8 +2305,14 @@ class MainWindow(QMainWindow):
 
         def work(emit):
             outcome = service.export(export_snapshot, request)
-            if outcome.status is not ExportStatus.SUCCEEDED:
-                raise RuntimeError(outcome.error or "XOCD export requires validation before publishing.")
+            if outcome.status is ExportStatus.FAILED:
+                raise RuntimeError(
+                    f"XOCD export failed:\\n\\n{outcome.error or 'Unknown export error.'}"
+                )
+            if outcome.status is ExportStatus.VALIDATION_REQUIRED:
+                raise RuntimeError(
+                    outcome.error or "XOCD export requires validation before publishing."
+                )
             return outcome.details["native_result"]
 
         def finished(result) -> None:
