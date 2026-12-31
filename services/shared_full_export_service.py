@@ -88,7 +88,7 @@ class SharedFullExportService(BaseService):
                 destination=request.destination, error=str(exc),
             )
 
-        if not result.ok:
+        if not getattr(result, "ok", not bool(getattr(result, "error", None))):
             return ExportOutcome(
                 target=request.target, status=ExportStatus.FAILED,
                 destination=request.destination, error=result.error or "XOCD export failed.",
