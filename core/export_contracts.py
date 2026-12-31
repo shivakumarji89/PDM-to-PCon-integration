@@ -42,11 +42,19 @@ class ExportScope:
     def __post_init__(self) -> None:
         if self.selected_article_ids is None:
             return
-        normalized = frozenset(
-            str(value).strip()
-            for value in self.selected_article_ids
-            if str(value).strip()
+        values = (
+            (self.selected_article_ids,)
+            if isinstance(self.selected_article_ids, str)
+            else self.selected_article_ids
         )
+        try:
+            normalized = frozenset(
+                str(value).strip()
+                for value in values
+                if str(value).strip()
+            )
+        except TypeError as exc:
+            raise ValueError("Selected article IDs must be an iterable of IDs.") from exc
         object.__setattr__(self, "selected_article_ids", normalized)
         if not normalized:
             raise ValueError("An explicit export selection must contain at least one article ID.")
@@ -72,7 +80,13 @@ class ExportRequest:
             raise ValueError(f"Unsupported export target: {self.target!r}") from exc
         object.__setattr__(self, "target", target)
         object.__setattr__(self, "destination", Path(self.destination))
-        object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
+        if not isinstance(self.scope, ExportScope):
+            raise TypeError("scope must be an ExportScope.")
+        try:
+            options = dict(self.options)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("options must be a mapping of export option names to values.") from exc
+        object.__setattr__(self, "options", MappingProxyType(options))
 
 
 @dataclass(frozen=True)
