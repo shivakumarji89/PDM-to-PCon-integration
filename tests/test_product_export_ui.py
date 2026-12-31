@@ -223,6 +223,9 @@ def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monk
         def __init__(self, _ctx):
             pass
 
+        def prepare_full_build_class_creation(self, got_snapshot, got_session):
+            return {"ok": True}
+
         def begin_product_export(self, got_snapshot, sessions, repository):
             calls.append(("begin", repository))
             return {
