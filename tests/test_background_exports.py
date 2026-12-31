@@ -169,7 +169,7 @@ class Dialogs:
         for kind in ("information", "warning", "critical"):
             monkeypatch.setattr(
                 QMessageBox, kind,
-                staticmethod(lambda parent, title, text, *a, _kind=template_kind, **k:
+                staticmethod(lambda parent, title, text, *a, _kind=kind, **k:
                              self.messages.append((_kind, title, text))),
             )
         # The article export asks two modal ``QMessageBox.exec()`` questions: "Continue to
