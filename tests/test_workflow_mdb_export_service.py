@@ -355,6 +355,11 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
             statuses.append(("saved", session_arg))
 
     coordinator.context.mdb_export_session_service = Sessions()
+    snapshot.engineering = SimpleNamespace(classes=[SimpleNamespace(name="A")])
+    snapshot.price_records = [SimpleNamespace(article_code="A")]
+    coordinator.context.engineering_class_service = SimpleNamespace(
+        get_classes=lambda _snapshot: [SimpleNamespace(name="A")]
+    )
 
     class Owner:
         def __init__(self, workflow):
@@ -426,14 +431,28 @@ def test_full_mdb_build_stops_at_first_failed_stage(tmp_path):
     ]
 
 
-def test_full_mdb_build_requires_article_selection(tmp_path):
+def test_full_mdb_build_skips_article_stages_and_pricing_when_inputs_are_missing(tmp_path):
     coordinator, snapshot, session = _coordinator(tmp_path)
-    coordinator._service = lambda workflow: (_ for _ in ()).throw(
-        AssertionError("empty selection must not start a workflow")
-    )
+    calls = []
 
+    class Owner:
+        def __init__(self, workflow):
+            self.workflow = workflow
+
+        def export_to_session(self, snapshot_arg, session_arg, **kwargs):
+            calls.append(self.workflow)
+            return {"ok": True}
+
+    coordinator._service = lambda workflow: Owner(workflow)
     result = coordinator.export_full_mdb(snapshot, session, set())
 
-    assert result["ok"] is False
-    assert result["complete"] is False
-    assert "Select the articles" in result["error"]
+    assert result["ok"] is True
+    assert result["complete"] is True
+    assert calls == ["product"]
+    assert result["skipped_stages"] == [
+        "articles", "class_creation", "properties_values", "text", "relations", "pricing",
+    ]
+    assert all(
+        stage["status"] == "skipped"
+        for stage in result["stages"] if stage["workflow"] != "product"
+    )
