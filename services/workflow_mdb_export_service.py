@@ -439,7 +439,7 @@ class WorkflowMdbExportService(BaseService):
             }
 
         options_by_stage = {
-            "product": dict(product_options or {}),
+            "product": {"overwrite_existing": True, **dict(product_options or {})},
             "articles": dict(article_options or {}),
             "class_creation": {},
             "properties_values": {},
