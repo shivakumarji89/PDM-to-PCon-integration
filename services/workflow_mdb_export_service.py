@@ -433,18 +433,24 @@ class WorkflowMdbExportService(BaseService):
             "relations": {},
             "pricing": dict(pricing_options or {}),
         }
+        class_service = getattr(self.context, "engineering_class_service", None)
+        get_classes = getattr(class_service, "get_classes", None)
+        available_classes = (
+            list(get_classes(snapshot) or [])
+            if selected and getattr(snapshot, "engineering", None) is not None
+            and callable(get_classes) else []
+        )
+        class_data_available = bool(available_classes)
         completed: list[dict[str, Any]] = []
         skipped: list[str] = []
         for stage_index, stage in enumerate(self.FULL_BUILD_STAGES, start=1):
             skip_reason = ""
             if stage in {"articles", "class_creation", "properties_values", "text", "relations"} and not selected:
                 skip_reason = "No selected articles are available."
-            elif stage == "class_creation":
-                engineering = getattr(snapshot, "engineering", None)
-                class_service = getattr(self.context, "engineering_class_service", None)
-                get_classes = getattr(class_service, "get_classes", None)
-                if engineering is None or not callable(get_classes) or not get_classes(snapshot):
-                    skip_reason = "No engineering classes are available."
+            elif stage == "class_creation" and not class_data_available:
+                skip_reason = "No engineering classes are available."
+            elif stage in {"properties_values", "text", "relations"} and not class_data_available:
+                skip_reason = "Skipped because Class Creation has no source classes."
             elif stage == "pricing" and not (getattr(snapshot, "price_records", None) or []):
                 skip_reason = "No computed price records are available."
 
