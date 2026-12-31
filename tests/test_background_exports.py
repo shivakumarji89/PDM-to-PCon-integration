@@ -643,7 +643,7 @@ def test_xocd_export_runs_in_the_background_and_continues_the_publish_workflow(w
     def export_series(snapshot, folder, force=False, **kwargs):
         seen.update(on_gui=on_gui_thread(), snapshot=snapshot, folder=folder, force=force,
                     selected=kwargs.get("selected_article_ids"))
-        return SimpleNamespace(error=None, program="aeron", files={"xocd_article.csv": 3, "xocd_price.csv": 4})
+        return SimpleNamespace(ok=True, error=None, program="aeron", files={"xocd_article.csv": 3, "xocd_price.csv": 4})
 
     _install(monkeypatch, window, "xocd_export_service", SimpleNamespace(export_series=export_series))
     live = window._context.active_snapshot
@@ -1003,7 +1003,7 @@ def _xocd_calls(window, monkeypatch):
     called = []
     _install(monkeypatch, window, "xocd_export_service",
              SimpleNamespace(export_series=lambda snap, folder, **kw: called.append((snap, kw)) or
-                             SimpleNamespace(error=None, program="p", files={"xocd_article.csv": 1})))
+                             SimpleNamespace(ok=True, error=None, program="p", files={"xocd_article.csv": 1})))
     return called
 
 
