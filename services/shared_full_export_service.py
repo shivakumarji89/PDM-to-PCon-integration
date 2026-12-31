@@ -37,12 +37,16 @@ class SharedFullExportService(BaseService):
     ) -> ExportOutcome:
         """Create a consistent failure while retaining any native writer result."""
         details = {"native_result": result} if result is not None else {}
+        try:
+            findings = tuple(getattr(result, "findings", ()) or ())
+        except Exception:
+            findings = ()
         return ExportOutcome(
             target=request.target,
             status=ExportStatus.FAILED,
             destination=request.destination,
             error=error or "Export failed.",
-            findings=tuple(getattr(result, "findings", ()) or ()),
+            findings=findings,
             details=details,
         )
 
@@ -57,6 +61,13 @@ class SharedFullExportService(BaseService):
         return not bool(getattr(result, "error", None))
 
     def _export_ocd(self, snapshot: Any, request: ExportRequest) -> ExportOutcome:
+        reserved = {"template_kind", "selected_article_ids"} & request.options.keys()
+        if reserved:
+            return self._failed(
+                request,
+                "OCD full-export options cannot override coordinator arguments: "
+                + ", ".join(sorted(reserved)),
+            )
         try:
             result = self.context.ocd_export_service.export(
                 snapshot,
@@ -93,6 +104,13 @@ class SharedFullExportService(BaseService):
             return self._failed(request, str(exc))
 
     def _export_xocd(self, snapshot: Any, request: ExportRequest) -> ExportOutcome:
+        reserved = {"selected_article_ids"} & request.options.keys()
+        if reserved:
+            return self._failed(
+                request,
+                "XOCD full-export options cannot override coordinator arguments: "
+                + ", ".join(sorted(reserved)),
+            )
         try:
             result = self.context.xocd_export_service.export_series(
                 snapshot,
