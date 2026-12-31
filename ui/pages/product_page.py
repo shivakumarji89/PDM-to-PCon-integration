@@ -50,6 +50,7 @@ from models.product import Product
 from core.modules import WorkbenchModule, snapshot_source_for_module
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.pages.base_page import BasePage
+from ui.workers.background_task import ReportedTask
 from ui.components.workflow_styles import standard_layout
 from ui.widgets.repository_workspace import RepositoryWorkspace
 
@@ -373,9 +374,10 @@ class ProductPage(BasePage):
         self._navigator_grouped: dict | None = None
         self._navigator_token = 0
         self._navigator_loading = False
-        self._navigator_signals = _NavigatorSignals()
-        self._navigator_signals.finished.connect(self._on_navigator_finished)
-        self._navigator_signals.failed.connect(self._on_navigator_failed)
+        # Keep task signals on the shared GUI-thread host. A page can be
+        # destroyed while the PDM/cache read is still running; page-owned
+        # signal QObjects would then be emitted to after their C++ lifetime.
+        self._navigator_task: ReportedTask | None = None
 
         self._product_info_cache = {}
         self._product_info_token = 0
@@ -1363,10 +1365,25 @@ class ProductPage(BasePage):
                 if force_refresh
                 else "Loading product hierarchy..."
             )
-        worker = _NavigatorWorker(
-            self._context.pdm_service, token, self._navigator_signals, force_refresh
-        )
-        self._pool.start(worker)
+        task = ReportedTask(self)
+        self._navigator_task = task
+
+        def load_hierarchy(_report) -> tuple[list[Product], dict]:
+            products = self._context.pdm_service.get_cached_products(
+                force_refresh=force_refresh
+            )
+            return products, _group_products(products)
+
+        def loaded(payload) -> None:
+            self._navigator_task = None
+            products, grouped = payload
+            self._on_navigator_finished(token, products, grouped)
+
+        def failed(message: str) -> None:
+            self._navigator_task = None
+            self._on_navigator_failed(token, message)
+
+        task.start(load_hierarchy, finished=loaded, failed=failed)
 
     def reload_workflow(self) -> None:
         """Reload the hierarchy from the local cache without querying PDM."""
