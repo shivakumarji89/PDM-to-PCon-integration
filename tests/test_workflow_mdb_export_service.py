@@ -407,6 +407,10 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
 
 def test_full_mdb_build_stops_at_first_failed_stage(tmp_path):
     coordinator, snapshot, session = _coordinator(tmp_path)
+    snapshot.engineering = SimpleNamespace(classes=[SimpleNamespace(name="A")])
+    coordinator.context.engineering_class_service = SimpleNamespace(
+        get_classes=lambda _snapshot: [SimpleNamespace(name="A")]
+    )
     calls = []
 
     class Owner:
