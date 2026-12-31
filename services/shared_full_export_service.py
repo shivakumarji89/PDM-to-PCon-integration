@@ -55,10 +55,9 @@ class SharedFullExportService(BaseService):
         """Support native result objects with either an explicit ok flag or error text."""
         if result is None:
             return False
-        ok = getattr(result, "ok", None)
-        if ok is not None:
-            return bool(ok)
-        return not bool(getattr(result, "error", None))
+        # A missing or indeterminate success flag is not proof that the writer
+        # completed. Native OCD/XOCD results expose an affirmative ok flag.
+        return getattr(result, "ok", False) is True
 
     def _export_ocd(self, snapshot: Any, request: ExportRequest) -> ExportOutcome:
         reserved = {"template_kind", "selected_article_ids"} & request.options.keys()
