@@ -45,7 +45,9 @@ def test_full_build_preparation_uses_range_basis_for_template_mdb():
     )
     coordinator = WorkflowMdbExportService(context)
 
-    result = coordinator.prepare_full_build_class_creation(snapshot, attached_session())
+    result = coordinator.prepare_full_build_class_creation(
+        snapshot, SimpleNamespace(attached_existing=False)
+    )
 
     assert result == {
         "ok": True, "category": "Ratio Desks", "classes": 1,
