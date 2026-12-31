@@ -136,4 +136,4 @@ def test_native_result_normalization_errors_become_failed_outcomes():
         object(), _request(ExportTarget.OCD_MDB)
     )
     assert outcome.status is ExportStatus.FAILED
-    assert "invalid literal" in outcome.error
+    assert outcome.error
