@@ -41,6 +41,28 @@ IDs, or alter existing export paths.
 - `ExportOutcome`: normalizes success / validation-required / failure while
   retaining target-specific details.
 
+## Application integration
+
+The full-export UI actions in `ui/main_window.py` now dispatch through
+`ApplicationContext.shared_full_export_service`:
+
+- Direct full MDB export creates an `OCD_MDB` request with the selected article
+  scope and the user's explicit overwrite approval. Existing registry
+  standardisation, export-snapshot preparation, price-relation preparation,
+  per-base-article class standardisation, background execution, and completion
+  messaging remain in the UI flow.
+- XOCD publish creates an `XOCD_CSV` request with the validated Articles-page
+  selection and `force=True` after the existing SVN cleanup/update sequence.
+  The native XOCD result is retained for the existing publish file list, stale
+  file handling, SVN add/delete/commit, and progress UI.
+- Maintenance's ProductStudio incremental MDB export still exits through its
+  existing incremental path before the full-export coordinator is considered.
+
+The coordinator's native result remains available as
+`ExportOutcome.details["native_result"]`; the UI uses it for the established
+target-specific success reporting and publish continuation. A normalized
+failure is raised through the existing background runner failure callback.
+
 ## Integration sequence
 
 1. Add and test the target-neutral contract without changing existing writers.
@@ -48,10 +70,12 @@ IDs, or alter existing export paths.
    `OcdExportService` or `XocdExportService`.
 3. Adapt each writer's native result into `ExportOutcome` without changing
    writer internals or validation policy.
-4. Add coordinator-level tests for scope propagation, cancellation/failure,
-   existing-series validation, destination protection, and target dispatch.
-5. Run the existing OCD, XOCD, and incremental-export regression suites before
-   considering any further integration.
+4. Route full OCD MDB and XOCD UI exports through the coordinator while
+   preserving existing preparation and publish steps.
+5. Run the targeted coordinator and UI export regression tests, plus existing
+   OCD, XOCD, and incremental-export regressions, before considering any
+   further integration. Local execution results must be recorded separately;
+   a commit is not evidence that tests passed.
 
 ## Non-negotiable acceptance criteria
 
