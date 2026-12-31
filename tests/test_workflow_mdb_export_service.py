@@ -427,9 +427,13 @@ def test_full_mdb_build_stops_at_first_failed_stage(tmp_path):
     assert result["ok"] is False
     assert result["complete"] is False
     assert result["failed_stage"] == "text"
-    assert result["completed_stages"] == ["product", "articles", "properties_values"]
-    assert result["skipped_stages"] == ["class_creation"]
-    assert calls == ["product", "articles", "properties_values", "text"]
+    assert result["completed_stages"] == [
+        "product", "articles", "class_creation", "properties_values",
+    ]
+    assert result["skipped_stages"] == ["pricing"]
+    assert calls == [
+        "product", "articles", "class_creation", "properties_values", "text",
+    ]
 
 
 
