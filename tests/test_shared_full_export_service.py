@@ -36,6 +36,7 @@ def test_dispatches_ocd_to_full_template_writer_only():
     assert outcome.status is ExportStatus.SUCCEEDED
     assert outcome.inserted == 5
     assert calls == [(snapshot, Path("out/result.mdb"), {
+        "template_kind": None,
         "selected_article_ids": {"a1"}, "overwrite": True,
     })]
 
