@@ -1145,10 +1145,10 @@ class ApplicationContext:
         return self.get_service(OcdExportService)
 
     @property
-
-    @property
     def shared_full_export_service(self) -> SharedFullExportService:
         return self.get_service(SharedFullExportService)
+
+    @property
     def price_update_service(self) -> PriceUpdateService:
         return self.get_service(PriceUpdateService)
 
