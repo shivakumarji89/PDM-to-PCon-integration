@@ -1050,10 +1050,7 @@ class ProductPage(BasePage):
         # Class Creation is optional when no engineering class model is
         # available. The coordinator will report that stage as Skipped; do not
         # block the other available Full MDB stages.
-        class_service = getattr(self._context, "engineering_class_service", None)
-        if (getattr(snapshot, "engineering", None) is not None
-                and callable(getattr(class_service, "get_classes", None))
-                and class_service.get_classes(snapshot)):
+        if getattr(snapshot, "engineering", None) is not None:
             class_preparation = coordinator.prepare_full_build_class_creation(snapshot, session)
             if not class_preparation.get("ok"):
                 QMessageBox.critical(
