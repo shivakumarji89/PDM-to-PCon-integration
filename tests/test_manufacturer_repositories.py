@@ -9,7 +9,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QSettings, Qt, QThreadPool
+from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEvent, QSettings, Qt, QThreadPool
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core.application_context import ApplicationContext
@@ -40,11 +41,28 @@ def isolated_settings(tmp_path):
 
 
 def drain(timeout_ms: int = 10000) -> None:
-    """Let chained background work (fingerprint check -> catalogue load -> article load) finish."""
+    """Let chained background work finish without blocking the Qt GUI thread.
+
+    waitForDone(timeout_ms) blocks the thread that owns QApplication. That
+    prevents queued worker signals from being delivered until after the pool
+    has drained, which is unsafe for page workers whose completion callbacks
+    can schedule follow-up work or release Qt-owned objects. Poll in short
+    intervals and keep the GUI event queue moving instead.
+    """
+    pool = QThreadPool.globalInstance()
+    deadline = QElapsedTimer()
+    deadline.start()
     for _ in range(5):
-        assert QThreadPool.globalInstance().waitForDone(timeout_ms)
-        for _ in range(20):
+        while pool.activeThreadCount() and deadline.elapsed() < timeout_ms:
             QCoreApplication.processEvents()
+            QTest.qWait(10)
+        QCoreApplication.processEvents()
+        if pool.activeThreadCount() == 0:
+            # Deliver completion callbacks; they may have queued another worker.
+            QCoreApplication.processEvents()
+            if pool.activeThreadCount() == 0:
+                return
+    raise AssertionError(f"Background Qt work did not finish within {timeout_ms} ms")
 
 
 @pytest.fixture
