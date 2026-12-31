@@ -372,7 +372,6 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
     progress = []
     result = coordinator.export_full_mdb(
         snapshot, session, {"a1", "a2"},
-        product_options={"overwrite_existing": True},
         pricing_options={"list_targets": {"EUR": "EURO"}},
         progress_callback=progress.append,
     )
@@ -386,6 +385,7 @@ def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
     assert result["completed_stages"] == expected
     assert [workflow for workflow, _ in calls] == expected
     assert all(kwargs["dry_run"] is False for _, kwargs in calls)
+    assert calls[0][0] == "product" and calls[0][1]["overwrite_existing"] is True
     assert all(
         kwargs.get("selected_article_ids") == {"a1", "a2"}
         for workflow, kwargs in calls if workflow != "pricing"
