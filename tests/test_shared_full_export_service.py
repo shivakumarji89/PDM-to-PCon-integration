@@ -191,3 +191,18 @@ def test_malformed_native_findings_do_not_escape_failure_normalization():
     assert outcome.status is ExportStatus.FAILED
     assert outcome.error == "writer failed"
     assert outcome.findings == ()
+
+
+def test_native_result_without_ok_flag_preserves_native_error():
+    native = SimpleNamespace(error="writer rejected export", files={})
+    context = SimpleNamespace(
+        xocd_export_service=SimpleNamespace(
+            export_series=lambda *args, **kwargs: native
+        )
+    )
+    outcome = SharedFullExportService(context).export(
+        object(), _request(ExportTarget.XOCD_CSV)
+    )
+    assert outcome.status is ExportStatus.FAILED
+    assert outcome.error == "writer rejected export"
+    assert outcome.details["native_result"] is native
