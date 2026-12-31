@@ -1050,7 +1050,7 @@ class ProductPage(BasePage):
         # classes on refresh. Full MDB can be started directly from Product,
         # without that page ever being opened, so prepare the same class model
         # here on the UI thread before the export worker reads the snapshot.
-        class_preparation = coordinator.prepare_full_build_class_creation(snapshot)
+        class_preparation = coordinator.prepare_full_build_class_creation(snapshot, session)
         if not class_preparation.get("ok"):
             QMessageBox.critical(
                 self, title,
