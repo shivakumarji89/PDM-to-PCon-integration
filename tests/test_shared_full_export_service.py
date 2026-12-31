@@ -96,3 +96,44 @@ def test_writer_exception_becomes_failed_outcome():
     )
     assert outcome.status is ExportStatus.FAILED
     assert outcome.error == "write failed"
+
+
+
+def test_none_native_result_is_normalized_as_failure():
+    context = SimpleNamespace(
+        ocd_export_service=SimpleNamespace(export=lambda *args, **kwargs: None)
+    )
+    outcome = SharedFullExportService(context).export(
+        object(), _request(ExportTarget.OCD_MDB)
+    )
+    assert outcome.status is ExportStatus.FAILED
+    assert outcome.error == "OCD export failed."
+
+
+def test_native_result_without_ok_flag_uses_error_field():
+    native = SimpleNamespace(error=None, files={"articles.csv": 2})
+    context = SimpleNamespace(
+        xocd_export_service=SimpleNamespace(
+            export_series=lambda *args, **kwargs: native
+        )
+    )
+    outcome = SharedFullExportService(context).export(
+        object(), _request(ExportTarget.XOCD_CSV)
+    )
+    assert outcome.status is ExportStatus.SUCCEEDED
+    assert outcome.inserted == 2
+    assert outcome.details["native_result"] is native
+
+
+def test_native_result_normalization_errors_become_failed_outcomes():
+    native = SimpleNamespace(ok=True, table_counts={"articles": "not-a-count"})
+    context = SimpleNamespace(
+        ocd_export_service=SimpleNamespace(
+            export=lambda *args, **kwargs: native
+        )
+    )
+    outcome = SharedFullExportService(context).export(
+        object(), _request(ExportTarget.OCD_MDB)
+    )
+    assert outcome.status is ExportStatus.FAILED
+    assert "invalid literal" in outcome.error
