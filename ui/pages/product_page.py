@@ -1030,11 +1030,6 @@ class ProductPage(BasePage):
             str(value) for value in article_state.get("export_selected_article_ids", [])
             if str(value)
         }
-        if not selected:
-            QMessageBox.information(
-                self, title,
-                "No articles are selected for MDB export. Select the required articles in the Articles workflow first.")
-            return
         if QMessageBox.question(
             self, title,
             f"Build the full MDB using {len(selected)} selected article(s)?\n\n"
