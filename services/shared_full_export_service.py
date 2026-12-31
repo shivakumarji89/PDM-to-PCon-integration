@@ -26,12 +26,35 @@ class SharedFullExportService(BaseService):
             return self._export_ocd(snapshot, request)
         if request.target is ExportTarget.XOCD_CSV:
             return self._export_xocd(snapshot, request)
+        return self._failed(request, f"Unsupported full-export target: {request.target!r}")
+
+    @staticmethod
+    def _failed(
+        request: ExportRequest,
+        error: str,
+        *,
+        result: Any = None,
+    ) -> ExportOutcome:
+        """Create a consistent failure while retaining any native writer result."""
+        details = {"native_result": result} if result is not None else {}
         return ExportOutcome(
             target=request.target,
             status=ExportStatus.FAILED,
             destination=request.destination,
-            error=f"Unsupported full-export target: {request.target!r}",
+            error=error or "Export failed.",
+            findings=tuple(getattr(result, "findings", ()) or ()),
+            details=details,
         )
+
+    @staticmethod
+    def _native_ok(result: Any) -> bool:
+        """Support native result objects with either an explicit ok flag or error text."""
+        if result is None:
+            return False
+        ok = getattr(result, "ok", None)
+        if ok is not None:
+            return bool(ok)
+        return not bool(getattr(result, "error", None))
 
     def _export_ocd(self, snapshot: Any, request: ExportRequest) -> ExportOutcome:
         try:
@@ -45,32 +68,29 @@ class SharedFullExportService(BaseService):
                 ),
                 **dict(request.options),
             )
-        except Exception as exc:
+            if not self._native_ok(result):
+                return self._failed(
+                    request,
+                    getattr(result, "error", None) or "OCD export failed.",
+                    result=result,
+                )
+            table_counts = dict(getattr(result, "table_counts", {}) or {})
             return ExportOutcome(
-                target=request.target, status=ExportStatus.FAILED,
-                destination=request.destination, error=str(exc),
-            )
-
-        if not result.ok:
-            return ExportOutcome(
-                target=request.target, status=ExportStatus.FAILED,
-                destination=request.destination, error=result.error or "OCD export failed.",
+                target=request.target,
+                status=ExportStatus.SUCCEEDED,
+                destination=request.destination,
+                inserted=sum(table_counts.values()),
                 findings=tuple(getattr(result, "findings", ()) or ()),
-                details={"native_result": result},
+                details={
+                    "native_result": result,
+                    "mdb_path": getattr(result, "mdb_path", ""),
+                    "template": getattr(result, "template", ""),
+                    "table_counts": table_counts,
+                    "logs": list(getattr(result, "logs", []) or []),
+                },
             )
-        return ExportOutcome(
-            target=request.target, status=ExportStatus.SUCCEEDED,
-            destination=request.destination,
-            inserted=sum((getattr(result, "table_counts", {}) or {}).values()),
-            findings=tuple(getattr(result, "findings", ()) or ()),
-            details={
-                "native_result": result,
-                "mdb_path": getattr(result, "mdb_path", ""),
-                "template": getattr(result, "template", ""),
-                "table_counts": dict(getattr(result, "table_counts", {}) or {}),
-                "logs": list(getattr(result, "logs", []) or []),
-            },
-        )
+        except Exception as exc:
+            return self._failed(request, str(exc))
 
     def _export_xocd(self, snapshot: Any, request: ExportRequest) -> ExportOutcome:
         try:
@@ -83,35 +103,33 @@ class SharedFullExportService(BaseService):
                 ),
                 **dict(request.options),
             )
-        except Exception as exc:
-            return ExportOutcome(
-                target=request.target, status=ExportStatus.FAILED,
-                destination=request.destination, error=str(exc),
+            if not self._native_ok(result):
+                return self._failed(
+                    request,
+                    getattr(result, "error", None) or "XOCD export failed.",
+                    result=result,
+                )
+            files = dict(getattr(result, "files", {}) or {})
+            status = (
+                ExportStatus.VALIDATION_REQUIRED
+                if bool(getattr(result, "needs_validation", False))
+                else ExportStatus.SUCCEEDED
             )
-
-        if not getattr(result, "ok", not bool(getattr(result, "error", None))):
             return ExportOutcome(
-                target=request.target, status=ExportStatus.FAILED,
-                destination=request.destination, error=result.error or "XOCD export failed.",
+                target=request.target,
+                status=status,
+                destination=request.destination,
+                inserted=sum(files.values()),
                 findings=tuple(getattr(result, "findings", ()) or ()),
-                details={"native_result": result},
+                details={
+                    "native_result": result,
+                    "program": getattr(result, "program", ""),
+                    "applied": bool(getattr(result, "applied", False)),
+                    "files": files,
+                    "removed": list(getattr(result, "removed", []) or []),
+                    "diff": dict(getattr(result, "diff", {}) or {}),
+                    "logs": list(getattr(result, "logs", []) or []),
+                },
             )
-        status = (
-            ExportStatus.VALIDATION_REQUIRED
-            if bool(getattr(result, "needs_validation", False)) else ExportStatus.SUCCEEDED
-        )
-        return ExportOutcome(
-            target=request.target, status=status,
-            destination=request.destination,
-            inserted=sum((getattr(result, "files", {}) or {}).values()),
-            findings=tuple(getattr(result, "findings", ()) or ()),
-            details={
-                "native_result": result,
-                "program": getattr(result, "program", ""),
-                "applied": bool(getattr(result, "applied", False)),
-                "files": dict(getattr(result, "files", {}) or {}),
-                "removed": list(getattr(result, "removed", []) or []),
-                "diff": dict(getattr(result, "diff", {}) or {}),
-                "logs": list(getattr(result, "logs", []) or []),
-            },
-        )
+        except Exception as exc:
+            return self._failed(request, str(exc))
