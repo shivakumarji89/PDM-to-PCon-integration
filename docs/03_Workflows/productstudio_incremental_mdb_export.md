@@ -24,19 +24,22 @@ initialization/rebuild operation, not a fallback for a workflow export.
 
 ## Full MDB build orchestration
 
-`WorkflowMdbExportService.export_full_mdb()` now provides a fail-fast full-build
-sequence over the existing incremental workflow owners:
+`WorkflowMdbExportService.export_full_mdb()` runs the existing incremental
+workflow owners in this order:
 
 Product → Articles → Class Creation → Properties & Values → Text → Relations → Pricing.
 
 The destination must already be initialized or attached as one `MdbExportSession`.
 The method does not copy the template again, clear tables, renumber IDs, or call the
-legacy `OcdExportService.export()`. The same selected article IDs are passed to
-each article-scoped stage. Pricing remains path-based and receives its explicit
-`pricing_options`; the caller must ensure `snapshot.price_records` represents
-the intended full-build price scope. Execution stops at the first failed stage and
-returns the completed stages, failed stage and original stage result. It does not
-report the MDB as complete after a partial run.
+legacy `OcdExportService.export()`. It passes the selected article IDs to each
+article-scoped stage. Stages whose source inputs are absent are automatically
+reported as `Skipped`: article-scoped stages when no articles are selected,
+Class Creation when no engineering classes are available, and Pricing when
+`snapshot.price_records` is empty (prices have not been computed). Available
+stages still run through their specialist exporter. A genuine validation or write
+failure stops the build and reports the failed stage; skipped stages are never
+reported as successful. The result includes separate completed and skipped stage
+lists. Pricing remains path-based and receives its explicit `pricing_options`.
 
 **Parity boundary:** this orchestration covers the existing incremental workflow
 owners; it does not yet claim full table parity with XOCD or the legacy full exporter.
