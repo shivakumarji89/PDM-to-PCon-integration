@@ -168,6 +168,9 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
         def __init__(self, _ctx):
             pass
 
+        def prepare_full_build_class_creation(self, got_snapshot, got_session):
+            return {"ok": True}
+
         def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append((got_snapshot, got_session, selected))
             return {
@@ -279,6 +282,9 @@ def test_build_full_mdb_recovers_product_from_reopened_project_snapshot(monkeypa
     class FakeCoordinator:
         def __init__(self, _ctx):
             pass
+
+        def prepare_full_build_class_creation(self, got_snapshot, got_session):
+            return {"ok": True}
 
         def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append((got_snapshot, got_session, selected))
