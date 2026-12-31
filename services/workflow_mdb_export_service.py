@@ -314,13 +314,14 @@ class WorkflowMdbExportService(BaseService):
             "mdb_path": session.mdb_path,
         }
 
-    def prepare_full_build_class_creation(self, snapshot: Snapshot) -> dict[str, Any]:
-        """Prepare the PDM engineering classes before the background full-build worker starts.
+    def prepare_full_build_class_creation(self, snapshot: Snapshot, session=None) -> dict[str, Any]:
+        """Materialise the class identity model required by the target MDB.
 
-        Class Creation normally materialises its standard classes when that page is
-        refreshed. The full-build action is available directly from Product, so it
-        must perform the same idempotent preparation itself instead of assuming the
-        user has visited Class Creation first.
+        Attached production MDBs already contain per-base-article classes. Their
+        engineering counterpart must therefore use the canonical base-article
+        basis (e.g. RY3XB_ATTRIBUTE), not the generic Product Range basis
+        (e.g. RatioDesks_ATTRIBUTE). Template-initialized MDBs retain the normal
+        Product Range default.
         """
         if snapshot is None or snapshot.product is None:
             return {"ok": False, "error": "Load a product before preparing Class Creation."}
@@ -335,22 +336,39 @@ class WorkflowMdbExportService(BaseService):
             category = str(getattr(snapshot.metadata, "product_code", "") or "").strip()
         category = category or "Class"
 
-        # Keep this in sync with ClassCreationPage._refresh_impl. Its defaults
-        # are Product Range grouping with split classes; an explicit Base Article
-        # choice is preserved.
+        service = getattr(self.context, "engineering_class_service", None)
+        ensure = getattr(service, "ensure_classes_for_basis", None)
+        if not callable(ensure):
+            return {"ok": False, "error": "Engineering Class Creation service is unavailable."}
+
+        # An attached production package's existing ArticleClass links are the
+        # authoritative class identity. Match them through canonical base codes;
+        # never guess aliases from similar names or silently add a parallel set.
+        attached = bool(getattr(session, "attached_existing", False))
+        desired_basis = "base_article" if attached else "range"
         changed = False
-        basis = str(getattr(snapshot, "class_group_basis", "") or "").lower()
-        if basis not in {"range", "base_article"}:
-            snapshot.class_group_basis = "range"
+        if str(getattr(snapshot, "class_group_basis", "") or "").lower() != desired_basis:
+            snapshot.class_group_basis = desired_basis
             changed = True
         if not getattr(snapshot, "split_classes_by_group", False):
             snapshot.split_classes_by_group = True
             changed = True
 
-        service = getattr(self.context, "engineering_class_service", None)
-        ensure = getattr(service, "ensure_classes_for_basis", None)
-        if not callable(ensure):
-            return {"ok": False, "error": "Engineering Class Creation service is unavailable."}
+        if attached:
+            base_error = getattr(service, "base_basis_error", None)
+            if callable(base_error):
+                reason = str(base_error(snapshot) or "").strip()
+                if reason:
+                    return {
+                        "ok": False,
+                        "error": (
+                            "The attached MDB requires Base Article class identity, but the "
+                            f"loaded product cannot resolve it safely: {reason}"
+                        ),
+                    }
+            elif not callable(ensure):
+                return {"ok": False, "error": "Base Article class identity validation is unavailable."}
+
         try:
             classes = ensure(snapshot, category)
         except Exception as exc:
@@ -362,7 +380,10 @@ class WorkflowMdbExportService(BaseService):
         mark_modified = getattr(manager, "mark_modified", None)
         if changed and callable(get_active) and get_active() is snapshot and callable(mark_modified):
             mark_modified()
-        return {"ok": True, "category": category, "classes": len(classes or [])}
+        return {
+            "ok": True, "category": category, "classes": len(classes or []),
+            "basis": desired_basis, "attached_existing": attached,
+        }
 
     # -- Full MDB build ------------------------------------------------------
 
