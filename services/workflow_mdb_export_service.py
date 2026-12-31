@@ -314,6 +314,56 @@ class WorkflowMdbExportService(BaseService):
             "mdb_path": session.mdb_path,
         }
 
+    def prepare_full_build_class_creation(self, snapshot: Snapshot) -> dict[str, Any]:
+        """Prepare the PDM engineering classes before the background full-build worker starts.
+
+        Class Creation normally materialises its standard classes when that page is
+        refreshed. The full-build action is available directly from Product, so it
+        must perform the same idempotent preparation itself instead of assuming the
+        user has visited Class Creation first.
+        """
+        if snapshot is None or snapshot.product is None:
+            return {"ok": False, "error": "Load a product before preparing Class Creation."}
+        if snapshot.engineering is None:
+            return {"ok": False, "error": "The loaded product has no engineering snapshot."}
+
+        product = snapshot.product
+        category = str(
+            getattr(product, "category", "") or getattr(product, "range_name", "") or ""
+        ).strip()
+        if not category and snapshot.metadata is not None:
+            category = str(getattr(snapshot.metadata, "product_code", "") or "").strip()
+        category = category or "Class"
+
+        # Keep this in sync with ClassCreationPage._refresh_impl. Its defaults
+        # are Product Range grouping with split classes; an explicit Base Article
+        # choice is preserved.
+        changed = False
+        basis = str(getattr(snapshot, "class_group_basis", "") or "").lower()
+        if basis not in {"range", "base_article"}:
+            snapshot.class_group_basis = "range"
+            changed = True
+        if not getattr(snapshot, "split_classes_by_group", False):
+            snapshot.split_classes_by_group = True
+            changed = True
+
+        service = getattr(self.context, "engineering_class_service", None)
+        ensure = getattr(service, "ensure_classes_for_basis", None)
+        if not callable(ensure):
+            return {"ok": False, "error": "Engineering Class Creation service is unavailable."}
+        try:
+            classes = ensure(snapshot, category)
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not prepare Class Creation classes: {exc}"}
+
+        # Do not mark a different active source dirty in Maintenance mode.
+        manager = getattr(self.context, "snapshot_manager", None)
+        get_active = getattr(manager, "get_active_snapshot", None)
+        mark_modified = getattr(manager, "mark_modified", None)
+        if changed and callable(get_active) and get_active() is snapshot and callable(mark_modified):
+            mark_modified()
+        return {"ok": True, "category": category, "classes": len(classes or [])}
+
     # -- Full MDB build ------------------------------------------------------
 
     FULL_BUILD_STAGES = (
