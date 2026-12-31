@@ -2790,7 +2790,7 @@ class MainWindow(QMainWindow):
                 psvc = self._context.price_update_service
                 standardised = psvc.apply_registry(snapshot, psvc.registry_path())
             export_snapshot = self._context.prepare_mdb_export_snapshot(snapshot)
-            from core.export_contracts import ExportRequest, ExportScope, ExportTarget
+            from core.export_contracts import ExportRequest, ExportScope, ExportStatus, ExportTarget
             service = self._context.shared_full_export_service
             request = ExportRequest(
                 target=ExportTarget.OCD_MDB,
