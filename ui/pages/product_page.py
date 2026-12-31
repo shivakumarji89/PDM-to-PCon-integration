@@ -844,18 +844,6 @@ class ProductPage(BasePage):
                 or snapshot.product.code != product.code):
             QMessageBox.information(self, title, "Load a product first.")
             return
-        # The Class Creation page normally materialises standard engineering
-        # classes on refresh. Full MDB can be started directly from Product,
-        # without that page ever being opened, so prepare the same class model
-        # here on the UI thread before the export worker reads the snapshot.
-        class_preparation = coordinator.prepare_full_build_class_creation(snapshot)
-        if not class_preparation.get("ok"):
-            QMessageBox.critical(
-                self, title,
-                class_preparation.get("error", "Could not prepare Class Creation."),
-            )
-            return
-
         runner = self._product_runner()
         if not runner.begin(title):
             QMessageBox.information(self, title, "An export is already running.")
@@ -1056,6 +1044,18 @@ class ProductPage(BasePage):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
+            return
+
+        # The Class Creation page normally materialises standard engineering
+        # classes on refresh. Full MDB can be started directly from Product,
+        # without that page ever being opened, so prepare the same class model
+        # here on the UI thread before the export worker reads the snapshot.
+        class_preparation = coordinator.prepare_full_build_class_creation(snapshot)
+        if not class_preparation.get("ok"):
+            QMessageBox.critical(
+                self, title,
+                class_preparation.get("error", "Could not prepare Class Creation."),
+            )
             return
 
         runner = self._product_runner()
