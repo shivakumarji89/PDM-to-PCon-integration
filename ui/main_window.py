@@ -2289,7 +2289,7 @@ class MainWindow(QMainWindow):
             return
         try:
             export_snapshot = copy.deepcopy(snapshot) if copy_snapshot else snapshot
-            from core.export_contracts import ExportRequest, ExportScope, ExportTarget
+            from core.export_contracts import ExportRequest, ExportScope, ExportStatus, ExportTarget
             service = self._context.shared_full_export_service
             request = ExportRequest(
                 target=ExportTarget.XOCD_CSV,
@@ -2305,8 +2305,8 @@ class MainWindow(QMainWindow):
 
         def work(emit):
             outcome = service.export(export_snapshot, request)
-            if outcome.status.value == "failed":
-                raise RuntimeError(outcome.error or "XOCD export failed.")
+            if outcome.status is not ExportStatus.SUCCEEDED:
+                raise RuntimeError(outcome.error or "XOCD export requires validation before publishing.")
             return outcome.details["native_result"]
 
         def finished(result) -> None:
@@ -2782,11 +2782,6 @@ class MainWindow(QMainWindow):
             self._export_already_running("Export MDB")
             return
 
-        # Use the export service's automatic category detection. Templates are
-        # bundled with the application; normal export must not ask users to
-        # locate or choose external template files.
-        kind = None
-
         # Development uses the registry standardisation step; Maintenance exports
         # its PDM snapshot as-is so no Development workflow data is mutated.
         standardised = 0
@@ -2822,7 +2817,7 @@ class MainWindow(QMainWindow):
                 export_snapshot, selected_article_ids)
             emit("Writing the MDB export...")
             outcome = service.export(export_snapshot, request)
-            if outcome.status.value == "failed":
+            if outcome.status is not ExportStatus.SUCCEEDED:
                 raise RuntimeError(outcome.error or "MDB export failed.")
             return outcome.details["native_result"]
 
