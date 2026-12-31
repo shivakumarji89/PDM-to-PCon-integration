@@ -137,3 +137,57 @@ def test_native_result_normalization_errors_become_failed_outcomes():
     )
     assert outcome.status is ExportStatus.FAILED
     assert outcome.error
+
+
+def test_ocd_reserved_options_are_rejected_before_writer_dispatch():
+    calls = []
+    context = SimpleNamespace(
+        ocd_export_service=SimpleNamespace(
+            export=lambda *args, **kwargs: calls.append((args, kwargs))
+        )
+    )
+    outcome = SharedFullExportService(context).export(
+        object(),
+        _request(ExportTarget.OCD_MDB, options={"template_kind": "unexpected"}),
+    )
+    assert outcome.status is ExportStatus.FAILED
+    assert "cannot override coordinator arguments" in outcome.error
+    assert calls == []
+
+
+def test_xocd_reserved_options_are_rejected_before_writer_dispatch():
+    calls = []
+    context = SimpleNamespace(
+        xocd_export_service=SimpleNamespace(
+            export_series=lambda *args, **kwargs: calls.append((args, kwargs))
+        )
+    )
+    outcome = SharedFullExportService(context).export(
+        object(),
+        _request(ExportTarget.XOCD_CSV, options={"selected_article_ids": {"a1"}}),
+    )
+    assert outcome.status is ExportStatus.FAILED
+    assert "cannot override coordinator arguments" in outcome.error
+    assert calls == []
+
+
+def test_malformed_native_findings_do_not_escape_failure_normalization():
+    class BrokenFindings:
+        ok = False
+        error = "writer failed"
+
+        @property
+        def findings(self):
+            raise RuntimeError("broken findings property")
+
+    context = SimpleNamespace(
+        ocd_export_service=SimpleNamespace(
+            export=lambda *args, **kwargs: BrokenFindings()
+        )
+    )
+    outcome = SharedFullExportService(context).export(
+        object(), _request(ExportTarget.OCD_MDB)
+    )
+    assert outcome.status is ExportStatus.FAILED
+    assert outcome.error == "writer failed"
+    assert outcome.findings == ()
