@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Mapping
 
 
@@ -65,8 +66,13 @@ class ExportRequest:
     options: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        try:
+            target = ExportTarget(self.target)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Unsupported export target: {self.target!r}") from exc
+        object.__setattr__(self, "target", target)
         object.__setattr__(self, "destination", Path(self.destination))
-        object.__setattr__(self, "options", dict(self.options))
+        object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
 
 
 @dataclass(frozen=True)
@@ -84,9 +90,16 @@ class ExportOutcome:
     details: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        try:
+            target = ExportTarget(self.target)
+            status = ExportStatus(self.status)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Export outcome must use a supported target and status.") from exc
+        object.__setattr__(self, "target", target)
+        object.__setattr__(self, "status", status)
         object.__setattr__(self, "destination", Path(self.destination))
         object.__setattr__(self, "findings", tuple(self.findings))
-        object.__setattr__(self, "details", dict(self.details))
+        object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
         if self.status is ExportStatus.FAILED and not self.error:
             raise ValueError("A failed export outcome must include an error.")
         if self.status is not ExportStatus.FAILED and self.error:
