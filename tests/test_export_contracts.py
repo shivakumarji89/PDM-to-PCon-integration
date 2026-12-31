@@ -82,3 +82,42 @@ def test_non_failed_outcome_cannot_carry_error():
             destination=Path("out"),
             error="unexpected",
         )
+
+
+
+def test_export_request_normalizes_string_target_and_freezes_options():
+    request = ExportRequest(
+        target="xocd_csv",
+        destination="out/xocd",
+        options={"force": True},
+    )
+    assert request.target is ExportTarget.XOCD_CSV
+    with pytest.raises(TypeError):
+        request.options["force"] = False
+
+
+def test_export_request_rejects_unknown_target():
+    with pytest.raises(ValueError, match="Unsupported export target"):
+        ExportRequest(target="unknown", destination="out")
+
+
+def test_export_outcome_normalizes_string_enums_and_freezes_details():
+    outcome = ExportOutcome(
+        target="ocd_mdb",
+        status="succeeded",
+        destination="out/result.mdb",
+        details={"count": 1},
+    )
+    assert outcome.target is ExportTarget.OCD_MDB
+    assert outcome.status is ExportStatus.SUCCEEDED
+    with pytest.raises(TypeError):
+        outcome.details["count"] = 2
+
+
+def test_export_outcome_rejects_unknown_status():
+    with pytest.raises(ValueError, match="supported target and status"):
+        ExportOutcome(
+            target=ExportTarget.OCD_MDB,
+            status="unknown",
+            destination="out",
+        )
