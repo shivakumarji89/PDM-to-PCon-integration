@@ -22,6 +22,61 @@ def _coordinator(tmp_path):
     return WorkflowMdbExportService(context), snapshot, session
 
 
+def test_full_build_preparation_materialises_default_class_creation_basis():
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(category="Ratio Desks", range_name="Fallback"),
+        metadata=SimpleNamespace(product_code="RD"),
+        engineering=SimpleNamespace(classes=[]),
+        class_group_basis="",
+        split_classes_by_group=False,
+    )
+    calls = []
+    context = SimpleNamespace(
+        engineering_class_service=SimpleNamespace(
+            ensure_classes_for_basis=lambda snap, category: (
+                calls.append((snap, category)) or [SimpleNamespace(name="Ratio_Attribute")]
+            )
+        ),
+        snapshot_manager=SimpleNamespace(
+            get_active_snapshot=lambda: snapshot,
+            mark_modified=lambda: calls.append("marked"),
+        ),
+    )
+    coordinator = WorkflowMdbExportService(context)
+
+    result = coordinator.prepare_full_build_class_creation(snapshot)
+
+    assert result == {"ok": True, "category": "Ratio Desks", "classes": 1}
+    assert snapshot.class_group_basis == "range"
+    assert snapshot.split_classes_by_group is True
+    assert calls == [(snapshot, "Ratio Desks"), "marked"]
+
+
+def test_full_build_preparation_preserves_explicit_base_article_grouping():
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(category="Ratio Desks", range_name=""),
+        metadata=SimpleNamespace(product_code="RD"),
+        engineering=SimpleNamespace(classes=[]),
+        class_group_basis="base_article",
+        split_classes_by_group=True,
+    )
+    calls = []
+    context = SimpleNamespace(
+        engineering_class_service=SimpleNamespace(
+            ensure_classes_for_basis=lambda snap, category: (
+                calls.append((snap.class_group_basis, category)) or []
+            )
+        )
+    )
+    coordinator = WorkflowMdbExportService(context)
+
+    result = coordinator.prepare_full_build_class_creation(snapshot)
+
+    assert result["ok"] is True
+    assert snapshot.class_group_basis == "base_article"
+    assert calls == [("base_article", "Ratio Desks")]
+
+
 def test_preview_dispatches_to_workflow_owner_without_writing(tmp_path):
     coordinator, snapshot, session = _coordinator(tmp_path)
     calls = []
