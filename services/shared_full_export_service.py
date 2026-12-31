@@ -38,6 +38,7 @@ class SharedFullExportService(BaseService):
             result = self.context.ocd_export_service.export(
                 snapshot,
                 request.destination,
+                template_kind=None,
                 selected_article_ids=(
                     set(request.scope.selected_article_ids)
                     if request.scope.selected_article_ids is not None else None
