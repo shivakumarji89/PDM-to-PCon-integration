@@ -98,7 +98,7 @@ class SharedFullExportService(BaseService):
             )
         status = (
             ExportStatus.VALIDATION_REQUIRED
-            if result.needs_validation else ExportStatus.SUCCEEDED
+            if bool(getattr(result, "needs_validation", False)) else ExportStatus.SUCCEEDED
         )
         return ExportOutcome(
             target=request.target, status=status,
