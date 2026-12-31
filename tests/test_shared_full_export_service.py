@@ -110,7 +110,7 @@ def test_none_native_result_is_normalized_as_failure():
     assert outcome.error == "OCD export failed."
 
 
-def test_native_result_without_ok_flag_uses_error_field():
+def test_native_result_without_ok_flag_is_not_reported_as_success():
     native = SimpleNamespace(error=None, files={"articles.csv": 2})
     context = SimpleNamespace(
         xocd_export_service=SimpleNamespace(
@@ -120,8 +120,8 @@ def test_native_result_without_ok_flag_uses_error_field():
     outcome = SharedFullExportService(context).export(
         object(), _request(ExportTarget.XOCD_CSV)
     )
-    assert outcome.status is ExportStatus.SUCCEEDED
-    assert outcome.inserted == 2
+    assert outcome.status is ExportStatus.FAILED
+    assert outcome.error == "XOCD export failed."
     assert outcome.details["native_result"] is native
 
 
