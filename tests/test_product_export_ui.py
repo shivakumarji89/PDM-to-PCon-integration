@@ -168,7 +168,7 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
         def __init__(self, _ctx):
             pass
 
-        def export_full_mdb(self, got_snapshot, got_session, selected):
+        def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append((got_snapshot, got_session, selected))
             return {
                 "ok": True, "complete": True, "mdb_path": "target.mdb",
@@ -228,7 +228,7 @@ def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monk
                 "identity": IDENT, "exporter": FakeExporter(),
             }
 
-        def export_full_mdb(self, got_snapshot, got_session, selected):
+        def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append(("build", got_session, selected))
             return {
                 "ok": True, "complete": True, "mdb_path": "target.mdb",
@@ -280,7 +280,7 @@ def test_build_full_mdb_recovers_product_from_reopened_project_snapshot(monkeypa
         def __init__(self, _ctx):
             pass
 
-        def export_full_mdb(self, got_snapshot, got_session, selected):
+        def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append((got_snapshot, got_session, selected))
             return {"ok": True, "complete": True, "mdb_path": "target.mdb",
                     "stages": [{"workflow": name, "ok": True, "result": {}}
