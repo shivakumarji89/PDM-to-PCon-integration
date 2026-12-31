@@ -126,12 +126,13 @@ class MdbExportSessionService(BaseService):
             raise ExportSessionError(f"Selected repository MDB schema is not usable: {exc}") from exc
         if not data["package"]:
             raise ExportSessionError("Selected repository MDB has no tCOMd_Package row.")
-        # Identity, not position: the product's program code selects the package
-        # (the Product panel's Program, else the key derived from the range).
-        wanted_program = (
-            str(getattr(snapshot, "generation_program", "") or "").strip()
-            or XocdExportService.program_key(snapshot.product)
-        )
+        # Program Label in Engineering Context is the authoritative source for
+        # Program Code. Resolve the exact same identity used by the Product
+        # workflow; never attach by the legacy range-derived key when a label
+        # override is present.
+        from services.product_mdb_export_service import ProductIdentity
+        identity = ProductIdentity.from_snapshot(snapshot)
+        wanted_program = identity.program_code
         try:
             found = resolve_package_manufacturer(
                 mdb_svc, mdb, data["package"], data["group"],
@@ -159,10 +160,8 @@ class MdbExportSessionService(BaseService):
             prototypes[table] = proto
 
         product = snapshot.product
-        program_code = str(package.get("reg_ProgramCode") or
-                           snapshot.generation_program or XocdExportService.program_key(product)).strip()
-        series_id = str(package.get("com_ComGroupCode") or
-                        snapshot.generation_series or XocdExportService.series_id(product)).strip()
+        program_code = str(package.get("reg_ProgramCode") or identity.program_code).strip()
+        series_id = str(package.get("com_ComGroupCode") or identity.comgroup_code).strip()
         session = MdbExportSession(
             product_key=key,
             mdb_path=str(mdb),

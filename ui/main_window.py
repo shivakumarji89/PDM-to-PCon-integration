@@ -40,6 +40,7 @@ from core.config import AppConfig
 from core.workflow import WORKFLOW_ITEMS, WorkflowStep
 from ui import theme
 from ui.components.workflow_footer import WorkflowFooterNav
+from ui.components.workflow_styles import standardize_control_sizes
 from ui.components.dropdown import SplitDropdownButton
 from core.modules import MODULE_ITEMS, WorkbenchModule, is_active_module, module_title, module_workflows
 from ui.pages.articles_page import ArticlesPage
@@ -813,6 +814,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QMessageBox
 
         maintenance_steps = tuple(module_workflows(WorkbenchModule.MAINTENANCE))
+        qa_module = self._active_module == WorkbenchModule.QA_VALIDATION
         for step in steps:
             page = self._pages.get(step)
             # Articles keeps BasePage.header for its legacy layout but displays
@@ -824,7 +826,7 @@ class MainWindow(QMainWindow):
             if header is None or not hasattr(header, "add_action"):
                 continue
 
-            if (
+            if not qa_module and (
                 not hasattr(page, "_workflow_reload_button")
                 or not shiboken6.isValid(page._workflow_reload_button)
             ):
@@ -924,7 +926,7 @@ class MainWindow(QMainWindow):
                 page._workflow_reload_menu = menu
 
             # Keep export controls limited to the ProductStudio/Maintenance module.
-            if step in maintenance_steps and (
+            if not qa_module and step in maintenance_steps and (
                 not hasattr(page, "_maintenance_export_mdb_button")
                 or not shiboken6.isValid(page._maintenance_export_mdb_button)
             ):
@@ -952,6 +954,16 @@ class MainWindow(QMainWindow):
                 export_button.clicked.connect(export_handler)
 
                 page._maintenance_export_mdb_button = export_button
+                if step == WorkflowStep.PRODUCT and hasattr(page, "_on_build_full_mdb"):
+                    full_button = QPushButton("Build Full MDB", header)
+                    full_button.setToolTip(
+                        "Run Product, Articles, Class Creation, Properties & Values, "
+                        "Text, Relations and Pricing exports in sequence"
+                    )
+                    full_button.clicked.connect(
+                        lambda _checked=False, target=page: target._on_build_full_mdb()
+                    )
+                    page._maintenance_build_full_mdb_button = full_button
                 if step == WorkflowStep.PRICING and hasattr(page, "_restore_export_buttons"):
                     page._restore_export_buttons()
 
@@ -959,22 +971,38 @@ class MainWindow(QMainWindow):
             # layout is rebuilt. Track actual layout membership as well as
             # the header reference so shared actions are restored if detached.
             reload_button = getattr(page, "_workflow_reload_button", None)
-            if (
-                reload_button is not None
-                and shiboken6.isValid(reload_button)
-                and header._actions.indexOf(reload_button) < 0
-            ):
-                header.add_action(reload_button, "secondary")
+            if reload_button is not None and shiboken6.isValid(reload_button):
+                # QA validation pages are read/validate/generate workspaces;
+                # they do not use the snapshot Reload action. Hide an existing
+                # button when switching into QA, then restore it in modules
+                # where the shared page supports Reload.
+                reload_button.setVisible(not qa_module)
+                if (
+                    not qa_module
+                    and header._actions.indexOf(reload_button) < 0
+                ):
+                    header.add_action(reload_button, "secondary")
             page._workflow_reload_header = header
 
             if step in maintenance_steps:
                 export_button = getattr(page, "_maintenance_export_mdb_button", None)
-                if (
-                    export_button is not None
-                    and shiboken6.isValid(export_button)
-                    and header._actions.indexOf(export_button) < 0
-                ):
-                    header.add_action(export_button, "secondary")
+                if export_button is not None and shiboken6.isValid(export_button):
+                    # The shared Product page is also used by QA, but MDB
+                    # export belongs only to Product Studio/Maintenance.
+                    export_button.setVisible(not qa_module)
+                    if (
+                        not qa_module
+                        and header._actions.indexOf(export_button) < 0
+                    ):
+                        header.add_action(export_button, "secondary")
+                full_button = getattr(page, "_maintenance_build_full_mdb_button", None)
+                if full_button is not None and shiboken6.isValid(full_button):
+                    full_button.setVisible(not qa_module)
+                    if (
+                        not qa_module
+                        and header._actions.indexOf(full_button) < 0
+                    ):
+                        header.add_action(full_button, "secondary")
                 page._maintenance_export_header = header
 
     def _reload_workflow(self, page: BasePage) -> None:
@@ -1379,7 +1407,12 @@ class MainWindow(QMainWindow):
             QSettings().setValue("lastProjectPath", path)
 
     def _apply_design_standards(self) -> None:
-        """Apply shared table and tree UI standards after all pages are built."""
+        """Apply shared control, table and tree standards after all pages are built."""
+        # One application-level pass covers legacy pages and dialogs that do not
+        # yet mount through BasePage / DialogTemplate. The shared helper skips
+        # table editors and native calendar internals and honours explicit
+        # standardHeightExempt properties.
+        standardize_control_sizes(self)
         for table in self.findChildren(QTableWidget):
             standardize_table(table)
         for tree in self.findChildren(QTreeWidget):

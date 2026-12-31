@@ -8,6 +8,7 @@ access goes through the service/repository layers.
 from __future__ import annotations
 from copy import deepcopy
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from ui.workers.background_task import ReportedTask
 
 import re
@@ -49,6 +50,7 @@ from models.product import Product
 from core.modules import WorkbenchModule, snapshot_source_for_module
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.pages.base_page import BasePage
+from ui.workers.background_task import ReportedTask
 from ui.components.workflow_styles import standard_layout
 from ui.widgets.repository_workspace import RepositoryWorkspace
 
@@ -372,9 +374,10 @@ class ProductPage(BasePage):
         self._navigator_grouped: dict | None = None
         self._navigator_token = 0
         self._navigator_loading = False
-        self._navigator_signals = _NavigatorSignals()
-        self._navigator_signals.finished.connect(self._on_navigator_finished)
-        self._navigator_signals.failed.connect(self._on_navigator_failed)
+        # Keep task signals on the shared GUI-thread host. A page can be
+        # destroyed while the PDM/cache read is still running; page-owned
+        # signal QObjects would then be emitted to after their C++ lifetime.
+        self._navigator_task: ReportedTask | None = None
 
         self._product_info_cache = {}
         self._product_info_token = 0
@@ -416,10 +419,8 @@ class ProductPage(BasePage):
         header_label.setObjectName("productExplorerHeaderLabel")
         explorer_header.addWidget(header_label, 1)
 
-        self._search_input = QLineEdit(box)
+        self._search_input = SearchField(box, placeholder="Filter hierarchy...", minimum_width=180)
         self._search_input.setObjectName("productHierarchyFilter")
-        self._search_input.setPlaceholderText("Filter hierarchy...")
-        self._search_input.setClearButtonEnabled(True)
         self._search_input.setFixedWidth(260)
         self._search_input.textChanged.connect(self._on_search_text_changed)
         explorer_header.addWidget(self._search_input, 0)
@@ -833,6 +834,12 @@ class ProductPage(BasePage):
         snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
                     else self._context.active_snapshot)
         product = self._repository_link_product()
+        # Reopening a saved project restores its snapshot through ProjectService,
+        # not through ProductPage's PDM load handler. Recover the loaded Product
+        # from that restored snapshot so export does not require a redundant PDM reload.
+        if product is None and snapshot is not None and snapshot.product is not None:
+            product = snapshot.product
+            self._loaded_product = product
         if (snapshot is None or snapshot.product is None or product is None
                 or snapshot.product.code != product.code):
             QMessageBox.information(self, title, "Load a product first.")
@@ -960,6 +967,149 @@ class ProductPage(BasePage):
             QMessageBox.warning(self, title, f"Could not prepare the MDB:\n{message}")
 
         runner.run(prepare, finished=prepared_ok, failed=prepare_failed)
+
+    def _on_build_full_mdb(self) -> None:
+        """Run all seven incremental workflow exporters against the active MDB session."""
+        from PySide6.QtWidgets import QMessageBox
+        from services.workflow_mdb_export_service import WorkflowMdbExportService
+        from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
+
+        title = "Build Full MDB"
+        snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
+                    else self._context.active_snapshot)
+        product = self._repository_link_product()
+        # Saved-project activation restores the snapshot but bypasses the
+        # ProductPage PDM-load callback. Recover the product from that snapshot.
+        if product is None and snapshot is not None and snapshot.product is not None:
+            product = snapshot.product
+            self._loaded_product = product
+        if (snapshot is None or snapshot.product is None or product is None
+                or snapshot.product.code != product.code):
+            QMessageBox.information(self, title, "Load a product first.")
+            return
+
+        sessions = self._context.mdb_export_session_service
+        coordinator = WorkflowMdbExportService(self._context)
+        try:
+            session = sessions.get_active(snapshot)
+            if session is None:
+                # An unchanged Product preview has no writable rows, so the
+                # Product-only dialog cannot bind a session. Attach the
+                # explicitly selected existing repository MDB directly.
+                state = coordinator.begin_product_export(
+                    snapshot, sessions, self._context.maintenance_repository_info)
+                target = state["target"]
+                if target["kind"] == "template":
+                    QMessageBox.information(
+                        self, title,
+                        "The selected repository is a template. Use Export MDB to create a product-specific MDB first.")
+                    return
+                if target["kind"] == "session" and target.get("session") is not None:
+                    session = target["session"]
+                else:
+                    session = state["exporter"].bind_session(
+                        sessions, snapshot, target["mdb_path"], state["identity"],
+                        template_kind=str(target.get("template_kind") or ""),
+                        rebind=bool(target.get("rebind")),
+                    )
+        except Exception as exc:
+            QMessageBox.warning(
+                self, title,
+                "Could not attach the selected MDB as the active product session.\n\n" + str(exc))
+            return
+        if session is None:
+            QMessageBox.information(
+                self, title,
+                "No active product MDB session. Open the target MDB in Repository first.")
+            return
+        if not ensure_workspace_type_known(self, sessions, session, title):
+            return
+
+        article_state = (snapshot.workflow_state or {}).get("articles", {})
+        selected = {
+            str(value) for value in article_state.get("export_selected_article_ids", [])
+            if str(value)
+        }
+        if not selected:
+            QMessageBox.information(
+                self, title,
+                "No articles are selected for MDB export. Select the required articles in the Articles workflow first.")
+            return
+        if QMessageBox.question(
+            self, title,
+            f"Build the full MDB using {len(selected)} selected article(s)?\n\n"
+            f"Target: {session.mdb_path}\n\n"
+            "The seven stages will run in order: Product, Articles, Class Creation, "
+            "Properties & Values, Text, Relations and Pricing. The build stops if a stage fails.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+
+        # The Class Creation page normally materialises standard engineering
+        # classes on refresh. Full MDB can be started directly from Product,
+        # without that page ever being opened, so prepare the same class model
+        # here on the UI thread before the export worker reads the snapshot.
+        class_preparation = coordinator.prepare_full_build_class_creation(snapshot, session)
+        if not class_preparation.get("ok"):
+            QMessageBox.critical(
+                self, title,
+                class_preparation.get("error", "Could not prepare Class Creation."),
+            )
+            return
+
+        runner = self._product_runner()
+        if not runner.begin(title):
+            QMessageBox.information(self, title, "An export is already running.")
+            return
+
+        def work(emit):
+            emit({"message": "Starting full MDB build: 7 workflow stages"})
+            def report_stage(event):
+                stage = str(event.get("stage", "")).replace("_", " ").title()
+                index, total = event.get("index", 0), event.get("total", 7)
+                if event.get("event") == "stage_started":
+                    emit({"message": f"Stage {index}/{total}: {stage} — running..."})
+                elif event.get("event") == "stage_completed":
+                    status = "completed" if event.get("ok") else "failed"
+                    summary = str(event.get("summary") or "").strip()
+                    detail = f" — {summary}" if summary else ""
+                    emit({
+                        "message": f"Stage {index}/{total}: {stage} — {status}{detail}",
+                        "advance": bool(event.get("ok")),
+                    })
+            return coordinator.export_full_mdb(
+                snapshot, session, selected, progress_callback=report_stage)
+
+        def finished(result):
+            runner.end()
+            lines = [f"Target MDB: {result.get('mdb_path', session.mdb_path)}"]
+            for stage in result.get("stages", []):
+                name = stage.get("workflow", "").replace("_", " ").title()
+                status = "Succeeded" if stage.get("ok") else "FAILED"
+                lines.append(f"{name}: {status}")
+                if not stage.get("ok"):
+                    detail = stage.get("result", {}).get("error")
+                    if detail:
+                        lines.append(f"  {detail}")
+            if result.get("ok"):
+                QMessageBox.information(
+                    self, title,
+                    "Full MDB build completed.\n\n" + "\n".join(lines))
+                self.snapshot_changed.emit()
+                self._refresh_export_metadata(product)
+            else:
+                failed = result.get("failed_stage", "validation")
+                QMessageBox.critical(
+                    self, title,
+                    f"Full MDB build stopped at: {failed}.\n\n" +
+                    "\n".join(lines) + f"\n\n{result.get('error', 'Unknown error')}")
+
+        def failed(message):
+            runner.end()
+            QMessageBox.critical(self, title, f"Full MDB build failed.\n\n{message}")
+
+        runner.run(work, finished=finished, failed=failed, total_steps=7)
 
     @staticmethod
     def _odb_result_text(odb: dict) -> str:
@@ -1227,10 +1377,25 @@ class ProductPage(BasePage):
                 if force_refresh
                 else "Loading product hierarchy..."
             )
-        worker = _NavigatorWorker(
-            self._context.pdm_service, token, self._navigator_signals, force_refresh
-        )
-        self._pool.start(worker)
+        task = ReportedTask(self)
+        self._navigator_task = task
+
+        def load_hierarchy(_report) -> tuple[list[Product], dict]:
+            products = self._context.pdm_service.get_cached_products(
+                force_refresh=force_refresh
+            )
+            return products, _group_products(products)
+
+        def loaded(payload) -> None:
+            self._navigator_task = None
+            products, grouped = payload
+            self._on_navigator_finished(token, products, grouped)
+
+        def failed(message: str) -> None:
+            self._navigator_task = None
+            self._on_navigator_failed(token, message)
+
+        task.start(load_hierarchy, finished=loaded, failed=failed)
 
     def reload_workflow(self) -> None:
         """Reload the hierarchy from the local cache without querying PDM."""
@@ -2112,7 +2277,7 @@ class ProductPage(BasePage):
         # Publish the COMPLETE snapshot + engineering to every workspace at once.
         reporter.advance("Finalizing Workspaces")
         self._context.adopt_loaded_pdm_snapshot()
-        self._repository_workspace.sync_pdm_to_mdb_action()
+        self._repository_workspace.sync_pdm_report_action()
         self._prepare_maintenance_scope()
         self._refresh_display(products[0], 0.0, result.warnings)
         self.product_loaded.emit(f"Family: {family_name}")
@@ -2301,7 +2466,7 @@ class ProductPage(BasePage):
                     )
             self._context.engineering_initialization_service.initialize(pdm_snapshot)
         self._context.register_pdm_snapshot(pdm_snapshot)
-        self._repository_workspace.sync_pdm_to_mdb_action()
+        self._repository_workspace.sync_pdm_report_action()
         if self._context_module == WorkbenchModule.MAINTENANCE:
             if self._context.mdb_import_snapshot is not None:
                 self._repository_workspace._repository_status.setText(

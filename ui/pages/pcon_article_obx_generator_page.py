@@ -35,7 +35,8 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
-from ui.components.date_picker import SharedDateEdit as QDateEdit
+from ui.components.filter_bar import SearchField
+from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 from services.article_obx.ocd_repository_obx import export_obx
 from services.article_obx.validator_handoff import shared_handoff
 from ui.components.dropdown import SplitDropdownButton
@@ -67,6 +68,7 @@ from services.ocd_engine.generator import (
 from services.ocd_engine.property_selection import merge_descriptions, pinned_article_warnings
 from ui import theme
 from ui.components._styles import primary_button_qss, secondary_button_qss
+from ui.components.shared_toolbar import standardize_toolbar_controls
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.dialogs.property_variation_dialog import PropertyVariationDialog
 from ui.pages.base_page import BasePage
@@ -93,11 +95,7 @@ class PconArticleObxGeneratorPage(BasePage):
                  generator_factory: Callable[[Path], OcdArticleGenerator] | None = None) -> None:
         super().__init__(
             title="Article OBX Generator (OCD Engine)",
-            description=(
-                "Select base articles and generate every valid SKU automatically. The standalone "
-                "OCD Engine evaluates relations, dependent properties and constraints; "
-                "the valid configured articles are exported to one OBX."
-            ),
+            description="Select articles, generate valid SKUs, and export them to OBX.",
             parent=parent,
             show_placeholder=False,
             content_stretch=True,
@@ -156,12 +154,29 @@ class PconArticleObxGeneratorPage(BasePage):
         workspace_layout = QVBoxLayout(workspace)
         catalogue = self._build_catalogue_box()
         results = self._build_generation_box()
-        for section in (catalogue, results):
-            section.setTitle("")
-            section.setStyleSheet("QGroupBox { border: 0; margin: 0; padding: 0; }")
-            workspace_layout.addWidget(section)
-        standard_layout(workspace_layout, "card")
+        # The workspace is the only framed/surfaced container. Give the two
+        # inner regions transparent backgrounds so the global QWidget surface
+        # rule does not paint separate grey panels behind them.
+        catalogue.setObjectName("pconObxCatalogueRegion")
+        catalogue.setStyleSheet(
+            "QWidget#pconObxCatalogueRegion { background: transparent; border: none; }"
+        )
+        results.setObjectName("pconObxResultsRegion")
+        results.setStyleSheet(
+            "QWidget#pconObxResultsRegion { background: transparent; border: none; }"
+        )
+        workspace_layout.addWidget(catalogue)
+        workspace_layout.addWidget(results, 1)
         self._normalize_group_boxes(workspace)
+        # This is a dense data workspace, so use a tighter inset than a
+        # standard content card while retaining a small breathing margin.
+        workspace_layout.setContentsMargins(6, 6, 6, 6)
+        workspace_layout.setSpacing(theme.SPACE_1)
+        for region in (catalogue, results):
+            region_layout = region.layout()
+            if region_layout is not None:
+                region_layout.setContentsMargins(0, 0, 0, 0)
+                region_layout.setSpacing(theme.SPACE_1)
         self._content.addWidget(workspace, 1)
 
     def _button(self, text: str, slot, *, primary: bool = False) -> QPushButton:
@@ -172,8 +187,8 @@ class PconArticleObxGeneratorPage(BasePage):
         button.clicked.connect(slot)
         return button
 
-    def _build_catalogue_box(self) -> QGroupBox:
-        box = QGroupBox("Catalogue", self)
+    def _build_catalogue_box(self) -> QWidget:
+        box = QWidget(self)
         layout = QVBoxLayout(box)
         row = QHBoxLayout()
         row.addWidget(QLabel("Manufacturer:"))
@@ -182,33 +197,53 @@ class PconArticleObxGeneratorPage(BasePage):
         self._manufacturer.setMaximumWidth(105)
         self._manufacturer.currentIndexChanged.connect(self._on_manufacturer_selected)
         row.addWidget(self._manufacturer)
-        row.addWidget(QLabel("Program:"))
-        self._program = QComboBox(self)
-        self._program.setMinimumWidth(200)
-        self._program.setMaximumWidth(300)
-        # activated fires even when the user re-selects the current program;
-        # currentIndexChanged does not, so it cannot support an explicit reload.
-        self._program.activated.connect(lambda _index: self._on_program_changed())
-        row.addWidget(self._program)
-        # Series is derived from the selected program; keep its selector internal.
-        self._series = QComboBox(self)
-        self._series.currentIndexChanged.connect(self._on_series_changed)
-        self._series.hide()
-
         row.addSpacing(8)
         row.addWidget(QLabel("Currency:"))
         self._currency = QComboBox(self)
         self._currency.setEditable(True)
         self._currency.setMinimumWidth(72)
         self._currency.setMaximumWidth(100)
-        self._currency.setToolTip("Currency used for price resolution.")
+        self._currency.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self._currency.setMinimumContentsLength(3)
+        self._currency.setToolTip("Choose the pricing currency after selecting a manufacturer.")
+        self._currency.clear()
+        self._currency.setCurrentText("EUR")
+        self._currency.setEnabled(False)
         row.addWidget(self._currency)
+
+        row.addSpacing(8)
+        row.addWidget(QLabel("Program:"))
+        self._program = QComboBox(self)
+        self._program.setMinimumWidth(200)
+        self._program.setMaximumWidth(300)
+        # activated fires even when the user re-selects the current program;
+        # currentIndexChanged does not, so it cannot support an explicit reload.
+        self._program_index_change_pending = False
+        self._program.currentIndexChanged.connect(self._on_program_index_changed)
+        self._program.activated.connect(self._on_program_activated)
+        row.addWidget(self._program)
+        # Series is derived from the selected program; keep its selector internal.
+        self._series = QComboBox(self)
+        self._series.currentIndexChanged.connect(self._on_series_changed)
+        self._series.hide()
         row.addWidget(QLabel("Price date:"))
         self._price_date = QDateEdit(QDate.currentDate(), self)
         self._price_date.setCalendarPopup(True)
-        self._price_date.setDisplayFormat("yyyy-MM-dd")
+        self._price_date.setDisplayFormat("dd-MMM-yyyy")
         self._price_date.setMaximumWidth(140)
         row.addWidget(self._price_date)
+
+        # Keep SKU filtering on the same compact control row as catalogue
+        # configuration so the results area can use its full vertical space.
+        row.addSpacing(12)
+        row.addWidget(QLabel("Filter SKUs:"))
+        self._result_filter = SearchField(
+            self, placeholder="Article number, final SKU, variant, configuration or status",
+            minimum_width=220,
+        )
+        row.addWidget(self._result_filter, 1)
+        self._result_count = QLabel("0 SKUs", self)
+        row.addWidget(self._result_count)
         row.addSpacing(8)
         # Article lists load automatically when a program or series is selected.
         # Keep the related export and validator handoff actions in one dropdown,
@@ -239,13 +274,19 @@ class PconArticleObxGeneratorPage(BasePage):
             )
         )
         self._obx_actions_button.setEnabled(False)
-        row.addWidget(self._obx_actions_button)
+        self.header.add_action(self._obx_actions_button, "secondary")
         self._basket_automation_button = self._button("Basket Automation", self._on_basket_automation, primary=True)
         self._basket_automation_button.setToolTip(
             "Automatically inspect the OBX SKU count. Up to 5,000 uses standard validation; larger files use "
             "balanced batches of no more than 5,000, with checkpoints, recovery and final validation.")
-        row.addWidget(self._basket_automation_button)
+        self.header.add_action(self._basket_automation_button, "primary")
         layout.addLayout(row)
+        standardize_toolbar_controls(box)
+        # SharedCalendarDropdown reserves two pixels for its complete outer frame;
+        # keep the neighbouring controls at the same physical height.
+        row_control_height = self._price_date.height()
+        for control in (self._manufacturer, self._currency, self._program, self._result_filter):
+            control.setFixedHeight(row_control_height)
 
         self._catalogue_status = QLabel("", self)
         self._catalogue_status.setWordWrap(True)
@@ -259,8 +300,9 @@ class PconArticleObxGeneratorPage(BasePage):
         dialog_layout = QVBoxLayout(self._article_dialog)
         filter_row = QHBoxLayout()
         filter_row.addWidget(QLabel("Filter:"))
-        self._article_filter = QLineEdit(self._article_dialog)
-        self._article_filter.setPlaceholderText("Article number or label")
+        self._article_filter = SearchField(
+            self._article_dialog, placeholder="Article number or label", minimum_width=180
+        )
         self._article_filter.textChanged.connect(self._populate_articles)
         filter_row.addWidget(self._article_filter, 1)
         self._article_count = QLabel("0 articles", self._article_dialog)
@@ -283,6 +325,9 @@ class PconArticleObxGeneratorPage(BasePage):
         self._article_table.setMinimumHeight(300)
         self._article_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._article_table.itemSelectionChanged.connect(self._on_article_selection_changed)
+        # Double-clicking an article selects it and completes the dialog,
+        # using the same accepted handler as the Done button.
+        self._article_table.itemDoubleClicked.connect(lambda *_: self._article_dialog.accept())
         dialog_layout.addWidget(self._article_table, 1)
 
         dialog_actions = QHBoxLayout()
@@ -303,6 +348,10 @@ class PconArticleObxGeneratorPage(BasePage):
         dialog_actions.addWidget(close_button)
         dialog_layout.addLayout(dialog_actions)
         self._article_dialog.accepted.connect(self._on_article_dialog_done)
+        standardize_toolbar_controls(self._article_dialog)
+        dialog_control_height = self._fabric_property.height()
+        self._article_filter.setFixedHeight(dialog_control_height)
+        close_button.setFixedHeight(dialog_control_height)
         return box
 
     def _build_properties_box(self) -> QGroupBox:
@@ -318,24 +367,15 @@ class PconArticleObxGeneratorPage(BasePage):
         box.setMaximumHeight(78)
         return box
 
-    def _build_generation_box(self) -> QGroupBox:
-        box = QGroupBox("OBX Generation", self)
+    def _build_generation_box(self) -> QWidget:
+        box = QWidget(self)
         layout = QVBoxLayout(box)
         self._generation_status = QLabel("No generation run yet.", self)
+        self._generation_status.setObjectName("pconObxGenerationStatus")
         self._generation_status.setWordWrap(True)
-        layout.addWidget(self._generation_status)
+        self._generation_status.setStyleSheet("background: transparent; border: none;")
 
         # Virtual model: hundreds of thousands of SKUs are shown without building a widget item per cell.
-        result_filter_row = QHBoxLayout()
-        result_filter_row.addWidget(QLabel("Filter SKUs:"))
-        self._result_filter = QLineEdit(self)
-        self._result_filter.setPlaceholderText("Article number, final SKU, variant, configuration or status")
-        self._result_filter.setClearButtonEnabled(True)
-        result_filter_row.addWidget(self._result_filter, 1)
-        self._result_count = QLabel("0 SKUs", self)
-        result_filter_row.addWidget(self._result_count)
-        layout.addLayout(result_filter_row)
-
         self._result_model = SkuResultsModel(self)
         self._result_proxy = QSortFilterProxyModel(self)
         self._result_proxy.setSourceModel(self._result_model)
@@ -363,10 +403,41 @@ class PconArticleObxGeneratorPage(BasePage):
         self._result_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(self._result_table, 1)
 
-        footer = QHBoxLayout()
+        actions = QHBoxLayout()
+        config = getattr(self._context, "config", None)
+        diagnostics_available = bool(
+            self._catalogue_override is not None
+            or getattr(config, "metatype_repository_root", "")
+            or getattr(config, "manufacturer_workspaces", None)
+            or getattr(config, "repository_workspaces", None)
+        )
+        self._diagnostics_button = None
+        if diagnostics_available:
+            self._diagnostics_button = self._button("Price Diagnostics", self._show_price_diagnostics)
+            self._diagnostics_button.setToolTip("Explain the price lookup for the selected generated SKU.")
+            self._diagnostics_button.setEnabled(False)
+            actions.addWidget(self._diagnostics_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+
+        footer = QVBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(theme.SPACE_1)
+        # Stack status and validation messages so each uses the full
+        # workspace width instead of splitting the footer into two columns.
+        self._generation_status.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        )
+        footer.addWidget(self._generation_status)
         self._validation_label = QLabel("", self)
+        self._validation_label.setObjectName("pconObxValidationStatus")
         self._validation_label.setWordWrap(True)
-        footer.addWidget(self._validation_label, 1)
+        self._validation_label.setStyleSheet("background: transparent; border: none;")
+        self._validation_label.hide()
+        self._validation_label.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        )
+        footer.addWidget(self._validation_label)
         layout.addLayout(footer)
         return box
 
@@ -388,13 +459,22 @@ class PconArticleObxGeneratorPage(BasePage):
         has_program = self._selected_program() is not None
         has_selection = bool(self._article_table.selectedIndexes())
         usable = not self._workspace_error
+        manufacturer_selected = bool(self._manufacturer.currentData())
         self._manufacturer.setEnabled(idle and self._manufacturer.count() > 0)
+        # Currency is chosen after manufacturer selection, before the user
+        # chooses a program. Program loading later refreshes supported options.
+        self._currency.setEnabled(idle and manufacturer_selected)
         self._program.setEnabled(idle and usable and self._program.count() > 0)
         self._series.setEnabled(idle and self._series.count() > 1)
         self._article_filter.setEnabled(bool(self._articles))
         self._fabric_property.setEnabled(idle and self._fabric_property.count() > 1)
         has_exportable = usable and self._outcome is not None and bool(self._outcome.exportable)
         self._obx_actions_button.setEnabled(idle and has_exportable)
+        selected_rows = self._result_table.selectionModel().selectedRows()
+        if self._diagnostics_button is not None:
+            self._diagnostics_button.setEnabled(
+                idle and usable and bool(selected_rows) and self._outcome is not None
+            )
         self._export_action.setEnabled(idle and has_exportable)
         self._validator_action.setEnabled(idle and has_exportable)
         validation_dialog = self._basket_validation_dialog
@@ -550,7 +630,11 @@ class PconArticleObxGeneratorPage(BasePage):
     @staticmethod
     def _set_status(label: QLabel, text: str, color: str | None = None) -> None:
         label.setText(text)
-        label.setStyleSheet(f"color: {color};" if color else "")
+        label.setStyleSheet(
+            f"background: transparent; border: none; color: {color};"
+            if color else "background: transparent; border: none;"
+        )
+        label.setVisible(bool(text))
 
     def _catalogue_service(self) -> OcdCatalogueService:
         if self._workspaces:
@@ -583,17 +667,21 @@ class PconArticleObxGeneratorPage(BasePage):
         return self._generators[key]
 
     def _fill_currencies(self, currencies: list[str]) -> None:
+        # Currency choices must come from the selected program's price data.
+        # Never carry currencies across programs or offer guessed currencies
+        # when the repository has no usable price table.
         current = self._currency.currentText().strip()
+        values = list(dict.fromkeys(str(value).strip() for value in currencies if str(value).strip()))
+        self._currency.blockSignals(True)
         self._currency.clear()
-        self._currency.addItems(currencies)
-        if current and current.upper() in {value.upper() for value in currencies}:
+        self._currency.addItems(values)
+        if current and current in values:
             self._currency.setCurrentText(current)
-        elif any(value.upper() == "EUR" for value in currencies):
-            self._currency.setCurrentText(next(value for value in currencies if value.upper() == "EUR"))
-        elif len(currencies) == 1:
-            self._currency.setCurrentIndex(0)
-        else:
+        elif "EUR" in values:
             self._currency.setCurrentText("EUR")
+        elif values:
+            self._currency.setCurrentIndex(0)
+        self._currency.blockSignals(False)
 
     def _selected_articles(self) -> list[OcdArticle]:
         rows = sorted({index.row() for index in self._article_table.selectedIndexes()})
@@ -661,9 +749,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._populate_articles()
         self._refresh_fabric_choices()
         self._result_model.clear()
-        self._generation_status.setText("No generation run yet.")
-        self._generation_status.setStyleSheet("")
-        self._validation_label.setText("")
+        self._set_status(self._generation_status, "No generation run yet.")
+        self._set_status(self._validation_label, "")
         self._update_controls()
 
     def _on_manufacturer_selected(self) -> None:
@@ -709,9 +796,7 @@ class PconArticleObxGeneratorPage(BasePage):
         def finished(fingerprint: str) -> None:
             self._check_run = None
             if self._scan is not None and self._loaded_key == (str(service.root), fingerprint):
-                self._set_status(self._catalogue_status,
-                                 f"Catalogue up to date ({len(self._scan.programs)} program(s)); checking automatically.",
-                                 theme.COLOR_OK)
+                self._set_status(self._catalogue_status, "Catalogue up to date")
                 return
             QTimer.singleShot(0, self, self._load_catalogue)    # not from inside this task's completion callback
 
@@ -756,9 +841,7 @@ class PconArticleObxGeneratorPage(BasePage):
         if infos and hasattr(self._context, "repository_workspaces"):
             self._context.repository_workspaces.update(infos)
         if previous is not None and previous.root == scan.root and previous.programs == scan.programs and previous.skipped == scan.skipped:
-            self._set_status(self._catalogue_status,
-                             f"Catalogue up to date ({len(scan.programs)} program(s)); checking automatically.",
-                             theme.COLOR_OK)
+            self._set_status(self._catalogue_status, "")
             return
         self._apply_scan(scan, "Catalogue updated automatically")
 
@@ -791,9 +874,12 @@ class PconArticleObxGeneratorPage(BasePage):
             self._set_status(self._catalogue_status,
                              f"No OCD catalogue data found under {scan.root}.{skipped}", theme.COLOR_WARNING)
             return
-        self._set_status(self._catalogue_status,
-                         f"{headline}: {len(scan.programs)} program(s), "
-                         f"{len(scan.manufacturers())} manufacturer(s).{skipped}", theme.COLOR_OK)
+        manufacturer_count = len(scan.manufacturers())
+        skipped = (f"; {len(scan.skipped)} folder(s) without OCD data skipped" if scan.skipped else "")
+        self._set_status(
+            self._catalogue_status,
+            f"{headline}: {len(scan.programs)} program(s), {manufacturer_count} manufacturer(s){skipped}",
+        )
 
     def _on_manufacturer_changed(self) -> None:
         manufacturer_id = self._manufacturer.currentData()
@@ -807,7 +893,29 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program.blockSignals(False)
         # Do not load the first program implicitly when only the manufacturer changes.
         # Wait until the user chooses a program.
+        if not self._currency.currentText().strip():
+            self._currency.setCurrentText("EUR")
+        self._update_controls()
         self._on_program_changed(auto_load=False)
+
+    def _on_program_index_changed(self, _index: int) -> None:
+        """Load articles when a different program is selected from the dropdown."""
+        self._program_index_change_pending = True
+        self._on_program_changed()
+        # QComboBox emits activated immediately after currentIndexChanged for
+        # a user selection. Clear the guard after that signal pair so a
+        # deliberate re-selection can still request a reload.
+        QTimer.singleShot(0, self, self._clear_program_index_change_pending)
+
+    def _clear_program_index_change_pending(self) -> None:
+        self._program_index_change_pending = False
+
+    def _on_program_activated(self, _index: int) -> None:
+        """A re-selection of the current program is an explicit article reload."""
+        if self._program_index_change_pending:
+            self._program_index_change_pending = False
+            return
+        self._on_program_changed()
 
     def _on_program_changed(self, *, auto_load: bool = True) -> None:
         program = self._selected_program()
@@ -887,8 +995,10 @@ class PconArticleObxGeneratorPage(BasePage):
         self._populate_articles()
         if self._articles:
             self._article_table.clearSelection()
-            self._set_status(self._catalogue_status,
-                             f"Loaded {len(self._articles)} article(s) of {label}.", theme.COLOR_OK)
+            self._set_status(
+                self._catalogue_status,
+                f"Loaded {len(self._articles)} article(s) of {label}",
+            )
         else:
             self._set_status(self._catalogue_status,
                              f"No articles found for {label}.", theme.COLOR_WARNING)
@@ -991,7 +1101,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._outcome = None
         self._result_model.clear()
         self._validation_label.setText("")
-        self._generation_status.setText("Enumerating valid SKUs with the OCD Engine…")
+        self._set_status(self._generation_status, "Enumerating valid SKUs with the OCD Engine…")
         currency = self._currency.currentText().strip()
         price_date = self._price_date.date().toString("yyyy-MM-dd")
         fabric_property = self._fabric_property.currentData() or ""
@@ -1039,8 +1149,9 @@ class PconArticleObxGeneratorPage(BasePage):
         )
         self._generation_status.setText(summary)
         self._generation_status.setStyleSheet(
+            "background: transparent; border: none; "
             f"color: {theme.COLOR_OK if outcome.skus and not outcome.truncated else theme.COLOR_WARNING};")
-        self._validation_label.setText(" ".join(outcome.warnings[:5]))
+        self._set_status(self._validation_label, " ".join(outcome.warnings[:5]))
         # one line per fabric colour decision: type, mechanism, candidates, rejections, chosen colour and why
         self._generation_status.setToolTip("\n".join(outcome.fabric_notes[:40]))
         self._update_controls()
@@ -1052,6 +1163,57 @@ class PconArticleObxGeneratorPage(BasePage):
         total = self._result_model.rowCount()
         selected = len(self._result_table.selectionModel().selectedRows()) if self._result_table.selectionModel() else 0
         self._result_count.setText(f"{visible:,} of {total:,} SKUs · {selected:,} selected")
+
+    def _show_price_diagnostics(self) -> None:
+        """Explain the exact repository price lookup for the selected generated SKU."""
+        if not self._execution_allowed("Price Diagnostics"):
+            return
+        selected = self._result_table.selectionModel().selectedRows()
+        if not selected or self._outcome is None or self._outcome_program is None:
+            QMessageBox.information(self, "Price Diagnostics", "Select a generated SKU first.")
+            return
+        source_index = self._result_proxy.mapToSource(selected[0])
+        sku = self._result_model.sku_at(source_index.row())
+        if sku is None:
+            return
+        generator = self._generator_for(self._outcome_program)
+        try:
+            details = generator.price_diagnostics(
+                sku.base_article, varconds=sku.varconds,
+                currency=self._currency.currentText().strip(),
+                price_date=self._outcome_price_date, factors=dict(sku.pricing_factors),
+            )
+        except (GenerationError, OSError, ValueError) as exc:
+            details = [f"Price diagnostics could not be produced: {exc}"]
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Price Diagnostics — {sku.final_article}")
+        dialog.resize(760, 520)
+        layout = QVBoxLayout(dialog)
+        output = QLineEdit(dialog)
+        output.setReadOnly(True)
+        output.setText(sku.final_article)
+        layout.addWidget(output)
+        from PySide6.QtWidgets import QPlainTextEdit
+        text = QPlainTextEdit(dialog)
+        text.setReadOnly(True)
+        text.setPlainText("\\n".join(details))
+        layout.addWidget(text, 1)
+        close = self._button("Close", dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
+
+    def _price_generated_skus(self) -> None:
+        """Compatibility action: pricing is part of generation and cannot be run against an unavailable workspace."""
+        if not self._execution_allowed("Price Generated SKUs"):
+            return
+        if self._outcome is None:
+            QMessageBox.information(self, "Price Generated SKUs", "Generate SKUs first.")
+            return
+        QMessageBox.information(
+            self, "Price Generated SKUs",
+            "Pricing is performed automatically during SKU generation. Regenerate the selected articles "
+            "to refresh prices for the current price date and currency.",
+        )
 
     # ------------------------------------------------------------------ export
     def _export_obx(self) -> None:
@@ -1107,9 +1269,11 @@ class PconArticleObxGeneratorPage(BasePage):
     def _on_validator_snapshot(self, snapshot) -> None:
         text = (f"Temporary OBX ready ({snapshot.article_count} article line(s)). In OBX Validation choose "
                 f"Load OBX... > Load from Article OBX Generator.")
-        self._generation_status.setText(text)
-        self._generation_status.setStyleSheet(f"color: {theme.COLOR_OK if snapshot.ok else theme.COLOR_ERROR};")
-        self._validation_label.setText(" ".join(snapshot.problems))
+        self._set_status(
+            self._generation_status, text,
+            theme.COLOR_OK if snapshot.ok else theme.COLOR_ERROR,
+        )
+        self._set_status(self._validation_label, " ".join(snapshot.problems))
 
     def _on_exported(self, summary) -> None:
         if getattr(summary, "path", None):
@@ -1118,10 +1282,12 @@ class PconArticleObxGeneratorPage(BasePage):
                 f"{summary.article_lines} article line(s) read back")
         if summary.skipped_unpriced:
             text += f", {summary.skipped_unpriced} unpriced SKU(s) not exported"
-        self._generation_status.setText(text + ".")
-        self._generation_status.setStyleSheet(f"color: {theme.COLOR_OK if summary.ok else theme.COLOR_ERROR};")
+        self._set_status(
+            self._generation_status, text + ".",
+            theme.COLOR_OK if summary.ok else theme.COLOR_ERROR,
+        )
         problems = list(summary.problems)
         if summary.missing_final_articles:
             problems.append("Missing: " + ", ".join(summary.missing_final_articles[:10]))
-        self._validation_label.setText(" ".join(problems))
+        self._set_status(self._validation_label, " ".join(problems))
 

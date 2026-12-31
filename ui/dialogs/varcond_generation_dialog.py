@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from core.progress import ProgressReporter
 from services.pricing_relation_service import price_relation_names
 from services.varcond_service import VarCondService
@@ -132,8 +133,10 @@ class VarCondGenerationPanel(QWidget):
         self.controls_widget = SharedToolbar(self)
         controls = self.controls_widget.controls_layout
         controls.setSpacing(4)
-        self._filter = QLineEdit(self.controls_widget)
-        self._filter.setPlaceholderText("Article code... (* = any, ? or _ = one)")
+        self._filter = SearchField(
+            self.controls_widget, placeholder="Article code... (* = any, ? or _ = one)",
+            minimum_width=180,
+        )
         self._filter.setToolTip(
             "Filter article-code prefixes. Use * for any number of characters; "
             "? or _ for exactly one character. Example: RY?XS or RY*XS."

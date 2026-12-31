@@ -22,6 +22,32 @@ The coordinator intentionally has no "all tables" workflow and never calls
 `OcdExportService.export()`. The legacy full-template rebuild remains a separate
 initialization/rebuild operation, not a fallback for a workflow export.
 
+## Full MDB build orchestration
+
+`WorkflowMdbExportService.export_full_mdb()` now provides a fail-fast full-build
+sequence over the existing incremental workflow owners:
+
+Product → Articles → Class Creation → Properties & Values → Text → Relations → Pricing.
+
+The destination must already be initialized or attached as one `MdbExportSession`.
+The method does not copy the template again, clear tables, renumber IDs, or call the
+legacy `OcdExportService.export()`. The same selected article IDs are passed to
+each article-scoped stage. Pricing remains path-based and receives its explicit
+`pricing_options`; the caller must ensure `snapshot.price_records` represents
+the intended full-build price scope. Execution stops at the first failed stage and
+returns the completed stages, failed stage and original stage result. It does not
+report the MDB as complete after a partial run.
+
+**Parity boundary:** this orchestration covers the existing incremental workflow
+owners; it does not yet claim full table parity with XOCD or the legacy full exporter.
+Value Combination tables (`tCOMd_Table`, `tCOMd_TableColumn`,
+`tCOMd_TableLine`) remain explicitly out of scope. ArtBase and material mapping
+tables (`tCOMd_ArtBase`, `tCOMd_Package2Mat`, `tCOMd_Article2Mat`) also require a
+dedicated incremental owner or a verified existing mapping before parity can be
+claimed. Packaging output needs a separate schema-level mapping audit. Compare the
+completed MDB with XOCD only after these gaps are either implemented or explicitly
+excluded from the parity acceptance criteria.
+
 **Next implementation step:** migrate each workflow UI action to this coordinator, then
 review its comparison scope and conflict choices individually. Do not broaden a workflow's
 table ownership to make the common API appear uniform.

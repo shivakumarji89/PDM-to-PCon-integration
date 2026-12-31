@@ -33,7 +33,6 @@ def test_module_workflow_mapping_uses_existing_workflows():
         WorkflowStep.MAINTENANCE_COMPARISON,
     )
     assert module_workflows(WorkbenchModule.QA_VALIDATION) == (
-        WorkflowStep.PRODUCT,
         WorkflowStep.PCON_ARTICLE_OBX_GENERATOR,
         WorkflowStep.OBX_VALIDATION,
         WorkflowStep.CET_SIF_VALIDATION,

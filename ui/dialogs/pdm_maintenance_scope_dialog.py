@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -10,7 +9,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.dropdown import DropdownSelector
 from models.product import Product
 
 
@@ -32,9 +31,9 @@ class PdmMaintenanceScopeDialog(QDialog):
         ))
 
         form = QFormLayout()
-        self._series = QComboBox(self)
-        self._category = QComboBox(self)
-        self._catalog = QComboBox(self)
+        self._series = DropdownSelector(self)
+        self._category = DropdownSelector(self)
+        self._catalog = DropdownSelector(self)
         self._series.currentIndexChanged.connect(self._refresh_categories)
         self._category.currentIndexChanged.connect(self._refresh_catalogs)
         self._catalog.currentIndexChanged.connect(self._update_summary)

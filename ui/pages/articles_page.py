@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from core.engines.filtering import text_match
 from core.modules import WorkbenchModule
 from core.enums import WorkflowStep
@@ -242,9 +243,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         box = SharedToolbar(self, surface=False)
         layout = box.controls_layout
 
-        self._search = QLineEdit(box)
-        self._search.setPlaceholderText("Search code or description...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(box, placeholder="Search code or description...", minimum_width=170)
         self._search.setMinimumWidth(170)
         self._search.setMaximumWidth(230)
         self._search.textChanged.connect(self._schedule_filter)

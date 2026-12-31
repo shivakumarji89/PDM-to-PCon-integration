@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QDate
 
 from ui.components.dropdown import DropdownSelector as QComboBox, SplitDropdownButton
+from ui.components.filter_bar import SearchField
 from ui.components.date_picker import create_shared_calendar
 from core.engines.filtering import text_match
 from core.activity.models import ActivityType, LogLevel
@@ -277,9 +278,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         )
         self._currency.currentIndexChanged.connect(self._apply_filter)
 
-        self._search = QLineEdit(box)
-        self._search.setPlaceholderText("Search article, variant condition or text block...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(box, placeholder="Search article, variant condition or text block...", minimum_width=220)
         self._search.textChanged.connect(self._schedule_filter)
         controls.addWidget(self._search, 1)
 
@@ -298,7 +297,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
         self._date_calendar = create_shared_calendar(box, self._date.date())
         self._date_calendar.setSelectedDate(self._date.date())
-        self._date_calendar.clicked.connect(self._date.setDate)
+        self._date_calendar.clicked.connect(self._on_effective_date_selected)
         self._date.dateChanged.connect(self._date_calendar.setSelectedDate)
         self._date_calendar_menu = QMenu(self)
         calendar_action = QWidgetAction(self._date_calendar_menu)
@@ -536,6 +535,10 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             )
             return None
         return snapshot
+
+    def _on_effective_date_selected(self, value: QDate) -> None:
+        self._date.setDate(value)
+        self._date_calendar_menu.hide()
 
     def _on_compute(self) -> None:
         if self._pricing_in_progress():

@@ -5,7 +5,7 @@ another row instead of forcing the page wider than the shared workflow viewport.
 """
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QWidget
 
 from ui import theme
 from ui.components.flow_layout import FlowFrame
@@ -36,3 +36,24 @@ class FilterBar(FlowFrame):
         widget.setProperty("flowFill", True)
         widget.setMinimumWidth(min_width)
         self.flow.addWidget(widget)
+
+
+
+class SearchField(QLineEdit):
+    """Shared compact search/filter input for pages and dialogs."""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        placeholder: str = "Search…",
+        clearable: bool = True,
+        minimum_width: int = 180,
+    ) -> None:
+        super().__init__(parent)
+        self.setPlaceholderText(placeholder)
+        self.setClearButtonEnabled(clearable)
+        self.setFixedHeight(theme.CONTROL_HEIGHT)
+        self.setMinimumWidth(minimum_width)
+        self.setFont(theme.font("normal"))
+        self.setProperty("sharedSearchField", True)

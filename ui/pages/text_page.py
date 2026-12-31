@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from core.engines.filtering import text_match
 from models.text_block import TEXT_TYPE_CODES, TextBlock
 from ui import theme
@@ -107,9 +108,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
     def _build_toolbar(self) -> QWidget:
         box = SharedToolbar(self)
         layout = box.controls_layout
-        self._search = QLineEdit(box)
-        self._search.setPlaceholderText("Search text name or content...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(box, placeholder="Search text name or content...", minimum_width=220)
         self._search.setMinimumWidth(220)
         self._search.setMaximumWidth(320)
         self._search.textChanged.connect(self._schedule_filter)

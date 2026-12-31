@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from ui.components.date_picker import SharedDateEdit as QDateEdit
+from ui.components.date_picker import SharedCalendarDropdown as QDateEdit
 
 from services.price_list_service import PriceListProposal
 

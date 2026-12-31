@@ -11,13 +11,13 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
     QLabel,
-    QLineEdit,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
 )
 
 from ui.components import DialogTemplate
+from ui.components.filter_bar import SearchField
 
 
 class SeriesSelectDialog(DialogTemplate):
@@ -38,9 +38,7 @@ class SeriesSelectDialog(DialogTemplate):
     # -- construction ---------------------------------------------------
 
     def _build_search(self) -> None:
-        self._search = QLineEdit(self)
-        self._search.setPlaceholderText("Search series...")
-        self._search.setClearButtonEnabled(True)
+        self._search = SearchField(self, placeholder="Search series...", minimum_width=180)
         self._search.textChanged.connect(self._apply_filter)
         self.add_content(self._search)
 

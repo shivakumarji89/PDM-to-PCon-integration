@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 from ui import theme
 from ui.components.dropdown import CONTROL_HEIGHT
-from ui.components.workflow_styles import standard_layout
+from ui.components.workflow_styles import standard_layout, standardize_control_sizes
 
 
 def standardize_toolbar_controls(toolbar: QWidget) -> None:

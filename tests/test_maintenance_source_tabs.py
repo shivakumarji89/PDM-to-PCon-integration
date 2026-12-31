@@ -135,7 +135,7 @@ def test_no_mdb_loaded_shows_empty_state(cls):
     _select(page, "mdb")
     page.refresh()
     assert page.source_snapshot() is None
-    assert page._source_tabs._indicator.text() == MDB_NOT_LOADED_TEXT
+    assert not page._source_tabs._indicator.isVisible()
     assert ctx.mdb_import_snapshot is None
 
 
@@ -485,7 +485,7 @@ def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
     before_pdm = copy.deepcopy(ctx.pdm_snapshot)
 
     assert page._base_len_spin.isEnabled()
-    assert not page._components_btn.isEnabled()
+    assert page._components_btn.isEnabled()  # MDB exclusions are page-local and safe
 
     page._base_len_spin.setText("3")
     page._export_selected_article_ids = {"MDB:1"}

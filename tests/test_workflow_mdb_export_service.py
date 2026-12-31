@@ -22,6 +22,104 @@ def _coordinator(tmp_path):
     return WorkflowMdbExportService(context), snapshot, session
 
 
+def test_full_build_preparation_uses_range_basis_for_template_mdb():
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(category="Ratio Desks", range_name="Fallback"),
+        metadata=SimpleNamespace(product_code="RD"),
+        engineering=SimpleNamespace(classes=[]),
+        class_group_basis="",
+        split_classes_by_group=False,
+    )
+    calls = []
+    context = SimpleNamespace(
+        engineering_class_service=SimpleNamespace(
+            ensure_classes_for_basis=lambda snap, category: (
+                calls.append((snap.class_group_basis, snap.split_classes_by_group, category))
+                or [SimpleNamespace(name="RatioDesks_ATTRIBUTE")]
+            )
+        ),
+        snapshot_manager=SimpleNamespace(
+            get_active_snapshot=lambda: snapshot,
+            mark_modified=lambda: calls.append("marked"),
+        ),
+    )
+    coordinator = WorkflowMdbExportService(context)
+
+    result = coordinator.prepare_full_build_class_creation(
+        snapshot, SimpleNamespace(attached_existing=False)
+    )
+
+    assert result == {
+        "ok": True, "category": "Ratio Desks", "classes": 1,
+        "basis": "range", "attached_existing": False,
+    }
+    assert snapshot.class_group_basis == "range"
+    assert snapshot.split_classes_by_group is True
+    assert calls == [("range", True, "Ratio Desks"), "marked"]
+
+
+def attached_session():
+    return SimpleNamespace(attached_existing=True)
+
+
+def test_full_build_preparation_uses_base_article_identity_for_attached_mdb():
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(category="Ratio Desks", range_name=""),
+        metadata=SimpleNamespace(product_code="RD"),
+        engineering=SimpleNamespace(classes=[]),
+        class_group_basis="range",
+        split_classes_by_group=True,
+    )
+    calls = []
+    context = SimpleNamespace(
+        engineering_class_service=SimpleNamespace(
+            base_basis_error=lambda snap: "",
+            ensure_classes_for_basis=lambda snap, category: (
+                calls.append((snap.class_group_basis, category))
+                or [SimpleNamespace(name="RY3XB_ATTRIBUTE"), SimpleNamespace(name="RY3XB_OPTION")]
+            ),
+        ),
+        snapshot_manager=SimpleNamespace(
+            get_active_snapshot=lambda: snapshot,
+            mark_modified=lambda: calls.append("marked"),
+        ),
+    )
+    coordinator = WorkflowMdbExportService(context)
+
+    result = coordinator.prepare_full_build_class_creation(snapshot, attached_session())
+
+    assert result == {
+        "ok": True, "category": "Ratio Desks", "classes": 2,
+        "basis": "base_article", "attached_existing": True,
+    }
+    assert snapshot.class_group_basis == "base_article"
+    assert calls == [("base_article", "Ratio Desks"), "marked"]
+
+
+def test_attached_full_build_refuses_ambiguous_base_article_identity():
+    snapshot = SimpleNamespace(
+        product=SimpleNamespace(category="Ratio Desks"),
+        metadata=None,
+        engineering=SimpleNamespace(classes=[]),
+        class_group_basis="range",
+        split_classes_by_group=True,
+    )
+    calls = []
+    context = SimpleNamespace(
+        engineering_class_service=SimpleNamespace(
+            base_basis_error=lambda snap: "base article codes collide",
+            ensure_classes_for_basis=lambda *args: calls.append("must not run"),
+        )
+    )
+    coordinator = WorkflowMdbExportService(context)
+
+    result = coordinator.prepare_full_build_class_creation(snapshot, attached_session())
+
+    assert result["ok"] is False
+    assert "base article codes collide" in result["error"]
+    assert calls == []
+
+
 def test_preview_dispatches_to_workflow_owner_without_writing(tmp_path):
     coordinator, snapshot, session = _coordinator(tmp_path)
     calls = []
@@ -240,3 +338,102 @@ def test_articles_session_preparation_is_centralized(monkeypatch, tmp_path):
     )
     assert result == {"session": "created-session", "created": True}
     assert calls == [("initialize", snapshot, tmp_path / "out", str(source))]
+
+def test_full_mdb_build_runs_incremental_stages_in_dependency_order(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    calls = []
+    statuses = []
+
+    class Sessions:
+        def product_key(self, snapshot_arg):
+            return "id:p-1"
+
+        def record_workflow(self, session_arg, workflow, counts):
+            statuses.append((workflow, counts))
+
+        def save(self, session_arg):
+            statuses.append(("saved", session_arg))
+
+    coordinator.context.mdb_export_session_service = Sessions()
+
+    class Owner:
+        def __init__(self, workflow):
+            self.workflow = workflow
+
+        def export_to_session(self, snapshot_arg, session_arg, **kwargs):
+            calls.append((self.workflow, kwargs))
+            return {"ok": True, "inserted": 1}
+
+        def export(self, snapshot_arg, path, **kwargs):
+            calls.append((self.workflow, kwargs))
+            return {"ok": True, "inserted": 2}
+
+    coordinator._service = lambda workflow: Owner(workflow)
+    progress = []
+    result = coordinator.export_full_mdb(
+        snapshot, session, {"a1", "a2"},
+        pricing_options={"list_targets": {"EUR": "EURO"}},
+        progress_callback=progress.append,
+    )
+
+    expected = [
+        "product", "articles", "class_creation", "properties_values",
+        "text", "relations", "pricing",
+    ]
+    assert result["ok"] is True
+    assert result["complete"] is True
+    assert result["completed_stages"] == expected
+    assert [workflow for workflow, _ in calls] == expected
+    assert all(kwargs["dry_run"] is False for _, kwargs in calls)
+    assert calls[0][0] == "product" and calls[0][1]["overwrite_existing"] is True
+    assert all(
+        kwargs.get("selected_article_ids") == {"a1", "a2"}
+        for workflow, kwargs in calls if workflow != "pricing"
+    )
+    assert calls[-1][1]["list_targets"] == {"EUR": "EURO"}
+    assert [item["event"] for item in progress] == [
+        event for _ in expected for event in ("stage_started", "stage_completed")
+    ]
+    assert [item["stage"] for item in progress if item["event"] == "stage_started"] == expected
+    assert all(item["ok"] for item in progress if item["event"] == "stage_completed")
+    assert statuses[0][0] == "pricing"
+    assert statuses[1][0] == "saved"
+
+
+def test_full_mdb_build_stops_at_first_failed_stage(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    calls = []
+
+    class Owner:
+        def __init__(self, workflow):
+            self.workflow = workflow
+
+        def export_to_session(self, snapshot_arg, session_arg, **kwargs):
+            calls.append(self.workflow)
+            return {"ok": self.workflow != "text", "error": "text failed"}
+
+    coordinator._service = lambda workflow: Owner(workflow)
+    result = coordinator.export_full_mdb(snapshot, session, {"a1"})
+
+    assert result["ok"] is False
+    assert result["complete"] is False
+    assert result["failed_stage"] == "text"
+    assert result["completed_stages"] == [
+        "product", "articles", "class_creation", "properties_values",
+    ]
+    assert calls == [
+        "product", "articles", "class_creation", "properties_values", "text",
+    ]
+
+
+def test_full_mdb_build_requires_article_selection(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    coordinator._service = lambda workflow: (_ for _ in ()).throw(
+        AssertionError("empty selection must not start a workflow")
+    )
+
+    result = coordinator.export_full_mdb(snapshot, session, set())
+
+    assert result["ok"] is False
+    assert result["complete"] is False
+    assert "Select the articles" in result["error"]

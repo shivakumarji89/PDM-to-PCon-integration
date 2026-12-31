@@ -313,3 +313,202 @@ class WorkflowMdbExportService(BaseService):
             "dry_run": bool(dry_run),
             "mdb_path": session.mdb_path,
         }
+
+    def prepare_full_build_class_creation(self, snapshot: Snapshot, session=None) -> dict[str, Any]:
+        """Materialise the class identity model required by the target MDB.
+
+        Attached production MDBs already contain per-base-article classes. Their
+        engineering counterpart must therefore use the canonical base-article
+        basis (e.g. RY3XB_ATTRIBUTE), not the generic Product Range basis
+        (e.g. RatioDesks_ATTRIBUTE). Template-initialized MDBs retain the normal
+        Product Range default.
+        """
+        if snapshot is None or snapshot.product is None:
+            return {"ok": False, "error": "Load a product before preparing Class Creation."}
+        if snapshot.engineering is None:
+            return {"ok": False, "error": "The loaded product has no engineering snapshot."}
+
+        product = snapshot.product
+        category = str(
+            getattr(product, "category", "") or getattr(product, "range_name", "") or ""
+        ).strip()
+        if not category and snapshot.metadata is not None:
+            category = str(getattr(snapshot.metadata, "product_code", "") or "").strip()
+        category = category or "Class"
+
+        service = getattr(self.context, "engineering_class_service", None)
+        ensure = getattr(service, "ensure_classes_for_basis", None)
+        if not callable(ensure):
+            return {"ok": False, "error": "Engineering Class Creation service is unavailable."}
+
+        # An attached production package's existing ArticleClass links are the
+        # authoritative class identity. Match them through canonical base codes;
+        # never guess aliases from similar names or silently add a parallel set.
+        attached = bool(getattr(session, "attached_existing", False))
+        desired_basis = "base_article" if attached else "range"
+        changed = False
+        if str(getattr(snapshot, "class_group_basis", "") or "").lower() != desired_basis:
+            snapshot.class_group_basis = desired_basis
+            changed = True
+        if not getattr(snapshot, "split_classes_by_group", False):
+            snapshot.split_classes_by_group = True
+            changed = True
+
+        if attached:
+            base_error = getattr(service, "base_basis_error", None)
+            if callable(base_error):
+                reason = str(base_error(snapshot) or "").strip()
+                if reason:
+                    return {
+                        "ok": False,
+                        "error": (
+                            "The attached MDB requires Base Article class identity, but the "
+                            f"loaded product cannot resolve it safely: {reason}"
+                        ),
+                    }
+            elif not callable(ensure):
+                return {"ok": False, "error": "Base Article class identity validation is unavailable."}
+
+        try:
+            classes = ensure(snapshot, category)
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not prepare Class Creation classes: {exc}"}
+
+        # Do not mark a different active source dirty in Maintenance mode.
+        manager = getattr(self.context, "snapshot_manager", None)
+        get_active = getattr(manager, "get_active_snapshot", None)
+        mark_modified = getattr(manager, "mark_modified", None)
+        if changed and callable(get_active) and get_active() is snapshot and callable(mark_modified):
+            mark_modified()
+        return {
+            "ok": True, "category": category, "classes": len(classes or []),
+            "basis": desired_basis, "attached_existing": attached,
+        }
+
+    # -- Full MDB build ------------------------------------------------------
+
+    FULL_BUILD_STAGES = (
+        "product",
+        "articles",
+        "class_creation",
+        "properties_values",
+        "text",
+        "relations",
+        "pricing",
+    )
+
+    def export_full_mdb(
+        self,
+        snapshot: Snapshot,
+        session: MdbExportSession,
+        selected_article_ids: set[str] | None = None,
+        *,
+        article_options: dict[str, Any] | None = None,
+        product_options: dict[str, Any] | None = None,
+        pricing_options: dict[str, Any] | None = None,
+        progress_callback=None,
+    ) -> dict[str, Any]:
+        """Build one complete product MDB by running the existing incremental owners.
+
+        The caller must initialize the destination MDB once and supply the complete
+        article selection. This method never copies/reinitializes the template and
+        never falls back to the legacy full-template exporter. Each stage is
+        fail-fast: later stages are not run when an earlier stage reports failure.
+        Pricing options are passed to the existing path-based pricing writer; the
+        caller is responsible for preparing the snapshot's price records for the
+        intended full-build scope.
+        """
+        selected = {str(value) for value in (selected_article_ids or set()) if str(value)}
+        if not selected:
+            return {
+                "ok": False,
+                "complete": False,
+                "mdb_path": str(getattr(session, "mdb_path", "") or ""),
+                "stages": [],
+                "error": "Select the articles to include in the full MDB build.",
+            }
+
+        validation_error = self._validate(snapshot, session, "product")
+        if validation_error:
+            return {
+                "ok": False,
+                "complete": False,
+                "mdb_path": str(getattr(session, "mdb_path", "") or ""),
+                "stages": [],
+                "error": validation_error,
+            }
+
+        options_by_stage = {
+            "product": {"overwrite_existing": True, **dict(product_options or {})},
+            "articles": dict(article_options or {}),
+            "class_creation": {},
+            "properties_values": {},
+            "text": {},
+            "relations": {},
+            "pricing": dict(pricing_options or {}),
+        }
+        completed: list[dict[str, Any]] = []
+        for stage_index, stage in enumerate(self.FULL_BUILD_STAGES, start=1):
+            if progress_callback is not None:
+                progress_callback({
+                    "event": "stage_started",
+                    "stage": stage,
+                    "index": stage_index,
+                    "total": len(self.FULL_BUILD_STAGES),
+                })
+            result = self.export(
+                snapshot,
+                session,
+                stage,
+                selected_article_ids=selected,
+                dry_run=False,
+                **options_by_stage[stage],
+            )
+            stage_result = {
+                "workflow": stage,
+                "ok": bool(result.get("ok")),
+                "result": result,
+            }
+            completed.append(stage_result)
+            if progress_callback is not None:
+                progress_callback({
+                    "event": "stage_completed",
+                    "stage": stage,
+                    "index": stage_index,
+                    "total": len(self.FULL_BUILD_STAGES),
+                    "ok": bool(result.get("ok")),
+                    "summary": (
+                        f"{result.get('inserted', 0)} inserted, "
+                        f"{result.get('updated', 0)} updated, "
+                        f"{result.get('unchanged', 0)} unchanged"
+                    ),
+                })
+            if not result.get("ok"):
+                return {
+                    "ok": False,
+                    "complete": False,
+                    "mdb_path": session.mdb_path,
+                    "completed_stages": [item["workflow"] for item in completed[:-1]],
+                    "failed_stage": stage,
+                    "stages": completed,
+                    "error": result.get("error") or f"{stage} export failed.",
+                }
+
+            # The Pricing writer is path-based and does not persist session status.
+            # Record it here only after its own successful write/read-back.
+            if stage == "pricing":
+                sessions = self.context.mdb_export_session_service
+                sessions.record_workflow(session, "pricing", {
+                    "inserted": result.get("inserted", result.get("prices_inserted", 0)),
+                    "updated": result.get("updated", result.get("prices_updated", 0)),
+                    "unchanged": result.get("unchanged", 0),
+                })
+                sessions.save(session)
+
+        return {
+            "ok": True,
+            "complete": True,
+            "mdb_path": session.mdb_path,
+            "completed_stages": list(self.FULL_BUILD_STAGES),
+            "stages": completed,
+        }

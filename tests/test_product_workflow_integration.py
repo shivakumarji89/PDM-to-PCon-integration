@@ -40,6 +40,25 @@ def test_labels_follow_the_reference_convention():
     assert (ident.program_code, ident.program_label) == ("ratiodesks", "Ratio Desks")
 
 
+
+def test_program_label_override_drives_program_code_and_name():
+    snap = SimpleNamespace(
+        product=SimpleNamespace(range_name="60-day Ratio", name="Desk", code="RD"),
+        generation_program_label="Ratio Desk",
+        generation_program="",
+        generation_series="",
+        export_manufacturer_override="",
+        material_manufacturer_code="",
+        material_package_code="",
+    )
+    identity = ProductIdentity.from_snapshot(snap)
+
+    assert identity.program_label == "Ratio Desk"
+    assert identity.program_code == "ratiodesk"
+    assert identity.comgroup_label == "Ratio Desk"
+    assert identity.comgroup_code == "RATIODESK"
+
+
 def test_each_difference_is_approved_individually():
     mdb = FakeMdb(_existing_product_tables(with_ofml=True))
     svc = _service(mdb)

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 from ui.components.dropdown import DropdownSelector as QComboBox
+from ui.components.filter_bar import SearchField
 from ui.components.shared_toolbar import SharedToolbar
 from ui.components.workflow_styles import standard_layout
 
@@ -322,10 +323,8 @@ class MetatypeCreationPage(BasePage):
         self.articles_refresh_button = button(
             "Refresh", "metatypeArticlesRefreshButton", self.refresh_articles,
             tip="Reload the series from the repository; pending edits are kept.")
-        self.articles_search = QLineEdit(group)
+        self.articles_search = SearchField(group, placeholder="Search articles...", minimum_width=180)
         self.articles_search.setObjectName("metatypeArticlesSearch")
-        self.articles_search.setPlaceholderText("Search articles...")
-        self.articles_search.setClearButtonEnabled(True)
         self.articles_search.textChanged.connect(self.articles_proxy.set_text)
         self.articles_filter = QComboBox(group)
         self.articles_filter.setObjectName("metatypeArticlesFilter")

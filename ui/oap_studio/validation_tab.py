@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QTreeWidget, QTree
 
 from models.oap_studio.model import Severity
 from ui import theme
+from ui.components.filter_bar import SearchField
 from ui.components.workflow_styles import style_table
 from ui.oap_studio.common import caption, make_button, show_error
 from ui.oap_studio.tabs import StudioTab
@@ -28,8 +29,7 @@ class ValidationTab(StudioTab):
                                       self.run, "validateRun")
         self.summary = QLabel("Not validated yet.", self)
         self.summary.setObjectName("validationSummary")
-        self.filter = QLineEdit(self)
-        self.filter.setPlaceholderText("Filter findings…")
+        self.filter = SearchField(self, placeholder="Filter findings…", minimum_width=180)
         self.filter.setObjectName("validationFilter")
         self.filter.textChanged.connect(self._fill)
         bar.addWidget(self.run_button)
