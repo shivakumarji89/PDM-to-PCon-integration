@@ -408,34 +408,20 @@ class WorkflowMdbExportService(BaseService):
         pricing_options: dict[str, Any] | None = None,
         progress_callback=None,
     ) -> dict[str, Any]:
-        """Build one complete product MDB by running the existing incremental owners.
+        """Export every available Full MDB stage; automatically skip absent inputs.
 
-        The caller must initialize the destination MDB once and supply the complete
-        article selection. This method never copies/reinitializes the template and
-        never falls back to the legacy full-template exporter. Each stage is
-        fail-fast: later stages are not run when an earlier stage reports failure.
-        Pricing options are passed to the existing path-based pricing writer; the
-        caller is responsible for preparing the snapshot's price records for the
-        intended full-build scope.
+        Product is always attempted. Article-scoped stages are skipped when there
+        are no selected articles, and Pricing is skipped when no computed price
+        records exist. A stage with available input still uses its specialist
+        exporter and any genuine validation/write failure remains fatal.
         """
         selected = {str(value) for value in (selected_article_ids or set()) if str(value)}
-        if not selected:
-            return {
-                "ok": False,
-                "complete": False,
-                "mdb_path": str(getattr(session, "mdb_path", "") or ""),
-                "stages": [],
-                "error": "Select the articles to include in the full MDB build.",
-            }
-
         validation_error = self._validate(snapshot, session, "product")
         if validation_error:
             return {
-                "ok": False,
-                "complete": False,
+                "ok": False, "complete": False,
                 "mdb_path": str(getattr(session, "mdb_path", "") or ""),
-                "stages": [],
-                "error": validation_error,
+                "stages": [], "error": validation_error,
             }
 
         options_by_stage = {
@@ -448,34 +434,56 @@ class WorkflowMdbExportService(BaseService):
             "pricing": dict(pricing_options or {}),
         }
         completed: list[dict[str, Any]] = []
+        skipped: list[str] = []
         for stage_index, stage in enumerate(self.FULL_BUILD_STAGES, start=1):
+            skip_reason = ""
+            if stage in {"articles", "class_creation", "properties_values", "text", "relations"} and not selected:
+                skip_reason = "No selected articles are available."
+            elif stage == "class_creation":
+                engineering = getattr(snapshot, "engineering", None)
+                class_service = getattr(self.context, "engineering_class_service", None)
+                get_classes = getattr(class_service, "get_classes", None)
+                if engineering is None or not callable(get_classes) or not get_classes(snapshot):
+                    skip_reason = "No engineering classes are available."
+            elif stage == "pricing" and not (getattr(snapshot, "price_records", None) or []):
+                skip_reason = "No computed price records are available."
+
             if progress_callback is not None:
                 progress_callback({
-                    "event": "stage_started",
-                    "stage": stage,
-                    "index": stage_index,
-                    "total": len(self.FULL_BUILD_STAGES),
+                    "event": "stage_started", "stage": stage,
+                    "index": stage_index, "total": len(self.FULL_BUILD_STAGES),
                 })
+
+            if skip_reason:
+                stage_result = {
+                    "workflow": stage, "ok": True, "status": "skipped",
+                    "skipped": True, "reason": skip_reason,
+                    "result": {"ok": True, "skipped": True, "reason": skip_reason},
+                }
+                completed.append(stage_result)
+                skipped.append(stage)
+                if progress_callback is not None:
+                    progress_callback({
+                        "event": "stage_completed", "stage": stage,
+                        "index": stage_index, "total": len(self.FULL_BUILD_STAGES),
+                        "ok": True, "skipped": True, "summary": f"Skipped — {skip_reason}",
+                    })
+                continue
+
             result = self.export(
-                snapshot,
-                session,
-                stage,
-                selected_article_ids=selected,
-                dry_run=False,
-                **options_by_stage[stage],
+                snapshot, session, stage, selected_article_ids=selected,
+                dry_run=False, **options_by_stage[stage],
             )
             stage_result = {
-                "workflow": stage,
-                "ok": bool(result.get("ok")),
+                "workflow": stage, "ok": bool(result.get("ok")),
+                "status": "succeeded" if result.get("ok") else "failed",
                 "result": result,
             }
             completed.append(stage_result)
             if progress_callback is not None:
                 progress_callback({
-                    "event": "stage_completed",
-                    "stage": stage,
-                    "index": stage_index,
-                    "total": len(self.FULL_BUILD_STAGES),
+                    "event": "stage_completed", "stage": stage,
+                    "index": stage_index, "total": len(self.FULL_BUILD_STAGES),
                     "ok": bool(result.get("ok")),
                     "summary": (
                         f"{result.get('inserted', 0)} inserted, "
@@ -485,17 +493,16 @@ class WorkflowMdbExportService(BaseService):
                 })
             if not result.get("ok"):
                 return {
-                    "ok": False,
-                    "complete": False,
-                    "mdb_path": session.mdb_path,
-                    "completed_stages": [item["workflow"] for item in completed[:-1]],
-                    "failed_stage": stage,
+                    "ok": False, "complete": False, "mdb_path": session.mdb_path,
+                    "completed_stages": [
+                        item["workflow"] for item in completed[:-1]
+                        if item.get("status") == "succeeded"
+                    ],
+                    "skipped_stages": list(skipped), "failed_stage": stage,
                     "stages": completed,
                     "error": result.get("error") or f"{stage} export failed.",
                 }
 
-            # The Pricing writer is path-based and does not persist session status.
-            # Record it here only after its own successful write/read-back.
             if stage == "pricing":
                 sessions = self.context.mdb_export_session_service
                 sessions.record_workflow(session, "pricing", {
@@ -506,9 +513,9 @@ class WorkflowMdbExportService(BaseService):
                 sessions.save(session)
 
         return {
-            "ok": True,
-            "complete": True,
-            "mdb_path": session.mdb_path,
-            "completed_stages": list(self.FULL_BUILD_STAGES),
-            "stages": completed,
+            "ok": True, "complete": True, "mdb_path": session.mdb_path,
+            "completed_stages": [
+                item["workflow"] for item in completed if item.get("status") == "succeeded"
+            ],
+            "skipped_stages": list(skipped), "stages": completed,
         }
