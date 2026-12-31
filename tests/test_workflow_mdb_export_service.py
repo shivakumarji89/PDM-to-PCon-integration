@@ -432,6 +432,39 @@ def test_full_mdb_build_stops_at_first_failed_stage(tmp_path):
     assert calls == ["product", "articles", "properties_values", "text"]
 
 
+
+def test_full_mdb_build_exports_articles_but_skips_dependent_stages_without_classes_or_prices(tmp_path):
+    coordinator, snapshot, session = _coordinator(tmp_path)
+    snapshot.engineering = SimpleNamespace(classes=[])
+    snapshot.price_records = []
+    coordinator.context.engineering_class_service = SimpleNamespace(
+        get_classes=lambda _snapshot: []
+    )
+    calls = []
+
+    class Owner:
+        def __init__(self, workflow):
+            self.workflow = workflow
+
+        def export_to_session(self, snapshot_arg, session_arg, **kwargs):
+            calls.append(self.workflow)
+            return {"ok": True}
+
+    coordinator._service = lambda workflow: Owner(workflow)
+    result = coordinator.export_full_mdb(snapshot, session, {"a1"})
+
+    assert result["ok"] is True
+    assert calls == ["product", "articles"]
+    assert result["skipped_stages"] == [
+        "class_creation", "properties_values", "text", "relations", "pricing",
+    ]
+    reasons = {stage["workflow"]: stage["reason"] for stage in result["stages"] if stage["skipped"]}
+    assert "No engineering classes" in reasons["class_creation"]
+    assert "no source classes" in reasons["properties_values"]
+    assert "No computed price records" in reasons["pricing"]
+
+
+
 def test_full_mdb_build_skips_article_stages_and_pricing_when_inputs_are_missing(tmp_path):
     coordinator, snapshot, session = _coordinator(tmp_path)
     calls = []
