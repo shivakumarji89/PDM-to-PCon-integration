@@ -218,7 +218,7 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program.setMaximumWidth(300)
         # activated fires even when the user re-selects the current program;
         # currentIndexChanged does not, so it cannot support an explicit reload.
-        self._program.currentIndexChanged.connect(lambda _index: self._on_program_changed())
+        self._program.activated.connect(lambda _index: self._on_program_changed())
         row.addWidget(self._program)
         # Series is derived from the selected program; keep its selector internal.
         self._series = QComboBox(self)
@@ -401,6 +401,14 @@ class PconArticleObxGeneratorPage(BasePage):
         self._result_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(self._result_table, 1)
 
+        actions = QHBoxLayout()
+        self._diagnostics_button = self._button("Price Diagnostics", self._show_price_diagnostics)
+        self._diagnostics_button.setToolTip("Explain the price lookup for the selected generated SKU.")
+        self._diagnostics_button.setEnabled(False)
+        actions.addWidget(self._diagnostics_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+
         footer = QVBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
         footer.setSpacing(theme.SPACE_1)
@@ -451,6 +459,8 @@ class PconArticleObxGeneratorPage(BasePage):
         self._fabric_property.setEnabled(idle and self._fabric_property.count() > 1)
         has_exportable = usable and self._outcome is not None and bool(self._outcome.exportable)
         self._obx_actions_button.setEnabled(idle and has_exportable)
+        selected_rows = self._result_table.selectionModel().selectedRows()
+        self._diagnostics_button.setEnabled(idle and usable and bool(selected_rows) and self._outcome is not None)
         self._export_action.setEnabled(idle and has_exportable)
         self._validator_action.setEnabled(idle and has_exportable)
         validation_dialog = self._basket_validation_dialog
@@ -851,9 +861,10 @@ class PconArticleObxGeneratorPage(BasePage):
                              f"No OCD catalogue data found under {scan.root}.{skipped}", theme.COLOR_WARNING)
             return
         manufacturer_count = len(scan.manufacturers())
+        skipped = (f"; {len(scan.skipped)} folder(s) without OCD data skipped" if scan.skipped else "")
         self._set_status(
             self._catalogue_status,
-            f"{headline}: {len(scan.programs)} program(s), {manufacturer_count} manufacturer(s)",
+            f"{headline}: {len(scan.programs)} program(s), {manufacturer_count} manufacturer(s){skipped}",
         )
 
     def _on_manufacturer_changed(self) -> None:
@@ -1119,6 +1130,57 @@ class PconArticleObxGeneratorPage(BasePage):
         total = self._result_model.rowCount()
         selected = len(self._result_table.selectionModel().selectedRows()) if self._result_table.selectionModel() else 0
         self._result_count.setText(f"{visible:,} of {total:,} SKUs · {selected:,} selected")
+
+    def _show_price_diagnostics(self) -> None:
+        """Explain the exact repository price lookup for the selected generated SKU."""
+        if not self._execution_allowed("Price Diagnostics"):
+            return
+        selected = self._result_table.selectionModel().selectedRows()
+        if not selected or self._outcome is None or self._outcome_program is None:
+            QMessageBox.information(self, "Price Diagnostics", "Select a generated SKU first.")
+            return
+        source_index = self._result_proxy.mapToSource(selected[0])
+        sku = self._result_model.sku_at(source_index.row())
+        if sku is None:
+            return
+        generator = self._generator_for(self._outcome_program)
+        try:
+            details = generator.price_diagnostics(
+                sku.base_article, varconds=sku.varconds,
+                currency=self._currency.currentText().strip(),
+                price_date=self._outcome_price_date, factors=dict(sku.pricing_factors),
+            )
+        except (GenerationError, OSError, ValueError) as exc:
+            details = [f"Price diagnostics could not be produced: {exc}"]
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Price Diagnostics — {sku.final_article}")
+        dialog.resize(760, 520)
+        layout = QVBoxLayout(dialog)
+        output = QLineEdit(dialog)
+        output.setReadOnly(True)
+        output.setText(sku.final_article)
+        layout.addWidget(output)
+        from PySide6.QtWidgets import QPlainTextEdit
+        text = QPlainTextEdit(dialog)
+        text.setReadOnly(True)
+        text.setPlainText("\\n".join(details))
+        layout.addWidget(text, 1)
+        close = self._button("Close", dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
+
+    def _price_generated_skus(self) -> None:
+        """Compatibility action: pricing is part of generation and cannot be run against an unavailable workspace."""
+        if not self._execution_allowed("Price Generated SKUs"):
+            return
+        if self._outcome is None:
+            QMessageBox.information(self, "Price Generated SKUs", "Generate SKUs first.")
+            return
+        QMessageBox.information(
+            self, "Price Generated SKUs",
+            "Pricing is performed automatically during SKU generation. Regenerate the selected articles "
+            "to refresh prices for the current price date and currency.",
+        )
 
     # ------------------------------------------------------------------ export
     def _export_obx(self) -> None:
