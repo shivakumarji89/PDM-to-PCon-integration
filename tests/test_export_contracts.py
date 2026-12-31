@@ -121,3 +121,31 @@ def test_export_outcome_rejects_unknown_status():
             status="unknown",
             destination="out",
         )
+
+
+def test_export_scope_treats_single_string_as_one_article_id():
+    scope = ExportScope("article-1")
+    assert scope.selected_article_ids == frozenset({"article-1"})
+
+
+def test_export_scope_rejects_non_iterable_selection():
+    with pytest.raises(ValueError, match="iterable of IDs"):
+        ExportScope(42)
+
+
+def test_export_request_requires_export_scope():
+    with pytest.raises(TypeError, match="scope must be an ExportScope"):
+        ExportRequest(
+            target=ExportTarget.OCD_MDB,
+            destination="out/result.mdb",
+            scope=None,
+        )
+
+
+def test_export_request_rejects_non_mapping_options():
+    with pytest.raises(ValueError, match="options must be a mapping"):
+        ExportRequest(
+            target=ExportTarget.OCD_MDB,
+            destination="out/result.mdb",
+            options=["not", "a", "mapping"],
+        )
