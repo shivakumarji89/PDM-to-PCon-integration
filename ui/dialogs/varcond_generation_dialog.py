@@ -906,13 +906,17 @@ class VarCondGenerationPanel(QWidget):
             return
         relation_name = selected.text()
         relation_prefix = relation_name[3:] if relation_name.startswith("PA_") else relation_name
+        # Every started request gets a distinct generation. If the user changes
+        # selection while an earlier PDM call is still running, its completion
+        # must not share the new request's sequence and overwrite its result.
+        self._live_seq += 1
+        seq = self._live_seq
         needle = self._filter.text().strip().casefold()
         parent_codes = self._codes_for_relation(relation_name, needle)
         if not parent_codes:
             return
         if self._live_task is not None:
             self._live_task.cancel()        # stops at its next PDM query boundary
-        seq = self._live_seq
         exclusions, substitutions = self._exclusions.text(), self._substitutions.text()
         context = self._context
         self._summary.setText(f"{relation_name} · Generating from PDM...")
