@@ -1040,7 +1040,9 @@ class ProductPage(BasePage):
             f"Build the full MDB using {len(selected)} selected article(s)?\n\n"
             f"Target: {session.mdb_path}\n\n"
             "The seven stages will run in order: Product, Articles, Class Creation, "
-            "Properties & Values, Text, Relations and Pricing. The build stops if a stage fails.",
+            "Properties & Values, Text, Relations and Pricing. Stages with no available "
+            "source data (for example, uncomputed prices) are skipped automatically. "
+            "A real export or validation failure stops the build.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
@@ -1050,13 +1052,20 @@ class ProductPage(BasePage):
         # classes on refresh. Full MDB can be started directly from Product,
         # without that page ever being opened, so prepare the same class model
         # here on the UI thread before the export worker reads the snapshot.
-        class_preparation = coordinator.prepare_full_build_class_creation(snapshot, session)
-        if not class_preparation.get("ok"):
-            QMessageBox.critical(
-                self, title,
-                class_preparation.get("error", "Could not prepare Class Creation."),
-            )
-            return
+        # Class Creation is optional when no engineering class model is
+        # available. The coordinator will report that stage as Skipped; do not
+        # block the other available Full MDB stages.
+        class_service = getattr(self._context, "engineering_class_service", None)
+        if (getattr(snapshot, "engineering", None) is not None
+                and callable(getattr(class_service, "get_classes", None))
+                and class_service.get_classes(snapshot)):
+            class_preparation = coordinator.prepare_full_build_class_creation(snapshot, session)
+            if not class_preparation.get("ok"):
+                QMessageBox.critical(
+                    self, title,
+                    class_preparation.get("error", "Could not prepare Class Creation."),
+                )
+                return
 
         runner = self._product_runner()
         if not runner.begin(title):
@@ -1086,12 +1095,14 @@ class ProductPage(BasePage):
             lines = [f"Target MDB: {result.get('mdb_path', session.mdb_path)}"]
             for stage in result.get("stages", []):
                 name = stage.get("workflow", "").replace("_", " ").title()
-                status = "Succeeded" if stage.get("ok") else "FAILED"
+                status = (
+                    "Skipped" if stage.get("skipped") or stage.get("status") == "skipped"
+                    else "Succeeded" if stage.get("ok") else "FAILED"
+                )
                 lines.append(f"{name}: {status}")
-                if not stage.get("ok"):
-                    detail = stage.get("result", {}).get("error")
-                    if detail:
-                        lines.append(f"  {detail}")
+                detail = stage.get("reason") or stage.get("result", {}).get("error")
+                if detail and status != "Succeeded":
+                    lines.append(f"  {detail}")
             if result.get("ok"):
                 QMessageBox.information(
                     self, title,
