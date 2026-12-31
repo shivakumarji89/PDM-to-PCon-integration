@@ -169,7 +169,7 @@ class Dialogs:
         for kind in ("information", "warning", "critical"):
             monkeypatch.setattr(
                 QMessageBox, kind,
-                staticmethod(lambda parent, title, text, *a, _kind=kind, **k:
+                staticmethod(lambda parent, title, text, *a, _kind=template_kind, **k:
                              self.messages.append((_kind, title, text))),
             )
         # The article export asks two modal ``QMessageBox.exec()`` questions: "Continue to
@@ -233,8 +233,8 @@ def test_full_mdb_export_runs_in_the_background_on_an_isolated_copy(window, monk
     release = threading.Event()
     seen = {}
 
-    def export(snapshot, directory, kind, selected_article_ids=None):
-        seen.update(on_gui=on_gui_thread(), snapshot=snapshot, directory=directory, kind=kind,
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None):
+        seen.update(on_gui=on_gui_thread(), snapshot=snapshot, directory=directory, kind=template_kind,
                     ids=selected_article_ids)
         release.wait(10)
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path=str(tmp_path / "x.mdb"),
@@ -278,7 +278,7 @@ def test_full_mdb_export_standardises_classes_only_on_the_isolated_copy(window, 
     live_names = [c.name for c in live.engineering.classes]
     seen = {}
 
-    def export(snapshot, directory, kind, selected_article_ids=None):
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None):
         seen["names"] = [c.name for c in snapshot.engineering.classes]
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path=str(tmp_path / "x.mdb"),
                                table_counts={"tCOMd_Article": 1})
@@ -323,7 +323,7 @@ def test_full_mdb_export_never_overwrites_an_existing_mdb_without_confirmation(w
     (tmp_path / "pcr_data_com_ocd.mdb").write_bytes(b"PRECIOUS")
     calls, asked = [], []
 
-    def export(snapshot, directory, kind, selected_article_ids=None, **options):
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None, **options):
         calls.append(options)
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path=str(tmp_path / "x.mdb"),
                                table_counts={"tCOMd_Article": 1})
@@ -366,7 +366,7 @@ def test_full_mdb_export_reuses_opened_series_workspace_without_folder_picker(
     )
     destinations = []
 
-    def export(snapshot, destination, kind, selected_article_ids=None, **options):
+    def export(snapshot, destination, template_kind=None, selected_article_ids=None, **options):
         destinations.append((str(destination), options))
         return SimpleNamespace(
             ok=True, error="", template="seating", mdb_path=str(destination),
@@ -405,7 +405,7 @@ def test_full_mdb_export_does_not_reuse_a_shared_template_workspace(
     )
     destinations = []
 
-    def export(snapshot, destination, kind, selected_article_ids=None, **options):
+    def export(snapshot, destination, template_kind=None, selected_article_ids=None, **options):
         destinations.append(str(destination))
         return SimpleNamespace(
             ok=True, error="", template="seating", mdb_path=str(destination),
@@ -424,7 +424,7 @@ def test_full_mdb_export_to_a_new_folder_asks_nothing_and_does_not_request_overw
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: pytest.fail("no question expected")))
     calls = []
 
-    def export(snapshot, directory, kind, selected_article_ids=None, **options):
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None, **options):
         calls.append(options)
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path="x", table_counts={})
 
