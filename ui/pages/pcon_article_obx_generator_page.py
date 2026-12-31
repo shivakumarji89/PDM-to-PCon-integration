@@ -218,7 +218,9 @@ class PconArticleObxGeneratorPage(BasePage):
         self._program.setMaximumWidth(300)
         # activated fires even when the user re-selects the current program;
         # currentIndexChanged does not, so it cannot support an explicit reload.
-        self._program.activated.connect(lambda _index: self._on_program_changed())
+        self._program_index_change_pending = False
+        self._program.currentIndexChanged.connect(self._on_program_index_changed)
+        self._program.activated.connect(self._on_program_activated)
         row.addWidget(self._program)
         # Series is derived from the selected program; keep its selector internal.
         self._series = QComboBox(self)
@@ -402,10 +404,19 @@ class PconArticleObxGeneratorPage(BasePage):
         layout.addWidget(self._result_table, 1)
 
         actions = QHBoxLayout()
-        self._diagnostics_button = self._button("Price Diagnostics", self._show_price_diagnostics)
-        self._diagnostics_button.setToolTip("Explain the price lookup for the selected generated SKU.")
-        self._diagnostics_button.setEnabled(False)
-        actions.addWidget(self._diagnostics_button)
+        config = getattr(self._context, "config", None)
+        diagnostics_available = bool(
+            self._catalogue_override is not None
+            or getattr(config, "metatype_repository_root", "")
+            or getattr(config, "manufacturer_workspaces", None)
+            or getattr(config, "repository_workspaces", None)
+        )
+        self._diagnostics_button = None
+        if diagnostics_available:
+            self._diagnostics_button = self._button("Price Diagnostics", self._show_price_diagnostics)
+            self._diagnostics_button.setToolTip("Explain the price lookup for the selected generated SKU.")
+            self._diagnostics_button.setEnabled(False)
+            actions.addWidget(self._diagnostics_button)
         actions.addStretch(1)
         layout.addLayout(actions)
 
@@ -460,7 +471,10 @@ class PconArticleObxGeneratorPage(BasePage):
         has_exportable = usable and self._outcome is not None and bool(self._outcome.exportable)
         self._obx_actions_button.setEnabled(idle and has_exportable)
         selected_rows = self._result_table.selectionModel().selectedRows()
-        self._diagnostics_button.setEnabled(idle and usable and bool(selected_rows) and self._outcome is not None)
+        if self._diagnostics_button is not None:
+            self._diagnostics_button.setEnabled(
+                idle and usable and bool(selected_rows) and self._outcome is not None
+            )
         self._export_action.setEnabled(idle and has_exportable)
         self._validator_action.setEnabled(idle and has_exportable)
         validation_dialog = self._basket_validation_dialog
@@ -883,6 +897,25 @@ class PconArticleObxGeneratorPage(BasePage):
             self._currency.setCurrentText("EUR")
         self._update_controls()
         self._on_program_changed(auto_load=False)
+
+    def _on_program_index_changed(self, _index: int) -> None:
+        """Load articles when a different program is selected from the dropdown."""
+        self._program_index_change_pending = True
+        self._on_program_changed()
+        # QComboBox emits activated immediately after currentIndexChanged for
+        # a user selection. Clear the guard after that signal pair so a
+        # deliberate re-selection can still request a reload.
+        QTimer.singleShot(0, self, self._clear_program_index_change_pending)
+
+    def _clear_program_index_change_pending(self) -> None:
+        self._program_index_change_pending = False
+
+    def _on_program_activated(self, _index: int) -> None:
+        """A re-selection of the current program is an explicit article reload."""
+        if self._program_index_change_pending:
+            self._program_index_change_pending = False
+            return
+        self._on_program_changed()
 
     def _on_program_changed(self, *, auto_load: bool = True) -> None:
         program = self._selected_program()
