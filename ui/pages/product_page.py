@@ -1080,7 +1080,10 @@ class ProductPage(BasePage):
                 if event.get("event") == "stage_started":
                     emit({"message": f"Stage {index}/{total}: {stage} — running..."})
                 elif event.get("event") == "stage_completed":
-                    status = "completed" if event.get("ok") else "failed"
+                    status = (
+                        "skipped" if event.get("skipped")
+                        else "completed" if event.get("ok") else "failed"
+                    )
                     summary = str(event.get("summary") or "").strip()
                     detail = f" — {summary}" if summary else ""
                     emit({
