@@ -322,4 +322,4 @@ def test_export_without_product_only_informs(monkeypatch):
     info = MagicMock()
     monkeypatch.setattr(QMessageBox, "information", info)
     page._on_export_product_to_mdb()
-    assert info.called and "Open an MDB in Repository first." in info.call_args[0][2]
+    assert info.called and "Load a product first." in info.call_args[0][2]
