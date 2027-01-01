@@ -738,22 +738,9 @@ class MdbReverseEngineeringService(BaseService):
             for row in data.rows("tCOMd_Property")
             if str(row.get("com_ClassID") or "") in metadata_class_ids
         }
-        recovered_groups: dict[str, list[str]] = {}
-        for row in data.rows("tCOMd_Property"):
-            property_id = str(row.get("com_PropertyID") or "")
-            if property_id not in metadata_property_ids:
-                continue
-            property_name = str(row.get("com_PropInfoPicPrefix") or row.get("com_PropName") or "").strip()
-            if not property_name:
-                continue
-            codes = sorted({
-                str(value_row.get("com_PropValueFrom") or "").strip()
-                for value_row in data.rows("tCOMd_PropValue")
-                if str(value_row.get("com_PropertyID") or "") == property_id
-                and str(value_row.get("com_PropValueFrom") or "").strip()
-            }, key=lambda value: (value.casefold(), value))
-            recovered_groups[property_name] = codes
-        snapshot.grouping_metadata = recovered_groups
+        # Legacy reserved records are ignored for grouping. Product Range
+        # membership comes from the linked PDM snapshot, never from MDB transport rows.
+        snapshot.grouping_metadata = {}
 
         # Strip reserved metadata rows from the normal MDB engineering model.
         metadata_class_keys = {f"mdb:class:{value}" for value in metadata_class_ids}
