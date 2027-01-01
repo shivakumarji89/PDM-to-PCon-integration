@@ -1313,8 +1313,11 @@ class ProductPage(BasePage):
             WorkbenchModule.QA_VALIDATION,
         )
         self._context.activate_snapshot_source(snapshot_source_for_module(module))
-        # ProductStudio picks PDM products in "Fetch PDM Data", inside the MDB workspace.
-        self._explorer_box.setVisible(module != WorkbenchModule.MAINTENANCE)
+        # Keep Product Explorer available in ProductStudio so users can browse,
+        # inspect and load PDM products directly from the Product workflow. Loads
+        # continue through the existing MDB-linking path below; the MDB working
+        # copy remains the operational workspace.
+        self._explorer_box.setVisible(True)
         self._repository_workspace.setVisible(repository_context)
         self._context_stack.setCurrentIndex(1 if repository_context else 0)
         # Repository-backed workflows currently have no secondary context
