@@ -2534,14 +2534,21 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """
         return self._visible_export_article_ids() & self._export_selected_article_ids
 
-    def selected_export_odb_values(self) -> dict[str, dict[str, str]]:
-        """Read the exact ODB cells represented by the selected Article rows.
+    def selected_export_odb_values(
+        self, selected_article_ids: set[str] | None = None,
+    ) -> dict[str, dict[str, str]]:
+        """Read the exact ODB cells represented by the Article rows being exported.
 
-        The Article exporter writes one row per base code. If multiple selected
-        line items collapse to that same base but show different ODB references,
-        stop rather than choosing one arbitrarily.
+        When an explicit scope is supplied, use it consistently with the export
+        IDs. The Article exporter writes one row per base code. If multiple
+        selected line items collapse to that same base but show different ODB
+        references, stop rather than choosing one arbitrarily.
         """
-        selected = self.selected_export_article_ids()
+        selected = (
+            {str(value) for value in selected_article_ids if str(value)}
+            if selected_article_ids is not None
+            else self.selected_export_article_ids()
+        )
         if not selected:
             return {}
         identities = self._identities()
@@ -2594,12 +2601,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return output
 
     def _on_export_component_mdb(self) -> None:
+        # Export only checked articles that are still visible under the active
+        # Articles filters. Hidden checked rows remain selected for later, but
+        # must not leak into this filtered export operation.
+        ids = self.class_creation_article_ids()
         if getattr(self, "is_mdb_view", lambda: False)():
-            # Carry the exact ODB cells shown in the Articles grid into the
-            # incremental writer, just as the main Product Articles exporter does.
-            ids = set(self.selected_export_article_ids())
+            # Carry the exact ODB cells represented by the same scoped IDs into
+            # the incremental writer, just as the main Product Articles exporter does.
             try:
-                odb_values_by_base = self.selected_export_odb_values() if ids else {}
+                odb_values_by_base = self.selected_export_odb_values(ids) if ids else {}
             except ValueError as exc:
                 from PySide6.QtWidgets import QMessageBox
                 QMessageBox.warning(self, "Export Selected Articles", str(exc))
@@ -2607,14 +2617,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self.window()._on_export_working_copy_incremental(
                 ["articles"], ids or None, odb_values_by_base=odb_values_by_base)
             return
-        ids = self.selected_export_article_ids()
         if not ids:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(self, "Export Selected Articles",
-                "Tick at least one Base Article before exporting.")
+                "Tick at least one visible Base Article before exporting.")
             return
         try:
-            odb_values_by_base = self.selected_export_odb_values()
+            odb_values_by_base = self.selected_export_odb_values(ids)
         except ValueError as exc:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Export Selected Articles", str(exc))
