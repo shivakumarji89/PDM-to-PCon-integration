@@ -409,7 +409,7 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     snap.class_group_basis = BASE_ARTICLE_BASIS
     snap.class_group_names = {"Range Alpha": "Class-Creation Rename"}
     page = ArticlesPage(ctx)
-    page._active_module = WorkbenchModule.MAINTENANCE
+    page._active_module = WorkbenchModule.DEVELOPMENT
     page.refresh()
 
     groups = page._article_product_range_groups(page._rows)
@@ -437,15 +437,7 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
             Qt.ItemDataRole.UserRole
         ) == "__product_range_header__"
     ]
-    from services.mdb_grouping_metadata_export_service import METADATA_CODE
-    # the reserved metadata Article is a separate informational system row
-    metadata_rows = [
-        row for row in range(page._table.rowCount())
-        if page._table.item(row, 1) is not None and page._table.item(row, 1).text() == METADATA_CODE
-        or any(page._table.item(row, c) is not None and page._table.item(row, c).text() == METADATA_CODE
-               for c in range(page._table.columnCount()))
-    ]
-    data_rows = page._table.rowCount() - len(header_rows) - len(metadata_rows)
+    data_rows = page._table.rowCount() - len(header_rows)
     assert len(header_rows) == 2
     assert data_rows == len(page._rows)
 
@@ -504,7 +496,7 @@ def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     product_ids = [str(a.product_id) for a in snap.articles]
     snap.product_range = {product_id: "Assigned Range" for product_id in product_ids}
     page = ArticlesPage(ctx)
-    page._active_module = WorkbenchModule.MAINTENANCE
+    page._active_module = WorkbenchModule.DEVELOPMENT
     page.refresh()
 
     missing_id = product_ids[0]
