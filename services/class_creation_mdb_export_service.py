@@ -19,9 +19,6 @@ from services.base_service import BaseService
 from services.class_creation_preflight import check_class_names, existing_scheme_tokens, scheme_tokens
 from services.class_export_selection import classes_for_article_export as classes_for_article  # honours the per-property export checkbox
 from services.relation_link_policy import is_attached
-from services.mdb_grouping_metadata_export_service import (
-    MdbGroupingMetadataExportService, METADATA_CODE, TRANSFER_FILTER,
-)
 
 
 class ClassCreationMdbExportService(BaseService):
@@ -349,10 +346,9 @@ class ClassCreationMdbExportService(BaseService):
         if not preflight.ok:
             return {"ok": False, "dry_run": dry_run, "error": preflight.error_text(), **preflight.as_dict()}
 
-        metadata_enabled = all(
-            table in session.prototypes for table in
-            ("tCOMd_Article", "tCOMd_Class", "tCOMd_ArticleClass", "tCOMd_CodeScheme")
-        )
+        # Product Range grouping is sourced from the linked PDM snapshot.
+        # Never create the legacy reserved __MK_METADATA__ Article in the MDB.
+        metadata_enabled = False
         read_queries = {
                 "package": (
                     "SELECT com_PackageID FROM tCOMd_Package "
