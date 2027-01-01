@@ -1668,7 +1668,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         basis_problem = service.base_basis_error(snap) if mode == "base_article" else ""
         self._group_mode_combo.setToolTip(
             f"Base Article grouping unavailable: {basis_problem}" if basis_problem
-            else "Choose how Class Creation classes are grouped."
+            else "Choose how Class Creation classes are grouped: by Product Range or canonical Base Article."
         )
         self._group_mode_combo.setStyleSheet("color: #b22222;" if basis_problem else "")
 
