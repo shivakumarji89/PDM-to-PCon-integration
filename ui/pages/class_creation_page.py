@@ -1601,15 +1601,11 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._manage_classifications_btn.setVisible(
             MdbClassificationService.is_mdb_snapshot(snap)
         )
-        # Imported MDB classes are native classifications, not generated
-        # {ProductRange}_ATTRIBUTE/_OPTION classes. Keep the grouping selector
-        # unavailable in this view and render the MDB's existing classes as-is.
-        self._group_mode_combo.setEnabled(not mdb_view)
-        if mdb_view:
-            self._group_mode_combo.setToolTip(
-                "Grouping by Product Range or Base Article is available in Development, "
-                "where standard engineering classes are generated."
-            )
+        # Class Creation uses the active unified workspace snapshot. Grouping
+        # is a property of that workspace, not of a legacy MDB/PDM source mode.
+        # Keep the selector available whenever there is an engineering model;
+        # imported MDB classes and linked PDM data are handled by the same view.
+        self._group_mode_combo.setEnabled(snap is not None and snap.engineering is not None)
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
             self._user_edited_props.clear()
@@ -1699,7 +1695,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def _on_group_mode_changed(self, _index: int) -> None:
         """Persist the selected grouping mode and rebuild the class workspace."""
         snap = self._context.active_snapshot
-        if snap is None or self._populating or self.is_mdb_view():
+        if snap is None or snap.engineering is None or self._populating:
             return
         mode = self._group_mode_combo.currentData() or "range"
         snap.split_classes_by_group = True
