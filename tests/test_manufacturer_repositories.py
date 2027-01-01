@@ -40,29 +40,41 @@ def isolated_settings(tmp_path):
     QSettings.setDefaultFormat(previous)
 
 
-def drain(timeout_ms: int = 10000) -> None:
-    """Let chained background work finish without blocking the Qt GUI thread.
+def drain(widget, timeout_ms: int = 10000) -> None:
+    """Wait for this widget's asynchronous operation while keeping Qt responsive.
 
-    waitForDone(timeout_ms) blocks the thread that owns QApplication. That
-    prevents queued worker signals from being delivered until after the pool
-    has drained, which is unsafe for page workers whose completion callbacks
-    can schedule follow-up work or release Qt-owned objects. Poll in short
-    intervals and keep the GUI event queue moving instead.
+    The global thread pool is shared by unrelated widgets and application work;
+    its activeThreadCount is not a completion signal for the operation under test.
     """
-    pool = QThreadPool.globalInstance()
     deadline = QElapsedTimer()
     deadline.start()
-    for _ in range(5):
-        while pool.activeThreadCount() and deadline.elapsed() < timeout_ms:
-            QCoreApplication.processEvents()
-            QTest.qWait(10)
+    while deadline.elapsed() < timeout_ms:
         QCoreApplication.processEvents()
-        if pool.activeThreadCount() == 0:
-            # Deliver completion callbacks; they may have queued another worker.
+        if hasattr(widget, "_repository_scan_key"):
+            pending = widget._repository_scan_key is not None
+        else:
+            run = getattr(widget, "_run", None)
+            check_run = getattr(widget, "_check_run", None)
+            pending = bool(
+                (run is not None and run.active)
+                or (check_run is not None and check_run.active)
+            )
+        if not pending:
+            # Deliver any queued completion callback before declaring the widget idle.
             QCoreApplication.processEvents()
-            if pool.activeThreadCount() == 0:
+            if hasattr(widget, "_repository_scan_key"):
+                pending = widget._repository_scan_key is not None
+            else:
+                run = getattr(widget, "_run", None)
+                check_run = getattr(widget, "_check_run", None)
+                pending = bool(
+                    (run is not None and run.active)
+                    or (check_run is not None and check_run.active)
+                )
+            if not pending:
                 return
-    raise AssertionError(f"Background Qt work did not finish within {timeout_ms} ms")
+        QTest.qWait(10)
+    raise AssertionError(f"Asynchronous work for {type(widget).__name__} did not finish within {timeout_ms} ms")
 
 
 @pytest.fixture
@@ -90,7 +102,7 @@ def home(config: AppConfig) -> ModuleHomePage:
 
 
 def repository_detail(page: ModuleHomePage) -> str:
-    drain()
+    drain(page)
     return page._active_repository_group._second.text()
 
 
@@ -238,7 +250,7 @@ def dispose(widget) -> None:
     widget._article_dialog.hide()
     widget._catalogue_poll.stop()
     widget.deleteLater()
-    drain()
+    drain(widget)
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # processEvents() alone never deletes
     QCoreApplication.processEvents()
 
@@ -252,7 +264,7 @@ def qa(workspaces, monkeypatch):
         config = config_for(hm or workspaces[0], knoll or workspaces[1])
         widget = make_page(config)
         widgets.append(widget)
-        drain()
+        drain(widget)
         return widget
 
     yield build
@@ -272,7 +284,7 @@ def pick(combo, data):
     index = combo.findData(data)
     assert index >= 0
     combo.setCurrentIndex(index)
-    drain()
+    drain(combo.window())
 
 
 def select_program(widget, name):
@@ -282,9 +294,9 @@ def select_program(widget, name):
         other = next((i for i in range(widget._program.count()) if i != index), None)
         if other is not None:
             widget._program.setCurrentIndex(other)
-            drain()
+            drain(widget)
     widget._program.setCurrentIndex(index)
-    drain()
+    drain(widget)
 
 
 def article_numbers(widget):
@@ -337,7 +349,7 @@ def test_switching_manufacturer_clears_stale_selection_and_results(qa):
     assert widget._generation_status.text() == "No generation run yet."
     assert widget._program.count() == 0 and widget._series.count() == 0
     assert not widget._export_action.isEnabled() and not widget._validator_action.isEnabled()
-    drain()
+    drain(widget)
     assert programs(widget) == ["os_basics", "os_tone"]                    # Knoll's own list, nothing from HM
     assert widget._selected_program() is None or widget._selected_program().manufacturer_id == "KNO"
 
