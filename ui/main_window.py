@@ -2870,13 +2870,31 @@ class MainWindow(QMainWindow):
             outcome = service.export(export_snapshot, request)
             if outcome.status is not ExportStatus.SUCCEEDED:
                 raise RuntimeError(outcome.error or "MDB export failed.")
-            return outcome.details["native_result"]
+            result = outcome.details["native_result"]
+            # The template has now become a product MDB. Re-import the actual
+            # destination so the baseline, source path and package identity used
+            # by later incremental Article exports all describe the created file.
+            emit("Refreshing the exported MDB workspace...")
+            from services.mdb_odb_metadata import EXTRA_QUERIES
+            data = self._context.mdb_reverse_engineering_service.read(
+                result.mdb_path, include_prices=True, extra_queries=EXTRA_QUERIES)
+            refreshed = self._context.mdb_reverse_engineering_service.import_snapshot(data)
+            self._context.engineering_initialization_service.initialize(refreshed)
+            return result, refreshed
 
-        def finished(result) -> None:
+        def finished(payload) -> None:
             runner.end()
+            result, refreshed = payload
+            repository_info = dict(self._context.maintenance_repository_info or {})
+            repository_info["ocd_path"] = str(result.mdb_path)
+            repository_info["is_template"] = False
+            self._context.register_maintenance_repository_info(repository_info)
+            self._context.register_mdb_import_snapshot(refreshed)
+            self._context.activate_snapshot_source("mdb_import")
             QMessageBox.information(
                 self, title,
-                f"Exported into:\n{result.mdb_path}\n\n" + "\n".join(result.logs),
+                f"Exported into:\n{result.mdb_path}\n\n" + "\n".join(result.logs)
+                + "\n\nThe exported MDB is now the active Maintenance baseline.",
             )
 
         def failed(message: str) -> None:
