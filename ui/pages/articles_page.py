@@ -3286,8 +3286,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         text = warnings_text(validation)
         self._s_warnings.setText(text if text and text != "None" else "None")
         self._apply_reduction_status()
-        # Article Details is shown only when a row is selected.
-        self._details_box.setVisible(False)
+        # The Maintenance shell intentionally omits Article Details. In the
+        # legacy Development layout, keep the panel visible for the selected
+        # row when status refreshes run after switching back from the shell.
+        has_selection = bool(self._table.selectionModel().selectedRows())
+        self._details_box.setVisible(not self._shell_on and has_selection)
         self._sync_shell()
 
     def _reduction_warning(self) -> str:
