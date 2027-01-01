@@ -1684,6 +1684,20 @@ class MainWindow(QMainWindow):
             )
             return False
 
+        # Flush debounced workspace filters before serializing the project.
+        # Otherwise an immediate Save after typing can serialize the previous
+        # filter value while the pending QTimer has not fired yet.
+        for page in self._pages.values():
+            timer = getattr(page, "_filter_timer", None) or getattr(page, "_search_timer", None)
+            if timer is not None:
+                timer.stop()
+            persist = getattr(page, "_persist_view_state", None)
+            if callable(persist):
+                persist()
+            apply_filter = getattr(page, "_apply_filter", None)
+            if callable(apply_filter) and timer is not None:
+                apply_filter()
+
         service = self._context.project_service
         target = service.path
         if target is None:
