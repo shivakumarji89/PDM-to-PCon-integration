@@ -2684,6 +2684,7 @@ class MainWindow(QMainWindow):
 
     def _on_export_working_copy_incremental(
         self, scopes: list[str], selected_article_ids: set[str] | None = None,
+        odb_values_by_base: dict[str, dict[str, str]] | None = None,
     ) -> None:
         """Preview, confirm and write the working copy's changes into an existing MDB."""
         import copy
@@ -2797,7 +2798,9 @@ class MainWindow(QMainWindow):
 
         def work(emit):
             emit("Comparing the working copy with the MDB...")
-            return service.plan(working_copy, baseline_copy, destination, scopes, codes)
+            return service.plan(
+                working_copy, baseline_copy, destination, scopes, codes,
+                odb_values_by_base=odb_values_by_base)
 
         runner.run(work, finished=planned, failed=failed)
 
@@ -2923,7 +2926,8 @@ class MainWindow(QMainWindow):
 
         title = "Export Articles to MDB"
         if self._active_module == WorkbenchModule.MAINTENANCE:
-            self._on_export_working_copy_incremental(["articles"], selected_article_ids)
+            self._on_export_working_copy_incremental(
+                ["articles"], selected_article_ids, odb_values_by_base=odb_values_by_base)
             return
         if self._export_already_running(title):
             return
