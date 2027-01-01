@@ -31,6 +31,21 @@ def _plan(tmp_path, source, imported, working_rows, *, state=None, scope="relati
     return service, working, service.plan(working, object(), mdb, [scope])
 
 
+def test_selected_full_article_code_resolves_to_canonical_base_code():
+    from services.incremental_working_copy_export import _selected_base_codes
+
+    article = SimpleNamespace(id="variant-1", code="ABC123")
+    member = SimpleNamespace(article_id="variant-1", reduced_article="ABC")
+    working = SimpleNamespace(
+        articles=[article],
+        article_sets=[],
+        base_length_overrides={},
+        engineering=SimpleNamespace(families=[SimpleNamespace(members=[member])]),
+    )
+
+    assert _selected_base_codes(working, {"ABC123"}) == {"ABC"}
+
+
 def test_template_based_working_copy_can_export_to_existing_product_mdb(tmp_path, monkeypatch):
     import services.incremental_working_copy_export as incremental
 
