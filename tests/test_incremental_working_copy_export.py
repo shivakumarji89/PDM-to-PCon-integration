@@ -31,6 +31,17 @@ def _plan(tmp_path, source, imported, working_rows, *, state=None, scope="relati
     return service, working, service.plan(working, object(), mdb, [scope])
 
 
+def test_template_based_working_copy_can_export_to_existing_product_mdb(tmp_path, monkeypatch):
+    import services.incremental_working_copy_export as incremental
+
+    monkeypatch.setattr(incremental, "is_template_copy", lambda _working: True)
+    source = [_relation(7, "A", "a = 1")]
+    _, _, plan = _plan(tmp_path, source, source, [_relation(1, "A", "a = 2")])
+
+    assert plan.error is None
+    assert plan.updated == {"tCOMd_Relation": 1}
+
+
 def test_new_and_changed_rows_are_written_and_nothing_is_deleted(tmp_path):
     source = [_relation(7, "A", "a = 1"), _relation(8, "B", "b = 1")]
     _, _, plan = _plan(tmp_path, source, source, [_relation(1, "A", "a = 2"), _relation(2, "B", "b = 1"),
