@@ -201,7 +201,7 @@ def test_product_range_group_selection_is_scoped_to_mdb_articles():
     }
     # Exercise native MDB Product Range grouping, independently of the
     # PDM-enriched grouping path used when an MDB/PDM relationship is present.
-    ctx.pdm_snapshot = None
+    ctx.register_pdm_snapshot(None)
     page = _page(ArticlesPage, ctx)
 
     headers = [
