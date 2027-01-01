@@ -881,14 +881,15 @@ class ProductPage(BasePage):
 
         title = "Export Product to MDB"
         if self._context_module == WorkbenchModule.MAINTENANCE:
-            # Product-only export always uses the Product workflow coordinator.
-            # Template/session destination handling belongs to that coordinator;
-            # do not redirect this action into the shared Full MDB export flow.
-            snapshot = self._context.mdb_working_snapshot
+            # Follow the established main-branch Product export source: use the
+            # PDM Product snapshot when available. In MDB-only mode, fall back
+            # to the live Repository working copy so its edits remain the source.
+            snapshot = self._context.pdm_snapshot
             if snapshot is None:
-                QMessageBox.information(self, title, "Open an MDB in Repository first.")
-                return
-            product = snapshot.product
+                snapshot = self._context.mdb_working_snapshot
+            product = self._repository_link_product()
+            if product is None and snapshot is not None:
+                product = snapshot.product
         else:
             snapshot = self._context.active_snapshot
             product = self._repository_link_product()
