@@ -80,6 +80,31 @@ def _signature(path: Path) -> tuple:
     return stat.st_mtime_ns, stat.st_size
 
 
+def _selected_base_codes(working: Any, article_codes: set[str] | None,
+                        price_base_of: dict[str, str] | None = None) -> set[str]:
+    """Translate selected full Article codes to the canonical base codes in MDB rows.
+
+    The Articles grid selects full variant codes, while tCOMd_Article is keyed by
+    the canonical base Article. Filtering the generated rows with the full codes
+    silently excluded every Article whose base was shorter than its variant.
+    """
+    if not article_codes:
+        return set()
+    selected = {str(code).strip().casefold() for code in article_codes if str(code).strip()}
+    article_ids = {
+        str(article.id) for article in getattr(working, "articles", []) or []
+        if getattr(article, "id", None) is not None
+        and str(getattr(article, "code", "") or "").strip().casefold() in selected
+    }
+    if not article_ids:
+        return set()
+    from services.engineering.base_identity import resolve_base_identities
+
+    identities = resolve_base_identities(working, price_base_of or {})
+    return {identities.base_of(article_id) for article_id in article_ids
+            if identities.base_of(article_id)}
+
+
 class IncrementalWorkingCopyExportService(WorkingCopyMdbExportService):
     """Plan, then apply, one workflow's working-copy changes to an MDB."""
 
@@ -108,7 +133,15 @@ class IncrementalWorkingCopyExportService(WorkingCopyMdbExportService):
             return plan
         plan.notes.extend(result.logs)
         written = _written(working, mdb)
-        wanted_articles = {c.strip().casefold() for c in article_codes or ()}
+        price_base_of = {}
+        xocd = getattr(self.context, "xocd_export_service", None)
+        if xocd is not None:
+            try:
+                price_base_of = dict(xocd._price_base_of(working))
+            except Exception:
+                price_base_of = {}
+        wanted_articles = {code.casefold() for code in
+                           _selected_base_codes(working, article_codes, price_base_of)}
 
         tables = {t for s in chosen for t in s.tables}
         columns = {c for s in chosen for c in s.columns}
