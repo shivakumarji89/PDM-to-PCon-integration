@@ -963,8 +963,7 @@ class ImportCompareDialog(QDialog):
                 continue
             for cls in resolved:
                 if class_naming.class_kind(cls.name) == class_naming.ATTRIBUTE:
-                    found[str(cls.id)] = next(
-                        (candidate for candidate in classes if str(candidate.id) == str(cls.id)), cls)
+                    found[str(cls.id)] = cls
         if not found:
             # Opened MDBs may rely on explicit article-to-class bindings.
             bound = matcher.bound_attribute_classes(snapshot, set(article_ids))
