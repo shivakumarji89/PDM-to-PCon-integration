@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/shared-export-framework
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:
