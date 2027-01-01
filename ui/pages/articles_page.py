@@ -1988,6 +1988,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         try:
             self._populate_rows(rows)
         finally:
+            # _populate_rows blocks itemChanged while rebuilding the table.
+            # Always release the guard, including when a row renderer raises,
+            # otherwise every subsequent user checkbox/edit is silently ignored.
+            self._populating = False
             self._working_odb = {}
             self._artshort_batch = None
             self._english_candidate_index = None
