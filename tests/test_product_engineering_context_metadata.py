@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from core.application_context import ApplicationContext
 from core.modules import WorkbenchModule
+from models.article import Article
 from models.product import Product
 from models.snapshot import Snapshot
 from ui.pages.product_page import ProductPage
@@ -228,7 +229,7 @@ def test_mdb_only_populates_only_values_actually_mapped_from_mdb():
     snapshot.export_manufacturer_override = "kno"
     snapshot.material_manufacturer_code = "kno"
     snapshot.material_package_code = "os_basics"
-    snapshot.articles = [object(), object()]
+    snapshot.articles = [Article(id='1', code='A1'), Article(id='2', code='A2')]
     page._context.register_mdb_import_snapshot(snapshot)
 
     page._on_shared_repository_loaded(snapshot)
@@ -255,7 +256,7 @@ def test_mdb_identity_is_shown_even_when_imported_snapshot_has_no_product_root()
     snapshot.generation_program_label = "Knoll Program"
     snapshot.material_manufacturer_code = "kno"
     snapshot.material_package_code = "os_basics"
-    snapshot.articles = [object()]
+    snapshot.articles = [Article(id='1', code='A1')]
     page._context.register_mdb_import_snapshot(snapshot)
 
     page._refresh_engineering_context_from_available_source()
