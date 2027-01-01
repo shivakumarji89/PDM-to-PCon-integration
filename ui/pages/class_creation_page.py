@@ -2194,6 +2194,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             elif ndata and ndata[0] == _KIND_PROP and node.isExpanded():
                 expanded_props.add(ndata[1].id)
         self._attr_tree.clear()
+        scope = getattr(self, "_active_article_scope", None)
+        if scope is not None and not scope.article_ids:
+            return
         cls = self._attribute_class()
         service = self._context.engineering_class_service
         remainings = [r for _code, r in self._split_members()]
@@ -2829,12 +2832,18 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             return None
         window = self.window()
         selected: set[str] = set()
+        articles_page_found = False
         for page in (getattr(window, "_pages", {}) or {}).values():
-            getter = getattr(page, "selected_export_article_ids", None)
+            getter = getattr(page, "class_creation_article_ids", None)
+            if not callable(getter):
+                getter = getattr(page, "selected_export_article_ids", None)
             if callable(getter):
+                articles_page_found = True
                 selected = {str(value) for value in getter() if str(value)}
                 break
-        if not selected:
+        # An empty checked/visible intersection is an intentional empty scope,
+        # not permission to fall back to the entire product.
+        if not articles_page_found:
             return None
         base_of = None
         service = self._context.engineering_class_service
@@ -4188,6 +4197,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             if ndata and ndata[0] == _KIND_GROUP and not node.isExpanded():
                 collapsed_groups.add(ndata[1])
         self._opt_tree.clear()
+        scope = getattr(self, "_active_article_scope", None)
+        if scope is not None and not scope.article_ids:
+            return
         cls = self._options_class()
         options = list(self._context.option_service.get_options())
         mdb_option_ids = self._mdb_classified_property_ids("Option")
