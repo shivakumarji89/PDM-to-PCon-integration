@@ -2524,6 +2524,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def selected_export_article_ids(self) -> set[str]:
         return set(self._export_selected_article_ids)
 
+    def class_creation_article_ids(self) -> set[str]:
+        """Articles eligible for Class Creation: checked AND currently visible.
+
+        The Export checkbox selection is persistent; the Articles filters are
+        the current working scope. Their intersection prevents hidden/filtered
+        articles from leaking into Class Creation while preserving checkbox
+        selection when the filter is cleared.
+        """
+        return self._visible_export_article_ids() & self._export_selected_article_ids
+
     def selected_export_odb_values(self) -> dict[str, dict[str, str]]:
         """Read the exact ODB cells represented by the selected Article rows.
 
