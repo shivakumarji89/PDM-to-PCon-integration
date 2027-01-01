@@ -95,7 +95,8 @@ class _SyncRunner:
 def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
     page = _page()
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
-    page._context.register_pdm_snapshot(Snapshot(product=product))
+    working = Snapshot(product=product)
+    page._context._mdb_working_snapshot = working
     page._repository_link_product = lambda: product
     page._product_export_runner = _SyncRunner()
     calls = []
@@ -105,7 +106,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
             pass
 
         def begin_product_export(self, snapshot, sessions, repo):
-            calls.append("begin")
+            calls.append(("begin", snapshot))
             return {"target": {"kind": "existing"}, "identity": IDENT}
 
         def prepare_product_export(self, snapshot, sessions, state, folder=None):
@@ -139,6 +140,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
         def approve_supporting(self):
             return False
 
+    monkeypatch.setattr("services.working_copy_identity.is_template_copy", lambda _snapshot: False)
     monkeypatch.setattr("services.workflow_mdb_export_service.WorkflowMdbExportService", FakeCoordinator)
     monkeypatch.setattr("ui.dialogs.product_export_dialog.ProductExportDialog", AutoDialog)
     info = MagicMock()
@@ -146,7 +148,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
     with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
         page._on_export_product_to_mdb()
     assert calls == [
-        "begin", ("prepare", None),
+        ("begin", working), ("prepare", None),
         ("execute", {(T_GRP, "RATIODESKS", "com_ComGroupLabel")}, False),
     ]
     assert info.called and "package 246" in info.call_args[0][2]
@@ -320,4 +322,4 @@ def test_export_without_product_only_informs(monkeypatch):
     info = MagicMock()
     monkeypatch.setattr(QMessageBox, "information", info)
     page._on_export_product_to_mdb()
-    assert info.called and "Load a product" in info.call_args[0][2]
+    assert info.called and "Open an MDB in Repository first." in info.call_args[0][2]
