@@ -68,16 +68,23 @@ class SharedFullExportService(BaseService):
                 + ", ".join(sorted(reserved)),
             )
         try:
-            result = self.context.ocd_export_service.export(
-                snapshot,
-                request.destination,
-                template_kind=None,
-                selected_article_ids=(
-                    set(request.scope.selected_article_ids)
-                    if request.scope.selected_article_ids is not None else None
-                ),
-                **dict(request.options),
-            )
+            if "source_mdb" in request.options:
+                # MDB working copy: based on its source file, always the complete copy.
+                from services.working_copy_mdb_export import WorkingCopyMdbExportService
+
+                result = self.context.get_service(WorkingCopyMdbExportService).export(
+                    snapshot, request.destination, **dict(request.options))
+            else:
+                result = self.context.ocd_export_service.export(
+                    snapshot,
+                    request.destination,
+                    template_kind=None,
+                    selected_article_ids=(
+                        set(request.scope.selected_article_ids)
+                        if request.scope.selected_article_ids is not None else None
+                    ),
+                    **dict(request.options),
+                )
             if not self._native_ok(result):
                 return self._failed(
                     request,

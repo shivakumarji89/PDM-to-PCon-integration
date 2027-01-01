@@ -34,6 +34,7 @@ from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
+from ui.widgets import mdb_tools
 from ui.widgets.maintenance_source_tabs import (
     MaintenanceSourceMixin,
     read_only_in_mdb,
@@ -70,8 +71,7 @@ _TEXT_TOOL_GROUPS = {
 
 
 @read_only_in_mdb(
-    "_on_fill_from_en", "_on_rebuild",
-    "_show_reload_english_menu", "_reload_english_from_pdm",
+    "_on_rebuild",
 )
 class TextPage(MaintenanceSourceMixin, BasePage):
     """Engineering workspace for the active snapshot's text blocks."""
@@ -85,6 +85,12 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("Fill Missing Texts",
+             lambda: self._run_mdb_tool(mdb_tools.fill_texts)),
+            ("Fill Empty Languages from EN",
+             lambda: self._fill_from_en_in_working_copy()),
+        )
         self._all_blocks: list[TextBlock] = []
         self._row_blocks: list[TextBlock] = []
         self._populating = False
@@ -187,10 +193,7 @@ class TextPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _lockable_widgets(self) -> list:
-        return [
-            getattr(self, "_fill_btn", None),
-            getattr(self, "_scan_master_btn", None),
-        ]
+        return []
 
     def reload_workflow(self) -> None:
         """Refresh derived text keys without mutating an imported MDB baseline."""
@@ -549,7 +552,17 @@ class TextPage(MaintenanceSourceMixin, BasePage):
             except Exception as error:
                 QMessageBox.critical(self, "MK Data Centre", str(error))
 
+    def _fill_from_en_in_working_copy(self) -> None:
+        """MDB view: fill empty languages of the listed texts from their English."""
+        shown = [b for b in self._row_blocks if b is not None]
+        if self._context.engineering_text_service.fill_empty_from_en(shown):
+            self._context.real.bump_mdb_working_revision()
+            self._refresh_after_mdb_change()
+
     def _on_fill_from_en(self) -> None:
+        if self.is_mdb_view():
+            self._fill_from_en_in_working_copy()
+            return
         shown = [b for b in self._row_blocks if b is not None]
         if self._context.engineering_text_service.fill_empty_from_en(shown):
             self._context.snapshot_manager.mark_modified()

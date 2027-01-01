@@ -34,4 +34,6 @@ class WorkbenchProjectFileOperations(ModuleFileOperations):
         return self._w._on_file_save()
 
     def has_unsaved_changes(self) -> bool:
-        return self._w._context.snapshot_manager.is_modified()
+        context = self._w._context
+        return (context.snapshot_manager.is_modified()
+                or bool(getattr(context, "mdb_working_modified", False)))

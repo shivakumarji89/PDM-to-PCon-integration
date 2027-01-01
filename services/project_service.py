@@ -123,6 +123,7 @@ class ProjectService(BaseService):
             "snapshot": self._snapshot_payload(active),
             "pdm_snapshot": self._snapshot_payload(pdm),
             "mdb_import_snapshot": self._snapshot_payload(mdb_import),
+            "mdb_working_snapshot": self._snapshot_payload(context.mdb_working_snapshot),
             "mdb_export_snapshot": self._snapshot_payload(context.mdb_export_snapshot),
             "qa_snapshot": self._snapshot_payload(context.qa_snapshot),
             "mdb_export_session": session_payload,
@@ -134,6 +135,7 @@ class ProjectService(BaseService):
             json.dumps(document, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
 
+        context.mark_mdb_working_saved()
         self._name = name
         self._path = target
         if active is not None:
@@ -162,17 +164,23 @@ class ProjectService(BaseService):
             mdb_import_snapshot = snapshot_from_dict(mdb_data) if mdb_data else None
             mdb_export_snapshot = snapshot_from_dict(export_data) if export_data else None
             qa_snapshot = snapshot_from_dict(qa_data) if qa_data else None
+            working_data = document.get("mdb_working_snapshot")
+            mdb_working_snapshot = snapshot_from_dict(working_data) if working_data else None
             source_name = document.get("snapshot_source", "pdm")
             if source_name not in {"pdm", "mdb_import"}:
                 source_name = "pdm"
             active_snapshot = (
                 mdb_import_snapshot if source_name == "mdb_import" else pdm_snapshot
-            ) or legacy_snapshot_loader()
+            )
+            # An MDB-only project has no PDM snapshot: never fabricate an empty one.
+            if active_snapshot is None and mdb_import_snapshot is None:
+                active_snapshot = legacy_snapshot_loader()
         else:
             # v1 projects held only one snapshot, historically treated as PDM.
             legacy_snapshot = legacy_snapshot_loader()
             pdm_snapshot = legacy_snapshot
             mdb_import_snapshot = None
+            mdb_working_snapshot = None
             mdb_export_snapshot = None
             qa_snapshot = None
             source_name = "pdm"
@@ -193,6 +201,7 @@ class ProjectService(BaseService):
             current_step=self._step_from(document.get("current_step")),
             pdm_snapshot=pdm_snapshot,
             mdb_import_snapshot=mdb_import_snapshot,
+            mdb_working_snapshot=mdb_working_snapshot,
             mdb_export_snapshot=mdb_export_snapshot,
             qa_snapshot=qa_snapshot,
             snapshot_source=source_name,
@@ -218,6 +227,14 @@ class ProjectService(BaseService):
         if context.active_snapshot is None and project.snapshot is not None:
             context.snapshot_manager.load_snapshot(project.snapshot)
             context.adopt_loaded_pdm_snapshot()
+
+        # Last: registering the sources above rebuilds the working copy from the
+        # baseline, which would discard the saved MDB edits. Projects saved before
+        # the working copy was persisted keep that rebuilt copy.
+        if project.mdb_working_snapshot is not None:
+            context.restore_mdb_working_snapshot(project.mdb_working_snapshot)
+        # Projects saved before relation objects were transferred: do it now.
+        context.transfer_pdm_relations()
 
         if project.mdb_export_session is not None:
             session = MdbExportSession.from_dict(project.mdb_export_session)

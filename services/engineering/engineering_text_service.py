@@ -196,9 +196,10 @@ class EngineeringTextService(BaseService):
             return (str(block.type_code or ""), str(block.name or "").strip().casefold())
 
         generated_keys = {key_for(block) for block in generated_blocks}
+        keep_all = "keep_imported_texts" in (getattr(snapshot, "workflow_state", None) or {})
         retained = [
             block for block in existing
-            if block.type_code not in managed_types
+            if keep_all or block.type_code not in managed_types
             or key_for(block) in generated_keys
             or (legacy_types.get(block.type_code), key_for(block)[1]) in generated_keys
         ]

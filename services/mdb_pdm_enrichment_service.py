@@ -480,7 +480,7 @@ class MdbPdmEnrichmentService(BaseService):
         if incomplete:
             recon.state = STATE_PARTIAL
             recon.message = recon.status_line() + (
-                ". The retrieved records are in the PDM tab; use Load from PDM in the PDM "
+                ". The other records were retrieved; use Load from PDM in the PDM "
                 "Report to recover the rest, or Refresh PDM to retry all.")
             return EnrichmentOutcome(recon, snapshot, products)
         recon.state = STATE_COMPLETE
@@ -675,7 +675,7 @@ class MdbPdmEnrichmentService(BaseService):
         if incomplete:
             recon.state = STATE_PARTIAL
             recon.message = recon.status_line() + (
-                ". The retrieved records are in the PDM tab; use Load from PDM in the PDM "
+                ". The other records were retrieved; use Load from PDM in the PDM "
                 "Report to recover the rest, or Refresh PDM to retry all.")
         else:
             recon.state = STATE_COMPLETE
@@ -776,6 +776,8 @@ class MdbPdmEnrichmentService(BaseService):
         ctx = self.context
         recon = outcome.reconciliation
         if outcome.publishable:
+            # First, so that linking the snapshot already knows which items are which article.
+            ctx.register_mdb_pdm_reconciliation(recon)
             ctx.register_pdm_snapshot(outcome.snapshot)
             ctx.set_product_registry(outcome.products)
             recon.published = True

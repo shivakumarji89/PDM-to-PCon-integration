@@ -24,6 +24,7 @@ from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
 from ui.dialogs.varcond_generation_dialog import VarCondGenerationPanel
+from ui.widgets import mdb_tools
 from ui.widgets.maintenance_source_tabs import (
     MDB_NOT_LOADED_TEXT,
     MaintenanceSourceMixin,
@@ -51,6 +52,10 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("Generate VarCond Relations from PDM...",
+             lambda: self._run_mdb_tool(mdb_tools.generate_varcond)),
+        )
         self._content.removeWidget(self._source_tabs)
         # PDM uses the legacy-style per-relation VARCOND workspace as the
         # primary UI. The older aggregate PA_PRICING generator is retained only
@@ -105,7 +110,7 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         return box
 
     def _apply_source_layout(self) -> None:
-        """Show the intended workspace for the selected Maintenance source."""
+        """ProductStudio shows the working copy's PA_* relations; other modules generate."""
         mdb = self.is_mdb_view()
         self._toolbar.setVisible(mdb)
         self._view.setVisible(mdb)
@@ -113,11 +118,11 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         self._varcond_panel.setEnabled(not mdb)
         self._varcond_panel.controls_widget.setVisible(not mdb)
 
-    #: on_enter() does not call refresh() for the PDM view (it regenerates the relations).
+    #: on_enter() does not call refresh() outside ProductStudio (it regenerates the relations).
     ENTER_IS_PLAIN_REFRESH = False
 
     def on_enter(self) -> None:
-        """Show the per-relation VARCOND workflow for PDM, imported relations for MDB."""
+        """Working-copy relations in ProductStudio, else the per-relation VARCOND workflow."""
         self._sync_source()
         self._apply_source_layout()
         if self.is_mdb_view():
@@ -152,15 +157,6 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
         else:
             self._varcond_panel.refresh_from_snapshot()
 
-    def _on_source_changed(self, _source: str) -> None:
-        if self._begin_refresh():
-            return
-        self._apply_source_layout()
-        if self.is_mdb_view():
-            self._render_mdb()
-        else:
-            self._varcond_panel.refresh_from_snapshot()
-
     def _render_mdb(self) -> None:
         """Show the imported PA_* relation objects. Never generates or stores."""
         snapshot = self._context.active_snapshot
@@ -174,14 +170,14 @@ class PricingRelationPage(MaintenanceSourceMixin, BasePage):
             r for r in snapshot.relation_objects if (r.name or "").startswith("PA_")
         ]
         self._name_label.setText(
-            f"{len(relations)} imported PA_* relation(s) (MDB, read-only)"
+            f"{len(relations)} PA_* relation(s) in the MDB working copy (preview)"
         )
         self._count_label.setText(
             f"{sum(len(r.body or '') for r in relations):,} chars"
         )
         blocks = [f"* {r.name}" + "\r\n" + (r.body or "") for r in relations]
         self._editor.setPlainText(
-            "\r\n\r\n".join(blocks) or "(no PA_* relations in the imported MDB)"
+            "\r\n\r\n".join(blocks) or "(no PA_* relations in the MDB working copy)"
         )
 
     def _on_generate(self) -> None:

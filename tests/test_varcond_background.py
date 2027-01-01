@@ -161,7 +161,7 @@ def test_base_codes_from_entries_equal_base_codes_for_any_selection():
 # relation export
 # --------------------------------------------------------------------------------------
 GOLDEN_EXPORT = {
-    "default": (None, "", "", "ec1e632e5d3bc948f815528cbfdf64cced589100f58384c7c393ea7639e52280", 2),
+    "default": (None, "", "", "988ecea51dac2ba7531cf3a5f2f520a4c5f526d0ceb753c52891a40c9b3b4bf4", 2),
     "len6_excl_subst": (6, "Overall_Width", "Fabric_Type=FT", None, 2),
 }
 
@@ -225,7 +225,7 @@ def _reference_relation_objects_for_export(self):
                 property_exclusions=self._exclusions.text(),
                 property_substitutions=self._substitutions.text(),
             )
-        body = "\r\n".join(rule.rule for rule in result.rules if rule.rule)
+        body = ",\r\n".join(rule.rule for rule in result.rules if rule.rule)
         if not body.strip():
             continue
         selected_ids = {article_id for _code, article_id in parent_rows}

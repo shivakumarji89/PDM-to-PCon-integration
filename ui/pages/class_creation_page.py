@@ -76,6 +76,7 @@ from ui.components.filter_bar import SearchField
 from ui.components.dropdown import CONTROL_HEIGHT, DropdownSelector as QComboBox
 from ui.components.workflow_styles import standard_layout
 from ui.pages.base_page import BasePage
+from ui.widgets import mdb_tools
 from ui.widgets.maintenance_source_tabs import (
     MaintenanceSourceMixin,
     read_only_in_mdb,
@@ -298,6 +299,13 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("Reload Options from PDM",
+             lambda: mdb_tools.reload_options(
+                 self, self._context.real, self._mdb_article_ids(), self._refresh_after_mdb_change)),
+            ("Code Schemes...",
+             lambda: self._run_mdb_tool(mdb_tools.code_schemes)),
+        )
         self._populating = False
         self._active_class_id: str | None = None
         self._cards: list[_CollapsibleCard] = []
@@ -1675,7 +1683,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             MdbClassificationService.is_mdb_snapshot(snap)
         )
         self._grouping_preview_btn.setVisible(
-            snap is not None and not self.is_mdb_view()
+            snap is not None
         )
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
@@ -1890,7 +1898,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def _show_grouping_metadata_preview(self) -> None:
         """Show the exact Base Article grouping plan intended for MDB metadata."""
         snapshot = self._context.active_snapshot
-        if snapshot is None or self.is_mdb_view():
+        if snapshot is None:
             return
 
         from services.mdb_grouping_metadata_export_service import (
@@ -3707,6 +3715,14 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if item is None or item.childCount() == 0:
             return
         item.setExpanded(not item.isExpanded())
+
+    def reload_options_for_view(self) -> None:
+        """Reload Options of the visible source (MDB view: into the working copy)."""
+        if not self.is_mdb_view():
+            self._reload_options_from_pdm()
+            return
+        mdb_tools.reload_options(
+            self, self._context.real, self._mdb_article_ids(), self._refresh_after_mdb_change)
 
     def _reload_options_from_pdm(self) -> None:
         """Refresh PDM options for the articles selected in the Articles workspace."""

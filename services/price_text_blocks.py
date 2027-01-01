@@ -70,6 +70,11 @@ def snapshot_option_names(snapshot: Any, context: Any = None) -> dict[str, str]:
     snapshot and falls back to ``Surcharge <id>``; it never raises.
     """
     names = option_name_map(getattr(snapshot, "options", []) or [])
+    # PDM options matched to MDB properties are not held as options: keep their names.
+    state = getattr(snapshot, "workflow_state", None)
+    link = state.get("pdm_link") if isinstance(state, dict) else None
+    for option_id, name in ((link or {}).get("option_names") or {}).items():
+        names.setdefault(str(option_id), str(name))
     wanted = surcharge_option_ids(getattr(snapshot, "price_records", []) or [])
     missing = {i for i in wanted if not names.get(i)}
     if not missing:

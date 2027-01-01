@@ -31,6 +31,10 @@ from services.engineering.exported_value_codes import collect_value_bindings, sc
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
 from services.engineering.engineering_text_service import text_block_name
 from services.price_update_service import _mdb_date_literal
+from services.export_foundation import (
+    class_links_by_base, classes_for_base, price_base_error, relation_binding_error,
+    value_text_names,
+)
 from core.export_readiness import relation_object_key, resolve_entity_bindings
 from models.relation_object import default_relation_name
 from services.mdb_manufacturer import (
@@ -191,11 +195,11 @@ class OcdExportService(BaseService):
         if snapshot.product is None:
             result.error = "No product loaded."
             return result
-        _, _, conflicts = resolve_entity_bindings(snapshot.relation_objects)
-        if conflicts:
-            # Fail before copying the template: never guess which relation
-            # object an Article/ArticleClass should carry.
-            result.error = "Relation binding conflict: " + "; ".join(m for _, m in conflicts)
+        # Fail before copying the template: never guess which relation
+        # object an Article/ArticleClass should carry.
+        conflict = relation_binding_error(snapshot)
+        if conflict:
+            result.error = conflict
             return result
 
         # Class names are OFML identifiers (same rule as the incremental Class Creation export).
@@ -204,29 +208,18 @@ class OcdExportService(BaseService):
             result.error = name_check.error_text()
             return result
 
-        xocd = getattr(self.context, "xocd_export_service", None)
-        if xocd is not None and hasattr(xocd, "resolve_base_identities"):
-            from services.engineering.base_identity import (
-                BaseIdentityConflict, describe_price_base_conflicts, stale_price_bases)
-
-            try:
-                identities = xocd.resolve_base_identities(snapshot)
-            except BaseIdentityConflict as exc:
-                result.error = str(exc)
-                return result
-            stale = stale_price_bases(snapshot, identities)
-            if stale:
-                # Prices are keyed by base article; never attach them to another base (or drop them).
-                result.error = describe_price_base_conflicts(stale)
-                return result
+        # Prices are keyed by base article; never attach them to another base (or drop them).
+        base_error = price_base_error(getattr(self.context, "xocd_export_service", None), snapshot)
+        if base_error:
+            result.error = base_error
+            return result
 
         mdb_svc = self.context.mdb_service
         if not mdb_svc.is_available():
             result.error = "32-bit PowerShell / ACE OLEDB bridge unavailable."
             return result
 
-        kind = (template_kind or snapshot.generation_template or self._infer_template(snapshot.product)).strip().lower()
-        kind = _TEMPLATE_ALIASES.get(kind, kind)
+        kind = self._template_kind(snapshot, template_kind)
         template = _template_for_kind(kind)
         if template is None or not template.is_file():
             result.error = (
@@ -417,8 +410,7 @@ class OcdExportService(BaseService):
             result.error = "No product loaded."
             return result
 
-        kind = (template_kind or snapshot.generation_template or self._infer_template(snapshot.product)).strip().lower()
-        kind = _TEMPLATE_ALIASES.get(kind, kind)
+        kind = self._template_kind(snapshot, template_kind)
         template = _template_for_kind(kind)
         if template is None or not template.is_file():
             result.error = (
@@ -571,9 +563,17 @@ class OcdExportService(BaseService):
         return result
 
     def _material_map_id(
-        self, mdb: Path, package_id: Any, map_name: str
+        self, mdb: Path, package_id: Any, map_name: str,
+        rows: list[dict[str, Any]] | None = None,
     ) -> Any:
-        """Resolve an existing package material map; do not invent material definitions."""
+        """Resolve an existing package material map; do not invent material definitions.
+
+        ``rows`` may supply an already-read ``tCOMd_Val2MatMap``."""
+        if rows is not None:
+            return next((
+                r.get("com_Val2MatMapID") for r in rows
+                if str(r.get("com_PackageID")) == str(package_id)
+                and str(r.get("com_Val2MatMapName") or "").casefold() == str(map_name or "").casefold()), None)
         safe_name = str(map_name or "").replace("'", "''")
         rows = self.context.mdb_service.read_table(
             mdb,
@@ -612,6 +612,20 @@ class OcdExportService(BaseService):
 
     # -- Template selection ---------------------------------------------
 
+    def _template_kind(self, snapshot: Snapshot, template_kind: str | None) -> str:
+        """The requested or stored template family, else one inferred from the product.
+
+        A Knoll manufacturer always selects the Knoll template: Herman Miller
+        template data is never substituted for it.
+        """
+        kind = template_kind or snapshot.generation_template
+        if not kind:
+            manufacturer = str(getattr(snapshot, "export_manufacturer_override", "") or "")
+            kind = ("knoll" if manufacturer.strip().casefold() in {"kno", "knoll"}
+                    else self._infer_template(snapshot.product))
+        kind = kind.strip().lower()
+        return _TEMPLATE_ALIASES.get(kind, kind)
+
     @staticmethod
     def _infer_template(product) -> str:
         """Pick 'tables' when the product reads as desking/tables, else 'seating'."""
@@ -628,7 +642,11 @@ class OcdExportService(BaseService):
         rows = self.context.mdb_service.read_table(mdb, f"SELECT TOP 1 * FROM [{table}]")
         if not rows:
             return {}
-        proto = dict(rows[0])
+        return self._as_prototype(rows[0], table)
+
+    @staticmethod
+    def _as_prototype(row: dict[str, Any], table: str) -> dict[str, Any]:
+        proto = dict(row)
         proto.pop(_PK.get(table, ""), None)
         for col in [c for c in proto if c.startswith("sys_tmp")]:
             proto.pop(col, None)
@@ -690,7 +708,9 @@ class OcdExportService(BaseService):
         )
         articleclass_rows = self._article_classes(
             base_codes, token_by_base, classes, article_index, class_index,
-            protos["tCOMd_ArticleClass"],
+            protos["tCOMd_ArticleClass"], snapshot=snapshot,
+            class_links=(class_links_by_base(snapshot, xocd.base_code_entries(snapshot))
+                         if getattr(snapshot, "article_class_ids", None) else {}),
         )
         artbase_rows = self._artbase(
             snapshot, article_index, classes, codes, protos["tCOMd_ArtBase"]
@@ -769,6 +789,8 @@ class OcdExportService(BaseService):
         articleclass_rows = self._article_classes(
             base_codes, token_by_base, classes, article_index, class_index,
             protos["tCOMd_ArticleClass"], entity_bindings.get("article_class"),
+            snapshot=snapshot,
+            class_links=class_links_by_base(snapshot, xocd.base_code_entries(snapshot)),
         )
         artbase_rows = self._artbase(snapshot, article_index, classes, codes, protos["tCOMd_ArtBase"])
         package2mat_rows, article2mat_rows = self._material_mappings(
@@ -1248,8 +1270,11 @@ class OcdExportService(BaseService):
                         continue
                     seen_codes.add(code)
                     vid += 1
-                    text_id = text_index.get(("propvalue", f"{text_block_name(a.property_name)}_{code}")) \
-                        or text_index.get(("optionvalue", f"{text_block_name(a.property_name)}_{code}"))
+                    text_id = next((
+                        text_index[(kind, name)]
+                        for name in [f"{text_block_name(a.property_name)}_{code}",
+                                     *value_text_names(a, str(value.id), code)]
+                        for kind in ("propvalue", "optionvalue") if (kind, name) in text_index), None)
                     rows.append(self._row(proto, {
                         **explicit_defaults(proto, VALUE_DEFAULTS),
                         "com_ValueID": vid, "com_PropertyID": prop_pk,
@@ -1325,9 +1350,11 @@ class OcdExportService(BaseService):
         self, base_codes: list[str], token_by_base: dict[str, str], classes: list,
         article_index: dict[str, int], class_index: dict[str, int], proto: dict[str, Any],
         articleclass_relobj: dict[tuple[str, str], int] | None = None,
+        *, snapshot: Snapshot | None = None,
+        class_links: dict[str, list[str]] | None = None,
     ) -> list[dict[str, Any]]:
-        """tCOMd_ArticleClass rows: bind each base article to its own group's
-        classes (unknown base -> all classes, never dropping data)."""
+        """tCOMd_ArticleClass rows: bind each base article to its classes
+        (see ``export_foundation.classes_for_base``)."""
         rows: list[dict[str, Any]] = []
         articleclass_relobj = articleclass_relobj or {}
         acid = 0
@@ -1335,11 +1362,8 @@ class OcdExportService(BaseService):
             article_pk = article_index.get(code)
             if article_pk is None:
                 continue
-            token = token_by_base.get(code)
             order = 100
-            for cls in classes:
-                if token is not None and cls.name.rsplit("_", 1)[0] != token:
-                    continue
+            for cls in classes_for_base(snapshot, code, classes, token_by_base, class_links):
                 acid += 1
                 rows.append(self._row(proto, {
                     "com_ArticleClassID": acid, "com_ArticleID": article_pk,
@@ -1431,13 +1455,18 @@ class OcdExportService(BaseService):
 
     # -- Prices ---------------------------------------------------------
 
-    def _price_lists_by_currency(self, mdb: Path, snapshot: Snapshot | None = None) -> dict[str, dict[str, Any]]:
+    def _price_lists_by_currency(
+        self, mdb: Path, snapshot: Snapshot | None = None,
+        rows: list[dict[str, Any]] | None = None,
+    ) -> dict[str, dict[str, Any]]:
         """Resolve the price list driving each currency price rows."""
         bridge_ymd = self.context.price_update_service._bridge_ymd
         out: dict[str, dict[str, Any]] = {}
-        for r in self.context.mdb_service.read_table(
-            mdb, "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
-                 "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2"):
+        if rows is None:
+            rows = self.context.mdb_service.read_table(
+                mdb, "SELECT com_PriceListID, com_PriceListLabel, sys_ISOCurrencyCode, "
+                     "com_PriceValidFrom, com_PriceValidTo FROM tCOMd_PriceList2")
+        for r in rows:
             label = str(r.get("com_PriceListLabel") or "")
             ccy = str(r.get("sys_ISOCurrencyCode") or "").upper()
             if not ccy or "NOPRICE" in label.upper() or ccy in out:
@@ -1481,15 +1510,18 @@ class OcdExportService(BaseService):
             list_id = (price_list.id or "").strip().upper()
             if not list_id or list_id in existing_ids:
                 continue
+            new_id = next_id
+            if list_id.isdigit() and list_id not in existing_ids:
+                new_id = int(list_id)
             rows.append(self._row(proto, {
-                "com_PriceListID": next_id,
+                "com_PriceListID": new_id,
                 "com_PriceListLabel": (price_list.label or list_id).strip().upper(),
                 "sys_ISOCurrencyCode": (price_list.currency or "").strip().upper(),
                 "com_PriceValidFrom": _mdb_date_literal(price_list.date_from or _DATE_MIN),
                 "com_PriceValidTo": _mdb_date_literal(price_list.date_to or _DATE_MAX),
             }))
-            existing_ids.add(list_id)
-            next_id += 1
+            existing_ids.update((list_id, str(new_id)))
+            next_id = max(next_id, new_id + 1)
         return rows
     def _prices(
         self, snapshot: Snapshot, article_index: dict[str, int],
@@ -1510,13 +1542,30 @@ class OcdExportService(BaseService):
         price_rows: list[dict[str, Any]] = []
         global_rows: list[dict[str, Any]] = []
         next_price = next_global = 1
+        own_lists = {
+            str(item.id): {"id": int(item.id) if str(item.id).isdigit() else item.id,
+                           "date_from": item.date_from or _DATE_MIN, "date_to": item.date_to or _DATE_MAX}
+            for item in (getattr(snapshot, "price_lists", None) or [])
+        }
         for rec in snapshot.price_records:
-            pl = price_lists.get((rec.currency or "").upper())
+            # An imported record stays on its own list; a computed one takes its currency's list.
+            pl = (own_lists.get(str(getattr(rec, "price_list_id", "") or ""))
+                  or price_lists.get((rec.currency or "").upper()))
             if pl is None:
                 continue  # no template price list for this currency
             is_global = bool(getattr(rec, "is_global", False))
             _, option_id, _ = lookup_key(is_global, rec.article_code or "", rec.variant_condition or "")
             text_id = text_index.get(("price", option_id)) if option_id else None
+            # A global row's own text is named after its variant condition.
+            if text_id is None and is_global and not rec.text_id:
+                from services.price_text_blocks import price_text_labels
+
+                product_code = str(getattr(snapshot.product, "code", "") or "")
+                name, _english = price_text_labels(rec.variant_condition or "", product_code)
+                text_id = text_index.get(("price", name))
+            # A working-copy row carries the MDB text id it was resolved to.
+            if text_id is None and rec.price_list_id and rec.text_id.isdigit():
+                text_id = int(rec.text_id)
             common = {
                 "com_PriceListID": pl["id"],
                 "com_VariantCondition": rec.variant_condition or "",

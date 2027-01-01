@@ -27,6 +27,7 @@ class Project:
     # field remains for backward compatibility.
     pdm_snapshot: Snapshot | None = None
     mdb_import_snapshot: Snapshot | None = None
+    mdb_working_snapshot: Snapshot | None = None
     mdb_export_snapshot: Snapshot | None = None
     qa_snapshot: Snapshot | None = None
     snapshot_source: str = "pdm"

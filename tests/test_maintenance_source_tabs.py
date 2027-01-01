@@ -171,7 +171,7 @@ def test_mdb_text_edits_only_the_working_snapshot(monkeypatch):
     assert page._table not in page._lockable_widgets()
     assert page._table.editTriggers() != QAbstractItemView.EditTrigger.NoEditTriggers
     assert not page._fill_btn.isEnabled()
-    assert not page._scan_master_btn.isEnabled()
+    assert page._scan_master_btn.isEnabled()  # read-only scan, works on the working copy
 
     english_column = next(
         column for column, language in page._language_columns.items()
@@ -239,7 +239,7 @@ def test_mdb_relation_edits_only_the_working_snapshot(monkeypatch):
 
     assert page._table.isEnabled()
     assert page._table not in page._lockable_widgets()
-    assert not page._value_table_btn.isEnabled()
+    assert page._value_table_btn.isEnabled()  # read-only preview
 
     # The detail editor is enabled only after a relation row is selected.
     relation = next(r for r in ctx.mdb_working_snapshot.relation_objects if r.name == "PA_IMPORTED")

@@ -428,6 +428,32 @@ class PDMService(BaseService):
         self._connected = True
         return candidates
 
+    # -- product families / ranges -----------------------------------------
+    def family_products(self, seeds: list[Product]) -> list[Product]:
+        """``seeds`` plus every product of their catalogue category."""
+        keys = {(p.catalogue_id, p.category) for p in seeds if p.category}
+        members = [p for p in self.get_cached_products() if (p.catalogue_id, p.category) in keys]
+        return [*seeds, *members]
+
+    def range_products(self, seeds: list[Product]) -> list[Product]:
+        """``seeds`` plus every eligible product of their ProductRanges."""
+        rows = self.compat_repository.fetch_range_population_for_products(
+            [p.id for p in seeds if p.id])
+        wanted = {str(r.ProductId) for r in rows} - {str(p.id) for p in seeds}
+        if not wanted:
+            return list(seeds)
+        catalogues = {p.catalogue_id for p in seeds}
+        chosen: dict[str, Product] = {}
+
+        def rank(p: Product) -> tuple:
+            return (p.catalogue_id in catalogues, self._lead_time_rank(p.lead_time))
+
+        for product in self.get_products_by_ids_highest_lead_time(sorted(wanted)):
+            current = chosen.get(str(product.id))
+            if current is None or rank(product) > rank(current):
+                chosen[str(product.id)] = product
+        return [*seeds, *chosen.values()]
+
     def get_catalogue_item_coverage(self, product_ids: list[str]) -> dict[str, set[str]]:
         """``{CatalogueId: {ItemId, ...}}`` of the products' items in each active catalogue."""
         coverage: dict[str, set[str]] = {}
@@ -1847,24 +1873,6 @@ class PDMService(BaseService):
             result.snapshot,
             result.warnings,
         )
-
-
-     # cache/pdm_snapshots/<family>.json; best-effort so a save failure never
-        # affects the load.
-        if reporter is not None:
-            reporter.log("success", f"\u2713 Article Sets ({len(snapshot.article_sets)})")
-            reporter.advance("Saving Snapshot...")
-        self.save_family_snapshot(snapshot, family_name)
-
-        message = (
-            f"Loaded family '{family_name}': {len(products)} product(s), "
-            f"{len(snapshot.properties)} properties, "
-            f"{len(snapshot.property_values)} property values, "
-            f"{len(snapshot.options)} options, "
-            f"{len(snapshot.option_values)} option values, "
-            f"{len(snapshot.articles)} articles."
-        )
-        return ProductLoadResult(True, message, snapshot, [])
 
     def add_family_to_session(
         self, products: list[Product], family_name: str = "", reporter=None,

@@ -774,6 +774,9 @@ def text_block_to_dict(block: TextBlock) -> dict[str, Any]:
         "en": block.en,
         "fr": block.fr,
         "nl": block.nl,
+        # Only the further languages: the four above are authoritative for their own.
+        "translations": {
+            k: v for k, v in block.translations.items() if k not in ("de", "en", "fr", "nl")},
     }
 
 
@@ -785,6 +788,8 @@ def text_block_from_dict(data: dict[str, Any]) -> TextBlock:
         en=str(data.get("en", "")),
         fr=str(data.get("fr", "")),
         nl=str(data.get("nl", "")),
+        translations={
+            str(k): str(v or "") for k, v in (data.get("translations") or {}).items()},
     )
 
 
@@ -800,6 +805,8 @@ def price_record_to_dict(record: PriceRecord) -> dict[str, Any]:
         "valid_to": record.valid_to,
         "product_code": record.product_code,
         "text_id": record.text_id,
+        "price_list_id": record.price_list_id,
+        "rounding": record.rounding,
         "source_item": record.source_item,
         "pdm_lookup_code": record.pdm_lookup_code,
         "pricing_revision": record.pricing_revision,
@@ -818,6 +825,8 @@ def price_record_from_dict(data: dict[str, Any]) -> PriceRecord:
         valid_to=str(data.get("valid_to", "")),
         product_code=str(data.get("product_code", "")),
         text_id=str(data.get("text_id", "")),
+        price_list_id=str(data.get("price_list_id", "")),
+        rounding=str(data.get("rounding", "")),
         source_item=str(data.get("source_item", "")),
         pdm_lookup_code=str(data.get("pdm_lookup_code", "")),
         pricing_revision=int(data.get("pricing_revision", 0) or 0),
@@ -958,6 +967,9 @@ def snapshot_to_dict(snapshot: Snapshot) -> dict[str, Any]:
         "product_property_value_ids": snapshot.product_property_value_ids,
         "product_option_value_ids": snapshot.product_option_value_ids,
         "article_class_ids": snapshot.article_class_ids,
+        "article_short_texts": snapshot.article_short_texts,
+        "article_long_texts": snapshot.article_long_texts,
+        "mdb_class_types": snapshot.mdb_class_types,
         "article_code_scheme_ids": snapshot.article_code_scheme_ids,
         "code_schemes": snapshot.code_schemes,
         "article_components": snapshot.article_components,
@@ -1066,6 +1078,18 @@ def snapshot_from_dict(data: dict[str, Any]) -> Snapshot:
         article_class_ids={
             str(k): [str(v) for v in vals]
             for k, vals in (data.get("article_class_ids") or {}).items()
+        },
+        article_short_texts={
+            str(k): dict(v or {})
+            for k, v in (data.get("article_short_texts") or {}).items()
+        },
+        article_long_texts={
+            str(k): dict(v or {})
+            for k, v in (data.get("article_long_texts") or {}).items()
+        },
+        mdb_class_types={
+            str(k): str(v)
+            for k, v in (data.get("mdb_class_types") or {}).items()
         },
         article_code_scheme_ids={
             str(k): str(v)

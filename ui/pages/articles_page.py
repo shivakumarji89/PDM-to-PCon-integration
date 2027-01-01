@@ -72,8 +72,8 @@ from ui.components import CardRow, DetailTabs, KpiCard, WorkflowHeader
 from ui.components.workflow_styles import set_button_role, style_table, standard_layout
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
+from ui.widgets import mdb_tools
 from ui.widgets.maintenance_source_tabs import (
-    SOURCE_PDM,
     MaintenanceSourceMixin,
     read_only_in_mdb,
 )
@@ -168,6 +168,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("Assign OFML / ODB...",
+             lambda: self._run_mdb_tool(mdb_tools.assign_ofml_odb, self._mdb_article_ids())),
+            ("Code Schemes...",
+             lambda: self._run_mdb_tool(mdb_tools.code_schemes)),
+        )
         self._rows: list[tuple] = []
         self._validation = None
         # Validation is expensive on large snapshots. Keep one result per source
@@ -191,8 +197,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._group_by_base = False  # preserve every PDM article row on initial load
         self._syncing = False  # guard while programmatically syncing widgets
         self._last_module = None
-        # Maintenance PDM view: derived MDB base lengths (None = not applicable).
-        self._mdb_mapping: tuple[dict[str, int], list[tuple[str, str]]] | None = None
         # Read-only ODB identity from the selected Maintenance repository.
         self._odb_metadata_cache_key = None
         self._odb_metadata_by_code: dict[str, tuple[str, str, str, str]] = {}
@@ -966,7 +970,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 str(value) for value in article_state.get("export_selected_article_ids", [])
                 if str(value) in valid_ids
             }
-        self._mdb_mapping = self._maintenance_mapping()
         self._load_odb_metadata()
         self._rows = self._collect_rows()
         self._rebuild_family_list()
@@ -994,7 +997,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _set_len_signature(self):
-        return (frozenset(self._set_len_by_ids.items()), self._mapping_signature())
+        return frozenset(self._set_len_by_ids.items())
 
     def _start_auto_reduce_validation(self, snapshot, signature) -> None:
         """Compute the PDM validation verdicts on a worker, then apply the auto-reduction."""
@@ -1035,36 +1038,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         task.signals.finished.connect(finished)
         task.signals.failed.connect(failed)
         QThreadPool.globalInstance().start(task)
-
-    def _maintenance_mapping(self):
-        """Derived MDB base lengths for the PDM tab, else ``None``.
-
-        Only the Maintenance PDM view with a released MDB loaded adopts MDB
-        lengths. Resolution is the alignment service's (``resolve_released_base``);
-        nothing is stored on either snapshot.
-        """
-        # MDB-derived base lengths are a Maintenance-only overlay. The
-        # Article page is shared by Development and Maintenance, so a loaded
-        # MDB must never influence Development merely because its source tabs
-        # default to PDM there.
-        if (
-            getattr(self.window(), "_active_module", None) != WorkbenchModule.MAINTENANCE
-            or self._context.source != SOURCE_PDM
-        ):
-            return None
-        snapshot = self._context.active_snapshot
-        mdb = self._context.real.mdb_import_snapshot
-        if snapshot is None or mdb is None:
-            return None
-        from services.maintenance_alignment_service import MaintenanceAlignmentService
-
-        cache_key = self._alignment_cache_key(snapshot, mdb)
-        if cache_key == self._maintenance_mapping_cache_key:
-            return self._maintenance_mapping_cache
-        mapping = MaintenanceAlignmentService.derived_base_lengths(snapshot, mdb)
-        self._maintenance_mapping_cache_key = cache_key
-        self._maintenance_mapping_cache = mapping
-        return mapping
 
     def _load_odb_metadata(self) -> None:
         """Read ODB identity from the MDB belonging to the active Article source.
@@ -1211,31 +1184,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             from services.mdb_odb_metadata import PACKAGE_PROGRAM_KEY
             label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
         return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], odb_name)
-
-    def _mapping_signature(self):
-        if self._mdb_mapping is None:
-            return None
-        lengths, unresolved = self._mdb_mapping
-        return (frozenset(lengths.items()), tuple(unresolved))
-
-    def _mdb_mapping_note(self) -> tuple[str, bool]:
-        """(status text, is_problem) describing the MDB base-length adoption."""
-        if self._mdb_mapping is None:
-            return "", False
-        lengths, unresolved = self._mdb_mapping
-        total = len(lengths) + len(unresolved)
-        if total == 0:
-            return "", False
-        text = f"MDB base length applied to {len(lengths)} of {total} article(s)."
-        if not unresolved:
-            return text, False
-        shown = ", ".join(code for code, _reason in unresolved[:5])
-        more = f" (+{len(unresolved) - 5} more)" if len(unresolved) > 5 else ""
-        return (
-            f"{text} No length applied to {len(unresolved)} unmapped article(s): "
-            f"{shown}{more} - {unresolved[0][1]}",
-            True,
-        )
 
     def _lockable_widgets(self) -> list:
         # Filter Components is safe in MDB mode: its MDB exclusions are held
@@ -1688,23 +1636,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 + ", ".join(sorted({v.status for v in held}))
                 + f": {held[0].reason}"
             )
-        # Maintenance PDM view with a released MDB: the MDB base article is the
-        # authority for each mapped article's base length (the legacy
-        # ProductsList confirmation above still reports partial ranges but does
-        # not gate it). Unmapped articles get no length.
-        if self._mdb_mapping is not None:
-            # The shared Maintenance scope (``ensure_pdm_scope``, run by every
-            # page's refresh) already reduced mapped members to their MDB base
-            # and cleared unmapped ones. Drop this page's per-member overrides
-            # so the view follows that derived state, and mark mapped articles.
-            lengths, _unresolved = self._mdb_mapping
-            article_service = self._context.article_service
-            for _family, member, article in self._rows:
-                self._base_len_by_member.pop(getattr(member, "id", ""), None)
-                if article is not None and str(article.id) in lengths:
-                    article_service.set_selected(article, True)
-            self._invalidate_validation(snapshot)
-            return
         # In Development the Class Creation materializer already wrote
         # each member's reduced_article. Do not replace that transformed base
         # with the legacy prefix-only reduction.
@@ -2757,6 +2688,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return output
 
     def _on_export_component_mdb(self) -> None:
+        if getattr(self, "is_mdb_view", lambda: False)():
+            # Working-copy export writes only changes, so a selection is optional.
+            self.window()._on_export_working_copy_incremental(
+                ["articles"], set(self.selected_export_article_ids()) or None)
+            return
         ids = self.selected_export_article_ids()
         if not ids:
             from PySide6.QtWidgets import QMessageBox
@@ -3281,18 +3217,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # PDM-side completeness findings never describe the MDB baseline.
         blocked = "" if self.is_mdb_view() else self._blocked_reason
         warning = blocked or self._reduction_warning()
-        note, note_problem = self._mdb_mapping_note()
         if warning:
-            text = f"⚠ {warning}"
-            if note:
-                text += "\n" + note
-            self._s_reduction.setText(text)
+            self._s_reduction.setText(f"⚠ {warning}")
             self._s_reduction.setStyleSheet(f"color: {theme.COLOR_WARNING};")
-        elif note:
-            self._s_reduction.setText(f"⚠ {note}" if note_problem else note)
-            self._s_reduction.setStyleSheet(
-                f"color: {theme.COLOR_WARNING if note_problem else theme.COLOR_OK};"
-            )
         else:
             self._s_reduction.setText("Consistent")
             self._s_reduction.setStyleSheet(f"color: {theme.COLOR_OK};")

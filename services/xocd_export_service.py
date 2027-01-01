@@ -42,6 +42,12 @@ from models.snapshot import Snapshot
 from services.base_service import BaseService
 from services.class_creation_preflight import check_class_names, required_digits
 from services.class_export_selection import export_enabled_classes
+from services.export_foundation import (
+    property_squash, reads_unknown_property,
+    art_base_for_export, class_links_by_base, classes_for_base, is_native_identifier,
+    relation_binding_error, value_text_names,
+)
+from services.mdb_source_data import by_code, source_of
 from services.engineering.engineering_reduction_service import collapse_duplicate_values
 from services.engineering.engineering_text_service import text_block_name
 
@@ -70,6 +76,7 @@ _TEXT_FILES = {
     "option": "xocd_propertytext.csv",
     "optionvalue": "xocd_propvaluetext.csv",
     "price": "xocd_pricetext.csv",
+    "propgroup": "xocd_propgrouptext.csv",
 }
 
 #: Max characters per ``TextLine`` (XOCD description tables) / ``CodeBlock``.
@@ -204,17 +211,20 @@ class XocdExportService(BaseService):
         if snapshot.product is None:
             result.error = "No product loaded."
             return result
-        _, _, conflicts = resolve_entity_bindings(snapshot.relation_objects)
-        if conflicts:
-            # Same rule as the MDB export: never guess an entity's RelObjID.
-            result.error = "Relation binding conflict: " + "; ".join(m for _, m in conflicts)
+        # Same rule as the MDB export: never guess an entity's RelObjID.
+        conflict = relation_binding_error(snapshot)
+        if conflict:
+            result.error = conflict
             return result
 
         product = snapshot.product
         # The Product Workflow GroupCode is resolved ONCE from this snapshot; Program, Program_ID and
         # every article's SeriesID all come from it. Nothing else (catalogue items, product ranges,
         # other products, articles) can add or change a series.
-        group_code = self.workflow_group_code(snapshot)
+        package_row = list((source_of(snapshot).get("package") or [[]])[0]) + [""] * 3
+        source_program, _label, source_group = package_row[:3]
+        program = program or str(source_program or "")
+        group_code = str(source_group or "") or self.workflow_group_code(snapshot)
         program = program or (self.program_from_group(group_code) if group_code
                               else self.program_key(product, snapshot))
         if program_id is None:
@@ -245,6 +255,23 @@ class XocdExportService(BaseService):
                 return result
             ctx["selected_article_ids"] = selected
         plan = self._plan(snapshot, out, ctx)
+        if source_of(snapshot) and "value_texts" not in source_of(snapshot):
+            result.logs.append(
+                "This working copy holds no value-text links: open the MDB in Repository again "
+                "so that value descriptions are exported.")
+        unlinked = [str(row[0]) for row in source_of(snapshot).get("unlinked_relations") or []]
+        if unlinked:
+            result.logs.append(
+                "Not exported, the MDB links these relations to no relation object (XOCD cannot "
+                "hold them): " + ", ".join(unlinked[:10]) + (" ..." if len(unlinked) > 10 else "") + ".")
+        if ctx.get("unbound_classes"):
+            result.logs.append(
+                "Not exported, no article uses these classes: " + ", ".join(ctx["unbound_classes"]))
+        if ctx.get("dangling_relations"):
+            names = ctx["dangling_relations"]
+            result.logs.append(
+                f"Not exported, {len(names)} relation(s) read a property no exported class has: "
+                + ", ".join(names[:10]) + (" ..." if len(names) > 10 else "") + ".")
         result.findings = self.validate_plan(snapshot, ctx, plan)
         blocking = [f for f in result.findings if f.severity == ERROR]
         if blocking:
@@ -293,7 +320,7 @@ class XocdExportService(BaseService):
                 outputs.append((path, data))
                 counts[path.name] = count
             version = out / "xocd_version.csv"
-            outputs.append((version, self._version_bytes()))
+            outputs.append((version, self._version_bytes(snapshot)))
             counts[version.name] = 1
         except (OSError, UnicodeError) as exc:
             result.error = f"XOCD package not written: {exc}"
@@ -323,6 +350,8 @@ class XocdExportService(BaseService):
         else:
             # The per-property "Export MDB" tick applies to every export, not only to a selection.
             classes = export_enabled_classes(snapshot, classes)
+        if source_of(snapshot):
+            classes = self._article_bound_classes(snapshot, ctx, classes)
         ctx["text_available"] = self._available_texts(snapshot)
         ctx.setdefault("manufacturer_id", self._manufacturer_id(snapshot))
         # One identifier map feeds every dependent file (class, property, value, code scheme).
@@ -344,7 +373,9 @@ class XocdExportService(BaseService):
             lists = self._active_price_lists(snapshot, ctx)
             price_rows = self._prices(snapshot, ctx, lists)
             used = {row[1] for row in price_rows}
-            price_list_rows = [[pl["id"], pl["label"]] for pl in lists if pl["id"] in used]
+            price_list_rows = list({
+                pl["id"]: [pl["id"], pl["label"]] for pl in lists if pl["id"] in used}.values())
+        optional = self._mdb_source_tables(snapshot, ctx, classes)
         plan: list[tuple[Path, int, str, list[list[Any]]]] = [
             (out / "xocd_programs.csv", 0, program,
              [[program, ctx["program_id"], ctx["label"], ""]]),
@@ -365,22 +396,75 @@ class XocdExportService(BaseService):
             (out / "xocd_artbase.csv", 0, program, self._artbase(snapshot, ctx, classes)),
             (out / "xocd_codescheme.csv", 0, program, scheme_rows),
             (out / "xocd_packaging.csv", 0, program, self._packaging(snapshot, ctx)),
-            # Optional tables with NO snapshot source - written empty so the package structure is
-            # complete. Classification needs ECLASS/UNSPSC data and property groups need real property-group
-            # data; neither exists in the Workbench, and the MDB ``__MK_METADATA__`` grouping rows (product
-            # range membership) must NOT be turned into property groups.
-            (out / "xocd_article2propgroup.csv", 0, program, []),
-            (out / "xocd_propertygroup.csv", 0, program, []),
-            (out / "xocd_rounding.csv", 0, program, []),
-            (out / "xocd_articletaxes.csv", 0, program, []),
-            (out / "xocd_taxscheme.csv", 0, program, []),
-            (out / "xocd_classification.csv", 0, program, []),
+            # Held by an imported MDB only; written empty otherwise so the package is complete.
+            *((out / name, 0, program, rows) for name, rows in optional.items()),
         ]
         if ctx.get("selected_article_ids") is not None:
             ctx["text_refs"] = self._text_references(plan)
         for filename, rows in self._text_files(snapshot, ctx).items():
             plan.append((out / filename, 0, program, rows))
         return plan
+
+    def _article_bound_classes(self, snapshot: Snapshot, ctx: dict[str, Any], classes: list) -> list:
+        """Only classes an exported article uses: XOCD declares a class through its article rows."""
+        tokens = self._group_token_by_base(snapshot, classes)
+        links = class_links_by_base(snapshot, self.base_code_entries(snapshot))
+        bound = {
+            str(cls.id)
+            for code in self._base_codes(snapshot, ctx.get("selected_article_ids"))
+            for cls in classes_for_base(snapshot, code, classes, tokens, links)
+        }
+        ctx["unbound_classes"] = [c.name for c in classes if str(c.id) not in bound]
+        return [c for c in classes if str(c.id) in bound]
+
+    def _mdb_source_tables(
+        self, snapshot: Snapshot, ctx: dict[str, Any], classes: list
+    ) -> dict[str, list[list[Any]]]:
+        """Property groups, classification, tax and rounding rows of the source MDB
+        (XOCD 4.3.2 sections 3.6, 3.11, 3.12 and 3.15)."""
+        from services.price_update_service import PriceUpdateService
+
+        program = ctx["program"]
+        bases = self._base_codes(snapshot, ctx.get("selected_article_ids"))
+        class_names = {c.name for c in classes} | {"*"}
+
+        def cell(value: Any) -> Any:
+            return "" if value is None else value
+
+        def number(value: Any) -> Any:
+            return int(value) if isinstance(value, float) and value.is_integer() else cell(value)
+
+        def per_article(section: str) -> list[tuple[str, list[Any]]]:
+            grouped = by_code(snapshot, section)
+            return [(code, row) for code in bases for row in grouped.get(code, [])]
+
+        source = source_of(snapshot)
+        tables: dict[str, list[list[Any]]] = {
+            "xocd_article2propgroup.csv": [
+                [program, code, number(order), group, cell(text)]
+                for code, (order, group, text) in per_article("article_property_groups")],
+            "xocd_propertygroup.csv": [
+                [program, cell(group), number(order), cell(class_name),
+                 self._property_ident(snapshot, str(cell(prop)))]
+                for group, order, class_name, prop in source.get("property_groups") or []
+                if class_name in class_names],
+            "xocd_rounding.csv": [
+                [program, cell(name), *(number(v) for v in values)]
+                for name, *values in source.get("roundings") or []],
+            "xocd_articletaxes.csv": [
+                [program, code, cell(tax), PriceUpdateService._bridge_ymd(start),
+                 PriceUpdateService._bridge_ymd(end)]
+                for code, (tax, start, end) in per_article("article_taxes")],
+            "xocd_taxscheme.csv": [
+                [program, cell(name), cell(country), cell(region), number(order), cell(kind), cell(category)]
+                for name, country, region, order, kind, category in source.get("tax_schemes") or []],
+            "xocd_classification.csv": [
+                [program, code,
+                 f"{system}-{version}" if version and "-" not in str(system) else cell(system),
+                 cell(class_id)]
+                for code, (system, version, class_id) in per_article("classification")],
+        }
+        return tables
 
     @staticmethod
     def _read_csv_rows(path: Path | None) -> list[list[str]]:
@@ -549,6 +633,13 @@ class XocdExportService(BaseService):
         """Canonical exported property identifier shared with Text-block keys."""
         return text_block_name(name)
 
+    def _property_ident(self, snapshot: Snapshot, name: str) -> str:
+        """The exported property identifier. An MDB working copy keeps native names
+        (``Leg_Finish``): its relations and code schemes reference them verbatim."""
+        if source_of(snapshot) and is_native_identifier(name):
+            return str(name).strip()
+        return self._prop_ident(name)
+
     @staticmethod
     def _ocd_date(value: Any, default: str) -> str:
         """OCD date as ``YYYYMMDD``. Accepts ISO ``YYYY-MM-DD`` (or any
@@ -714,10 +805,11 @@ class XocdExportService(BaseService):
         object via ``RelObjID`` (0 = none)."""
         article_relobj = article_relobj or {}
         rows: list[list[Any]] = []
+        series = by_code(snapshot, "article_series")
         for code in self._base_codes(snapshot, ctx.get("selected_article_ids")):
             rows.append([
                 ctx["program"], "", code, "C", ctx.get("manufacturer_id") or _MANUFACTURER_ID,
-                ctx["program_id"], self._text_id(ctx, ("artshort",), code),
+                str(series[code][0][0]) if code in series else ctx["program_id"], self._text_id(ctx, ("artshort",), code),
                 self._text_id(ctx, ("artlong",), code), article_relobj.get(code, 0), True, "C62",
                 scheme_by_code.get(code, ""),
             ])
@@ -732,15 +824,11 @@ class XocdExportService(BaseService):
         ``RelObjID`` is the ArticleClass relation object (0 = none)."""
         articleclass_relobj = articleclass_relobj or {}
         token_by_base = self._group_token_by_base(snapshot, classes)
+        class_links = class_links_by_base(snapshot, self.base_code_entries(snapshot))
         rows: list[list[Any]] = []
         for code in self._base_codes(snapshot, ctx.get("selected_article_ids")):
-            token = token_by_base.get(code)
             position = 0
-            for cls in classes:
-                # Bind only to this base's group's classes. Unknown base -> bind
-                # to all (never drop data).
-                if token is not None and cls.name.rsplit("_", 1)[0] != token:
-                    continue
+            for cls in classes_for_base(snapshot, code, classes, token_by_base, class_links):
                 rows.append([
                     ctx["program"], code, 100 + position * 10, self._class_ident(ctx, cls.name), "",
                     articleclass_relobj.get((code, cls.name), 0),
@@ -781,7 +869,8 @@ class XocdExportService(BaseService):
         dropped. Source tables are never mutated."""
         import copy
         svc = self.context.engineering_value_table_service
-        idents = {self._prop_ident(a.property_name).upper() for c in classes for a in c.properties}
+        idents = {self._property_ident(snapshot, a.property_name).upper()
+                  for c in classes for a in c.properties}
         bases = set(self._base_codes(snapshot, ctx["selected_article_ids"]))
 
         def prop_of(col: str) -> str:
@@ -1090,7 +1179,7 @@ class XocdExportService(BaseService):
         rows: list[list[Any]] = []
         for cls in classes:
             for position, a in enumerate(cls.properties):
-                prop_key = self._prop_ident(a.property_name)
+                prop_key = self._property_ident(snapshot, a.property_name)
                 scope = "RG" if (a.usage or "").lower().startswith("g") else "C"
                 width = required_digits(declared=digits.get(a.property_id, 0), width=getattr(a, "width", 0))
                 rows.append([
@@ -1117,6 +1206,9 @@ class XocdExportService(BaseService):
             if self._value_in_scope(ctx, ov.option_id, ov.id):
                 ov_by.setdefault(str(ov.option_id), []).append(ov)
         codes = self._value_code_map(snapshot)
+        imported_texts = {
+            (str(c).casefold(), str(p).casefold(), str(code)): str(name)
+            for c, p, code, name in source_of(snapshot).get("value_texts") or []}
 
         rows: list[list[Any]] = []
         for cls in classes:
@@ -1125,7 +1217,7 @@ class XocdExportService(BaseService):
                 # pCon rejects values on them, so never emit value rows for them.
                 if (a.type or "").strip().upper().startswith("T"):
                     continue
-                prop_key = self._prop_ident(a.property_name)
+                prop_key = self._property_ident(snapshot, a.property_name)
                 values = pv_by.get(a.property_id) or ov_by.get(a.property_id) or []
                 # PDM lists a value once per product sub-series, so the union
                 # carries the same value under several ids. Collapse them exactly
@@ -1144,7 +1236,11 @@ class XocdExportService(BaseService):
                     seen_codes.add(code)
                     rows.append([
                         ctx["program"], "", self._class_ident(ctx, cls.name), prop_key, 100 + pos * 10,
-                        self._text_id(ctx, ("propvalue", "optionvalue"), f"{prop_key}_{code}"),
+                        next(filter(None, (
+                            self._text_id(ctx, ("propvalue", "optionvalue"), name)
+                            for name in [imported_texts.get((cls.name.casefold(), prop_key.casefold(), code), ""),
+                                         f"{prop_key}_{code}", f"{self._prop_ident(a.property_name)}_{code}",
+                                         *value_text_names(a, str(value.id), code)])), ""),
                         (ctx["scoped_value_relobj"](cls, str(value.id)) if ctx.get("scoped_value_relobj")
                          else value_relobj.get(str(value.id))) or 0,
                         False, False, "EQ", code, "", "", "", "", "",
@@ -1298,6 +1394,8 @@ class XocdExportService(BaseService):
         relation_service = self.context.engineering_relation_service
         ensure = getattr(relation_service, "ensure_relation_objects", None)
         relation_objects = ensure(snapshot) if ensure else relation_service.build_relation_objects(snapshot)
+        if source_of(snapshot):
+            relation_objects = self._drop_dangling_preconditions(snapshot, relation_objects, ctx)
         if ctx.get("scope") is not None:
             relation_objects = self._scope_relations(relation_objects, ctx)
         # One PropValue holds ONE RelObjID. Like the incremental MDB export: objects with identical entries are
@@ -1399,6 +1497,27 @@ class XocdExportService(BaseService):
             entity_bindings["value_conflicts"] = value_conflicts
         return obj_rows, rel_rows, value_relobj, property_relobj
 
+    @staticmethod
+    def _drop_dangling_preconditions(snapshot: Snapshot, relations: list, ctx: dict[str, Any]) -> list:
+        """MDB working copy: leave out derived preconditions on properties no class exports.
+
+        Imported and hand-authored relations are never touched.
+        """
+        known = {property_squash(a.property_name)
+                 for c in snapshot.engineering.classes for a in c.properties}
+        if not known:
+            return relations
+        kept, dropped = [], []
+        for rel in relations:
+            own = rel.rel_obj_id or rel.relation_id or getattr(rel, "authored", False)
+            if not own and reads_unknown_property(rel.body, known):
+                dropped.append(entry_name_of(rel))
+            else:
+                kept.append(rel)
+        if dropped:
+            ctx["dangling_relations"] = dropped
+        return kept
+
     def _code_schemes(
         self, snapshot: Snapshot, ctx: dict[str, Any], classes: list
     ) -> tuple[list[list[Any]], dict[str, str]]:
@@ -1429,7 +1548,8 @@ class XocdExportService(BaseService):
                 values = pv_by.get(a.property_id) or ov_by.get(a.property_id) or []
                 if any(codes.get(str(v.id)) for v in values):
                     prop_tokens.append(
-                        f"{self._class_ident(ctx, cls.name)}:{self._prop_ident(a.property_name)}")
+                        f"{self._class_ident(ctx, cls.name)}:"
+                        f"{self._property_ident(snapshot, a.property_name)}")
 
         # Intersperse a literal space token between consecutive property tokens.
         tokens: list[str] = []
@@ -1440,7 +1560,20 @@ class XocdExportService(BaseService):
 
         rows: list[list[Any]] = []
         scheme_by_code: dict[str, str] = {}
+        imported = self._imported_schemes(snapshot)
+        written: set[str] = set()
+        # An article the MDB holds without a scheme keeps none; only new articles get a generated one.
+        held = set(by_code(snapshot, "article_series")) if "article_schemes" in source_of(snapshot) else set()
         for code in self._base_codes(snapshot, ctx.get("selected_article_ids")):
+            if code in imported:
+                name, values = imported[code]
+                scheme_by_code[code] = name
+                if name not in written:
+                    written.add(name)
+                    rows.append([ctx["program"], name, *values])
+                continue
+            if code in held:
+                continue
             body = ",".join(["@"] * len(code) + tokens)
             scheme_id = code
             scheme_by_code[code] = scheme_id
@@ -1448,6 +1581,21 @@ class XocdExportService(BaseService):
             # InVisibleChar, UnselectChar, Trim, MO_Sep, MO_Bracket.
             rows.append([ctx["program"], scheme_id, body, "", "", "0", "-", "X", True, "", ""])
         return rows, scheme_by_code
+
+    @staticmethod
+    def _imported_schemes(snapshot: Snapshot) -> dict[str, tuple[str, list[Any]]]:
+        """``{base code: (scheme name, body and options)}`` as stored in the source MDB."""
+        from services.code_scheme_service import edited_bodies
+
+        schemes = by_code(snapshot, "code_schemes")
+        for name, change in edited_bodies(snapshot).items():
+            if name in schemes:
+                schemes[name] = [[change["body"], *schemes[name][0][1:]]]
+        return {
+            code: (str(rows[0][0]), ["" if v is None else v for v in schemes[str(rows[0][0])][0]])
+            for code, rows in by_code(snapshot, "article_schemes").items()
+            if str(rows[0][0]) in schemes
+        }
 
     @staticmethod
     def _active_price_lists(snapshot: Snapshot, ctx: dict[str, Any]) -> list[dict]:
@@ -1458,9 +1606,13 @@ class XocdExportService(BaseService):
         """
         defined = getattr(snapshot, "price_lists", None) or []
         if defined:
+            # The price-list file is shared across series, so an MDB's numeric list ids are
+            # exported under their (unique) labels.
+            from_mdb = bool(source_of(snapshot))
             return [
                 {
-                    "id": pl.id,
+                    "source_id": str(pl.id),
+                    "id": (pl.label or pl.id) if from_mdb else pl.id,
                     "label": pl.label or pl.id,
                     "currency": (pl.currency or "").upper(),
                     "date_from": pl.date_from or "",
@@ -1495,12 +1647,19 @@ class XocdExportService(BaseService):
         # (the OCD export keeps every one), so they are not narrowed here.
         priced_bases = (set(self._base_codes(snapshot, ctx["selected_article_ids"]))
                         if ctx.get("selected_article_ids") is not None else None)
+        own_ids = {pl.get("source_id") for pl in price_lists}
         for price_list in price_lists:
             want = price_list["currency"]
             for rec in snapshot.price_records:
-                if want and (rec.currency or "").upper() != want:
+                # An imported record belongs to exactly one list; a computed one to its currency's.
+                own = str(getattr(rec, "price_list_id", "") or "")
+                own = own if own in own_ids else ""
+                if own:
+                    if own != price_list.get("source_id"):
+                        continue
+                elif want and (rec.currency or "").upper() != want:
                     continue
-                if not math.isfinite(float(rec.value or 0)) or not float(rec.value or 0):
+                if not math.isfinite(float(rec.value or 0)) or (not own and not float(rec.value or 0)):
                     continue  # the incremental price export writes no zero / non-finite price
                 if (priced_bases is not None and not getattr(rec, "is_global", False)
                         and (rec.article_code or "") not in priced_bases):
@@ -1510,17 +1669,25 @@ class XocdExportService(BaseService):
                 fix = level in ("B", "X")  # base/extra = fix amount; D = percentage
                 # Per-list validity when the list defines it; else the record's
                 # own dates, falling back to the broad "always valid" range.
-                date_from = price_list["date_from"] or self._ocd_date(rec.valid_from, _DATE_MIN)
-                date_to = price_list["date_to"] or self._ocd_date(rec.valid_to, _DATE_MAX)
+                list_from, list_to = price_list["date_from"], price_list["date_to"]
+                if own:  # an imported row's own dates are authoritative
+                    list_from = "" if rec.valid_from else list_from
+                    list_to = "" if rec.valid_to else list_to
+                date_from = list_from or self._ocd_date(rec.valid_from, _DATE_MIN)
+                date_to = list_to or self._ocd_date(rec.valid_to, _DATE_MAX)
                 rows.append([
                     ctx["program"], price_list["id"], article, rec.variant_condition or "",
                     "S", level, "", self._price_text_id(ctx, rec), rec.value, fix, rec.currency or "",
-                    date_from, date_to, "",
+                    date_from, date_to, getattr(rec, "rounding", "") or "",
                 ])
         return rows
 
     def _price_text_id(self, ctx: dict[str, Any], rec) -> str:
         """The surcharge text of an upcharge price (named by its option id), only when that text is exported."""
+        names = getattr(ctx.get("_snapshot"), "price_text_names_by_id", None) or {}
+        linked = names.get(str(getattr(rec, "text_id", "") or ""))
+        if linked:
+            return self._text_id(ctx, ("price",), linked)
         vc = rec.variant_condition or ""
         service = getattr(self.context, "price_update_service", None)
         if "=" not in vc or service is None:
@@ -1581,13 +1748,16 @@ class XocdExportService(BaseService):
             except OSError as exc:
                 result.error = f"{path.name}: {exc}"
 
-    def _version_bytes(self) -> bytes:
+    def _version_bytes(self, snapshot: Snapshot | None = None) -> bytes:
         """The package-wide ``xocd_version.csv`` (single row): OCD format version + relation-coding
         language layer + validity + region (the master distribution region, OFML standard ``ANY``)."""
         region = self.context.distribution_region_service.master_region_code()
         # FormatVersion, RelCoding, DataVersion, DateFrom, DateTo, Region,
         # VarCondVar, PlaceHolderOn, Tables, Comment.
-        row = ["4.2", "OCD_4", "1.0.0", _DATE_MIN, _DATE_MAX, region, "", False, "", ""]
+        # The data version is the working copy's product version (set by the user, else the MDB's).
+        from services.working_copy_pricing import current_version
+
+        row = ["4.2", "OCD_4", current_version(snapshot) or "1.0.0", _DATE_MIN, _DATE_MAX, region, "", False, "", ""]
         buffer = io.StringIO(newline="")
         csv.writer(buffer, delimiter=_DELIM, lineterminator=_LINEEND).writerow([self._fmt(v) for v in row])
         return buffer.getvalue().encode(_ENCODING)
@@ -1604,7 +1774,8 @@ class XocdExportService(BaseService):
         self, snapshot: Snapshot, ctx: dict[str, Any], classes: list
     ) -> list[list[Any]]:
         """xocd_artbase rows from ``build_art_base`` (per-base allowed values)."""
-        art_base = self.context.engineering_artbase_service.build_art_base(snapshot)
+        art_base = art_base_for_export(
+            snapshot, self.context.engineering_artbase_service.build_art_base(snapshot))
         if not art_base:
             return []
         # (token, prop) -> (class name, prop ident), so a base picks the class of
@@ -1614,7 +1785,7 @@ class XocdExportService(BaseService):
         for cls in classes:
             token = cls.name.rsplit("_", 1)[0]
             for a in cls.properties:
-                ident = self._prop_ident(a.property_name)
+                ident = self._property_ident(snapshot, a.property_name)
                 by_token_prop[(token, a.property_id)] = (cls.name, ident)
                 entity_meta[a.property_id] = (cls.name, ident)
         token_by_base = self._group_token_by_base(snapshot, classes)

@@ -48,7 +48,9 @@ from core.activity.models import ActivityType, LogLevel
 from core.progress import ProgressReporter
 from models.price_record import PriceRecord
 from services.pricing_program import program_from_linked_repository, program_from_workspace_path
+from services.mdb_source_data import source_of
 from services.pricing_service import PriceParams, PricingService, pricing_requires_recompute
+from services.working_copy_pricing import merge_computed_prices, price_list_rows
 from services.workflow_mdb_export_service import WorkflowMdbExportService
 from services.price_text_blocks import (
     ISSUE_STATUSES, STATUS_CREATED, STATUS_NEW, STATUS_NA, record_result_key,
@@ -61,7 +63,8 @@ from ui.dialogs.price_list_target_dialog import PriceListTargetDialog
 from ui.dialogs.progress_dialog import ProgressDialog
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
-from ui.widgets.maintenance_source_tabs import SOURCE_MDB, MaintenanceSourceMixin
+from ui.widgets import mdb_tools
+from ui.widgets.maintenance_source_tabs import MaintenanceSourceMixin
 from core.modules import WorkbenchModule
 
 # Map ProgressReporter log kinds to activity log levels.
@@ -233,6 +236,14 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("End Previous Price List...",
+             lambda: self._run_mdb_tool(mdb_tools.end_previous_price_list)),
+            ("Default Price List...",
+             lambda: self._run_mdb_tool(mdb_tools.default_price_list)),
+            ("Product Version...",
+             lambda: self._run_mdb_tool(mdb_tools.product_version)),
+        )
         # Pricing places the source tabs beside its compute controls; remove
         # the mixin's standalone content slot so the tabs occupy only one row.
         self._content.removeWidget(self._source_tabs)
@@ -256,7 +267,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._filter_timer.setInterval(200)
         self._filter_timer.timeout.connect(self._apply_filter)
 
-        # Keep the PDM / MDB source selector and pricing controls on one row.
+        # Keep the MDB workspace header and pricing controls on one row.
         # The source widget owns its indicator stretch, so it expands between
         # the tabs and the right-aligned Compute controls.
         self.add_content(SharedSourceToolbarRow(self._source_tabs, self._build_toolbar(), self))
@@ -511,17 +522,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
 
         PDM workflow: the selected source's snapshot (a loaded product). MDB
         workflow: the imported MDB's article inventory - no PDM product needed.
-        When only an MDB is loaded but the PDM tab is selected (the default),
-        the page switches to the MDB tab instead of reporting a missing product.
         """
         snapshot = self._context.active_snapshot
-        if snapshot is None:
-            mdb = getattr(self._context.real, "mdb_import_snapshot", None)
-            if (mdb is not None and getattr(mdb, "articles", None)
-                    and self.is_maintenance_module()):
-                self._source_tabs.set_source(SOURCE_MDB)  # -> source_changed -> refresh
-                self._sync_source()
-                snapshot = self._context.active_snapshot
         if snapshot is None:
             QMessageBox.information(
                 self, "Compute Prices",
@@ -635,6 +637,9 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._pricing_currencies = set()
         self._pricing_baseline = []
         snapshot = self._context.active_snapshot
+        if snapshot is not None and self.is_mdb_view():
+            self._apply_to_working_copy(snapshot, result, run_currencies)
+            return
         if snapshot is not None and run_currencies:
             snapshot.price_records = PricingService._accumulate_currencies(
                 snapshot.price_records,
@@ -644,8 +649,8 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             self._context.snapshot_manager.mark_modified()
         diff = PricingService.diff(self._baseline, result.records)
         self._records = list(result.records)
-        self._added_keys = {r.key() for r in diff.added}
-        self._changed = {new.key(): old.value for old, new in diff.changed}
+        self._added_keys = {_row_key(r) for r in diff.added}
+        self._changed = {_row_key(new): old.value for old, new in diff.changed}
         self._populate()  # final authoritative render (filter + diff colours)
         self._update_summary(
             unresolved=len(result.unresolved), diff=diff, params=self._price_params
@@ -673,6 +678,57 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             QMessageBox.information(
                 self, "Compute Prices", "\n".join(result.warnings)
             )
+
+    # -- MDB working copy ----------------------------------------------------
+    def _apply_to_working_copy(self, snapshot, result, currencies) -> None:
+        """Put computed MDB-view prices on the chosen lists of the working copy."""
+        if result.records:
+            choice = self._choose_target_lists(snapshot, result.records)
+            if choice is None:
+                self.refresh()
+                self._summary.setText("Computed prices were not applied; the working copy is unchanged.")
+                return
+            names, linked = choice
+        else:
+            names, linked = {}, set()
+        merged = merge_computed_prices(snapshot, result.records, names, linked, sorted(currencies))
+        if merged.error:
+            self.refresh()
+            QMessageBox.warning(self, "Compute Prices", merged.error)
+            return
+        if merged.modified:
+            self._context.snapshot_manager.mark_modified()
+        self._records = list(snapshot.price_records)
+        self._added_keys = {_row_key(r) for r in merged.added}
+        self._changed = {_row_key(r): old for r, old in merged.changed}
+        self._populate()
+        headline = (
+            f"MDB working copy: {len(merged.changed):,} changed, {len(merged.added):,} added, "
+            f"{merged.unchanged:,} unchanged. {len(self._records):,} price record(s) held."
+        )
+        self._summary.setText(headline)
+        self._sync_pricing_button_states()
+        QMessageBox.information(
+            self, "Compute Prices", "\n".join([headline, *merged.notes, *result.warnings]))
+
+    def _choose_target_lists(self, snapshot, records):
+        """``(names, linked list ids)`` from the target-list dialog; ``None`` if cancelled."""
+        source = str(source_of(self._context.mdb_import_snapshot).get("path") or "")
+        info = (WorkflowMdbExportService(self._context).read_price_lists(source)
+                if source and Path(source).is_file() else {})
+        linked = set(info.get("linked") or ())
+        day = computation_date(records)
+        present = {(r.currency or "").strip().upper() for r in records}
+        currencies = [c for c in ("EUR", "GBP") if c in present]
+        currencies += sorted(present - set(currencies))
+        lists = price_list_rows(snapshot)
+        dialog = PriceListTargetDialog(
+            currencies, default_names(currencies, day, lists), lists, linked, day, self,
+            region_links=info.get("region_links", []), update_existing=False,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dialog.names(), linked
 
     def _on_pricing_failed(self, message: str) -> None:
         self._pricing_running = False
@@ -725,6 +781,12 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
             QMessageBox.information(self, "Export Prices", "Compute prices before exporting.")
             self._restore_export_buttons()
             return
+        if self.is_mdb_view():
+            # The working copy is the source of truth: write its changes with the
+            # shared working-copy export (preview, confirm, one transaction).
+            self.window()._on_export_working_copy_incremental(["pricing"])
+            self._restore_export_buttons()
+            return
         if pricing_requires_recompute(snapshot):
             QMessageBox.warning(
                 self, "Export Prices",
@@ -740,94 +802,12 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
                 "today's date is never substituted.")
             return
         export_snapshot = snapshot
-        if self.is_maintenance_module() and self.is_mdb_view():
-            # MDB-source pricing is exported back to the exact repository file
-            # from which this snapshot was imported. Do not require the PDM
-            # export session and do not rebuild or re-export article inventory.
-            repository = self._context.maintenance_repository_info or {}
-            mdb_path = str(repository.get("ocd_path") or "")
-            if not mdb_path or not Path(mdb_path).is_file():
-                QMessageBox.warning(
-                    self, "Export Prices",
-                    "The imported repository MDB is unavailable. Reload the MDB repository before exporting prices.",
-                )
-                self._restore_export_buttons()
-                return
-        elif self.is_maintenance_module():
-            # PDM-source Maintenance pricing belongs to the same one-product MDB session
-            # as Articles/Class Creation. Never ask for or create a second MDB.
-            try:
-                session = self._context.mdb_export_session_service.get_active(snapshot)
-            except Exception as exc:
-                QMessageBox.warning(self, "Export Prices", str(exc))
-                self._restore_export_buttons()
-                return
-            if session is None:
-                QMessageBox.information(
-                    self, "Export Prices",
-                    "Export Articles first to initialize this product's MDB session.",
-                )
-                self._restore_export_buttons()
-                return
-            from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
-            if not ensure_workspace_type_known(
-                    self, self._context.mdb_export_session_service, session, "Export Prices"):
-                self._restore_export_buttons()
-                return
-            window = self.window()
-            articles_page = next(
-                (page for page in (getattr(window, "_pages", {}) or {}).values()
-                 if callable(getattr(page, "selected_export_article_ids", None))),
-                None,
-            )
-            selected_ids = (
-                articles_page.selected_export_article_ids()
-                if articles_page is not None else set()
-            )
-            if not selected_ids:
-                QMessageBox.information(
-                    self, "Export Prices",
-                    "Select one or more articles in the Articles page Export column first.",
-                )
-                self._restore_export_buttons()
-                return
-            base_codes = {
-                str(code) for article_id, code in self._context.xocd_export_service.base_code_entries(snapshot)
-                if str(article_id) in {str(value) for value in selected_ids} and str(code or "").strip()
-            }
-            has_article_prices = any(
-                not bool(getattr(record, "is_global", False))
-                for record in snapshot.price_records
-            )
-            if has_article_prices and not base_codes:
-                QMessageBox.warning(
-                    self, "Export Prices",
-                    "The selected articles do not resolve to base article codes.",
-                )
-                self._restore_export_buttons()
-                return
-            import copy
-            export_snapshot = copy.copy(snapshot)
-            export_snapshot.price_records = [
-                record for record in snapshot.price_records
-                if bool(getattr(record, "is_global", False))
-                or str(getattr(record, "article_code", "") or "").strip() in base_codes
-            ]
-            if not export_snapshot.price_records:
-                QMessageBox.information(
-                    self, "Export Prices",
-                    "No computed price records match the selected articles.",
-                )
-                self._restore_export_buttons()
-                return
-            mdb_path = session.mdb_path
-        else:
-            mdb_path, _ = QFileDialog.getOpenFileName(
-                self, "Select existing OCD MDB" + (" to export prices into" if write else " to preview against"),
-                self._last_mdb_path, "Access database (*.mdb)",
-            )
-            if not mdb_path:
-                return
+        mdb_path, _ = QFileDialog.getOpenFileName(
+            self, "Select existing OCD MDB" + (" to export prices into" if write else " to preview against"),
+            self._last_mdb_path, "Access database (*.mdb)",
+        )
+        if not mdb_path:
+            return
         self._last_mdb_path = mdb_path
         self._wf = {"write": write, "path": mdb_path, "snapshot": export_snapshot, "targets": {}}
         self._set_header_export_enabled(False)
@@ -1109,7 +1089,7 @@ class PricingPage(MaintenanceSourceMixin, BasePage):
         self._table.clearContents()
         self._table.setRowCount(len(records))
         for row, rec in enumerate(records):
-            key = rec.key()
+            key = _row_key(rec)
             self._fill_row(row, rec, key in self._added_keys, self._changed.get(key))
         self._table.setUpdatesEnabled(True)
         self._table.setSortingEnabled(was_sorting)
@@ -1195,6 +1175,11 @@ _STATUS_TIPS = {
     "unchecked": "Not compared with an MDB yet; use Preview Export to resolve it.",
     "n/a": "Article prices carry no text block.",
 }
+
+
+def _row_key(record) -> tuple:
+    """Change-highlight identity: the same price exists once per price list."""
+    return (*record.key(), record.price_list_id)
 
 
 def _text_result_lines(result: dict) -> list[str]:

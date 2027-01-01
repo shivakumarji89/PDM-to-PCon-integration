@@ -254,6 +254,8 @@ class VarCondGenerationPanel(QWidget):
         self._rules_by_relation: dict[str, list[str]] = {}
         self._selected_exclusions: set[str] = set()
         self._property_substitutions: dict[str, str] = {}
+        #: Substitution targets offered instead of the Class Creation names (MDB view).
+        self.target_property_names: list[str] | None = None
         articles = self._snapshot.articles if self._snapshot else []
         code_by_id = {
             str(article.id): (article.code or "")
@@ -288,6 +290,18 @@ class VarCondGenerationPanel(QWidget):
             self._actions_combo, self._compute_combo,
         ):
             widget.setEnabled(not busy)
+
+    def property_mapping(self) -> dict:
+        return {"exclusions": sorted(self._selected_exclusions),
+                "substitutions": dict(self._property_substitutions)}
+
+    def set_property_mapping(self, exclusions, substitutions) -> None:
+        self._selected_exclusions = set(exclusions)
+        self._property_substitutions = dict(substitutions)
+        self._exclusions.setText(",".join(sorted(self._selected_exclusions, key=str.casefold)))
+        self._substitutions.setText(",".join(
+            f"{old}={new}" for old, new in sorted(
+                self._property_substitutions.items(), key=lambda pair: pair[0].casefold())))
 
     def refresh_from_snapshot(self) -> None:
         """Refresh the article-code scope after a product snapshot is loaded."""
@@ -1074,7 +1088,8 @@ class VarCondGenerationPanel(QWidget):
                     property_substitutions=plan.substitutions,
                     increment_cache=increment_cache,
                 )
-            body = "\r\n".join(rule.rule for rule in result.rules if rule.rule)
+            # pCon separates action statements with commas (as ``VarCondResult.text`` does).
+            body = ",\r\n".join(rule.rule for rule in result.rules if rule.rule)
             if not body.strip():
                 continue
             selected_ids = {article_id for _code, article_id in parent_rows}
@@ -1308,6 +1323,8 @@ class VarCondGenerationPanel(QWidget):
 
     def _class_creation_property_names(self, parent_codes: list[str]) -> list[str]:
         """Unique target names from the Class Creation Attribute properties."""
+        if self.target_property_names is not None:
+            return list(self.target_property_names)
         snapshot = self._snapshot
         engineering = getattr(snapshot, "engineering", None) if snapshot is not None else None
         classes = list(getattr(engineering, "classes", []) or [])

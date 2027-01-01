@@ -77,6 +77,56 @@ failure is raised through the existing background runner failure callback.
    further integration. Local execution results must be recorded separately;
    a commit is not evidence that tests passed.
 
+## Shared business rules
+
+`services/export_foundation.py` holds the rules more than one exporter applies:
+relation-binding and price-base validation, article-to-class membership, and
+working-copy preparation. It changes no writer schema.
+
+| Rule | Full MDB | XOCD | Incremental |
+|---|---|---|---|
+| Relation-binding validation | yes | yes | own relation planner |
+| Stale price-base validation | yes | via `validate_plan` | pricing |
+| Imported article-to-class links | yes | yes | property-scope rule |
+
+## MDB working copy exports
+
+**Full MDB** (Generate > Export Full MDB (Working Copy)) copies the source MDB
+and applies only `rows(working copy) - rows(imported baseline)`, both built by
+the Full MDB builder and compared by natural keys
+(`services/working_copy_mdb_export.py`). No category template is used.
+
+**XOCD** reads the working copy only and always exports all of it. MDB
+structures without an engineering field are stored on the working copy at
+import (`services/mdb_source_data.py`): series, code schemes, property groups,
+classification, tax and rounding.
+
+**Incremental changes** (MDB tab Export MDB, Build Full MDB, Generate >
+Export Changes to MDB (Working Copy)) write the same delta into the opened MDB,
+in place, restricted to one workflow's tables
+(`services/incremental_working_copy_export.py`). The PDM incremental writers are
+not involved and are unchanged.
+
+- Incremental rows are inserted or updated, never deleted. Full MDB also deletes
+  what the working copy removed, with dependent rows (`mdb_delete_integrity.py`);
+  shared texts, relation objects and code schemes go only when unreferenced.
+- Both: a column is updated only when the MDB still holds what the builder
+  reproduces from the import (or this working copy wrote it earlier); anything
+  else is kept and reported.
+- Both: the body of an existing code scheme is never regenerated. Schemes needing
+  a manual change are listed.
+- Properties and values added since the import get a text block from their own
+  name when none exists. Values without a code, or with a code already used, are
+  reported as not exported.
+- MDB-sourced identifiers are written as they stand (`Leg_Finish`), in Full MDB
+  and XOCD. XOCD takes value text links from the source MDB.
+- Imported MDB text blocks are never dropped by a Text refresh.
+- A run is refused when records disappeared and others were added in the same
+  table (a possible rename).
+- Not covered: price tables (use Pricing export), ODB, OFML type / ODB columns
+  of new articles, text links for new values that have no text block, and new
+  package identity on a template (PDM Product export).
+
 ## Non-negotiable acceptance criteria
 
 - Existing incremental export behaviour and tests remain unchanged.

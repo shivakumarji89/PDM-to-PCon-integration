@@ -14,8 +14,6 @@ from pathlib import Path
 
 import shiboken6
 
-from ui.widgets.maintenance_source_tabs import SOURCE_MDB
-
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -40,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from ui.components.dropdown import DropdownSelector as QComboBox
 from ui.dialogs.progress_dialog import ProgressDialog
+from ui.dialogs.unsaved_changes_dialog import confirm_discard_changes
 from ui.workers.background_task import ReportedTask
 from core.cancellation import checkpoint
 from core.modules import WorkbenchModule
@@ -390,9 +389,8 @@ class RepositoryWorkspace(QWidget):
         if getattr(self, "_repository_run", None) is not None and self._repository_run.active:
             self._repository_progress_dialog.show()
             return
-        self._repository_load_token += 1
-        token = self._repository_load_token
         template_roots = getattr(self._context.config, "template_browser_roots", {}) or {}
+        was_template = self._selected_is_template
         selected = Path(path).resolve()
         self._selected_is_template = any(
             selected == Path(root).resolve() or Path(root).resolve() in selected.parents
@@ -406,6 +404,15 @@ class RepositoryWorkspace(QWidget):
             QMessageBox.warning(self, "Repository", str(error))
             return
 
+        # Asked before anything changes, so Cancel leaves the workspace exactly as it is.
+        if not self._confirm_discard_working_copy("Opening another MDB"):
+            self._selected_is_template = was_template
+            return
+        self._repository_load_token += 1
+        token = self._repository_load_token
+        # The load is asynchronous and non-modal: remember which working-copy state was discardable.
+        self._discard_revision = getattr(self._context, "mdb_working_revision", 0)
+
         self._repository_path_value = str(location["path"])
         if self._embedded:
             self._clear_repository_btn.setVisible(True)
@@ -414,6 +421,12 @@ class RepositoryWorkspace(QWidget):
         # Explicitly opening a repository always reads it fresh.
         mdb_read_cache.invalidate(location["ocd_path"])
         self._start_repository_extraction(self._repository_path_value, token)
+
+    def _confirm_discard_working_copy(self, action: str) -> bool:
+        """True when the MDB working copy may be replaced: unmodified, or the user chose Discard."""
+        if not getattr(self._context, "mdb_working_modified", False):
+            return True
+        return confirm_discard_changes(self, action)
 
     def _start_repository_extraction(self, path: str, token: int) -> None:
         # Keep the reporter independent of the widget lifetime. Repository extraction
@@ -477,6 +490,14 @@ class RepositoryWorkspace(QWidget):
         if token != self._repository_load_token:
             return
         repository, _data, snapshot, total_rows = payload
+        # Edits made while the new MDB was loading were not covered by the first confirmation.
+        if (getattr(self._context, "mdb_working_revision", 0) != getattr(self, "_discard_revision", 0)
+                and not self._confirm_discard_working_copy("Opening another MDB")):
+            self._repository_extract_reporter.finish(False, "Open cancelled; working copy kept.")
+            self.refresh()  # back to the connection of the retained working copy
+            self._repository_path.setText(self._repository_path_value or "Not connected")
+            self._set_pdm_status("Open cancelled. The current MDB working copy was kept.")
+            return
         repository["is_template"] = self._selected_is_template
         self._context.register_maintenance_repository_info(repository)
         # Opening a different MDB starts a new paired workspace. Clear the
@@ -672,18 +693,15 @@ class RepositoryWorkspace(QWidget):
         if not accepted:
             return
         result = context.apply_pdm_to_mdb_working_copy(accepted)
-        # Show the refreshed MDB working copy in each page's existing MDB tab.
+        # Show the refreshed MDB working copy on every MDB workspace page.
         window = self.window()
         for page in (getattr(window, "_pages", {}) or {}).values():
             tabs = getattr(page, "_source_tabs", None)
             if tabs is None or not shiboken6.isValid(tabs) or tabs.isHidden():
                 continue
-            if tabs.source != SOURCE_MDB:
-                tabs.set_source(SOURCE_MDB)  # emits source_changed -> page refresh
-            else:
-                refresh = getattr(page, "refresh", None)
-                if callable(refresh):
-                    refresh()
+            refresh = getattr(page, "refresh", None)
+            if callable(refresh):
+                refresh()
         self._set_pdm_status(
             f"PDM → MDB applied: {result['updated']} updated, {result['added']} added, "
             f"{result['unchanged']} already current. Imported MDB baseline and PDM unchanged.")
@@ -767,6 +785,8 @@ class RepositoryWorkspace(QWidget):
         run.start(work, finished=done, failed=failed, cancelled=failed)
 
     def clear_repository(self) -> None:
+        if not self._confirm_discard_working_copy("Clear"):
+            return
         self._pdm_token += 1  # drop a retrieval still running for the cleared MDB
         self._refresh_pdm_btn.setEnabled(False)
         self._pdm_report_btn.setEnabled(False)

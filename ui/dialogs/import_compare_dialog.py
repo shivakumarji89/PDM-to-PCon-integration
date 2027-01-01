@@ -967,6 +967,11 @@ class ImportCompareDialog(QDialog):
                     merged = found.setdefault(cls.name, [])
                     have = {str(a.property_id) for a in merged}
                     merged.extend(a for a in cls.properties if str(a.property_id) not in have)
+        if not found:
+            # Opened MDB: class names carry no base token, so use the classes bound to the base.
+            bound = matcher.bound_attribute_classes(
+                snapshot, {a for a, b in (self._entries or []) if (b or "").strip() == base})
+            return [a for cls in bound for a in cls.properties] if bound else None
         return next(iter(found.values())) if len(found) == 1 else None
 
     def _class_creation_details(self, snapshot, base: str):

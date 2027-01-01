@@ -4,9 +4,11 @@ Read-only: nothing here modifies the snapshot.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from models.import_compare import Candidate, Identification, ParsedSheet
+from services.engineering.class_naming import OPTION, VISUAL, class_kind
+from services.mdb_classification_service import MdbClassificationService
 from services.import_compare.parser import norm
 
 #: Minimum share of Excel features found in a base's PDM properties for it to be offered
@@ -65,9 +67,40 @@ def pdm_properties_all(snapshot, names: set[str] | None = None) -> list[PdmPrope
     return result
 
 
+def bound_attribute_classes(snapshot, article_ids) -> list:
+    """The Attribute classes an MDB binds to these articles; [] for a PDM snapshot.
+
+    A class recorded as Attribute or Option is taken at that. Imported MDB classes otherwise
+    default to Misc, so the class name decides for the rest (``..._OPT`` is an Option)."""
+    if not MdbClassificationService.is_mdb_snapshot(snapshot):
+        return []
+    bound = getattr(snapshot, "article_class_ids", None) or {}
+    class_ids = {str(c) for a in article_ids for c in bound.get(str(a), ())}
+    result = []
+    for cls in getattr(getattr(snapshot, "engineering", None), "classes", None) or []:
+        if str(cls.id) not in class_ids:
+            continue
+        purpose = MdbClassificationService.type_for_class(snapshot, cls.id)
+        if purpose == "Attribute" or (
+                purpose != "Option" and class_kind(cls.name) not in (OPTION, VISUAL)
+                and MdbClassificationService.suggest(cls.name) != "Option"):
+            result.append(cls)
+    return result
+
+
 def base_scope(snapshot, article_ids: set[str], base: str):
     from services.class_creation_selection_service import build_class_creation_scope
-    return build_class_creation_scope(snapshot, article_ids, base_of={a: base for a in article_ids})
+    scope = build_class_creation_scope(snapshot, article_ids, base_of={a: base for a in article_ids})
+    if scope.property_ids or not MdbClassificationService.is_mdb_snapshot(snapshot):
+        return scope
+    # An opened MDB has no PDM article sets: its articles carry properties through the
+    # classes they are bound to. Values are not narrowed (the MDB holds no per-article values).
+    property_ids = frozenset(
+        str(assignment.property_id)
+        for cls in bound_attribute_classes(snapshot, article_ids)
+        for assignment in cls.properties
+    )
+    return replace(scope, article_ids=frozenset(article_ids), property_ids=property_ids)
 
 
 def identify_base_article(snapshot, entries: list[tuple[str, str]], sheet: ParsedSheet) -> Identification:

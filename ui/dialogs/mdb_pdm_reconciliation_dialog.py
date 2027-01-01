@@ -14,7 +14,7 @@ _LABELS = (
     ("pdm_articles_found", "PDM articles found"),
     ("pdm_articles_missing", "PDM articles missing"),
     ("full_pdm_items", "Full PDM items discovered"),
-    ("items_retrieved", "Items retrieved into the PDM tab"),
+    ("items_retrieved", "Items retrieved from PDM"),
     ("items_missing", "Items still missing"),
     ("items_via_pdm_notes", "Items resolved via PDM Notes"),
     ("items_via_master_fallback", "Items resolved via category master item"),

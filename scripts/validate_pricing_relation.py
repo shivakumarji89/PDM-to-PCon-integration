@@ -1,8 +1,8 @@
 """Headless validation for the PA_PRICING relation generator.
 
-Builds a synthetic non-super product (config attributes + option increments) and
-a super product (BOM) and checks :class:`PricingRelationService` produces the
-PDM-style PA_PRICING body for each. No database access.
+VARCOND is SuperProduct-only: checks that :class:`PricingRelationService`
+generates nothing for a synthetic ordinary product (config attributes + option
+increments) and the PDM-style body for a super product (BOM). No database access.
 
 Run:  $env:PYTHONPATH="."; python scripts/validate_pricing_relation.py
 """
@@ -55,19 +55,15 @@ def _super_snapshot() -> Snapshot:
 def main() -> int:
     svc = PricingRelationService.__new__(PricingRelationService)
 
-    # 1) Non-super: property-concatenation PA_PRICING.
-    res = svc.generate(snapshot=_non_super_snapshot())
-    assert not res.is_super, res
-    assert res.article_price_lines == ["$VARCOND = Type + NumberOfFabrics"], \
-        res.article_price_lines
-    # one incremental line per distinct option id (deduped)
-    assert res.incremental_lines == [
-        "$VARCOND = Type + NumberOfFabrics + ' 6530=' + BaseFinish",
-        "$VARCOND = Type + NumberOfFabrics + ' 9269=' + CastorsGlides",
-    ], res.incremental_lines
-    assert "* Article prices" in res.body and "* Incremental prices" in res.body
-    assert res.relation_name == "PA_PRICING_PRODUCT"  # no product code on bare snapshot
-    print("OK: non-super PA_PRICING body matches PDM concatenation format")
+    # 1) Non-super: no VARCOND on any entry point, nothing to commit.
+    plain = _non_super_snapshot()
+    res = svc.generate(snapshot=plain)
+    assert not res.is_super and res.body == "", res
+    assert any("SuperProducts only" in w for w in res.warnings), res.warnings
+    assert svc.commit(plain, res) is None and not plain.relation_objects
+    assert svc.generate_split(plain) == []
+    assert svc.generate_component_relations(plain) == []
+    print("OK: non-super product generates no VARCOND")
 
     # 2) Super: delegated to the VARCOND generator.
     res2 = svc.generate(snapshot=_super_snapshot())
@@ -79,14 +75,15 @@ def main() -> int:
     assert 0 < res2.char_count_components <= res2.char_count_total, res2
     print("OK: super product delegates to VARCOND generator")
 
-    # 3) Empty snapshot warns.
+    # 3) Empty snapshot generates nothing and warns.
     empty = svc.generate(snapshot=Snapshot())
-    assert any("article_varcond_terms" in w for w in empty.warnings), empty.warnings
-    print("OK: no config attributes -> warns")
+    assert empty.body == "", empty.body
+    assert any("SuperProducts only" in w for w in empty.warnings), empty.warnings
+    print("OK: empty snapshot -> warns")
 
     # 4) commit() upserts the relation and it survives serialization.
     from services.snapshot_serialization import snapshot_to_dict, snapshot_from_dict
-    snap = _non_super_snapshot()
+    snap = _super_snapshot()
     res = svc.generate(snapshot=snap)
     rel = svc.commit(snap, res)
     assert rel is not None and rel.domain == "P" and rel.type_code == "3", rel
@@ -97,7 +94,7 @@ def main() -> int:
     restored = snapshot_from_dict(snapshot_to_dict(snap))
     assert len(restored.relation_objects) == 1, restored.relation_objects
     assert restored.relation_objects[0].name == "PA_PRICING_PRODUCT"
-    assert "$VARCOND = Type + NumberOfFabrics" in restored.relation_objects[0].body
+    assert "$VARCOND = 'DWE3UH4.'" in restored.relation_objects[0].body
     print("OK: commit() persists PA_PRICING (upsert + serialization round-trip)")
 
     # 5) Split by article prefix -> PA_<prefix> relations (RelObj P_<prefix>).

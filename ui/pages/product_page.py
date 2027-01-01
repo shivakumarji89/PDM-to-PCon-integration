@@ -407,6 +407,7 @@ class ProductPage(BasePage):
 
     def _build_explorer(self) -> QWidget:
         box = QGroupBox("Product Explorer", self)
+        self._explorer_box = box
         outer = QVBoxLayout(box)
         standard_layout(outer, "card")
 
@@ -620,10 +621,52 @@ class ProductPage(BasePage):
         self._establish_repository_btn.clicked.connect(self._on_establish_repository)
         link_layout.addWidget(self._establish_repository_btn)
         link_layout.addStretch(1)
+        copy_section = QGroupBox("MDB Working Copy", page)
+        copy_layout = QHBoxLayout(copy_section)
+        self._identity_btn = QPushButton("Product Identity...", copy_section)
+        self._identity_btn.clicked.connect(lambda: self._on_mdb_tool("product_identity"))
+        copy_layout.addWidget(self._identity_btn)
+        self._version_btn = QPushButton("Product Version...", copy_section)
+        self._version_btn.clicked.connect(lambda: self._on_mdb_tool("product_version"))
+        copy_layout.addWidget(self._version_btn)
+        self._fetch_pdm_btn = QPushButton("Fetch PDM Data...", copy_section)
+        self._fetch_pdm_btn.clicked.connect(self._on_fetch_pdm_data)
+        copy_layout.addWidget(self._fetch_pdm_btn)
+        self._pdm_status_label = QLabel("", copy_section)
+        self._pdm_status_label.setWordWrap(True)
+        copy_layout.addWidget(self._pdm_status_label, 1)
+        layout.addWidget(copy_section)
         layout.addStretch(1)
         return page
 
+    def _on_fetch_pdm_data(self) -> None:
+        from ui.widgets.mdb_pdm_fetch import fetch_pdm_data
+
+        fetch_pdm_data(self, self._context)
+
+    def update_pdm_status(self) -> None:
+        label = getattr(self, "_pdm_status_label", None)
+        if label is not None:
+            from ui.widgets.mdb_pdm_fetch import status_text
+
+            label.setText(status_text(self._context))
+
+    def _on_mdb_tool(self, name: str) -> None:
+        from ui.widgets import mdb_tools
+
+        if getattr(mdb_tools, name)(self, self._context):
+            self.snapshot_changed.emit()
+
+    def _drop_running_load(self) -> None:
+        """The MDB changed: a product still loading belongs to the previous one."""
+        self._load_token += 1
+        self._load_options = None
+        self._set_actions_enabled(True)
+
     def _on_shared_repository_loaded(self, snapshot) -> None:
+        self._drop_running_load()
+        self._context.pdm_fetch_status = ""
+        self.update_pdm_status()
         self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
         if self._context_module == WorkbenchModule.MAINTENANCE:
@@ -641,6 +684,7 @@ class ProductPage(BasePage):
         if snapshot is None or snapshot is not self._context.pdm_snapshot:
             return
         self._loaded_product = snapshot.product
+        self.update_pdm_status()
         if snapshot.product is not None:
             self._refresh_display(snapshot.product, 0.0, [])
         self.product_loaded.emit(f"MDB-linked PDM: {len(snapshot.articles)} articles")
@@ -650,6 +694,9 @@ class ProductPage(BasePage):
         self.load_complete.emit()
 
     def _on_shared_repository_cleared(self) -> None:
+        self._drop_running_load()
+        self._context.pdm_fetch_status = ""
+        self.update_pdm_status()
         self._context.register_maintenance_snapshot(None)
         self._refresh_engineering_context_from_available_source()
         self._update_repository_actions()
@@ -824,6 +871,21 @@ class ProductPage(BasePage):
     def _on_export_product_to_mdb(self) -> None:
         """UI adapter for the shared workflow export coordinator."""
         from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+        window = self.window()
+        if self._context_module == WorkbenchModule.MAINTENANCE:
+            # The working copy holds the Product: a template is created by the Full export.
+            from services.working_copy_identity import is_template_copy
+
+            working = self._context.mdb_working_snapshot
+            if working is None:
+                QMessageBox.information(self, "Export Product to MDB",
+                                        "Open an MDB in Repository first.")
+            elif is_template_copy(working):
+                window._on_export_working_copy_mdb()
+            else:
+                window._on_export_working_copy_incremental(["product"])
+            return
         from services.mdb_export_session_service import ExportSessionError
         from services.product_mdb_export_service import ProductTargetError
         from services.workflow_mdb_export_service import WorkflowMdbExportService
@@ -831,8 +893,7 @@ class ProductPage(BasePage):
         from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
 
         title = "Export Product to MDB"
-        snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
-                    else self._context.active_snapshot)
+        snapshot = self._context.active_snapshot
         product = self._repository_link_product()
         # Reopening a saved project restores its snapshot through ProjectService,
         # not through ProductPage's PDM load handler. Recover the loaded Product
@@ -970,13 +1031,16 @@ class ProductPage(BasePage):
 
     def _on_build_full_mdb(self) -> None:
         """Run all seven incremental workflow exporters against the active MDB session."""
+        window = self.window()
+        if self._context_module == WorkbenchModule.MAINTENANCE:
+            window._export_full_working_copy()
+            return
         from PySide6.QtWidgets import QMessageBox
         from services.workflow_mdb_export_service import WorkflowMdbExportService
         from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
 
         title = "Build Full MDB"
-        snapshot = (self._context.pdm_snapshot if self._context_module == WorkbenchModule.MAINTENANCE
-                    else self._context.active_snapshot)
+        snapshot = self._context.active_snapshot
         product = self._repository_link_product()
         # Saved-project activation restores the snapshot but bypasses the
         # ProductPage PDM-load callback. Recover the product from that snapshot.
@@ -1249,6 +1313,8 @@ class ProductPage(BasePage):
             WorkbenchModule.QA_VALIDATION,
         )
         self._context.activate_snapshot_source(snapshot_source_for_module(module))
+        # ProductStudio picks PDM products in "Fetch PDM Data", inside the MDB workspace.
+        self._explorer_box.setVisible(module != WorkbenchModule.MAINTENANCE)
         self._repository_workspace.setVisible(repository_context)
         self._context_stack.setCurrentIndex(1 if repository_context else 0)
         # Repository-backed workflows currently have no secondary context
@@ -2066,7 +2132,23 @@ class ProductPage(BasePage):
         if not products:
             self._search_status.setText("Select product(s) or categories to load.")
             return
+        self._start_family_load(products, family_name)
 
+    def load_products(self, products: list[Product], name: str, link_all: bool = True,
+                      on_done=None) -> None:
+        """Load several chosen products together; options as for :meth:`_do_load`."""
+        if not products or self._family_run_in_progress():
+            return
+        self._start_family_load(products, name, link_all, on_done)
+
+    def _take_family_options(self):
+        options = getattr(self, "_family_options", None)
+        self._family_options = None
+        return options or (True, None)
+
+    def _start_family_load(self, products: list[Product], family_name: str,
+                           link_all: bool = True, on_done=None) -> None:
+        self._family_options = (link_all, on_done)
         self._restore_maintenance_scope()
 
         # One reusable reporter drives both the progress dialog and the Activity
@@ -2148,7 +2230,42 @@ class ProductPage(BasePage):
         if not products:
             self._search_status.setText("Select product(s) or categories to load.")
             return
+        self._start_session_add(products, family_name, item_label)
 
+    def add_products_to_session(self, products: list[Product], name: str,
+                                link_all: bool = True, on_done=None) -> None:
+        """Add chosen products to the loaded PDM data; options as for :meth:`_do_load`.
+
+        ``link_all`` links every article of the added products into the MDB copy.
+        """
+        if not products or self._family_run_in_progress():
+            return
+        chosen = {str(p.id) for p in products}
+        loaded = {str(a.product_id) for a in getattr(self._context.pdm_snapshot, "articles", []) or []}
+        # The session merge appends articles: a loaded product is never added twice.
+        products = [p for p in products if str(p.id) not in loaded]
+        if not products:
+            if link_all:
+                self._context.link_loaded_pdm_product_into_mdb(self._context.pdm_snapshot, chosen)
+            if on_done is not None:
+                on_done(True, "The selected products are already in the loaded PDM data.")
+            return
+        previous = self._context.snapshot_source
+        # The service merges into the active snapshot: that must be the PDM one.
+        self._context.activate_snapshot_source("pdm")
+
+        def done(ok: bool, message: str) -> None:
+            self._context.activate_snapshot_source(previous)
+            if on_done is not None:
+                on_done(ok, message)
+
+        self._family_options = (link_all, done)
+        self._session_link_ids = chosen
+        self._restore_maintenance_scope()
+        self._start_session_add(products, name, "Family")
+
+    def _start_session_add(self, products: list[Product], family_name: str,
+                           item_label: str) -> None:
         run = ReportedTask(self)
         self._family_run = run
         reporter = run.reporter
@@ -2197,6 +2314,10 @@ class ProductPage(BasePage):
             activity.cancel(message)
         self._search_status.setText(message)
         self._finalize_load()
+        self._session_link_ids = None
+        on_done = self._take_family_options()[1]
+        if on_done is not None:
+            on_done(False, message)
 
     def _on_add_selection_finished(self, result) -> None:
         """A product or family was merged into the session; refresh all workspaces."""
@@ -2210,12 +2331,21 @@ class ProductPage(BasePage):
                 activity.fail(result.message)
             QMessageBox.warning(self, f"Load {item_label} to Session", result.message)
             self._finalize_load()
+            self._session_link_ids = None
+            on_done = self._take_family_options()[1]
+            if on_done is not None:
+                on_done(False, result.message)
             return
 
+        link_all, on_done = self._take_family_options()
+        link_ids = getattr(self, "_session_link_ids", None) or {
+            str(p.id) for p in self._family_products}
+        self._session_link_ids = None
         # PDMService merged into the active snapshot: publish it as the PDM source.
         snapshot = self._context.adopt_loaded_pdm_snapshot()
-        if snapshot is not None:
-            self._context.link_loaded_pdm_product_into_mdb(snapshot)
+        if snapshot is not None and link_all:
+            # Only the added products: earlier fetches keep the scope they were given.
+            self._context.link_loaded_pdm_product_into_mdb(snapshot, link_ids)
         self._loaded_product = snapshot.product if snapshot is not None else None
         reporter.advance("Refreshing Workspaces")
         self._prepare_maintenance_scope()
@@ -2234,6 +2364,8 @@ class ProductPage(BasePage):
         # One final refresh of Articles + Class Creation now everything is in.
         self.load_complete.emit()
         self._finalize_load()
+        if on_done is not None:
+            on_done(True, result.message)
 
     def _progress_monitor(self) -> ProgressDialog:
         """Return the single reusable progress monitor, creating it once.
@@ -2278,14 +2410,19 @@ class ProductPage(BasePage):
                 activity.fail(result.message)
             QMessageBox.warning(self, "Load Family", result.message)
             self._finalize_load()
+            on_done = self._take_family_options()[1]
+            if on_done is not None:
+                on_done(False, result.message)
             return
 
+        link_all, on_done = self._take_family_options()
         self._loaded_product = products[0]
 
         # Publish the COMPLETE snapshot + engineering to every workspace at once.
         reporter.advance("Finalizing Workspaces")
         family_snapshot = self._context.adopt_loaded_pdm_snapshot()
-        if family_snapshot is not None:
+        # Registering it has already linked what relates to the MDB's articles.
+        if family_snapshot is not None and link_all:
             self._context.link_loaded_pdm_product_into_mdb(family_snapshot)
         self._repository_workspace.sync_pdm_report_action()
         self._prepare_maintenance_scope()
@@ -2301,6 +2438,8 @@ class ProductPage(BasePage):
             activity.complete("Family loaded successfully")
         self.load_complete.emit()
         self._finalize_load()
+        if on_done is not None:
+            on_done(True, result.message)
 
     def _on_add_selection_failed(self, message: str) -> None:
         item_label = getattr(self, "_session_add_label", "Family")
@@ -2313,6 +2452,10 @@ class ProductPage(BasePage):
             activity.fail(message)
         QMessageBox.warning(self, f"Load {item_label} to Session", message)
         self._finalize_load()
+        self._session_link_ids = None
+        on_done = self._take_family_options()[1]
+        if on_done is not None:
+            on_done(False, message)
 
     def _on_family_load_failed(self, message: str) -> None:
         reporter = self._family_reporter
@@ -2324,6 +2467,9 @@ class ProductPage(BasePage):
             activity.fail(message)
         QMessageBox.warning(self, "Load Family", message)
         self._finalize_load()
+        on_done = self._take_family_options()[1]
+        if on_done is not None:
+            on_done(False, message)
 
     def _finalize_load(self) -> None:
         """Release the run's ProgressReporter and its Activity bridge.
@@ -2403,7 +2549,12 @@ class ProductPage(BasePage):
         if self._loaded_product is not None:
             self._do_load(self._loaded_product)
 
-    def _do_load(self, product: Product) -> None:
+    def _do_load(self, product: Product, link_all: bool = True, on_done=None) -> None:
+        """Load one PDM product.
+
+        ``link_all`` False links only what relates to the MDB working copy's
+        articles; ``on_done(ok, message)`` reports the end of this load.
+        """
         if self._family_run_in_progress():
             return
         # Load on a worker thread; a token ignores superseded loads.
@@ -2412,6 +2563,7 @@ class ProductPage(BasePage):
             MaintenanceAlignmentService(self._context).restore_pdm_scope()
         self._load_token += 1
         token = self._load_token
+        self._load_options = (token, link_all, on_done)
         self._pending_product = product
         self._set_actions_enabled(False)
         context = self._context
@@ -2442,8 +2594,11 @@ class ProductPage(BasePage):
         product, result, duration, *rest = payload
         prepared = rest[0] if rest else None
         self._set_actions_enabled(True)
+        link_all, on_done = self._take_load_options(token)
         if not result.ok:
             QMessageBox.warning(self, "Load Product", result.message)
+            if on_done is not None:
+                on_done(False, result.message)
             return
 
         self._loaded_product = product
@@ -2478,7 +2633,9 @@ class ProductPage(BasePage):
         self._context.register_pdm_snapshot(pdm_snapshot)
         # Load to Session: the complete loaded product also goes into the MDB
         # working copy; MDB pages re-render through the working-copy revision.
-        self._context.link_loaded_pdm_product_into_mdb(pdm_snapshot)
+        # (register_pdm_snapshot has already linked what relates to the MDB's articles.)
+        if link_all:
+            self._context.link_loaded_pdm_product_into_mdb(pdm_snapshot)
         self._repository_workspace.sync_pdm_report_action()
         if self._context_module == WorkbenchModule.MAINTENANCE:
             if self._context.mdb_import_snapshot is not None:
@@ -2495,12 +2652,25 @@ class ProductPage(BasePage):
         self._highlight_active_node(product)
         self.product_loaded.emit(f"Product: {product.code} - {product.name}")
         self.snapshot_changed.emit()
+        self.update_pdm_status()
+        if on_done is not None:
+            on_done(True, result.message)
+
+    def _take_load_options(self, token: int):
+        options = getattr(self, "_load_options", None)
+        if options is None or options[0] != token:
+            return True, None
+        self._load_options = None
+        return options[1], options[2]
 
     def _on_load_failed(self, token: int, message: str) -> None:
         if token != self._load_token:
             return
         self._set_actions_enabled(True)
+        _link_all, on_done = self._take_load_options(token)
         QMessageBox.warning(self, "Load Product", message)
+        if on_done is not None:
+            on_done(False, message)
 
     def _set_actions_enabled(self, enabled: bool) -> None:
         refresh_button = getattr(self, "_maintenance_refresh_pdm_button", None)
