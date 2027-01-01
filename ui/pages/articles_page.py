@@ -2157,58 +2157,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._populate_grouped(group_rows)
             else:
                 self._populate_individual(group_rows)
-        # The reserved metadata Article is displayed as an informational row only.
-        # It is not part of the PDM snapshot, export selection, or product Article set.
-        from services.mdb_grouping_metadata_export_service import METADATA_CODE
-        snapshot = self._context.active_snapshot
-        metadata_groups = {}
-        if snapshot is not None and self.is_mdb_view():
-            # Prefer metadata actually recovered from the MDB working copy.
-            # When it is absent, show the grouping metadata implied by the
-            # linked PDM source; this is informational and does not mutate MDB.
-            metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
-            metadata_source = self._pdm_relation_snapshot() if not metadata_groups else None
-        else:
-            metadata_source = snapshot
-        if metadata_source is not None and not metadata_groups:
-            xocd = getattr(self._context, "xocd_export_service", None)
-            if xocd is not None:
-                try:
-                    from services.mdb_grouping_metadata_export_service import (
-                        MdbGroupingMetadataExportService,
-                    )
-                    metadata_groups = MdbGroupingMetadataExportService._groups(
-                        metadata_source, xocd.base_code_entries(metadata_source)
-                    )
-                except Exception:
-                    metadata_groups = {}
-        if metadata_groups:
-            metadata_row = self._table.rowCount()
-            self._table.insertRow(metadata_row)
-            metadata_values = {
-                _COL_SOURCE: METADATA_CODE,
-                _COL_SHORT: "Reserved grouping metadata (not a product Article)",
-                _COL_SCHEME: METADATA_CODE,
-            }
-            for column, value in metadata_values.items():
-                cell = QTableWidgetItem(str(value))
-                cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                cell.setToolTip(
-                    "Reserved MDB metadata Article. This display-only row is not "
-                    "a PDM Article and cannot be selected for ordinary Article export."
-                )
-                self._table.setItem(metadata_row, column, cell)
-            # Transfer-filter metadata is intentionally not mapped onto an unrelated
-            # editable Article column; it remains enforced by the MDB exporter.
-            for column in range(self._table.columnCount()):
-                cell = self._table.item(metadata_row, column)
-                if cell is not None:
-                    font = cell.font()
-                    font.setBold(True)
-                    cell.setFont(font)
-        self._table.setSortingEnabled(False)
-        self._populating = False
-        self._update_export_header_state()
 
     def _article_product_range_groups(
         self, rows: list[tuple]
