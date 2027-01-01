@@ -277,46 +277,11 @@ class _CollapsibleCard(QGroupBox):
 
 
 @read_only_in_mdb(
-    "_on_mdb_export_toggled",
-    "_on_attribute_value_changed",
-    "_on_visible_attr_ignore",
-    "_on_visible_attr_type",
-    "_on_visible_attr_usage",
-    "_on_attribute_master_changed",
-    "_on_group_mode_changed",
-    "_rename_group_inline",
-    "_on_resolve_remaining",
-    "_open_clarification_dialog",
-    "_on_code_selected",
-    "_on_type_selected",
-    "_on_usage_selected",
-    "_on_ignore_toggled",
-    "_on_opt_type_selected",
-    "_on_opt_usage_selected",
-    "_on_visual_type_selected",
-    "_on_visual_usage_selected",
-    "_on_attr_context_menu",
-    "_move_selected_attr_property",
-    "_move_attr_property",
-    "_add_pdm_value",
-    "_add_pdm_values",
-    "_add_attr_value",
-    "_remove_attr_value",
-    "_on_visual_context_menu",
-    "_add_visual_value",
-    "_remove_visual_value",
-    "_apply_sliced",
-    "_on_item_changed",
-    "_delete_definition",
-    "_on_attr_item_changed",
-    "_commit_property_inferred",
-    "_reload_options_from_pdm",
-    "_on_option_value_changed",
-    "_on_option_master_changed",
-    "_add_selected_option_value",
-    "_on_visual_value_changed",
-    "_add_selected_visual_value",
+    # Everything else edits the MDB working copy (never the imported baseline
+    # or the PDM snapshot). These two stay PDM-only: the Development article-set
+    # sync is an automatic mutation, and option reload re-queries PDM.
     "_sync_development_article_sets",
+    "_reload_options_from_pdm",
 )
 class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     """Unified Attributes + Options + Visual/Misc class-creation workspace."""
@@ -1672,14 +1637,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
     # -- data --------------------------------------------------------------
     def _lockable_widgets(self) -> list:
-        views = self._page_item_views()
-        # Only the Visual/Misc property-name table is editable in MDB mode.
-        # Attribute/Option tables, visual values and hidden backing trees stay locked.
-        visual_master = getattr(self, "_visual_master", None)
-        return [
-            getattr(self, "_group_mode_combo", None),
-            *(view for view in views if view is not visual_master),
-        ]
+        # The MDB view edits the MDB working copy, so no control is locked:
+        # the imported baseline and the PDM snapshot are never its snapshot.
+        return []
 
     def _lock_embedded_editors(self) -> None:
         """Disable the per-row combo/check editors of the freshly built views."""
@@ -1799,11 +1759,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._populating = False
         self._last_render_sig = self._render_signature()
         # The rebuild replaced the views' contents (and their cell editors):
-        # register whatever is new and lock the fresh editors in the MDB view.
+        # register whatever is new.
         self._apply_lock_state()
         self._apply_filter()
-        if self.is_mdb_view():
-            self._lock_embedded_editors()
 
     def _on_group_mode_changed(self, _index: int) -> None:
         """Persist the selected grouping mode and rebuild the class workspace."""
@@ -2034,12 +1992,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if self._context.active_snapshot is None:
             QMessageBox.information(self, "Import & Compare", "Load a PDM snapshot first.")
             return
-        if self.is_mdb_view():
-            QMessageBox.information(
-                self, "Import & Compare",
-                "The imported MDB baseline is read-only. Switch to the PDM view to import.",
-            )
-            return
+        # MDB view: the dialog works on the MDB working copy (baseline untouched).
         ImportCompareDialog(self._context, on_applied=self._on_import_compare_applied, parent=self).exec()
 
     def _on_import_compare_applied(self) -> None:
@@ -2114,6 +2067,26 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         snapshot.mdb_class_types = mapping
         self._context.snapshot_manager.mark_modified()
         self.refresh()
+
+    def _pdm_linked_property_ids(self) -> set[str]:
+        """Property ids linked from PDM into the MDB working copy (MDB view only)."""
+        if not self.is_mdb_view():
+            return set()
+        from core.application_context import ApplicationContext
+        state = ApplicationContext.pdm_link_state(self._context.active_snapshot)
+        return {str(pid) for pid in (state.get("property_ids") or [])}
+
+    def _source_group_label(self, group_name: str) -> str:
+        """Header label: PDM-derived groups are marked in a mixed MDB view."""
+        name = str(group_name)
+        if (
+            self.is_mdb_view()
+            and self._pdm_linked_property_ids()
+            and self._mdb_classified_property_ids("Attribute")
+            and not name.startswith("PDM")
+        ):
+            return f"PDM · {name}"
+        return name
 
     def _mdb_classified_property_ids(self, class_type: str) -> set[str]:
         """Return property IDs belonging to imported MDB classes of a type."""
@@ -2417,8 +2390,12 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
         props = list(self._context.property_service.get_properties())
         mdb_attribute_ids = self._mdb_classified_property_ids("Attribute")
+        pdm_linked_ids = self._pdm_linked_property_ids()
         if mdb_attribute_ids:
-            props = [p for p in props if str(getattr(p, "id", "")) in mdb_attribute_ids]
+            # Native MDB attribute classes plus the properties linked from PDM
+            # (kept apart below, under their PDM Product Range headers).
+            keep = mdb_attribute_ids | pdm_linked_ids
+            props = [p for p in props if str(getattr(p, "id", "")) in keep]
         scope = getattr(self, "_active_article_scope", None)
         if scope is not None:
             props = [p for p in props if str(getattr(p, "id", "")) in scope.property_ids]
@@ -2540,7 +2517,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     continue
                 header = (
                     self._make_group_node(
-                        self._attr_tree, group.name, group.name, collapsed_groups
+                        self._attr_tree, self._source_group_label(group.name),
+                        group.name, collapsed_groups,
                     )
                     if len(groups) > 1 else None
                 )
@@ -2557,7 +2535,8 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     return 10_000
                 for gname in sorted(all_ranges, key=_group_rank):
                     gnode = self._make_group_node(
-                        self._attr_tree, gname, gname, collapsed_groups
+                        self._attr_tree, self._source_group_label(gname), gname,
+                        collapsed_groups,
                     )
                     group_cls = self._attribute_class_for_group(gname)
                     for prop in _class_ordered_props(
@@ -2571,7 +2550,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 orphans = [p for p in props if not ranges.get(str(p.id))]
                 if orphans:
                     gnode = self._make_group_node(
-                        self._attr_tree, "General", "__none__", collapsed_groups
+                        self._attr_tree,
+                        "MDB properties" if pdm_linked_ids else "General",
+                        "__none__", collapsed_groups,
                     )
                     for prop in orphans:
                         self._add_attr_property_node(gnode, prop, *ctx)
@@ -4119,12 +4100,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if self._populating:
             return
         meta = item.data(Qt.ItemDataRole.UserRole)
-        if self.is_mdb_view():
-            # MDB-only editing is deliberately limited to the engineering
-            # property vocabulary; width/type/usage/text-block and values are
-            # class assignments and remain PDM-only.
-            if item.column() != 0 or not meta:
-                return
+        if self.is_mdb_view() and item.column() == 0 and meta:
+            # MDB working copy: create / rename engineering properties here;
+            # width and text-block edits fall through to the shared handling.
             if meta == ("__add__",):
                 name = item.text().strip()
                 if name and name != "Type to add a property...":
@@ -4257,8 +4235,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._visual_master.setItem(row, 0, item)
             wi = QTableWidgetItem(str(int(getattr(cls_prop, "width", 0) or 0)))
             wi.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            if self.is_mdb_view():
-                wi.setFlags(wi.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._visual_master.setItem(row, 1, wi)
             ignore = QCheckBox()
             ignore.setChecked(self._ignore_state_for_property(definition.id))
@@ -4309,8 +4285,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 "Text-block key used by the Text exporter. Value text keys are generated "
                 "from this key plus the effective value code."
             )
-            if self.is_mdb_view():
-                text_block_item.setFlags(text_block_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._visual_master.setItem(row, 5, text_block_item)
             self._visual_master.setItem(row, 6, QTableWidgetItem(self._relation_object(definition.name)))
         add_row = self._visual_master.rowCount()
@@ -4396,6 +4370,17 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 prop for prop in (getattr(snapshot, "properties", []) or [])
                 if str(getattr(prop, "id", "")) in mdb_option_ids
             ]
+            # Options linked from PDM into the working copy stay listed too.
+            if self.is_mdb_view():
+                from core.application_context import ApplicationContext
+                linked = {
+                    str(oid) for oid in
+                    (ApplicationContext.pdm_link_state(snapshot).get("option_ids") or [])
+                }
+                options += [
+                    opt for opt in (getattr(snapshot, "options", []) or [])
+                    if str(getattr(opt, "id", "")) in linked
+                ]
 
         # Same functional grouping as Attributes, computed from the product
         # option links: option value -> ProductRange(s), option -> their union.
@@ -4725,8 +4710,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                     child_flags = (
                         Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                     )
-                    if not self.is_mdb_view():
-                        child_flags |= Qt.ItemFlag.ItemIsEditable
+                    child_flags |= Qt.ItemFlag.ItemIsEditable
                     child.setFlags(child_flags)
                 if cls_prop and cls_prop.values:
                     item.setExpanded(True)
@@ -4752,15 +4736,6 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         if not data:
             return
         kind, obj = data
-
-        # In the MDB working copy, Class Creation exposes only the independent
-        # Visual/Misc property vocabulary. Attribute/option selection and class
-        # value editing still depend on PDM-derived data and remain read-only.
-        if self.is_mdb_view() and not (
-            (kind == _KIND_DEFINITION and column == _COL_NAME)
-            or (kind == _KIND_ADD and column == _COL_NAME)
-        ):
-            return
 
         if kind == _KIND_GROUP and column == _COL_NAME:
             self._rename_group_inline(obj, item.text(_COL_NAME))

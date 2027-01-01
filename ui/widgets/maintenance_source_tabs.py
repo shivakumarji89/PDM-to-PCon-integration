@@ -53,7 +53,13 @@ class SourceContext:
         object.__setattr__(self, "_real", context)
         object.__setattr__(self, "source", None)
         object.__setattr__(self, "_bound_services", {})
-        object.__setattr__(self, "_mdb_snapshot_manager", SnapshotManager())
+        manager = SnapshotManager()
+        # An edit in any MDB view changes the shared working copy in place: bump
+        # the context revision so every page re-renders it (see _begin_refresh).
+        bump = getattr(context, "bump_mdb_working_revision", None)
+        if callable(bump):
+            manager.add_change_listener(bump)
+        object.__setattr__(self, "_mdb_snapshot_manager", manager)
 
     @property
     def real(self):
@@ -927,7 +933,13 @@ class MaintenanceSourceMixin:
             self._mdb_render_key = None
             return False
         snapshot = self._context.active_snapshot
-        key = (id(snapshot), getattr(snapshot, "id", None)) if snapshot is not None else None
+        # The working copy is linked/edited in place (Load to Session, PDM
+        # retrieval, MDB edits): the context revision makes those re-render.
+        revision = getattr(self._context.real, "mdb_working_revision", 0)
+        key = (
+            (id(snapshot), getattr(snapshot, "id", None), revision)
+            if snapshot is not None else None
+        )
         if key is not None and key == self._mdb_render_key:
             return True
         self._mdb_render_key = key

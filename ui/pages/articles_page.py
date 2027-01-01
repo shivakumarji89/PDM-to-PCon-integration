@@ -1871,9 +1871,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         selected_pairs = self._selected_member_article_pairs()
         menu = QMenu(self._table)
         base_to_dot_action = menu.addAction("Base to Dot")
-        base_to_dot_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        base_to_dot_action.setEnabled(bool(selected_pairs))
         clear_base_length_action = menu.addAction("Clear Base Length")
-        clear_base_length_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        clear_base_length_action.setEnabled(bool(selected_pairs))
         menu.addSeparator()
         remove_action = menu.addAction("Remove Selected")
         remove_action.setEnabled(bool(article_ids))
@@ -1924,8 +1924,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _on_base_to_dot_selected(self, pairs: list[tuple] | None = None) -> None:
         """Apply the pre-dot Base Article boundary only to selected rows."""
-        snapshot = self._context.active_snapshot
-        if snapshot is None or self.is_mdb_view():
+        snapshot = self._context.active_snapshot   # MDB view: the working copy
+        if snapshot is None:
             return
         pairs = pairs if pairs is not None else self._selected_member_article_pairs()
         member_service = self._context.engineering_member_service
@@ -1952,8 +1952,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _on_clear_base_length_selected(self, pairs: list[tuple] | None = None) -> None:
         """Clear manual base lengths only for selected article rows."""
-        snapshot = self._context.active_snapshot
-        if snapshot is None or self.is_mdb_view():
+        snapshot = self._context.active_snapshot   # MDB view: the working copy
+        if snapshot is None:
             return
         pairs = pairs if pairs is not None else self._selected_member_article_pairs()
         is_development = (
@@ -2271,6 +2271,25 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._pdm_range_order_cache = (pdm_snapshot, len(pdm_snapshot.articles or []), order)
         return order
 
+    def _pdm_base_index(self, pdm_snapshot) -> dict:
+        """PDM articles by canonical base code (cached per PDM snapshot)."""
+        cache = getattr(self, "_pdm_base_index_cache", None)
+        size = len(getattr(pdm_snapshot, "articles", None) or [])
+        if cache is not None and cache[0] is pdm_snapshot and cache[1] == size:
+            return cache[2]
+        from services.pdm_mdb_relations import pdm_articles_by_base
+        context = getattr(self._context, "real", self._context)
+        try:
+            price_base_of = context.xocd_export_service._price_base_of(pdm_snapshot)
+        except Exception:
+            price_base_of = {}
+        try:
+            index = pdm_articles_by_base(pdm_snapshot, price_base_of)
+        except Exception:
+            index = {}
+        self._pdm_base_index_cache = (pdm_snapshot, size, index)
+        return index
+
     def _mdb_rows_grouped_by_pdm_ranges(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
         """Group MDB working-copy rows exactly as their PDM articles group in the PDM view.
 
@@ -2282,17 +2301,25 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         """
         from services.pdm_mdb_relations import (
             pdm_articles_by_code, range_name, reconciliation_by_code,
-            resolve_pdm_product_ids,
+            resolve_pdm_product_ids, code_key,
         )
         pdm_snapshot = self._pdm_relation_snapshot()
         context = getattr(self._context, "real", self._context)
         pdm_index = pdm_articles_by_code(pdm_snapshot)
         recon_index = reconciliation_by_code(getattr(context, "mdb_pdm_reconciliation", None))
+        base_index = self._pdm_base_index(pdm_snapshot)
         buckets: dict[str, list[tuple]] = {}
         for record in rows:
             article = record[2]
             code = getattr(article, "code", "") if article is not None else ""
             product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index) if code else []
+            if code and not product_ids:
+                # An MDB base article (e.g. NOATE1) is no PDM item code: relate
+                # it through the PDM base identity its variants group under.
+                for pdm_article in base_index.get(code_key(code), []):
+                    pid = str(getattr(pdm_article, "product_id", "") or "")
+                    if pid and pid not in product_ids:
+                        product_ids.append(pid)
             if not product_ids:
                 buckets.setdefault(self._NOT_IN_PDM_GROUP, []).append(record)
                 continue

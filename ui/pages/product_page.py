@@ -2214,6 +2214,8 @@ class ProductPage(BasePage):
 
         # PDMService merged into the active snapshot: publish it as the PDM source.
         snapshot = self._context.adopt_loaded_pdm_snapshot()
+        if snapshot is not None:
+            self._context.link_loaded_pdm_product_into_mdb(snapshot)
         self._loaded_product = snapshot.product if snapshot is not None else None
         reporter.advance("Refreshing Workspaces")
         self._prepare_maintenance_scope()
@@ -2282,7 +2284,9 @@ class ProductPage(BasePage):
 
         # Publish the COMPLETE snapshot + engineering to every workspace at once.
         reporter.advance("Finalizing Workspaces")
-        self._context.adopt_loaded_pdm_snapshot()
+        family_snapshot = self._context.adopt_loaded_pdm_snapshot()
+        if family_snapshot is not None:
+            self._context.link_loaded_pdm_product_into_mdb(family_snapshot)
         self._repository_workspace.sync_pdm_report_action()
         self._prepare_maintenance_scope()
         self._refresh_display(products[0], 0.0, result.warnings)
@@ -2472,6 +2476,9 @@ class ProductPage(BasePage):
                     )
             self._context.engineering_initialization_service.initialize(pdm_snapshot)
         self._context.register_pdm_snapshot(pdm_snapshot)
+        # Load to Session: the complete loaded product also goes into the MDB
+        # working copy; MDB pages re-render through the working-copy revision.
+        self._context.link_loaded_pdm_product_into_mdb(pdm_snapshot)
         self._repository_workspace.sync_pdm_report_action()
         if self._context_module == WorkbenchModule.MAINTENANCE:
             if self._context.mdb_import_snapshot is not None:
