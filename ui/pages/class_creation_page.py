@@ -1014,8 +1014,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 self._attr_master, f"MDB METADATA CLASS — {METADATA_CODE}"
             )
             for group_name, codes in metadata_groups.items():
-                prop_name = (str(group_name) if self.is_mdb_view() else
-                             self._context.xocd_export_service._prop_ident(group_name))
+                prop_name = self._context.xocd_export_service._prop_ident(group_name)
                 row = self._attr_master.rowCount()
                 self._attr_master.insertRow(row)
                 prop_item = QTableWidgetItem(prop_name)
