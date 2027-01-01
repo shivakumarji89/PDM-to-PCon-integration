@@ -408,6 +408,33 @@ def test_excel_only_property_cannot_be_created():
     assert all(c.blocked or c.action == "info" for c in plan)
 
 
+def test_import_compare_plan_only_targets_resolved_group_classes():
+    snap = _snapshot()
+    other = EngineeringClass(id="c2", name="OTHER_ATTRIBUTE")
+    other.properties = [
+        ClassPropertyAssignment("P1", "Colour", values=[
+            ClassValue("V1", "W", "White", "pdm"),
+            ClassValue("V2", "B", "Black", "pdm"),
+            ClassValue("V3", "G", "Grey", "pdm"),
+        ])
+    ]
+    snap.engineering.classes.append(other)
+    rows = _compare(snap, "NV100\\tColour\\t\\t\\tRed\\tR\\t")
+    plan = applier.build_plan(
+        snap, rows, applier.MERGE, "NV100", target_class_ids={"c1"})
+    actionable = [change for change in plan if change.action != "info" and not change.blocked]
+    assert actionable
+    assert {change.class_id for change in actionable} == {"c1"}
+
+
+def test_import_compare_empty_resolved_group_never_falls_back_product_wide():
+    snap = _snapshot()
+    rows = _compare(snap, "NV100\\tColour\\t\\t\\tRed\\tR\\t")
+    plan = applier.build_plan(
+        snap, rows, applier.MERGE, "NV100", target_class_ids=set())
+    assert not [change for change in plan if change.action != "info" and not change.blocked]
+
+
 # -- history ----------------------------------------------------------------
 def test_history_lifecycle_and_persistence_round_trip():
     snap = _snapshot()
