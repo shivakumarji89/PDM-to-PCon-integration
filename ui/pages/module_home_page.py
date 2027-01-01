@@ -38,6 +38,16 @@ class _RepositoryScanSignals(QObject):
     finished = Signal(int, object)
 
 
+# QRunnable is not a QObject, and a home page can be released while its
+# background scan is still running. Keep workers alive independently of the
+# page until their completion signal has been delivered.
+_REPOSITORY_SCAN_WORKERS: dict[int, "_RepositoryStatusWorker"] = {}
+
+
+def _release_repository_scan_worker(generation: int, _results: object) -> None:
+    _REPOSITORY_SCAN_WORKERS.pop(generation, None)
+
+
 class _RepositoryStatusWorker(QRunnable):
     """Perform filesystem validation and Metatype discovery away from the GUI thread."""
 
@@ -794,6 +804,11 @@ class ModuleHomePage(QWidget):
         self._active_repository_group.setToolTip("Checking configured HM and Knoll repositories in the background.")
 
         worker = _RepositoryStatusWorker(generation, workspaces, metatype_roots)
+        # Keep the QRunnable and its signal QObject alive even if this page is
+        # discarded before the scan completes. The module-level registry is
+        # released by a completion connection that does not depend on the page.
+        _REPOSITORY_SCAN_WORKERS[generation] = worker
+        worker.signals.finished.connect(_release_repository_scan_worker)
         worker.signals.finished.connect(self._on_manufacturer_repository_scan_finished)
         self._repository_scan_workers[generation] = worker
         QThreadPool.globalInstance().start(worker)
