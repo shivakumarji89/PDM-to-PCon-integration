@@ -218,18 +218,6 @@ class ArticleMdbExportService(BaseService):
         session.scheme_map.update(result.pop("_scheme_map"))
 
         sessions.record_workflow(session, self.WORKFLOW, {
-                "inserted": result["inserted"], "updated": result["updated"],
-                "skipped": result["skipped"], "schemes_created": result["schemes_created"],
-                "grouping_metadata_error": str(exc),
-            })
-            try:
-                sessions.save(session)
-            except OSError:
-                pass
-            return {**result, "ok": False,
-                    "error": f"Articles were exported, but grouping metadata could not be exported: {exc}"}
-
-        sessions.record_workflow(session, self.WORKFLOW, {
             "inserted": result["inserted"], "updated": result["updated"],
             "skipped": result["skipped"], "schemes_created": result["schemes_created"],
         })
