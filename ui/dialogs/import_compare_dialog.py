@@ -949,6 +949,13 @@ class ImportCompareDialog(QDialog):
         classes = list(getattr(getattr(snapshot, "engineering", None), "classes", None) or [])
         article_ids = sorted({str(a) for a, b in (self._entries or []) if (b or "").strip() == base})
         found: dict[str, object] = {}
+        if not article_ids:
+            # Unit/legacy callers without resolved article entries may still inspect
+            # an explicitly named base class; the live workflow always supplies entries.
+            from services.engineering.engineering_class_service import EngineeringClassService
+            exact = EngineeringClassService.find_standard_class(classes, base, class_naming.ATTRIBUTE)
+            if exact is not None:
+                return [exact]
         for article_id in article_ids:
             try:
                 resolved = classes_for_article(snapshot, classes, article_id, base_of={article_id: base})
