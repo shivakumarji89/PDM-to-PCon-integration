@@ -145,7 +145,12 @@ def test_maintenance_uses_working_copy_isolated_from_import_and_pdm():
     assert page.source_snapshot() is ctx.mdb_working_snapshot
     assert page.source_snapshot() is not ctx.mdb_import_snapshot
     assert ctx.mdb_import_snapshot == imported_before
-    assert ctx.pdm_snapshot == pdm_before
+    # Articles refresh may reconcile derived artshort text blocks, but it must
+    # not mutate PDM source Articles, properties, options, or engineering data.
+    assert ctx.pdm_snapshot.articles == pdm_before.articles
+    assert ctx.pdm_snapshot.properties == pdm_before.properties
+    assert ctx.pdm_snapshot.options == pdm_before.options
+    assert ctx.pdm_snapshot.engineering == pdm_before.engineering
 
 
 def test_development_pages_continue_to_use_the_global_active_snapshot():
@@ -194,6 +199,9 @@ def test_product_range_group_selection_is_scoped_to_mdb_articles():
         f"product-{index}": "Range A" if index == 0 else "Range B"
         for index in range(len(working.articles))
     }
+    # Exercise native MDB Product Range grouping, independently of the
+    # PDM-enriched grouping path used when an MDB/PDM relationship is present.
+    ctx.mdb_pdm_snapshot = None
     page = _page(ArticlesPage, ctx)
 
     headers = [
