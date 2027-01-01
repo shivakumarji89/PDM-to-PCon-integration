@@ -2605,6 +2605,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # Articles filters. Hidden checked rows remain selected for later, but
         # must not leak into this filtered export operation.
         ids = self.class_creation_article_ids()
+        if not ids:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(
+                self, "Export Selected Articles",
+                "Tick at least one visible Base Article before exporting."
+            )
+            return
         if getattr(self, "is_mdb_view", lambda: False)():
             # Carry the exact ODB cells represented by the same scoped IDs into
             # the incremental writer, just as the main Product Articles exporter does.
@@ -2615,12 +2622,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 QMessageBox.warning(self, "Export Selected Articles", str(exc))
                 return
             self.window()._on_export_working_copy_incremental(
-                ["articles"], ids or None, odb_values_by_base=odb_values_by_base)
-            return
-        if not ids:
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "Export Selected Articles",
-                "Tick at least one visible Base Article before exporting.")
+                ["articles"], ids, odb_values_by_base=odb_values_by_base)
             return
         try:
             odb_values_by_base = self.selected_export_odb_values(ids)
