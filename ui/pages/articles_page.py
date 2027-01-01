@@ -96,6 +96,21 @@ _COL_ODB_NAME = 12   # ODB name (read-only)
 _COL_ORDER = 13      # Hidden natural-order sort key.
 
 
+class _SelectAllCheckBox(QCheckBox):
+    """Tri-state display with a two-state user toggle.
+
+    Qt's default tri-state click cycle visits PartiallyChecked. That state is
+    useful as a display-only summary, but it must not be an intermediate click
+    target for Select All.
+    """
+
+    def nextCheckState(self) -> None:  # noqa: N802 (Qt override)
+        if self.checkState() == Qt.CheckState.Checked:
+            self.setCheckState(Qt.CheckState.Unchecked)
+        else:
+            self.setCheckState(Qt.CheckState.Checked)
+
+
 class _ArticleTextDelegate(QStyledItemDelegate):
     """Give editable Article text fields a larger, readable edit box.
 
@@ -508,7 +523,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(True)
         self._table.setMinimumHeight(280)
         header = self._table.horizontalHeader()
-        self._export_header_checkbox = QCheckBox(header.viewport())
+        self._export_header_checkbox = _SelectAllCheckBox(header.viewport())
         self._export_header_checkbox.setObjectName("exportSelectAllCheckbox")
         self._export_header_checkbox.setTristate(True)
         self._export_header_checkbox.setToolTip("Select or deselect all visible Articles for MDB export.")
