@@ -1611,34 +1611,26 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._user_edited_props.clear()
             self._edited_snap_id = id(snap)
         service = self._context.engineering_class_service
-        if not self.is_mdb_view():
-            # Class Creation now has exactly two grouping bases. Migrate older
-            # snapshots that stored "No grouping" or "Article Set" to the
-            # Product Range default so the selector and persisted behaviour agree.
-            if snap is not None:
-                basis = str(getattr(snap, "class_group_basis", "") or "").lower()
-                changed = False
-                if basis not in {"range", "base_article"}:
-                    snap.class_group_basis = "range"
-                    changed = True
-                if not getattr(snap, "split_classes_by_group", False):
-                    snap.split_classes_by_group = True
-                    changed = True
-                if changed:
-                    self._context.snapshot_manager.mark_modified()
-            # The imported MDB baseline is displayed as-is: no standard-class
-            # creation and no Development article-set synchronisation.
+        # One grouping model applies to the active unified workspace snapshot.
+        # The grouping basis is not conditional on whether the snapshot originated
+        # from MDB or was enriched from PDM.
+        if snap is not None:
+            basis = str(getattr(snap, "class_group_basis", "") or "").lower()
+            changed = False
+            if basis not in {"range", "base_article"}:
+                snap.class_group_basis = "range"
+                changed = True
+            if not getattr(snap, "split_classes_by_group", False):
+                snap.split_classes_by_group = True
+                changed = True
+            if changed:
+                self._context.snapshot_manager.mark_modified()
+        service.ensure_classes_for_basis(snap, category)
+        # Article-set materialisation is a Development workflow concern. It may
+        # change canonical base identities, so rebuild classes after synchronising.
+        if not mdb_view and self._sync_development_article_sets():
+            service.invalidate_base_groups_memo()
             service.ensure_classes_for_basis(snap, category)
-            if self._sync_development_article_sets():
-                # Article-set materialisation changes base identities: nothing memoised before it
-                # may be reused.
-                service.invalidate_base_groups_memo()
-                # The sync can rename/merge bases (e.g. a trailing "." or a base-length change), so the
-                # groups resolved below may have no class yet and would be skipped until the next
-                # refresh. Class creation is idempotent: run it again for the post-sync groups.
-                service.ensure_classes_for_basis(snap, category)
-            # (Without a sync nothing changed, so the second pass would only recompute the identical
-            # base identities - ~20% of a refresh on a 21k-article product.)
 
         self._active_article_scope = self._selected_article_scope()
         groups = service.resolve_class_groups(snap, category) if snap else []
@@ -2325,10 +2317,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
 
         props = [p for p in props if _prop_kept(p.id, props)]
-        split_checked = (
-            bool(getattr(snapshot, "split_classes_by_group", False))
-            and not self.is_mdb_view()
-        )
+        split_checked = bool(getattr(snapshot, "split_classes_by_group", False))
         groups = service.resolve_class_groups(snapshot, self._category_label()) if split_checked else []
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
@@ -4258,10 +4247,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 rs.intersection_update(scope.product_ranges)
             opt_ranges[str(option.id)] = rs
 
-        split_checked = (
-            bool(getattr(snapshot, "split_classes_by_group", False))
-            and not self.is_mdb_view()
-        )
+        split_checked = bool(getattr(snapshot, "split_classes_by_group", False))
         groups = (
             self._context.engineering_class_service.resolve_class_groups(
                 snapshot, self._category_label()
