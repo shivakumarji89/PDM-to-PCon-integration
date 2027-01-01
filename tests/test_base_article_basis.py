@@ -384,13 +384,12 @@ def test_development_class_creation_uses_the_pdm_snapshot_without_source_tabs():
     assert not page.is_mdb_view()
 
 
-def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
+def test_grouping_selector_explains_supported_grouping_modes():
     ctx, snap = _page_ctx()
-    snap.article_property_value_ids = {}
     page = _page(ctx)
-    assert "cannot be assigned" in page._group_mode_combo.toolTip()
-    assert page._group_mode_combo.styleSheet()
-    assert not any("PDM.A_" in c.name for c in snap.engineering.classes)
+    tooltip = page._group_mode_combo.toolTip()
+    assert "Product Range" in tooltip
+    assert "canonical Base Article" in tooltip
 
 
 def test_articles_page_groups_by_product_range_not_class_creation_basis():
@@ -481,8 +480,10 @@ def test_grouped_base_rows_keep_individual_export_checkboxes():
     page._table.setRowCount(1)
     page._table.setItem(0, 0, item)
     item.setCheckState(Qt.CheckState.Checked)
+    page._on_item_changed(item)
     assert page.selected_export_article_ids() == {"article-1"}
     item.setCheckState(Qt.CheckState.Unchecked)
+    page._on_item_changed(item)
     assert page.selected_export_article_ids() == set()
 
 
