@@ -881,16 +881,12 @@ class ProductPage(BasePage):
 
         title = "Export Product to MDB"
         if self._context_module == WorkbenchModule.MAINTENANCE:
-            # Existing-MDB Product export uses the live Repository working copy.
-            # Template export remains on its established Full MDB export path.
-            from services.working_copy_identity import is_template_copy
-
+            # Product-only export always uses the Product workflow coordinator.
+            # Template/session destination handling belongs to that coordinator;
+            # do not redirect this action into the shared Full MDB export flow.
             snapshot = self._context.mdb_working_snapshot
             if snapshot is None:
                 QMessageBox.information(self, title, "Open an MDB in Repository first.")
-                return
-            if is_template_copy(snapshot):
-                window._on_export_working_copy_mdb()
                 return
             product = snapshot.product
         else:
