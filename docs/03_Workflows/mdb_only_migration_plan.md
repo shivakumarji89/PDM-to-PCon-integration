@@ -102,8 +102,11 @@ VARCOND Substitution/Exclusion choices are saved with the working copy.
    as an existing product, not as a template.
 6. Exported files have not been checked in pCon.
 7. Linking PDM structure into an opened MDB can add an unreferenced value table.
-8. Opening another MDB, or Clear in Repository, discards unsaved working-copy
-   changes without asking.
+8. Opening another MDB, or Clear in Repository, asks for confirmation before
+   discarding a modified working copy. Cancel keeps the current workspace; Discard
+   proceeds. Opening another MDB checks again after asynchronous loading if the
+   working copy changed while the new MDB was loading. Save the project before
+   choosing Discard if those changes need to be retained.
 9. Projects saved before 2027-01-01's serialization fix do not hold article
    short / long texts, MDB class types or text languages beyond DE/EN/FR/NL.
    They are not recovered on reopen; do not run Fill Missing Texts on such a
