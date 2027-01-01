@@ -666,8 +666,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._shell_card.hide()
             top.insertWidget(0, self._family_box, 1)
             top.addWidget(self._details_box, 1)
-            # Article Details is shown only while a row is selected.
-            self._details_box.setVisible(bool(self._table.selectionModel().selectedRows()))
+            # Restore the legacy details panel when leaving the Maintenance
+            # shell. The selected table row may be a grouped header, so relying
+            # on selectedRows() here can incorrectly leave the panel hidden.
+            self._details_box.setVisible(True)
             body.addWidget(self._table, 1)
             self._top_row.show()
             self._shell_toolbar.hide()
@@ -850,7 +852,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # already loaded. The Loaded KPI reflects workspace rows, not
         # validation readiness.
         validated_total = int(getattr(validation, "total", 0) or 0)
-        total = validated_total or len(self._rows)
+        snapshot = self._context.active_snapshot
+        snapshot_total = len(getattr(snapshot, "articles", None) or [])
+        total = validated_total or snapshot_total or len(self._rows)
         selected = int(getattr(validation, "selected", 0) or 0)
         shown = self._visible_table_count()
         issues = len(getattr(validation, "warnings", ()) or ())
