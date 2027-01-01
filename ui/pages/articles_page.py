@@ -2585,9 +2585,17 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _on_export_component_mdb(self) -> None:
         if getattr(self, "is_mdb_view", lambda: False)():
-            # Working-copy export writes only changes, so a selection is optional.
+            # Carry the exact ODB cells shown in the Articles grid into the
+            # incremental writer, just as the main Product Articles exporter does.
+            ids = set(self.selected_export_article_ids())
+            try:
+                odb_values_by_base = self.selected_export_odb_values() if ids else {}
+            except ValueError as exc:
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.warning(self, "Export Selected Articles", str(exc))
+                return
             self.window()._on_export_working_copy_incremental(
-                ["articles"], set(self.selected_export_article_ids()) or None)
+                ["articles"], ids or None, odb_values_by_base=odb_values_by_base)
             return
         ids = self.selected_export_article_ids()
         if not ids:
