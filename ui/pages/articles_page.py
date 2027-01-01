@@ -2163,8 +2163,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         metadata_groups = {}
         if snapshot is not None and self.is_mdb_view():
+            # Prefer metadata actually recovered from the MDB working copy.
+            # When it is absent, show the grouping metadata implied by the
+            # linked PDM source; this is informational and does not mutate MDB.
             metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
-        elif snapshot is not None:
+            metadata_source = self._pdm_relation_snapshot() if not metadata_groups else None
+        else:
+            metadata_source = snapshot
+        if metadata_source is not None and not metadata_groups:
             xocd = getattr(self._context, "xocd_export_service", None)
             if xocd is not None:
                 try:
@@ -2172,7 +2178,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                         MdbGroupingMetadataExportService,
                     )
                     metadata_groups = MdbGroupingMetadataExportService._groups(
-                        snapshot, xocd.base_code_entries(snapshot)
+                        metadata_source, xocd.base_code_entries(metadata_source)
                     )
                 except Exception:
                     metadata_groups = {}
