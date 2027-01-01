@@ -846,20 +846,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if not self._shell_on:
             return
         validation = self._validation
-        if validation is not None:
-            total, selected = int(validation.total), int(validation.selected)
-            shown = self._visible_table_count()
-            issues = len(validation.warnings)
-            self._kpi_loaded.set_value(f"{total:,}")
-            self._kpi_loaded.set_tone("success" if total else "neutral")
-            self._kpi_shown.set_value(f"{shown:,}")
-            self._kpi_shown.set_meter(shown / total if total else None)
-            self._kpi_selected.set_value(f"{selected:,}")
-            self._kpi_issues.set_value(str(issues) if total else "-")
-            self._kpi_issues.set_tone(
-                "neutral" if not total else ("danger" if issues else "success"),
-                "!" if issues else "\u2713",
-            )
+        # Validation can temporarily report zero while Article rows are
+        # already loaded. The Loaded KPI reflects workspace rows, not
+        # validation readiness.
+        validated_total = int(getattr(validation, "total", 0) or 0)
+        total = validated_total or len(self._rows)
+        selected = int(getattr(validation, "selected", 0) or 0)
+        shown = self._visible_table_count()
+        issues = len(getattr(validation, "warnings", ()) or ())
+        self._kpi_loaded.set_value(f"{total:,}")
+        self._kpi_loaded.set_tone("success" if total else "neutral")
+        self._kpi_shown.set_value(f"{shown:,}")
+        self._kpi_shown.set_meter(shown / total if total else None)
+        self._kpi_selected.set_value(f"{selected:,}")
+        self._kpi_issues.set_value(str(issues) if total and validation is not None else "-")
+        self._kpi_issues.set_tone(
+            "neutral" if not total or validation is None else ("danger" if issues else "success"),
+            "!" if issues else "\u2713",
+        )
 
 
     def _build_status_group(self) -> QWidget:
