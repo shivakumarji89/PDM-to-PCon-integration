@@ -980,18 +980,29 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         from services.mdb_grouping_metadata_export_service import METADATA_CODE
         snapshot = self._context.active_snapshot
         metadata_groups = {}
+        metadata_source = snapshot
         if snapshot is not None and self.is_mdb_view():
+            # Show metadata recovered from the MDB when present. If the MDB
+            # working copy has none yet, preview the grouping implied by its
+            # linked PDM source without writing anything to either snapshot.
             metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
-        elif snapshot is not None:
+            if not metadata_groups:
+                real_context = getattr(self._context, "real", self._context)
+                metadata_source = (
+                    getattr(real_context, "mdb_pdm_snapshot", None)
+                    or getattr(real_context, "pdm_snapshot", None)
+                )
+        if metadata_source is not None and not metadata_groups:
             try:
-                xocd = getattr(self._context, "xocd_export_service", None)
+                real_context = getattr(self._context, "real", self._context)
+                xocd = getattr(real_context, "xocd_export_service", None)
                 if xocd is not None:
                     from services.mdb_grouping_metadata_export_service import (
                         MdbGroupingMetadataExportService, METADATA_CODE,
                     )
-                    metadata_entries = xocd.base_code_entries(snapshot)
+                    metadata_entries = xocd.base_code_entries(metadata_source)
                     metadata_groups = MdbGroupingMetadataExportService._groups(
-                        snapshot, metadata_entries
+                        metadata_source, metadata_entries
                     )
             except Exception as exc:
                 metadata_groups = {}
