@@ -2568,14 +2568,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return set(self._export_selected_article_ids)
 
     def class_creation_article_ids(self) -> set[str]:
-        """Articles eligible for Class Creation: checked AND currently visible.
+        """Return the explicit Export selection, independent of presentation filters.
 
-        The Export checkbox selection is persistent; the Articles filters are
-        the current working scope. Their intersection prevents hidden/filtered
-        articles from leaking into Class Creation while preserving checkbox
-        selection when the filter is cleared.
+        Search text, hidden rows, collapsed groups and display modes are UI-only
+        state. They must never change the data scope used by Class Creation or
+        any downstream export.
         """
-        return self._visible_export_article_ids() & self._export_selected_article_ids
+        return self.selected_export_article_ids()
 
     def selected_export_odb_values(
         self, selected_article_ids: set[str] | None = None,
@@ -2644,15 +2643,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return output
 
     def _on_export_component_mdb(self) -> None:
-        # Export only checked articles that are still visible under the active
-        # Articles filters. Hidden checked rows remain selected for later, but
-        # must not leak into this filtered export operation.
-        ids = self.class_creation_article_ids()
+        # Export the complete explicit selection. UI filters and row visibility
+        # are presentation-only and must not change physical export contents.
+        ids = self.selected_export_article_ids()
         if not ids:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(
                 self, "Export Selected Articles",
-                "Tick at least one visible Base Article before exporting."
+                "Tick at least one Base Article in the Export column before exporting."
             )
             return
         if getattr(self, "is_mdb_view", lambda: False)():
