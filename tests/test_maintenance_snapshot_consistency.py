@@ -190,6 +190,23 @@ def test_class_creation_reads_properties_from_mdb_working_copy():
     assert all(prop.name != "PDMProp" for prop in ctx.mdb_working_snapshot.properties)
 
 
+def test_mdb_class_creation_keeps_native_workspace_out_of_split_grouping():
+    ctx = _context()
+    page = _page(ClassCreationPage, ctx)
+    working = ctx.mdb_working_snapshot
+    original_basis = working.class_group_basis
+    original_split = working.split_classes_by_group
+
+    assert not page._group_mode_combo.isEnabled()
+    # Even a programmatic signal cannot switch the native MDB renderer to
+    # generated Product Range/Base Article class lookup.
+    page._on_group_mode_changed(page._group_mode_combo.findData("base_article"))
+
+    assert working.class_group_basis == original_basis
+    assert working.split_classes_by_group == original_split
+    assert page._attr_tree.topLevelItemCount() > 0
+
+
 def test_product_range_group_selection_is_scoped_to_mdb_articles():
     ctx = _context()
     working = ctx.mdb_working_snapshot
