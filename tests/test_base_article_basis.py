@@ -303,7 +303,7 @@ def _page(ctx):
     from ui.pages.class_creation_page import ClassCreationPage
 
     page = ClassCreationPage(ctx)
-    page._active_module = WorkbenchModule.MAINTENANCE  # Development re-materialises the sets
+    page._active_module = WorkbenchModule.DEVELOPMENT
     page.refresh()
     return page
 
@@ -377,15 +377,11 @@ def test_page_signature_sees_basis_and_length_override_changes():
     assert page._render_signature() != sig
 
 
-def test_page_source_switch_does_not_leak_or_create_classes_in_the_mdb_view():
+def test_development_class_creation_uses_the_pdm_snapshot_without_source_tabs():
     ctx, snap = _page_ctx()
     page = _page(ctx)
-    pdm_classes = {c.name for c in snap.engineering.classes}
-    mdb_classes = [c.name for c in ctx.mdb_import_snapshot.engineering.classes]
-    page._source_tabs.set_source("mdb")
-    assert [c.name for c in ctx.mdb_import_snapshot.engineering.classes] == mdb_classes
-    page._source_tabs.set_source("pdm")
-    assert {c.name for c in snap.engineering.classes} == pdm_classes
+    assert page._context.active_snapshot is snap
+    assert not hasattr(page, "_source_tabs")
 
 
 def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
