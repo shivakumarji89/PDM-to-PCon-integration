@@ -1597,9 +1597,19 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._populating = True
         category = self._category_label()
         snap = self._context.active_snapshot
+        mdb_view = self.is_mdb_view()
         self._manage_classifications_btn.setVisible(
             MdbClassificationService.is_mdb_snapshot(snap)
         )
+        # Imported MDB classes are native classifications, not generated
+        # {ProductRange}_ATTRIBUTE/_OPTION classes. Keep the grouping selector
+        # unavailable in this view and render the MDB's existing classes as-is.
+        self._group_mode_combo.setEnabled(not mdb_view)
+        if mdb_view:
+            self._group_mode_combo.setToolTip(
+                "Grouping by Product Range or Base Article is available in Development, "
+                "where standard engineering classes are generated."
+            )
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
             self._user_edited_props.clear()
@@ -1689,7 +1699,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
     def _on_group_mode_changed(self, _index: int) -> None:
         """Persist the selected grouping mode and rebuild the class workspace."""
         snap = self._context.active_snapshot
-        if snap is None or self._populating:
+        if snap is None or self._populating or self.is_mdb_view():
             return
         mode = self._group_mode_combo.currentData() or "range"
         snap.split_classes_by_group = True
@@ -2319,7 +2329,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 )
 
         props = [p for p in props if _prop_kept(p.id, props)]
-        split_checked = bool(getattr(snapshot, "split_classes_by_group", False))
+        split_checked = (
+            bool(getattr(snapshot, "split_classes_by_group", False))
+            and not self.is_mdb_view()
+        )
         groups = service.resolve_class_groups(snapshot, self._category_label()) if split_checked else []
         if scope is not None and scope.group_names:
             groups = [group for group in groups if str(group.name) in scope.group_names]
@@ -4249,7 +4262,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
                 rs.intersection_update(scope.product_ranges)
             opt_ranges[str(option.id)] = rs
 
-        split_checked = bool(getattr(snapshot, "split_classes_by_group", False))
+        split_checked = (
+            bool(getattr(snapshot, "split_classes_by_group", False))
+            and not self.is_mdb_view()
+        )
         groups = (
             self._context.engineering_class_service.resolve_class_groups(
                 snapshot, self._category_label()
@@ -4457,8 +4473,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         cls = self._visual_class()
         snapshot = self._context.active_snapshot
         if snapshot is not None and snapshot.engineering is not None:
-            group = self._active_group() if getattr(
-                snapshot, "split_classes_by_group", False
+            group = self._active_group() if (
+                getattr(snapshot, "split_classes_by_group", False)
+                and not self.is_mdb_view()
             ) else None
             gids = set(group.visual_ids) if group is not None else None
             for definition in sorted(
