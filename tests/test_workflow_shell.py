@@ -168,6 +168,9 @@ def _dispose_pages(app):
 
 def _articles(module):
     ctx = ApplicationContext()
+    # Maintenance Articles renders the MDB working copy, not the active PDM
+    # snapshot. Seed both sides so the fixture matches the real workflow.
+    ctx.register_mdb_import_snapshot(_snapshot())
     ctx.register_pdm_snapshot(_snapshot())
     ctx.activate_snapshot_source("pdm")
     page = ArticlesPage(ctx)
