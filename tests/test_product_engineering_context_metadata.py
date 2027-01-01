@@ -142,6 +142,29 @@ def test_pdm_product_info_unavailable_shows_dashes():
 
 
 
+def test_mdb_working_copy_keeps_visible_program_label_when_product_range_is_empty():
+    page = _page()
+    working_product = Product(code="RD1", name="Ratio")
+    working = Snapshot(product=working_product)
+    page._context._mdb_working_snapshot = working
+    page._identity_defaults = {
+        "manufacturer": "hmx",
+        "program_label": "Ratio Desks",
+        "material": "hmx/basics",
+    }
+    page._info_manufacturer.setText("hmx")
+    page._info_program_label.setText("Ratio Desks")
+    page._info_material.setText("hmx/basics")
+
+    page._save_export_identity_edits(working)
+
+    from services.product_mdb_export_service import ProductIdentity
+    identity = ProductIdentity.from_snapshot(working)
+    assert identity.program_label == "Ratio Desks"
+    assert identity.comgroup_code == "RATIODESKS"
+    assert identity.program_code == "ratiodesks"
+
+
 def test_saving_one_identity_edit_does_not_persist_unchanged_defaults():
     page = _page()
     product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
