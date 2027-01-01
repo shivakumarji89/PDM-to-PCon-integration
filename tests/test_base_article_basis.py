@@ -381,7 +381,7 @@ def test_development_class_creation_uses_the_pdm_snapshot_without_source_tabs():
     ctx, snap = _page_ctx()
     page = _page(ctx)
     assert page._context.active_snapshot is snap
-    assert not hasattr(page, "_source_tabs")
+    assert not page.is_mdb_view()
 
 
 def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
