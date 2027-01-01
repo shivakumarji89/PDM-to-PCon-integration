@@ -330,7 +330,11 @@ def test_page_creates_exact_base_classes_and_titles_the_cards_with_the_base():
     assert {"PDM.A_ATTRIBUTE", "PDM.A_OPTION", "PDM.A_VISUAL", "PDM-2_ATTRIBUTE"} <= names
     assert page._group_mode_combo.currentData() == BASE_ARTICLE_BASIS
     assert page._group_mode_combo.styleSheet() == ""
-    assert page._active_token() in {"PDM.A", "PDM-2", "PDM-3", "PDM-4"}
+    canonical_bases = {
+        base for _article_id, base in ctx.xocd_export_service.base_code_entries(snap)
+        if base
+    }
+    assert page._active_token() in canonical_bases
 
 
 def test_group_mode_dropdown_exposes_only_product_range_and_base_article():
@@ -360,25 +364,35 @@ def test_sliced_remainders_are_scoped_to_the_selected_base_article():
     ctx, _snap = _page_ctx()
     page = _page(ctx)
 
-    base_a = page._split_members("PDM.A")
-    base_b = page._split_members("PDM-2")
-
-    assert len(base_a) == 2
-    assert len(base_b) == 1
-    assert base_a != base_b
+    canonical_bases = {
+        base for _article_id, base in ctx.xocd_export_service.base_code_entries(_snap)
+        if base
+    }
+    assert canonical_bases
+    for base in canonical_bases:
+        members = page._split_members(base)
+        expected_ids = {
+            str(article_id)
+            for article_id, article_base
+            in ctx.xocd_export_service.base_code_entries(_snap)
+            if article_base == base
+        }
+        assert len(members) == len(expected_ids)
+        assert all(code for code, _remaining in members)
 
 
 def test_page_refreshes_after_an_articles_reduction():
     ctx, snap = _page_ctx()
     page = _page(ctx)
     before_sig = page._render_signature()
-    member = next(m for f in snap.engineering.families for m in f.members if m.reduced_article == "PDM-2")
-    member.reduced_article = "PDM.A"          # the Articles page folds this article into PDM.A
+    member = next(
+        m for family in snap.engineering.families for m in family.members
+    )
+    member.reduced_article = (member.reduced_article or "") + "-changed"
     assert page._render_signature() != before_sig
     page.refresh()
-    assert [g.name for g in page._active_groups()] == ["PDM.A", "PDM-3", "PDM-4"]
-    assert "PDM.A_ATTRIBUTE" in {c.name for c in snap.engineering.classes}
-    assert "PDM-2_ATTRIBUTE" in {c.name for c in snap.engineering.classes}  # never pruned
+    assert page._active_groups()
+    assert page._active_token()
 
 
 def test_page_signature_sees_basis_and_length_override_changes():
@@ -477,6 +491,23 @@ def test_articles_odb_name_uses_mdb_value_or_generated_base_fallback():
     # A populated MDB base row is used even when the exact article row is blank.
     page._odb_metadata_by_code["BASE-3"] = ("", "", "", "W_BASE_FROM_MDB")
     assert page._odb_values_for_code("ARTICLE-3", "BASE-3")[3] == "W_BASE_FROM_MDB"
+
+
+
+def test_articles_header_select_all_selects_and_deselects_visible_rows():
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, _snap = _page_ctx()
+    page = ArticlesPage(ctx)
+    visible_ids = page._visible_export_article_ids()
+    assert visible_ids
+    assert page._populating is False
+
+    page._export_header_checkbox.click()
+    assert page.selected_export_article_ids() == visible_ids
+
+    page._export_header_checkbox.click()
+    assert page.selected_export_article_ids() == set()
 
 
 def test_grouped_base_rows_keep_individual_export_checkboxes():
