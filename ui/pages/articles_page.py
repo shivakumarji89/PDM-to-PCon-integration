@@ -999,6 +999,29 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 str(value) for value in article_state.get("export_selected_article_ids", [])
                 if str(value) in valid_ids
             }
+            # Restore the Articles view filters from the saved project. These
+            # are workflow state, not source-data exclusions: reopening a
+            # project must not silently broaden the user's saved working view.
+            self._active_family_id = (
+                str(article_state.get("active_family_id"))
+                if article_state.get("active_family_id") else None
+            )
+            saved_set_ids = article_state.get("active_set_article_ids")
+            self._active_set_ids = (
+                frozenset(str(value) for value in saved_set_ids if str(value) in valid_ids)
+                if isinstance(saved_set_ids, (list, tuple, set)) else None
+            )
+            self._group_by_base = bool(article_state.get("group_by_base", True))
+            saved_search = str(article_state.get("search_term") or "")
+            self._search.blockSignals(True)
+            self._search.setText(saved_search)
+            self._search.blockSignals(False)
+            self._group_check.blockSignals(True)
+            self._group_check.setChecked(self._group_by_base)
+            self._group_check.blockSignals(False)
+            self._view_combo.blockSignals(True)
+            self._view_combo.setCurrentIndex(0 if self._group_by_base else 1)
+            self._view_combo.blockSignals(False)
         self._load_odb_metadata()
         self._rows = self._collect_rows()
         self._rebuild_family_list()
@@ -1889,6 +1912,25 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         user pauses, not on every keystroke."""
         self._filter_timer.start()
 
+    def _persist_view_state(self) -> None:
+        """Persist the current Articles filters and presentation state in the project."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self._snapshot_ref is not snapshot:
+            return
+        state = snapshot.workflow_state.setdefault("articles", {})
+        values = {
+            "search_term": self._search.text(),
+            "active_family_id": self._active_family_id or "",
+            "active_set_article_ids": (
+                sorted(self._active_set_ids) if self._active_set_ids is not None else None
+            ),
+            "group_by_base": bool(self._group_by_base),
+        }
+        changed = any(state.get(key) != value for key, value in values.items())
+        if changed:
+            state.update(values)
+            self._context.snapshot_manager.mark_modified()
+
     def _apply_filter(self, *_args) -> None:
         self._validation = self._validate_articles()
         term = self._search.text().strip().lower()
@@ -1957,6 +1999,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             filtered.append((family, member, article))
 
         self._filtered = filtered
+        self._persist_view_state()
         # QTableWidget item insertion can otherwise repaint once per cell.
         # A source switch often replaces hundreds/thousands of cells, so batch
         # the rebuild and repaint the viewport once when the new source is ready.
