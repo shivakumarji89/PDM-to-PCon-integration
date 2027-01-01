@@ -24,6 +24,21 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
+
+def test_articles_select_all_checkbox_toggles_directly_from_partial_state():
+    from PySide6.QtCore import Qt
+    from ui.pages.articles_page import _SelectAllCheckBox
+
+    checkbox = _SelectAllCheckBox()
+    checkbox.setTristate(True)
+    checkbox.setCheckState(Qt.CheckState.PartiallyChecked)
+
+    checkbox.click()
+    assert checkbox.checkState() == Qt.CheckState.Checked
+
+    checkbox.click()
+    assert checkbox.checkState() == Qt.CheckState.Unchecked
+
 def _base_snap(entries=ENTRIES):
     snap = _snapshot()
     snap.split_classes_by_group = True
