@@ -1956,7 +1956,15 @@ class ProductPage(BasePage):
             return "" if value == defaults.get(key, object()) else value
 
         snapshot.export_manufacturer_override = override(self._info_manufacturer, "manufacturer")
-        snapshot.generation_program_label = override(self._info_program_label, "program_label")
+        program_label = override(self._info_program_label, "program_label")
+        # In MDB-only Maintenance mode the working-copy Product may not carry
+        # PDM's range_name. The visible Program Label is then the only available
+        # source for Product Line and Program Code; do not discard it merely
+        # because it matches the displayed default.
+        if (self._context_module == WorkbenchModule.MAINTENANCE
+                and not str(getattr(snapshot.product, "range_name", "") or "").strip()):
+            program_label = self._identity_text(self._info_program_label)
+        snapshot.generation_program_label = program_label
         # Product Line and Program Code are derived from Program Label by ProductIdentity.
         snapshot.generation_series = ""
         snapshot.generation_series_label = ""
