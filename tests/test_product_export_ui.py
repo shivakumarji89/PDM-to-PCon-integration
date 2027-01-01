@@ -140,7 +140,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
         def approve_supporting(self):
             return False
 
-    monkeypatch.setattr("services.working_copy_identity.is_template_copy", lambda _snapshot: False)
+    monkeypatch.setattr("services.working_copy_identity.is_template_copy", lambda _snapshot: True)
     monkeypatch.setattr("services.workflow_mdb_export_service.WorkflowMdbExportService", FakeCoordinator)
     monkeypatch.setattr("ui.dialogs.product_export_dialog.ProductExportDialog", AutoDialog)
     info = MagicMock()
