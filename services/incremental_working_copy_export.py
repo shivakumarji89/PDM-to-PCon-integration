@@ -109,7 +109,8 @@ class IncrementalWorkingCopyExportService(WorkingCopyMdbExportService):
     """Plan, then apply, one workflow's working-copy changes to an MDB."""
 
     def plan(self, working: Any, baseline: Any, mdb_path: str | Path, scopes: list[str],
-             article_codes: set[str] | None = None) -> IncrementalPlan:
+             article_codes: set[str] | None = None,
+             odb_values_by_base: dict[str, dict[str, str]] | None = None) -> IncrementalPlan:
         chosen = [SCOPES[name] for name in scopes]
         mdb = Path(mdb_path)
         plan = IncrementalPlan(str(mdb), " + ".join(s.title for s in chosen))
@@ -128,6 +129,36 @@ class IncrementalWorkingCopyExportService(WorkingCopyMdbExportService):
             plan.error = result.error
             return plan
         new_rows, old_rows, package_updates, packages = delta
+        # The Articles grid is authoritative for ODB references. In Maintenance
+        # mode its selected values must be carried into the incremental builder;
+        # effective_values(snapshot) alone does not include the grid's W_<base>
+        # fallback for template-backed Article rows.
+        selected_odb = {
+            str(base).strip().casefold(): values
+            for base, values in (odb_values_by_base or {}).items()
+            if str(base).strip()
+        }
+        for key, row in new_rows.get("tCOMd_Article", {}).items():
+            values = selected_odb.get(str(key[0]).strip().casefold())
+            if not values:
+                continue
+            for field, column in (("odb_mf", "com_ODBMF"),
+                                  ("odb_pk", "com_ODBPK"),
+                                  ("odb_name", "com_ODBName")):
+                if field in values:
+                    row[column] = str(values.get(field) or "").strip() or None
+            if values.get("odb_name"):
+                self.odb_objects = [
+                    item for item in self.odb_objects
+                    if str(item.get("article_code", "")).strip().casefold()
+                    != str(key[0]).strip().casefold()
+                ]
+                self.odb_objects.append({
+                    "article_code": str(key[0]),
+                    "odb_name": str(values.get("odb_name") or "").strip(),
+                    "odb_mf": str(values.get("odb_mf") or "").strip(),
+                    "odb_pk": str(values.get("odb_pk") or "").strip(),
+                })
         if len(packages) > 1:
             plan.error = "Applying changes to a multi-package MDB is not supported."
             return plan
