@@ -330,7 +330,7 @@ def test_mdb_class_creation_skips_ensure_standard_classes(monkeypatch):
 def test_mdb_articles_exposes_editable_working_table_but_keeps_bulk_controls_locked():
     ctx = _context()
     page = _page(ArticlesPage, ctx)
-    _select(page, "mdb")
+    assert page.is_mdb_view()   # ProductStudio has no source tabs
 
     assert page._table.isEnabled()
     assert page._table not in page._lockable_widgets()
@@ -353,7 +353,7 @@ def test_mdb_articles_does_not_reduce(monkeypatch):
         ctx.engineering_reduction_service, "validate_article_sets",
         lambda *a, **k: calls.append(1) or [],
     )
-    _select(page, "mdb")
+    assert page.is_mdb_view()   # ProductStudio has no source tabs
     page._on_apply_base_length()
     assert calls == []
     assert page._base_len_spin.isEnabled()
@@ -480,7 +480,7 @@ def test_mdb_articles_apply_and_clear_base_length_on_working_copy(monkeypatch):
 
     ctx = _context()
     page = _page(ArticlesPage, ctx)
-    _select(page, "mdb")
+    assert page.is_mdb_view()   # ProductStudio has no source tabs
     before_import = copy.deepcopy(ctx.mdb_import_snapshot)
     before_pdm = copy.deepcopy(ctx.pdm_snapshot)
 
@@ -526,7 +526,7 @@ def test_mdb_articles_invalidates_cached_view_when_pdm_metadata_arrives():
     pdm = ctx.pdm_snapshot
     pdm.product_range = {}
     page = _page(ArticlesPage, ctx)
-    _select(page, "mdb")
+    assert page.is_mdb_view()   # ProductStudio has no source tabs
 
     # Simulate an already-rendered MDB view with a cached identity key.
     page._mdb_render_key = ("same-mdb-snapshot",)
@@ -547,7 +547,7 @@ def test_mdb_articles_component_filter_is_view_only(monkeypatch):
 
     ctx = _context()
     page = _page(ArticlesPage, ctx)
-    _select(page, "mdb")
+    assert page.is_mdb_view()   # ProductStudio has no source tabs
     assert page._components_btn.isEnabled()
 
     # MDB product IDs differ from PDM product IDs. The reconciliation

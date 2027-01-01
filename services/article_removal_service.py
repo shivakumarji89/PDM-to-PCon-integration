@@ -50,17 +50,31 @@ class ArticleRemovalService:
             ]
 
         removed_member_ids: set[str] = set()
+        removed_bases, kept_bases = set(removed_codes), set()
         engineering = getattr(snapshot, "engineering", None)
         for family in getattr(engineering, "families", []) or []:
             kept = []
             for member in getattr(family, "members", []) or []:
+                base = str(getattr(member, "reduced_article", "") or "")
                 if str(getattr(member, "article_id", "")) in removed_ids:
                     member_id = getattr(member, "id", None)
                     if member_id is not None:
                         removed_member_ids.add(str(member_id))
+                    removed_bases.add(base)
                 else:
                     kept.append(member)
+                    kept_bases.add(base)
             family.members = kept
+
+        # Article prices are keyed by base article: drop those no remaining article uses.
+        orphaned = (removed_bases - kept_bases - {""}
+                    - {str(getattr(a, "code", "") or "") for a in snapshot.articles})
+        prices = getattr(snapshot, "price_records", None)
+        if orphaned and prices:
+            snapshot.price_records = [
+                record for record in prices
+                if record.is_global or record.article_code not in orphaned
+            ]
 
         for name in (
             "article_property_value_ids",
@@ -99,6 +113,13 @@ class ArticleRemovalService:
             if article_set.article_ids:
                 kept_sets.append(article_set)
         snapshot.article_sets = kept_sets
+
+        # MDB working copy: a later PDM fetch must not bring a deleted article back.
+        if (getattr(getattr(snapshot, "metadata", None), "source", "") == "MDB"
+                and isinstance(getattr(snapshot, "workflow_state", None), dict)):
+            link = snapshot.workflow_state.setdefault("pdm_link", {})
+            link["removed_article_codes"] = sorted(
+                {*link.get("removed_article_codes", []), *(c for c in removed_codes if c)})
 
         remaining_codes = {
             str(getattr(article, "code", "") or "")

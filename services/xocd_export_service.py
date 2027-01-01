@@ -1585,16 +1585,18 @@ class XocdExportService(BaseService):
     @staticmethod
     def _imported_schemes(snapshot: Snapshot) -> dict[str, tuple[str, list[Any]]]:
         """``{base code: (scheme name, body and options)}`` as stored in the source MDB."""
-        from services.code_scheme_service import edited_bodies
+        from services.code_scheme_service import (
+            assigned_schemes, edited_bodies, imported_assignments,
+        )
 
         schemes = by_code(snapshot, "code_schemes")
         for name, change in edited_bodies(snapshot).items():
             if name in schemes:
                 schemes[name] = [[change["body"], *schemes[name][0][1:]]]
         return {
-            code: (str(rows[0][0]), ["" if v is None else v for v in schemes[str(rows[0][0])][0]])
-            for code, rows in by_code(snapshot, "article_schemes").items()
-            if str(rows[0][0]) in schemes
+            code: (name, ["" if v is None else v for v in schemes[name][0]])
+            for code, name in {**imported_assignments(snapshot), **assigned_schemes(snapshot)}.items()
+            if name in schemes
         }
 
     @staticmethod

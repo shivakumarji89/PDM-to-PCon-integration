@@ -120,6 +120,7 @@ def _page():
     from core.modules import WorkbenchModule
     from ui.pages.articles_page import ArticlesPage
     ctx, snap = _page_ctx()
+    ctx.restore_mdb_working_snapshot(snap)   # ProductStudio renders the MDB working copy
     page = ArticlesPage(ctx)
     page._active_module = WorkbenchModule.MAINTENANCE
     return ctx, snap, page

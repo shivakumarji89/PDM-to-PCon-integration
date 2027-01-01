@@ -178,7 +178,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._validation = None
         # Validation is expensive on large snapshots. Keep one result per source
         # snapshot so a PDM <-> MDB tab switch does not re-run it unnecessarily.
-        self._validation_cache: dict[int, object] = {}
+        # id(snapshot) -> (revision/size stamp, result): the MDB working copy
+        # changes in place, so identity alone would keep a stale result.
+        self._validation_cache: dict[int, tuple] = {}
         self._populating = False
         self._english_cleared: set[str] = set()
         self._families: list = []
@@ -190,7 +192,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_selected_article_ids: set[str] = set()
         self._base_len_by_member: dict[str, int] = {}  # member id -> base length
         self._set_len_by_ids: dict = {}  # set ids -> Class-Creation-derived length
-        self._snapshot_key = None  # identity of the loaded snapshot (product change)
+        self._snapshot_key = None  # id of the loaded snapshot (product change)
+        self._snapshot_ref = None  # the loaded object (reopen keeps the id)
         self._auto_reduced_signature: object = object()  # last auto-reduced set lengths
         self._blocked_article_ids: frozenset[str] = frozenset()
         self._blocked_reason: str = ""
@@ -952,11 +955,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._view_combo.blockSignals(False)
             self._last_module = module
         key = snapshot.id if snapshot is not None else None
-        if key != self._snapshot_key:
-            # A different product is now active: drop the per-article base-length
-            # overrides so this product starts from its own common prefix.
+        if key != self._snapshot_key or snapshot is not self._snapshot_ref:
+            # A different product, or the same one reopened from a saved project:
+            # drop unsaved page state and read the snapshot's own.
             self._snapshot_key = key
+            self._snapshot_ref = snapshot
             self._base_len_by_member.clear()
+            self._english_cleared.clear()
+            self._mdb_component_excluded_ranges.clear()
             self._active_family_id = None
             article_state = (
                 getattr(snapshot, "workflow_state", {}).get("articles", {})
@@ -1155,6 +1161,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             manufacturer = (session.manufacturer_id if session is not None else "") or manufacturer
         return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
 
+    def _working_odb_values(self) -> dict:
+        """``{article id: ODB fields}`` of the MDB working copy (what an export writes)."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or not self.is_mdb_view():
+            return {}
+        from services.working_copy_odb import effective_values
+
+        return effective_values(snapshot)
+
+    def _odb_cells(self, article, code: str, base: str) -> tuple[str, str, str, str]:
+        """The ODB columns of one line item, including working-copy assignments."""
+        values = self._odb_values_for_code(code, base)
+        own = getattr(self, "_working_odb", {}).get(str(getattr(article, "id", "")), {})
+        return tuple(
+            own.get(field) or shown
+            for field, shown in zip(("ofml_type", "odb_mf", "odb_pk", "odb_name"), values)
+        )
+
     def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
         """Return MDB ODB metadata, proposing W_<base> when the MDB has no name."""
         from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
@@ -1196,11 +1220,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if snapshot is None:
             return self._context.article_service.validate()
         key = id(snapshot)
-        validation = self._validation_cache.get(key)
-        if validation is None:
-            validation = self._context.article_service.validate()
-            self._validation_cache[key] = validation
-        return validation
+        stamp = (
+            getattr(self._context.real, "mdb_working_revision", 0) if self.is_mdb_view() else 0,
+            len(snapshot.articles or []),
+        )
+        cached = self._validation_cache.get(key)
+        if cached is None or cached[0] != stamp:
+            cached = (stamp, self._context.article_service.validate())
+            self._validation_cache[key] = cached
+        return cached[1]
 
     def _invalidate_validation(self, snapshot=None) -> None:
         """Discard cached validation after an operation changes article state."""
@@ -1683,15 +1711,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # articles brought across from PDM. Keep exclusions page-local so this
         # read-only view never mutates either the MDB working copy or PDM.
         metadata_snapshot = (
-            self._context.pdm_snapshot
-            if self.is_mdb_view() and self._context.pdm_snapshot is not None
-            else snapshot
+            (self._pdm_relation_snapshot() if self.is_mdb_view() else None)
+            or snapshot
         )
         base = getattr(metadata_snapshot, "exclusion_baseline", None)
         product_range = (base["product_range"] if base
                          else getattr(metadata_snapshot, "product_range", None)) or {}
         articles = base["articles"] if base else metadata_snapshot.articles
         if not product_range:
+            QMessageBox.information(
+                self, "Filter Components / Accessories",
+                "No Product Range information is available. Fetch PDM Data first."
+                if self.is_mdb_view() else
+                "The loaded product has no Product Range information.")
             return
         counts: dict[str, int] = {}
         for article in articles:
@@ -1700,7 +1732,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 counts[rng] = counts.get(rng, 0) + 1
         ranges = sorted(counts) or sorted(set(product_range.values()))
         if len(ranges) < 2:
-            return  # single range: nothing to separate out
+            QMessageBox.information(
+                self, "Filter Components / Accessories",
+                f"Only one Product Range ({', '.join(ranges)}): there is nothing to separate out.")
+            return
         excluded = (
             set(self._mdb_component_excluded_ranges)
             if self.is_mdb_view()
@@ -1921,12 +1956,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         targets = set(article_ids or self._selected_removal_article_ids())
         if snapshot is None or not targets:
             return
+        scope_note = (
+            "\n\nAn incremental export never deletes: use Export Full MDB (Working Copy) "
+            "to write an MDB without them." if self.is_mdb_view() else "")
         answer = QMessageBox.question(
             self,
             "Remove Selected Articles",
             f"Remove {len(targets):,} selected article line item(s) from the active snapshot?\n\n"
             "Their engineering members and article-specific links will also be removed. "
-            "Shared properties and options will be retained. This does not modify PDM.",
+            "Shared properties and options will be retained. This does not modify PDM."
+            + scope_note,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1966,38 +2005,33 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         filtered: list[tuple] = []
         mdb_excluded_pdm_ranges = {}
         if self.is_mdb_view() and self._mdb_component_excluded_ranges:
-            from services.pdm_mdb_relations import (
-                pdm_articles_by_code,
-                reconciliation_by_code,
-                resolve_pdm_product_ids,
-            )
-
-            pdm_snapshot = self._context.pdm_snapshot
+            pdm_snapshot = self._pdm_relation_snapshot()
             if pdm_snapshot is not None:
                 baseline = getattr(pdm_snapshot, "exclusion_baseline", None)
                 pdm_ranges = (
                     baseline["product_range"] if baseline
                     else getattr(pdm_snapshot, "product_range", None)
                 ) or {}
-                pdm_index = pdm_articles_by_code(pdm_snapshot)
-                recon_index = reconciliation_by_code(
-                    getattr(self._context, "mdb_pdm_reconciliation", None)
-                )
-                # Resolve MDB article codes to their PDM product IDs. MDB and
-                # PDM product IDs are not guaranteed to be the same.
+                product_ids_of = self._pdm_product_resolver(pdm_snapshot)
                 for _family, _member, article in self._rows:
                     if article is None:
                         continue
-                    product_ids = resolve_pdm_product_ids(
-                        getattr(article, "code", ""), pdm_index, recon_index
-                    )
                     ranges = {
                         str(pdm_ranges.get(str(pid), "") or "").strip()
-                        for pid in product_ids
+                        for pid in product_ids_of(getattr(article, "code", ""))
                     }
                     mdb_excluded_pdm_ranges[str(getattr(article, "id", ""))] = (
                         ranges & self._mdb_component_excluded_ranges
                     )
+        identities, english = None, {}
+        if term:   # the grid also shows the resolved base and its English text
+            identities = self._identities()
+            snapshot = self._context.active_snapshot
+            english = {
+                str(block.name).casefold(): block.get_language("en")
+                for block in (getattr(snapshot, "text_blocks", None) or [])
+                if block.type_code == "artshort"
+            }
         for family, member, article in self._rows:
             if (
                 article is not None
@@ -2015,7 +2049,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             code = article.code if article is not None else ""
             description = article.description if article is not None else ""
             reduced = getattr(member, "reduced_article", "") or ""
+            base = self._canonical_base(identities, member, article)[0] if term else ""
             searchable = (
+                base,
+                english.get(str(base or reduced).casefold(), ""),
                 code,
                 description,
                 reduced,
@@ -2051,9 +2088,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._context.active_snapshot)
         self._english_candidate_index = self._build_english_candidate_index(
             self._context.active_snapshot)
+        self._working_odb = self._working_odb_values()
+        baseline = getattr(self._context.real, "mdb_import_snapshot", None)
+        self._imported_codes = {
+            str(a.code or "").strip().casefold()
+            for a in (getattr(baseline, "articles", None) or [])}
+        self._mdb_bindings = self._mdb_article_bindings()
         try:
             self._populate_rows(rows)
         finally:
+            self._working_odb = {}
             self._artshort_batch = None
             self._english_candidate_index = None
 
@@ -2221,6 +2265,31 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._pdm_base_index_cache = (pdm_snapshot, size, index)
         return index
 
+    def _pdm_product_resolver(self, pdm_snapshot):
+        """``code -> PDM product ids``: exact code or reconciliation items, else the
+        PDM base identity (an MDB base article such as NOATE1 is no PDM item code)."""
+        from services.pdm_mdb_relations import (
+            code_key, pdm_articles_by_code, reconciliation_by_code,
+            resolve_pdm_product_ids,
+        )
+        context = getattr(self._context, "real", self._context)
+        pdm_index = pdm_articles_by_code(pdm_snapshot)
+        recon_index = reconciliation_by_code(
+            getattr(context, "mdb_pdm_reconciliation", None))
+        base_index = self._pdm_base_index(pdm_snapshot)
+
+        def product_ids(code) -> list[str]:
+            if not code:
+                return []
+            found = resolve_pdm_product_ids(code, pdm_index, recon_index)
+            if not found:
+                found = list(dict.fromkeys(
+                    str(a.product_id) for a in base_index.get(code_key(code), [])
+                    if getattr(a, "product_id", None)))
+            return found
+
+        return product_ids
+
     def _mdb_rows_grouped_by_pdm_ranges(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
         """Group MDB working-copy rows exactly as their PDM articles group in the PDM view.
 
@@ -2230,27 +2299,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         different ranges appears in each range. MDB product_id and MDB range
         metadata are never consulted.
         """
-        from services.pdm_mdb_relations import (
-            pdm_articles_by_code, range_name, reconciliation_by_code,
-            resolve_pdm_product_ids, code_key,
-        )
+        from services.pdm_mdb_relations import range_name
+
         pdm_snapshot = self._pdm_relation_snapshot()
-        context = getattr(self._context, "real", self._context)
-        pdm_index = pdm_articles_by_code(pdm_snapshot)
-        recon_index = reconciliation_by_code(getattr(context, "mdb_pdm_reconciliation", None))
-        base_index = self._pdm_base_index(pdm_snapshot)
+        product_ids_of = self._pdm_product_resolver(pdm_snapshot)
         buckets: dict[str, list[tuple]] = {}
         for record in rows:
             article = record[2]
             code = getattr(article, "code", "") if article is not None else ""
-            product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index) if code else []
-            if code and not product_ids:
-                # An MDB base article (e.g. NOATE1) is no PDM item code: relate
-                # it through the PDM base identity its variants group under.
-                for pdm_article in base_index.get(code_key(code), []):
-                    pid = str(getattr(pdm_article, "product_id", "") or "")
-                    if pid and pid not in product_ids:
-                        product_ids.append(pid)
+            product_ids = product_ids_of(code)
             if not product_ids:
                 buckets.setdefault(self._NOT_IN_PDM_GROUP, []).append(record)
                 continue
@@ -2379,14 +2436,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
             # Editable: relation object defaults to P_<base>; the user's
             # override (member.relation_object) wins when present.
-            relation_default = member.relation_object or (f"P_{base}" if base else "")
-            self._table.setItem(row, _COL_RELATION, QTableWidgetItem(relation_default))
-    
-            # Code Scheme defaults to the base article; a saved override wins.
-            self._table.setItem(
-                row, _COL_SCHEME, QTableWidgetItem(member.code_scheme or base)
-            )
-            odb_values = self._odb_values_for_code(code, base)
+            relation, scheme = self._relation_and_scheme(member, base)
+            self._table.setItem(row, _COL_RELATION, QTableWidgetItem(relation))
+            self._table.setItem(row, _COL_SCHEME, QTableWidgetItem(scheme))
+            odb_values = self._odb_cells(article, code, base)
             for column, value in zip(
                 (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME),
                 odb_values,
@@ -2445,7 +2498,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 groups[base] = group
                 order_keys.append(base)
             group["members"].append(member)
-            group["odb_values"].append(self._odb_values_for_code(code, base))
+            group["odb_values"].append(self._odb_cells(article, code, base))
             member_bases = bases_of_member.setdefault(id(member), [])
             if base not in member_bases:
                 member_bases.append(base)
@@ -2506,15 +2559,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             # One shared artshort TextBlock per Base Article group.
             english_item = self._make_english_description_item(base)
             self._table.setItem(row, _COL_ENGLISH, english_item)
-            self._table.setItem(
-                row, _COL_RELATION,
-                QTableWidgetItem(
-                    rep_member.relation_object or (f"P_{base}" if base else "")
-                ),
-            )
-            self._table.setItem(
-                row, _COL_SCHEME, QTableWidgetItem(rep_member.code_scheme or base)
-            )
+            relation, scheme = self._relation_and_scheme(rep_member, base)
+            self._table.setItem(row, _COL_RELATION, QTableWidgetItem(relation))
+            self._table.setItem(row, _COL_SCHEME, QTableWidgetItem(scheme))
             for offset, column in enumerate(
                 (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME)
             ):
@@ -2853,9 +2900,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         service = self._context.engineering_text_service
         key = str(base or "").strip()
+        seed = key.casefold() not in self._english_cleared
+        if seed and self.is_mdb_view():
+            # An imported article keeps the text the MDB holds: a seeded one would be exported.
+            seed = key.casefold() not in getattr(self, "_imported_codes", set())
         block = service.ensure_artshort_block(
             snapshot, key, self._english_candidates(snapshot, key),
-            seed=key.casefold() not in self._english_cleared,
+            seed=seed,
             batch=getattr(self, "_artshort_batch", None))
         item = QTableWidgetItem(block.get_language("en") if block else "")
         if block is not None:
@@ -2971,6 +3022,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         service = self._context.engineering_member_service
         # Grouped base row edits apply to every line item under the base.
         members = list(record[2]) if record[0] == "__base__" else [record[1]]
+        if self.is_mdb_view() and column in (_COL_RELATION, _COL_SCHEME):
+            base_cell = self._table.item(
+                item.row(), _COL_SOURCE if record[0] == "__base__" else _COL_BASE)
+            base = base_cell.text() if base_cell is not None else ""
+            self._assign_mdb_binding(column, members, base, text.strip())
+            return
         changed = False
         for member in members:
             if column == _COL_SHORT:
@@ -2986,6 +3043,72 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if changed:
             self._invalidate_validation()
             self._context.snapshot_manager.mark_modified()
+
+    def _mdb_article_bindings(self) -> tuple[dict, dict]:
+        """``({article code: relation object}, {article code: code scheme})`` of the working copy."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or not self.is_mdb_view():
+            return {}, {}
+        from services.code_scheme_service import imported_assignments
+
+        relations: dict[str, str] = {}
+        for record in getattr(snapshot, "relation_objects", None) or []:
+            for code in getattr(record, "article_codes", None) or []:
+                relations.setdefault(str(code).casefold(), record.name)
+        schemes = {c.casefold(): n for c, n in imported_assignments(snapshot).items()}
+        return relations, schemes
+
+    def _relation_and_scheme(self, member, base: str) -> tuple[str, str]:
+        """The Relation Object and Code Scheme cells of one row.
+
+        In the MDB view they show what the working copy exports: an imported
+        article has exactly the MDB's bindings, which may be none.
+        """
+        if not self.is_mdb_view():
+            return (member.relation_object or (f"P_{base}" if base else ""),
+                    member.code_scheme or base)
+        relations, schemes = getattr(self, "_mdb_bindings", ({}, {}))
+        key = str(base or "").casefold()
+        imported = key in getattr(self, "_imported_codes", set())
+        relation = relations.get(key, "")
+        scheme = member.code_scheme or schemes.get(key, "" if imported else base)
+        return relation, scheme
+
+    def _assign_mdb_binding(self, column: int, members: list, base: str, name: str) -> None:
+        """Bind the base article to an existing relation object / code scheme."""
+        snapshot = self._context.active_snapshot
+        service = self._context.engineering_member_service
+        title = "Relation Object" if column == _COL_RELATION else "Code Scheme"
+        if column == _COL_RELATION:
+            records = list(getattr(snapshot, "relation_objects", None) or [])
+            known = {str(r.name).casefold(): r.name for r in records}
+        else:
+            from services.mdb_source_data import by_code
+
+            known = {n.casefold(): n for n in by_code(snapshot, "code_schemes")}
+        if name and name.casefold() not in known:
+            QMessageBox.warning(
+                self, title,
+                f"The MDB working copy has no {title.lower()} named '{name}'. "
+                "Nothing was changed.")
+            self._apply_filter()
+            return
+        name = known.get(name.casefold(), name)
+        if column == _COL_RELATION:
+            key = base.casefold()
+            # An article has one relation object: leave the old one, join the new one.
+            for record in records:
+                codes = [c for c in record.article_codes if str(c).casefold() != key]
+                if name and str(record.name) == name:
+                    codes.append(base)
+                record.article_codes = codes
+            for member in members:
+                service.set_relation_object(member, name)
+        else:
+            for member in members:
+                service.set_code_scheme(member, name)
+        self._context.snapshot_manager.mark_modified()
+        self._apply_filter()
 
     def _on_base_length_cell_changed(self, item: QTableWidgetItem) -> None:
         """Apply an edited base length to the current article or base group."""

@@ -236,6 +236,10 @@ class PdmToMdbReviewDialog(QDialog):
                 detail = "; ".join(
                     f"{name}: {values.get('pdm')}" for name, values in fields.items())
                 add_row((code, None), code, kind, "(whole article)", "", detail, True)
+                if change.get("removed"):   # deleted by the user: opt in to restore
+                    last = self.table.rowCount() - 1
+                    self.table.item(last, 0).setCheckState(Qt.CheckState.Unchecked)
+                    self.table.item(last, 2).setText("Deleted from MDB")
             elif kind == "missing_in_pdm":
                 add_row(None, code, kind, "", "kept unchanged",
                         text(change.get("reason")) or "No PDM relation", False)

@@ -47,10 +47,37 @@ def edited_bodies(snapshot: Any) -> dict[str, dict[str, str]]:
     return {n: e for n, e in _edits(snapshot).items() if e.get("body") != e.get("original")}
 
 
+def imported_assignments(snapshot: Any) -> dict[str, str]:
+    """``{article code: scheme name}`` as the opened MDB holds it."""
+    return {code: str(rows[0][0]) for code, rows in by_code(snapshot, "article_schemes").items()}
+
+
+def assigned_schemes(snapshot: Any) -> dict[str, str]:
+    """``{article code: scheme name}`` chosen in the Articles grid; existing MDB schemes only."""
+    names = {name.casefold(): name for name in by_code(snapshot, "code_schemes")}
+    articles = {str(a.id): str(a.code or "") for a in getattr(snapshot, "articles", None) or []}
+    engineering = getattr(snapshot, "engineering", None)
+    out: dict[str, str] = {}
+    for family in getattr(engineering, "families", None) or []:
+        for member in family.members:
+            name = names.get(str(getattr(member, "code_scheme", "") or "").casefold())
+            if name is None:
+                continue
+            for code in (articles.get(str(member.article_id), ""),
+                         str(member.reduced_article or "")):
+                if code:
+                    out[code] = name
+    return out
+
+
 def list_schemes(snapshot: Any) -> list[Scheme]:
     articles: dict[str, list[str]] = {}
-    for code, rows in by_code(snapshot, "article_schemes").items():
-        articles.setdefault(str(rows[0][0]), []).append(code)
+    assigned = {code.casefold(): (code, name) for code, name in assigned_schemes(snapshot).items()}
+    for code, name in imported_assignments(snapshot).items():
+        if code.casefold() not in assigned:
+            articles.setdefault(name, []).append(code)
+    for code, name in assigned.values():
+        articles.setdefault(name, []).append(code)
     edits = _edits(snapshot)
     out = []
     for name, rows in sorted(by_code(snapshot, "code_schemes").items(), key=lambda i: i[0].casefold()):

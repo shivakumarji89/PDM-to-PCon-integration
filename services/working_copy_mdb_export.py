@@ -20,7 +20,9 @@ from typing import Any
 
 from services.article_mdb_export_service import ArticleMdbExportService
 from services.base_service import BaseService
-from services.code_scheme_service import KEY as SCHEME_EDITS_KEY
+from services.code_scheme_service import (
+    KEY as SCHEME_EDITS_KEY, assigned_schemes, imported_assignments,
+)
 from services.engineering.engineering_text_service import text_block_name
 from services.export_foundation import (
     property_squash, reads_unknown_property,
@@ -279,6 +281,21 @@ def _drop_placeholder_texts(new_rows: dict, old_rows: dict, held: set, filled: s
                         row[column] = None
 
 
+def _drop_unused_article_texts(new_rows: dict, old_rows: dict, filled: set) -> None:
+    """Do not add an article text no article uses.
+
+    Text reconciliation derives one per base article; a base length that was changed
+    and reverted leaves the block behind under a name nothing refers to.
+    """
+    used = {row.get(column) for table, (_columns, refs) in _SPEC.items()
+            for column, target in refs.items() if target == "tCOMd_Text"
+            for row in new_rows[table].values()}
+    texts = new_rows["tCOMd_Text"]
+    for key in [k for k in texts if k[0] in ("artshort", "artlong")]:
+        if key not in old_rows["tCOMd_Text"] and key not in used and key not in filled:
+            del texts[key]
+
+
 def _drop_dangling_preconditions(new_rows: dict, old_rows: dict, native: list[str]) -> list[str]:
     """Forget new preconditions that read a property neither the MDB nor this export holds.
 
@@ -390,6 +407,21 @@ class WorkingCopyMdbExportService(BaseService):
                 row = rows["tCOMd_CodeScheme"].get(key) or {"com_CodeSchemeName": name, "__ids__": []}
                 rows["tCOMd_CodeScheme"][key] = {**row, "com_CodeSchemeBody": body}
         self.edited_schemes = frozenset(keys)
+
+    @staticmethod
+    def _apply_scheme_assignments(after: Any, new_rows: dict, old_rows: dict) -> None:
+        """Code schemes chosen per article in the Articles grid, over the MDB's own."""
+        held = {code.casefold(): name for code, name in imported_assignments(after).items()}
+        for code, name in assigned_schemes(after).items():
+            key = (code.casefold(),)
+            row = new_rows["tCOMd_Article"].get(key)
+            current = held.get(code.casefold(), "")
+            if row is None or name.casefold() == current.casefold():
+                continue
+            row["com_CodeSchemeID"] = (_norm("", name),)
+            old = old_rows["tCOMd_Article"].get(key)
+            if old is not None:   # compare with the scheme the MDB really uses
+                old["com_CodeSchemeID"] = (_norm("", current),) if current else None
 
     def export(
         self, working: Any, destination: str | Path, *, baseline: Any,
@@ -817,6 +849,7 @@ class WorkingCopyMdbExportService(BaseService):
         filled = {(str(kind), str(name).casefold())
                   for kind, name in (after.workflow_state.get(FILLED_TEXTS_KEY) or {}).get("items", [])}
         _drop_placeholder_texts(new_rows, old_rows, held, filled)
+        _drop_unused_article_texts(new_rows, old_rows, filled)
         dangling = _drop_dangling_preconditions(
             new_rows, old_rows, [r.get("com_PropName") for r in source.get("properties") or []])
         if dangling:
@@ -836,6 +869,7 @@ class WorkingCopyMdbExportService(BaseService):
             after, before, new_rows, old_rows, source.get("ofml") or [], package["com_PackageID"], result)
 
         self._apply_scheme_edits(after, new_rows, old_rows)
+        self._apply_scheme_assignments(after, new_rows, old_rows)
 
         result.logs.extend(_incomplete_notes(
             getattr(self.context, "xocd_export_service", None), after, before, new_rows, old_rows))

@@ -298,11 +298,14 @@ class ApplicationContext:
     def _keep_imported_texts(snapshot: Snapshot) -> None:
         """MDB texts are named freely: refreshing the Text inventory must not drop
         the ones whose names it would not generate itself."""
-        from services.export_foundation import KEEP_IMPORTED_TEXTS
+        from services.export_foundation import KEEP_IMPORTED_TEXTS, _keep_imported_article_texts
 
         if not isinstance(snapshot.workflow_state, dict):
             snapshot.workflow_state = {}
         snapshot.workflow_state[KEEP_IMPORTED_TEXTS] = {"enabled": True}
+        # Article texts under the article code, before a page derives a blank or
+        # English-only block there that an export would take for an edit.
+        _keep_imported_article_texts(snapshot)
 
     def mark_mdb_working_saved(self) -> None:
         self._mdb_working_saved_revision = self._mdb_working_revision
@@ -423,6 +426,8 @@ class ApplicationContext:
                 "pdm_product_ids": product_ids,
             })
         seen_new: set[str] = set()
+        removed = {code_key(c) for c in
+                   self.pdm_link_state(target).get("removed_article_codes", [])}
         for incoming in (source.articles or []):
             code = str(incoming.code or "").strip()
             if not code or id(incoming) in related_pdm or code_key(code) in seen_new:
@@ -437,6 +442,7 @@ class ApplicationContext:
             if pdm_range:
                 proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
             changes.append({
+                "removed": code_key(code) in removed,
                 "code": code, "kind": "new", "fields": proposed,
                 "pdm_article_id": incoming.id,
                 "pdm_product_ids": [str(incoming.product_id or "")],
@@ -505,6 +511,10 @@ class ApplicationContext:
                     target.article_property_value_ids[str(clone.id)] = list(
                         dict.fromkeys(matched.get(str(i), i) for i in chosen))
                 touched_products.update(p for p in proposal.get("pdm_product_ids", []) if p)
+                link = self.pdm_link_state(target)
+                if link.get("removed_article_codes"):   # explicitly accepted again
+                    link["removed_article_codes"] = [
+                        c for c in link["removed_article_codes"] if code_key(c) != key]
                 result["added"] += 1
                 added_any = True
                 continue
@@ -668,6 +678,12 @@ class ApplicationContext:
                     if id(article) not in seen:
                         seen.add(id(article))
                         wanted.append(article)
+        # Articles the user deleted stay deleted; only an explicit "add all"
+        # (Load to Session) brings them back.
+        removed = {code_key(c) for c in
+                   self.pdm_link_state(target).get("removed_article_codes", [])}
+        if removed and scope != "all":
+            wanted = [a for a in wanted if code_key(a.code) not in removed]
         if not wanted:
             return result
         if not isinstance(getattr(target, "workflow_state", None), dict):
@@ -698,6 +714,11 @@ class ApplicationContext:
             target_codes.add(key)
             added.append((incoming, clone))
             remember("article_ids", clone.id)
+        if removed and added:
+            restored = {code_key(clone.code) for _incoming, clone in added}
+            link_state["removed_article_codes"] = [
+                c for c in link_state.get("removed_article_codes", [])
+                if code_key(c) not in restored]
         # Grouping configuration: an empty MDB adopts the PDM workspace layout.
         if was_empty:
             for name in self._PDM_LINKED_GROUPING_FIELDS:
