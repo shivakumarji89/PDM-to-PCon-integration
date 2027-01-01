@@ -43,6 +43,12 @@ class _RepositoryStatusWorker(QRunnable):
 
     def __init__(self, generation: int, workspaces: dict, metatype_roots: dict) -> None:
         super().__init__()
+        # Keep the QRunnable alive until its queued finished signal is handled.
+        # With autoDelete enabled, Qt can destroy the runnable (and its Python-owned
+        # signal object) as soon as run() returns, before the GUI thread processes
+        # the queued signal. The home page retains this worker in
+        # _repository_scan_workers and releases it in the completion callback.
+        self.setAutoDelete(False)
         self.generation = generation
         self.workspaces = dict(workspaces)
         self.metatype_roots = dict(metatype_roots)
