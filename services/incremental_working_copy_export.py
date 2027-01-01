@@ -92,10 +92,11 @@ class IncrementalWorkingCopyExportService(WorkingCopyMdbExportService):
             plan.error = f"The destination MDB is not available: {mdb}"
             return plan
         plan.signature = _signature(mdb)
-        if is_template_copy(working):
-            plan.error = ("This MDB is a template without a product. Set the Product identity and use "
-                          "Export Full MDB (Working Copy) to create the product.")
-            return plan
+        # The working copy may still be based on a template snapshot after a
+        # saved project is reopened. Incremental export is allowed when the
+        # selected destination is already the product MDB; _delta validates that
+        # destination has a package and builds Article changes against its rows.
+        # Do not infer destination identity from the original working-copy source.
         result = OcdExportResult()
         delta = self._delta(working, baseline, mdb, result)
         if delta is None:
