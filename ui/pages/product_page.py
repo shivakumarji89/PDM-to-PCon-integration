@@ -873,19 +873,6 @@ class ProductPage(BasePage):
         from PySide6.QtWidgets import QFileDialog, QMessageBox
 
         window = self.window()
-        if self._context_module == WorkbenchModule.MAINTENANCE:
-            # The working copy holds the Product: a template is created by the Full export.
-            from services.working_copy_identity import is_template_copy
-
-            working = self._context.mdb_working_snapshot
-            if working is None:
-                QMessageBox.information(self, "Export Product to MDB",
-                                        "Open an MDB in Repository first.")
-            elif is_template_copy(working):
-                window._on_export_working_copy_mdb()
-            else:
-                window._on_export_working_copy_incremental(["product"])
-            return
         from services.mdb_export_session_service import ExportSessionError
         from services.product_mdb_export_service import ProductTargetError
         from services.workflow_mdb_export_service import WorkflowMdbExportService
@@ -893,8 +880,22 @@ class ProductPage(BasePage):
         from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
 
         title = "Export Product to MDB"
-        snapshot = self._context.active_snapshot
-        product = self._repository_link_product()
+        if self._context_module == WorkbenchModule.MAINTENANCE:
+            # Existing-MDB Product export uses the live Repository working copy.
+            # Template export remains on its established Full MDB export path.
+            from services.working_copy_identity import is_template_copy
+
+            snapshot = self._context.mdb_working_snapshot
+            if snapshot is None:
+                QMessageBox.information(self, title, "Open an MDB in Repository first.")
+                return
+            if is_template_copy(snapshot):
+                window._on_export_working_copy_mdb()
+                return
+            product = snapshot.product
+        else:
+            snapshot = self._context.active_snapshot
+            product = self._repository_link_product()
         # Reopening a saved project restores its snapshot through ProjectService,
         # not through ProductPage's PDM load handler. Recover the loaded Product
         # from that restored snapshot so export does not require a redundant PDM reload.
@@ -913,7 +914,7 @@ class ProductPage(BasePage):
         sessions = self._context.mdb_export_session_service
         coordinator = WorkflowMdbExportService(self._context)
         try:
-            self._save_export_identity_edits()
+            self._save_export_identity_edits(snapshot)
             state = coordinator.begin_product_export(
                 snapshot, sessions, self._context.maintenance_repository_info)
             target = state["target"]
@@ -1936,14 +1937,19 @@ class ProductPage(BasePage):
         text = edit.text().strip()
         return "" if text == "-" else text
 
-    def _save_export_identity_edits(self) -> None:
-        """Persist Engineering Context edits on the active snapshot for export."""
-        snapshot = (
-            self._context.pdm_snapshot
+    def _save_export_identity_edits(self, snapshot=None) -> None:
+        """Persist Engineering Context edits on the snapshot being exported."""
+        if snapshot is None:
+            snapshot = (
+                self._context.pdm_snapshot
+                if self._context_module == WorkbenchModule.MAINTENANCE
+                else self._context.active_snapshot
+            )
+        product = (
+            snapshot.product
             if self._context_module == WorkbenchModule.MAINTENANCE
-            else self._context.active_snapshot
+            else self._repository_link_product()
         )
-        product = self._repository_link_product()
         if snapshot is None or snapshot.product is None or product is None:
             return
         if snapshot.product.code != product.code:
