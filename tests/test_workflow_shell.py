@@ -144,7 +144,8 @@ def _snapshot(n=6):
     s = Snapshot()
     s.metadata.source = "PDM"
     s.product = Product(id="1", code="HM", name="Series")
-    s.articles = [Article(id=f"a{i}", code=f"HM.{1000 + i}", description=f"Art {i}") for i in range(n)]
+    codes = [f"HM.{1000 + i}" if i < 3 else f"HM.{1100 + i - 3}" for i in range(n)]
+    s.articles = [Article(id=f"a{i}", code=code, description=f"Art {i}") for i, code in enumerate(codes)]
     s.engineering.families = [EngineeringFamily(id="f", name="Fam", members=[
         MemberArticle(id=f"m{i}", article_id=a.id, family_id="f", reduced_article=a.code[:6])
         for i, a in enumerate(s.articles)])]
