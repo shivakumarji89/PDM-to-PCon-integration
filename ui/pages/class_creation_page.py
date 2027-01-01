@@ -317,6 +317,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         self._edited_snap_id: int | None = None
         self._selected_attr_prop = None
         self._selected_attr_value = None
+        # Import & Compare applies while its modal dialog is running. Defer the
+        # page rebuild until exec() returns so the visible workspace is refreshed
+        # only after the dialog has finished its own comparison/render cycle.
+        self._import_compare_refresh_pending = False
 
         self.add_content(self._build_top_row())
         self.add_content(self._build_body())
@@ -1817,11 +1821,22 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             QMessageBox.information(self, "Import & Compare", "Load a PDM snapshot first.")
             return
         # MDB view: the dialog works on the MDB working copy (baseline untouched).
-        ImportCompareDialog(self._context, on_applied=self._on_import_compare_applied, parent=self).exec()
+        dialog = ImportCompareDialog(
+            self._context, on_applied=self._on_import_compare_applied, parent=self
+        )
+        dialog.exec()
+
+        # The callback runs during the modal dialog's event loop. Rebuild only
+        # after it has closed, once the applier and dialog have completed their
+        # updates. This refreshes Attributes, Options and Visual / Misc from the
+        # same active snapshot while retaining the snapshot's grouping basis.
+        if self._import_compare_refresh_pending:
+            self._import_compare_refresh_pending = False
+            self.refresh()
 
     def _on_import_compare_applied(self) -> None:
-        """Refresh Class Creation and persist a successful Import & Compare apply."""
-        self.refresh()
+        """Persist the apply and defer the workspace refresh until the dialog closes."""
+        self._import_compare_refresh_pending = True
         window = self.window()
         save_project = getattr(window, "_on_file_save", None)
         if callable(save_project):
