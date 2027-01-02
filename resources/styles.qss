@@ -144,6 +144,12 @@ QToolButton[sharedDropdown="true"] {
     background-color: #ffffff; color: #1f2733; font-weight: 400;
     selection-background-color: #95C11F; selection-color: #ffffff;
 }
+
+/* Class Creation attribute selectors are intentionally more compact. */
+QComboBox[classCreationCompactDropdown="true"] {
+    min-height: 26px;
+    max-height: 26px;
+}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus,
 QToolButton[sharedDropdown="true"]:focus { border-color: #95C11F; }
