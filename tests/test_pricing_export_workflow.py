@@ -76,8 +76,8 @@ def wf(monkeypatch, tmp_path):
             # Keep the price-list workflow under test while supplying that session.
             # ProductStudio Pricing reads the MDB working copy, not the
             # globally active PDM snapshot. Keep an independent imported baseline.
-            ctx.register_mdb_import_snapshot(copy.deepcopy(snap))
             snap.product = SimpleNamespace(id="test-product", code="TEST")
+            ctx.register_mdb_import_snapshot(copy.deepcopy(snap))
             session = SimpleNamespace(mdb_path=str(mdb_file))
             session_service = SimpleNamespace(
                 get_active=lambda _snapshot: session,
