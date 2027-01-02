@@ -2706,7 +2706,7 @@ class MainWindow(QMainWindow):
         self, scopes: list[str], selected_article_ids: set[str] | None = None,
         odb_values_by_base: dict[str, dict[str, str]] | None = None,
     ) -> None:
-        """Preview, confirm and write the working copy's changes into an existing MDB."""
+        """Preview and write one combined working-copy scope, including template-backed exports."""
         import copy
         import shutil
 
