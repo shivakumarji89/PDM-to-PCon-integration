@@ -147,8 +147,8 @@ QToolButton[sharedDropdown="true"] {
 
 /* Class Creation attribute selectors are intentionally more compact. */
 QComboBox[classCreationCompactDropdown="true"] {
-    min-height: 23px;
-    max-height: 23px;
+    min-height: 20px;
+    max-height: 20px;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus,
