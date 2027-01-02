@@ -58,6 +58,21 @@ def _page():
     return page
 
 
+def test_full_working_copy_export_routes_through_combined_incremental_scope():
+    from ui.main_window import MainWindow
+
+    calls = []
+    window = SimpleNamespace(
+        _context=SimpleNamespace(mdb_working_snapshot=object()),
+        _on_export_working_copy_incremental=lambda scopes, selected_article_ids=None:
+            calls.append((scopes, selected_article_ids)),
+    )
+
+    MainWindow._export_full_working_copy(window, {"A1", "A2"})
+
+    assert calls == [(["full"], {"A1", "A2"})]
+
+
 def test_panel_shows_distinct_line_and_program_labels():
     page = _page()
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
