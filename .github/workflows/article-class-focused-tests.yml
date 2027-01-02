@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/shared-export-framework
+      - feature/full-mdb-incremental-orchestration
   pull_request:
     branches:
       - main
@@ -41,9 +42,10 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install pytest playwright
 
-      - name: Run focused Article and Class Creation tests
+      - name: Run focused Article, Class Creation and Full MDB export tests
         run: |
           python -m pytest -q -rf \
             tests/test_base_article_basis.py \
             tests/test_maintenance_snapshot_consistency.py \
-            tests/test_maintenance_source_tabs.py
+            tests/test_maintenance_source_tabs.py \
+            tests/test_product_export_ui.py
