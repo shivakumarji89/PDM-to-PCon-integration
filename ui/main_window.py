@@ -2781,7 +2781,7 @@ class MainWindow(QMainWindow):
             if plan.error:
                 QMessageBox.warning(self, title, plan.error)
                 return
-            if not plan.ops:
+            if not (plan.ops or plan.odb_objects or plan.odb_version):
                 QMessageBox.information(self, title, summary_of(plan))
                 return
             if QMessageBox.question(
