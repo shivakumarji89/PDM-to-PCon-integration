@@ -903,6 +903,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._attr_master.setItem(row, 1, width_item)
 
             type_combo = QComboBox(self._attr_master)
+            type_combo.setFixedHeight(26)
 
             _style_class_creation_combo(type_combo)
             for code, desc in _TYPE_OPTIONS:
@@ -920,6 +921,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
             self._attr_master.setCellWidget(row, 2, type_combo)
 
             usage_combo = QComboBox(self._attr_master)
+            usage_combo.setFixedHeight(26)
 
             _style_class_creation_combo(usage_combo)
             for usage in _USAGE_OPTIONS:
