@@ -72,8 +72,8 @@ from ui.components import CardRow, DetailTabs, KpiCard, WorkflowHeader
 from ui.components.workflow_styles import set_button_role, style_table, standard_layout
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
+from ui.widgets import mdb_tools
 from ui.widgets.maintenance_source_tabs import (
-    SOURCE_PDM,
     MaintenanceSourceMixin,
     read_only_in_mdb,
 )
@@ -94,6 +94,21 @@ _COL_ODB_MF = 10     # ODB manufacturer (read-only)
 _COL_ODB_PK = 11     # ODB product line (read-only)
 _COL_ODB_NAME = 12   # ODB name (read-only)
 _COL_ORDER = 13      # Hidden natural-order sort key.
+
+
+class _SelectAllCheckBox(QCheckBox):
+    """Tri-state display with a two-state user toggle.
+
+    Qt's default tri-state click cycle visits PartiallyChecked. That state is
+    useful as a display-only summary, but it must not be an intermediate click
+    target for Select All.
+    """
+
+    def nextCheckState(self) -> None:  # noqa: N802 (Qt override)
+        if self.checkState() == Qt.CheckState.Checked:
+            self.setCheckState(Qt.CheckState.Unchecked)
+        else:
+            self.setCheckState(Qt.CheckState.Checked)
 
 
 class _ArticleTextDelegate(QStyledItemDelegate):
@@ -168,11 +183,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("Assign OFML / ODB...",
+             lambda: self._run_mdb_tool(mdb_tools.assign_ofml_odb, self._mdb_article_ids())),
+            ("Code Schemes...",
+             lambda: self._run_mdb_tool(mdb_tools.code_schemes)),
+        )
         self._rows: list[tuple] = []
         self._validation = None
         # Validation is expensive on large snapshots. Keep one result per source
         # snapshot so a PDM <-> MDB tab switch does not re-run it unnecessarily.
-        self._validation_cache: dict[int, object] = {}
+        # id(snapshot) -> (revision/size stamp, result): the MDB working copy
+        # changes in place, so identity alone would keep a stale result.
+        self._validation_cache: dict[int, tuple] = {}
         self._populating = False
         self._english_cleared: set[str] = set()
         self._families: list = []
@@ -184,15 +207,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._export_selected_article_ids: set[str] = set()
         self._base_len_by_member: dict[str, int] = {}  # member id -> base length
         self._set_len_by_ids: dict = {}  # set ids -> Class-Creation-derived length
-        self._snapshot_key = None  # identity of the loaded snapshot (product change)
+        self._snapshot_key = None  # id of the loaded snapshot (product change)
+        self._snapshot_ref = None  # the loaded object (reopen keeps the id)
         self._auto_reduced_signature: object = object()  # last auto-reduced set lengths
         self._blocked_article_ids: frozenset[str] = frozenset()
         self._blocked_reason: str = ""
         self._group_by_base = False  # preserve every PDM article row on initial load
         self._syncing = False  # guard while programmatically syncing widgets
         self._last_module = None
-        # Maintenance PDM view: derived MDB base lengths (None = not applicable).
-        self._mdb_mapping: tuple[dict[str, int], list[tuple[str, str]]] | None = None
         # Read-only ODB identity from the selected Maintenance repository.
         self._odb_metadata_cache_key = None
         self._odb_metadata_by_code: dict[str, tuple[str, str, str, str]] = {}
@@ -501,7 +523,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._table.setSortingEnabled(True)
         self._table.setMinimumHeight(280)
         header = self._table.horizontalHeader()
-        self._export_header_checkbox = QCheckBox(header.viewport())
+        self._export_header_checkbox = _SelectAllCheckBox(header.viewport())
         self._export_header_checkbox.setObjectName("exportSelectAllCheckbox")
         self._export_header_checkbox.setTristate(True)
         self._export_header_checkbox.setToolTip("Select or deselect all visible Articles for MDB export.")
@@ -659,8 +681,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._shell_card.hide()
             top.insertWidget(0, self._family_box, 1)
             top.addWidget(self._details_box, 1)
-            # Article Details is shown only while a row is selected.
-            self._details_box.setVisible(bool(self._table.selectionModel().selectedRows()))
+            # Restore the legacy details panel when leaving the Maintenance
+            # shell. The selected table row may be a grouped header, so relying
+            # on selectedRows() here can incorrectly leave the panel hidden.
+            self._details_box.setVisible(True)
             body.addWidget(self._table, 1)
             self._top_row.show()
             self._shell_toolbar.hide()
@@ -839,20 +863,26 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if not self._shell_on:
             return
         validation = self._validation
-        if validation is not None:
-            total, selected = int(validation.total), int(validation.selected)
-            shown = self._visible_table_count()
-            issues = len(validation.warnings)
-            self._kpi_loaded.set_value(f"{total:,}")
-            self._kpi_loaded.set_tone("success" if total else "neutral")
-            self._kpi_shown.set_value(f"{shown:,}")
-            self._kpi_shown.set_meter(shown / total if total else None)
-            self._kpi_selected.set_value(f"{selected:,}")
-            self._kpi_issues.set_value(str(issues) if total else "-")
-            self._kpi_issues.set_tone(
-                "neutral" if not total else ("danger" if issues else "success"),
-                "!" if issues else "\u2713",
-            )
+        # Validation can temporarily report zero while Article rows are
+        # already loaded. The Loaded KPI reflects workspace rows, not
+        # validation readiness.
+        validated_total = int(getattr(validation, "total", 0) or 0)
+        snapshot = self._context.active_snapshot
+        snapshot_total = len(getattr(snapshot, "articles", None) or [])
+        total = validated_total or snapshot_total or len(self._rows)
+        selected = int(getattr(validation, "selected", 0) or 0)
+        shown = self._visible_table_count()
+        issues = len(getattr(validation, "warnings", ()) or ())
+        self._kpi_loaded.set_value(f"{total:,}")
+        self._kpi_loaded.set_tone("success" if total else "neutral")
+        self._kpi_shown.set_value(f"{shown:,}")
+        self._kpi_shown.set_meter(shown / total if total else None)
+        self._kpi_selected.set_value(f"{selected:,}")
+        self._kpi_issues.set_value(str(issues) if total and validation is not None else "-")
+        self._kpi_issues.set_tone(
+            "neutral" if not total or validation is None else ("danger" if issues else "success"),
+            "!" if issues else "\u2713",
+        )
 
 
     def _build_status_group(self) -> QWidget:
@@ -948,11 +978,14 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._view_combo.blockSignals(False)
             self._last_module = module
         key = snapshot.id if snapshot is not None else None
-        if key != self._snapshot_key:
-            # A different product is now active: drop the per-article base-length
-            # overrides so this product starts from its own common prefix.
+        if key != self._snapshot_key or snapshot is not self._snapshot_ref:
+            # A different product, or the same one reopened from a saved project:
+            # drop unsaved page state and read the snapshot's own.
             self._snapshot_key = key
+            self._snapshot_ref = snapshot
             self._base_len_by_member.clear()
+            self._english_cleared.clear()
+            self._mdb_component_excluded_ranges.clear()
             self._active_family_id = None
             article_state = (
                 getattr(snapshot, "workflow_state", {}).get("articles", {})
@@ -966,7 +999,29 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 str(value) for value in article_state.get("export_selected_article_ids", [])
                 if str(value) in valid_ids
             }
-        self._mdb_mapping = self._maintenance_mapping()
+            # Restore the Articles view filters from the saved project. These
+            # are workflow state, not source-data exclusions: reopening a
+            # project must not silently broaden the user's saved working view.
+            self._active_family_id = (
+                str(article_state.get("active_family_id"))
+                if article_state.get("active_family_id") else None
+            )
+            saved_set_ids = article_state.get("active_set_article_ids")
+            self._active_set_ids = (
+                frozenset(str(value) for value in saved_set_ids if str(value) in valid_ids)
+                if isinstance(saved_set_ids, (list, tuple, set)) else None
+            )
+            self._group_by_base = bool(article_state.get("group_by_base", True))
+            saved_search = str(article_state.get("search_term") or "")
+            self._search.blockSignals(True)
+            self._search.setText(saved_search)
+            self._search.blockSignals(False)
+            self._group_check.blockSignals(True)
+            self._group_check.setChecked(self._group_by_base)
+            self._group_check.blockSignals(False)
+            self._view_combo.blockSignals(True)
+            self._view_combo.setCurrentIndex(0 if self._group_by_base else 1)
+            self._view_combo.blockSignals(False)
         self._load_odb_metadata()
         self._rows = self._collect_rows()
         self._rebuild_family_list()
@@ -994,7 +1049,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._apply_filter()
 
     def _set_len_signature(self):
-        return (frozenset(self._set_len_by_ids.items()), self._mapping_signature())
+        return frozenset(self._set_len_by_ids.items())
 
     def _start_auto_reduce_validation(self, snapshot, signature) -> None:
         """Compute the PDM validation verdicts on a worker, then apply the auto-reduction."""
@@ -1035,36 +1090,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         task.signals.finished.connect(finished)
         task.signals.failed.connect(failed)
         QThreadPool.globalInstance().start(task)
-
-    def _maintenance_mapping(self):
-        """Derived MDB base lengths for the PDM tab, else ``None``.
-
-        Only the Maintenance PDM view with a released MDB loaded adopts MDB
-        lengths. Resolution is the alignment service's (``resolve_released_base``);
-        nothing is stored on either snapshot.
-        """
-        # MDB-derived base lengths are a Maintenance-only overlay. The
-        # Article page is shared by Development and Maintenance, so a loaded
-        # MDB must never influence Development merely because its source tabs
-        # default to PDM there.
-        if (
-            getattr(self.window(), "_active_module", None) != WorkbenchModule.MAINTENANCE
-            or self._context.source != SOURCE_PDM
-        ):
-            return None
-        snapshot = self._context.active_snapshot
-        mdb = self._context.real.mdb_import_snapshot
-        if snapshot is None or mdb is None:
-            return None
-        from services.maintenance_alignment_service import MaintenanceAlignmentService
-
-        cache_key = self._alignment_cache_key(snapshot, mdb)
-        if cache_key == self._maintenance_mapping_cache_key:
-            return self._maintenance_mapping_cache
-        mapping = MaintenanceAlignmentService.derived_base_lengths(snapshot, mdb)
-        self._maintenance_mapping_cache_key = cache_key
-        self._maintenance_mapping_cache = mapping
-        return mapping
 
     def _load_odb_metadata(self) -> None:
         """Read ODB identity from the MDB belonging to the active Article source.
@@ -1182,6 +1207,24 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             manufacturer = (session.manufacturer_id if session is not None else "") or manufacturer
         return (str(manufacturer or "").strip(), str(identity.program_code or "").strip())
 
+    def _working_odb_values(self) -> dict:
+        """``{article id: ODB fields}`` of the MDB working copy (what an export writes)."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or not self.is_mdb_view():
+            return {}
+        from services.working_copy_odb import effective_values
+
+        return effective_values(snapshot)
+
+    def _odb_cells(self, article, code: str, base: str) -> tuple[str, str, str, str]:
+        """The ODB columns of one line item, including working-copy assignments."""
+        values = self._odb_values_for_code(code, base)
+        own = getattr(self, "_working_odb", {}).get(str(getattr(article, "id", "")), {})
+        return tuple(
+            own.get(field) or shown
+            for field, shown in zip(("ofml_type", "odb_mf", "odb_pk", "odb_name"), values)
+        )
+
     def _odb_values_for_code(self, article_code: str, base: str = "") -> tuple[str, str, str, str]:
         """Return MDB ODB metadata, proposing W_<base> when the MDB has no name."""
         from services.mdb_odb_metadata import PACKAGE_DEFAULT_KEY
@@ -1212,31 +1255,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             label = self._odb_metadata_by_code.get(PACKAGE_PROGRAM_KEY, ("",))[0] or label
         return (default[0] or stored[0], manufacturer or stored[1], label or stored[2], odb_name)
 
-    def _mapping_signature(self):
-        if self._mdb_mapping is None:
-            return None
-        lengths, unresolved = self._mdb_mapping
-        return (frozenset(lengths.items()), tuple(unresolved))
-
-    def _mdb_mapping_note(self) -> tuple[str, bool]:
-        """(status text, is_problem) describing the MDB base-length adoption."""
-        if self._mdb_mapping is None:
-            return "", False
-        lengths, unresolved = self._mdb_mapping
-        total = len(lengths) + len(unresolved)
-        if total == 0:
-            return "", False
-        text = f"MDB base length applied to {len(lengths)} of {total} article(s)."
-        if not unresolved:
-            return text, False
-        shown = ", ".join(code for code, _reason in unresolved[:5])
-        more = f" (+{len(unresolved) - 5} more)" if len(unresolved) > 5 else ""
-        return (
-            f"{text} No length applied to {len(unresolved)} unmapped article(s): "
-            f"{shown}{more} - {unresolved[0][1]}",
-            True,
-        )
-
     def _lockable_widgets(self) -> list:
         # Filter Components is safe in MDB mode: its MDB exclusions are held
         # only in this page's view state, not in the working snapshot.
@@ -1248,11 +1266,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if snapshot is None:
             return self._context.article_service.validate()
         key = id(snapshot)
-        validation = self._validation_cache.get(key)
-        if validation is None:
-            validation = self._context.article_service.validate()
-            self._validation_cache[key] = validation
-        return validation
+        stamp = (
+            getattr(self._context.real, "mdb_working_revision", 0) if self.is_mdb_view() else 0,
+            len(snapshot.articles or []),
+        )
+        cached = self._validation_cache.get(key)
+        if cached is None or cached[0] != stamp:
+            cached = (stamp, self._context.article_service.validate())
+            self._validation_cache[key] = cached
+        return cached[1]
 
     def _invalidate_validation(self, snapshot=None) -> None:
         """Discard cached validation after an operation changes article state."""
@@ -1260,138 +1282,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if snapshot is not None:
             self._validation_cache.pop(id(snapshot), None)
 
-    def _on_grouping_metadata_preview(self) -> None:
-        """Show the exact grouping metadata that the MDB exporter will persist.
-
-        This is a read-only PDM-side preview. It deliberately shares the
-        metadata export service's grouping resolver so the preview and export
-        cannot drift into separate interpretations of the grouping settings.
-        """
-        from PySide6.QtWidgets import QAbstractItemView
-        from services.mdb_grouping_metadata_export_service import (
-            MdbGroupingMetadataExportService,
-        )
-
-        snapshot = self._context.active_snapshot
-        if snapshot is None or snapshot.product is None:
-            QMessageBox.information(
-                self, "Grouping Metadata Preview", "Load a PDM product first."
-            )
-            return
-
-        xocd = getattr(self._context, "xocd_export_service", None)
-        if xocd is None:
-            QMessageBox.warning(
-                self, "Grouping Metadata Preview",
-                "The Base Article resolver is not available.",
-            )
-            return
-
-        try:
-            entries = xocd.base_code_entries(snapshot)
-            groups = MdbGroupingMetadataExportService._groups(snapshot, entries)
-            article_ids = {
-                str(article.id) for article in (getattr(snapshot, "articles", []) or [])
-                if getattr(article, "id", None) is not None
-            }
-            missing_articles = [
-                str(article_id) for article_id, _base in entries
-                if str(article_id) not in article_ids
-            ]
-            unresolved = [
-                str(article_id) for article_id, base in entries
-                if not str(base or "").strip()
-            ]
-            normalized: dict[str, str] = {}
-            collisions: list[str] = []
-            for group_name in groups:
-                prop_name = xocd._prop_ident(group_name)
-                key = prop_name.casefold()
-                previous = normalized.get(key)
-                if previous is not None and previous != group_name:
-                    collisions.append(
-                        f"'{previous}' and '{group_name}' both normalize to '{prop_name}'."
-                    )
-                normalized[key] = group_name
-            value_count = sum(len(codes) for codes in groups.values())
-            unique_codes = {
-                code for codes in groups.values() for code in codes
-            }
-        except Exception as exc:
-            QMessageBox.warning(
-                self, "Grouping Metadata Preview",
-                f"Could not build the grouping preview: {exc}",
-            )
-            return
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Grouping Metadata Preview — PDM")
-        dialog.resize(900, 620)
-        layout = QVBoxLayout(dialog)
-        summary = QLabel(
-            f"<b>{len(groups):,}</b> grouping Properties"
-            f" &nbsp; | &nbsp; <b>{value_count:,}</b> Base Article values"
-            f" &nbsp; | &nbsp; <b>{len(unique_codes):,}</b> unique Base Articles",
-            dialog,
-        )
-        layout.addWidget(summary)
-
-        table = QTableWidget(len(groups), 3, dialog)
-        table.setHorizontalHeaderLabels(
-            ["Grouping Property", "Base Article Count", "Base Article Codes"]
-        )
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        table.setAlternatingRowColors(True)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.ResizeToContents
-        )
-        table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.ResizeToContents
-        )
-        table.horizontalHeader().setSectionResizeMode(
-            2, QHeaderView.ResizeMode.Stretch
-        )
-        for row, (group_name, codes) in enumerate(groups.items()):
-            prop_name = xocd._prop_ident(group_name)
-            cells = (
-                QTableWidgetItem(prop_name),
-                QTableWidgetItem(f"{len(codes):,}"),
-                QTableWidgetItem(", ".join(codes)),
-            )
-            for column, item in enumerate(cells):
-                table.setItem(row, column, item)
-        layout.addWidget(table, 1)
-
-        issues = []
-        if not groups:
-            issues.append("No grouping Properties were generated.")
-        if missing_articles:
-            issues.append(
-                f"{len(missing_articles)} source Article reference(s) do not exist "
-                f"in the active PDM snapshot: {', '.join(missing_articles[:8])}."
-            )
-        if unresolved:
-            issues.append(
-                f"{len(unresolved)} source Article(s) have no resolved Base Article: "
-                f"{', '.join(unresolved[:8])}."
-            )
-        if collisions:
-            issues.extend(collisions)
-        if not issues:
-            issues.append("Validation passed. No duplicate normalized names or missing Base Articles found.")
-        validation = QLabel("\n".join(issues), dialog)
-        validation.setWordWrap(True)
-        validation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        layout.addWidget(validation)
-
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
-        buttons.rejected.connect(dialog.reject)
-        buttons.accepted.connect(dialog.accept)
-        buttons.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dialog.accept)
-        layout.addWidget(buttons)
-        dialog.exec()
 
     def _collect_rows(self) -> list[tuple]:
         """Build (family, member, article) rows from the engineering hierarchy.
@@ -1688,23 +1578,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 + ", ".join(sorted({v.status for v in held}))
                 + f": {held[0].reason}"
             )
-        # Maintenance PDM view with a released MDB: the MDB base article is the
-        # authority for each mapped article's base length (the legacy
-        # ProductsList confirmation above still reports partial ranges but does
-        # not gate it). Unmapped articles get no length.
-        if self._mdb_mapping is not None:
-            # The shared Maintenance scope (``ensure_pdm_scope``, run by every
-            # page's refresh) already reduced mapped members to their MDB base
-            # and cleared unmapped ones. Drop this page's per-member overrides
-            # so the view follows that derived state, and mark mapped articles.
-            lengths, _unresolved = self._mdb_mapping
-            article_service = self._context.article_service
-            for _family, member, article in self._rows:
-                self._base_len_by_member.pop(getattr(member, "id", ""), None)
-                if article is not None and str(article.id) in lengths:
-                    article_service.set_selected(article, True)
-            self._invalidate_validation(snapshot)
-            return
         # In Development the Class Creation materializer already wrote
         # each member's reduced_article. Do not replace that transformed base
         # with the legacy prefix-only reduction.
@@ -1752,15 +1625,19 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # articles brought across from PDM. Keep exclusions page-local so this
         # read-only view never mutates either the MDB working copy or PDM.
         metadata_snapshot = (
-            self._context.pdm_snapshot
-            if self.is_mdb_view() and self._context.pdm_snapshot is not None
-            else snapshot
+            (self._pdm_relation_snapshot() if self.is_mdb_view() else None)
+            or snapshot
         )
         base = getattr(metadata_snapshot, "exclusion_baseline", None)
         product_range = (base["product_range"] if base
                          else getattr(metadata_snapshot, "product_range", None)) or {}
         articles = base["articles"] if base else metadata_snapshot.articles
         if not product_range:
+            QMessageBox.information(
+                self, "Filter Components / Accessories",
+                "No Product Range information is available. Fetch PDM Data first."
+                if self.is_mdb_view() else
+                "The loaded product has no Product Range information.")
             return
         counts: dict[str, int] = {}
         for article in articles:
@@ -1769,7 +1646,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 counts[rng] = counts.get(rng, 0) + 1
         ranges = sorted(counts) or sorted(set(product_range.values()))
         if len(ranges) < 2:
-            return  # single range: nothing to separate out
+            QMessageBox.information(
+                self, "Filter Components / Accessories",
+                f"Only one Product Range ({', '.join(ranges)}): there is nothing to separate out.")
+            return
         excluded = (
             set(self._mdb_component_excluded_ranges)
             if self.is_mdb_view()
@@ -1871,9 +1751,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         selected_pairs = self._selected_member_article_pairs()
         menu = QMenu(self._table)
         base_to_dot_action = menu.addAction("Base to Dot")
-        base_to_dot_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        base_to_dot_action.setEnabled(bool(selected_pairs))
         clear_base_length_action = menu.addAction("Clear Base Length")
-        clear_base_length_action.setEnabled(bool(selected_pairs) and not self.is_mdb_view())
+        clear_base_length_action.setEnabled(bool(selected_pairs))
         menu.addSeparator()
         remove_action = menu.addAction("Remove Selected")
         remove_action.setEnabled(bool(article_ids))
@@ -1924,8 +1804,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _on_base_to_dot_selected(self, pairs: list[tuple] | None = None) -> None:
         """Apply the pre-dot Base Article boundary only to selected rows."""
-        snapshot = self._context.active_snapshot
-        if snapshot is None or self.is_mdb_view():
+        snapshot = self._context.active_snapshot   # MDB view: the working copy
+        if snapshot is None:
             return
         pairs = pairs if pairs is not None else self._selected_member_article_pairs()
         member_service = self._context.engineering_member_service
@@ -1952,8 +1832,8 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
     def _on_clear_base_length_selected(self, pairs: list[tuple] | None = None) -> None:
         """Clear manual base lengths only for selected article rows."""
-        snapshot = self._context.active_snapshot
-        if snapshot is None or self.is_mdb_view():
+        snapshot = self._context.active_snapshot   # MDB view: the working copy
+        if snapshot is None:
             return
         pairs = pairs if pairs is not None else self._selected_member_article_pairs()
         is_development = (
@@ -1990,12 +1870,16 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         targets = set(article_ids or self._selected_removal_article_ids())
         if snapshot is None or not targets:
             return
+        scope_note = (
+            "\n\nAn incremental export never deletes: use Export Full MDB (Working Copy) "
+            "to write an MDB without them." if self.is_mdb_view() else "")
         answer = QMessageBox.question(
             self,
             "Remove Selected Articles",
             f"Remove {len(targets):,} selected article line item(s) from the active snapshot?\n\n"
             "Their engineering members and article-specific links will also be removed. "
-            "Shared properties and options will be retained. This does not modify PDM.",
+            "Shared properties and options will be retained. This does not modify PDM."
+            + scope_note,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -2028,6 +1912,25 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         user pauses, not on every keystroke."""
         self._filter_timer.start()
 
+    def _persist_view_state(self) -> None:
+        """Persist the current Articles filters and presentation state in the project."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or self._snapshot_ref is not snapshot:
+            return
+        state = snapshot.workflow_state.setdefault("articles", {})
+        values = {
+            "search_term": self._search.text(),
+            "active_family_id": self._active_family_id or "",
+            "active_set_article_ids": (
+                sorted(self._active_set_ids) if self._active_set_ids is not None else None
+            ),
+            "group_by_base": bool(self._group_by_base),
+        }
+        changed = any(state.get(key) != value for key, value in values.items())
+        if changed:
+            state.update(values)
+            self._context.snapshot_manager.mark_modified()
+
     def _apply_filter(self, *_args) -> None:
         self._validation = self._validate_articles()
         term = self._search.text().strip().lower()
@@ -2035,38 +1938,33 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         filtered: list[tuple] = []
         mdb_excluded_pdm_ranges = {}
         if self.is_mdb_view() and self._mdb_component_excluded_ranges:
-            from services.pdm_mdb_relations import (
-                pdm_articles_by_code,
-                reconciliation_by_code,
-                resolve_pdm_product_ids,
-            )
-
-            pdm_snapshot = self._context.pdm_snapshot
+            pdm_snapshot = self._pdm_relation_snapshot()
             if pdm_snapshot is not None:
                 baseline = getattr(pdm_snapshot, "exclusion_baseline", None)
                 pdm_ranges = (
                     baseline["product_range"] if baseline
                     else getattr(pdm_snapshot, "product_range", None)
                 ) or {}
-                pdm_index = pdm_articles_by_code(pdm_snapshot)
-                recon_index = reconciliation_by_code(
-                    getattr(self._context, "mdb_pdm_reconciliation", None)
-                )
-                # Resolve MDB article codes to their PDM product IDs. MDB and
-                # PDM product IDs are not guaranteed to be the same.
+                product_ids_of = self._pdm_product_resolver(pdm_snapshot)
                 for _family, _member, article in self._rows:
                     if article is None:
                         continue
-                    product_ids = resolve_pdm_product_ids(
-                        getattr(article, "code", ""), pdm_index, recon_index
-                    )
                     ranges = {
                         str(pdm_ranges.get(str(pid), "") or "").strip()
-                        for pid in product_ids
+                        for pid in product_ids_of(getattr(article, "code", ""))
                     }
                     mdb_excluded_pdm_ranges[str(getattr(article, "id", ""))] = (
                         ranges & self._mdb_component_excluded_ranges
                     )
+        identities, english = None, {}
+        if term:   # the grid also shows the resolved base and its English text
+            identities = self._identities()
+            snapshot = self._context.active_snapshot
+            english = {
+                str(block.name).casefold(): block.get_language("en")
+                for block in (getattr(snapshot, "text_blocks", None) or [])
+                if block.type_code == "artshort"
+            }
         for family, member, article in self._rows:
             if (
                 article is not None
@@ -2084,7 +1982,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             code = article.code if article is not None else ""
             description = article.description if article is not None else ""
             reduced = getattr(member, "reduced_article", "") or ""
+            base = self._canonical_base(identities, member, article)[0] if term else ""
             searchable = (
+                base,
+                english.get(str(base or reduced).casefold(), ""),
                 code,
                 description,
                 reduced,
@@ -2098,6 +1999,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             filtered.append((family, member, article))
 
         self._filtered = filtered
+        self._persist_view_state()
         # QTableWidget item insertion can otherwise repaint once per cell.
         # A source switch often replaces hundreds/thousands of cells, so batch
         # the rebuild and repaint the viewport once when the new source is ready.
@@ -2120,9 +2022,20 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             self._context.active_snapshot)
         self._english_candidate_index = self._build_english_candidate_index(
             self._context.active_snapshot)
+        self._working_odb = self._working_odb_values()
+        baseline = getattr(self._context.real, "mdb_import_snapshot", None)
+        self._imported_codes = {
+            str(a.code or "").strip().casefold()
+            for a in (getattr(baseline, "articles", None) or [])}
+        self._mdb_bindings = self._mdb_article_bindings()
         try:
             self._populate_rows(rows)
         finally:
+            # _populate_rows blocks itemChanged while rebuilding the table.
+            # Always release the guard, including when a row renderer raises,
+            # otherwise every subsequent user checkbox/edit is silently ignored.
+            self._populating = False
+            self._working_odb = {}
             self._artshort_batch = None
             self._english_candidate_index = None
 
@@ -2174,52 +2087,6 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 self._populate_grouped(group_rows)
             else:
                 self._populate_individual(group_rows)
-        # The reserved metadata Article is displayed as an informational row only.
-        # It is not part of the PDM snapshot, export selection, or product Article set.
-        from services.mdb_grouping_metadata_export_service import METADATA_CODE
-        snapshot = self._context.active_snapshot
-        metadata_groups = {}
-        if snapshot is not None and self.is_mdb_view():
-            metadata_groups = getattr(snapshot, "grouping_metadata", {}) or {}
-        elif snapshot is not None:
-            xocd = getattr(self._context, "xocd_export_service", None)
-            if xocd is not None:
-                try:
-                    from services.mdb_grouping_metadata_export_service import (
-                        MdbGroupingMetadataExportService,
-                    )
-                    metadata_groups = MdbGroupingMetadataExportService._groups(
-                        snapshot, xocd.base_code_entries(snapshot)
-                    )
-                except Exception:
-                    metadata_groups = {}
-        if metadata_groups:
-            metadata_row = self._table.rowCount()
-            self._table.insertRow(metadata_row)
-            metadata_values = {
-                _COL_SOURCE: METADATA_CODE,
-                _COL_SHORT: "Reserved grouping metadata (not a product Article)",
-                _COL_SCHEME: METADATA_CODE,
-            }
-            for column, value in metadata_values.items():
-                cell = QTableWidgetItem(str(value))
-                cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                cell.setToolTip(
-                    "Reserved MDB metadata Article. This display-only row is not "
-                    "a PDM Article and cannot be selected for ordinary Article export."
-                )
-                self._table.setItem(metadata_row, column, cell)
-            # Transfer-filter metadata is intentionally not mapped onto an unrelated
-            # editable Article column; it remains enforced by the MDB exporter.
-            for column in range(self._table.columnCount()):
-                cell = self._table.item(metadata_row, column)
-                if cell is not None:
-                    font = cell.font()
-                    font.setBold(True)
-                    cell.setFont(font)
-        self._table.setSortingEnabled(False)
-        self._populating = False
-        self._update_export_header_state()
 
     def _article_product_range_groups(
         self, rows: list[tuple]
@@ -2271,6 +2138,50 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         self._pdm_range_order_cache = (pdm_snapshot, len(pdm_snapshot.articles or []), order)
         return order
 
+    def _pdm_base_index(self, pdm_snapshot) -> dict:
+        """PDM articles by canonical base code (cached per PDM snapshot)."""
+        cache = getattr(self, "_pdm_base_index_cache", None)
+        size = len(getattr(pdm_snapshot, "articles", None) or [])
+        if cache is not None and cache[0] is pdm_snapshot and cache[1] == size:
+            return cache[2]
+        from services.pdm_mdb_relations import pdm_articles_by_base
+        context = getattr(self._context, "real", self._context)
+        try:
+            price_base_of = context.xocd_export_service._price_base_of(pdm_snapshot)
+        except Exception:
+            price_base_of = {}
+        try:
+            index = pdm_articles_by_base(pdm_snapshot, price_base_of)
+        except Exception:
+            index = {}
+        self._pdm_base_index_cache = (pdm_snapshot, size, index)
+        return index
+
+    def _pdm_product_resolver(self, pdm_snapshot):
+        """``code -> PDM product ids``: exact code or reconciliation items, else the
+        PDM base identity (an MDB base article such as NOATE1 is no PDM item code)."""
+        from services.pdm_mdb_relations import (
+            code_key, pdm_articles_by_code, reconciliation_by_code,
+            resolve_pdm_product_ids,
+        )
+        context = getattr(self._context, "real", self._context)
+        pdm_index = pdm_articles_by_code(pdm_snapshot)
+        recon_index = reconciliation_by_code(
+            getattr(context, "mdb_pdm_reconciliation", None))
+        base_index = self._pdm_base_index(pdm_snapshot)
+
+        def product_ids(code) -> list[str]:
+            if not code:
+                return []
+            found = resolve_pdm_product_ids(code, pdm_index, recon_index)
+            if not found:
+                found = list(dict.fromkeys(
+                    str(a.product_id) for a in base_index.get(code_key(code), [])
+                    if getattr(a, "product_id", None)))
+            return found
+
+        return product_ids
+
     def _mdb_rows_grouped_by_pdm_ranges(self, rows: list[tuple]) -> list[tuple[str, list[tuple]]]:
         """Group MDB working-copy rows exactly as their PDM articles group in the PDM view.
 
@@ -2280,19 +2191,15 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         different ranges appears in each range. MDB product_id and MDB range
         metadata are never consulted.
         """
-        from services.pdm_mdb_relations import (
-            pdm_articles_by_code, range_name, reconciliation_by_code,
-            resolve_pdm_product_ids,
-        )
+        from services.pdm_mdb_relations import range_name
+
         pdm_snapshot = self._pdm_relation_snapshot()
-        context = getattr(self._context, "real", self._context)
-        pdm_index = pdm_articles_by_code(pdm_snapshot)
-        recon_index = reconciliation_by_code(getattr(context, "mdb_pdm_reconciliation", None))
+        product_ids_of = self._pdm_product_resolver(pdm_snapshot)
         buckets: dict[str, list[tuple]] = {}
         for record in rows:
             article = record[2]
             code = getattr(article, "code", "") if article is not None else ""
-            product_ids = resolve_pdm_product_ids(code, pdm_index, recon_index) if code else []
+            product_ids = product_ids_of(code)
             if not product_ids:
                 buckets.setdefault(self._NOT_IN_PDM_GROUP, []).append(record)
                 continue
@@ -2421,14 +2328,10 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
 
             # Editable: relation object defaults to P_<base>; the user's
             # override (member.relation_object) wins when present.
-            relation_default = member.relation_object or (f"P_{base}" if base else "")
-            self._table.setItem(row, _COL_RELATION, QTableWidgetItem(relation_default))
-    
-            # Code Scheme defaults to the base article; a saved override wins.
-            self._table.setItem(
-                row, _COL_SCHEME, QTableWidgetItem(member.code_scheme or base)
-            )
-            odb_values = self._odb_values_for_code(code, base)
+            relation, scheme = self._relation_and_scheme(member, base)
+            self._table.setItem(row, _COL_RELATION, QTableWidgetItem(relation))
+            self._table.setItem(row, _COL_SCHEME, QTableWidgetItem(scheme))
+            odb_values = self._odb_cells(article, code, base)
             for column, value in zip(
                 (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME),
                 odb_values,
@@ -2487,7 +2390,7 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
                 groups[base] = group
                 order_keys.append(base)
             group["members"].append(member)
-            group["odb_values"].append(self._odb_values_for_code(code, base))
+            group["odb_values"].append(self._odb_cells(article, code, base))
             member_bases = bases_of_member.setdefault(id(member), [])
             if base not in member_bases:
                 member_bases.append(base)
@@ -2548,15 +2451,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
             # One shared artshort TextBlock per Base Article group.
             english_item = self._make_english_description_item(base)
             self._table.setItem(row, _COL_ENGLISH, english_item)
-            self._table.setItem(
-                row, _COL_RELATION,
-                QTableWidgetItem(
-                    rep_member.relation_object or (f"P_{base}" if base else "")
-                ),
-            )
-            self._table.setItem(
-                row, _COL_SCHEME, QTableWidgetItem(rep_member.code_scheme or base)
-            )
+            relation, scheme = self._relation_and_scheme(rep_member, base)
+            self._table.setItem(row, _COL_RELATION, QTableWidgetItem(relation))
+            self._table.setItem(row, _COL_SCHEME, QTableWidgetItem(scheme))
             for offset, column in enumerate(
                 (_COL_ODB_TYPE, _COL_ODB_MF, _COL_ODB_PK, _COL_ODB_NAME)
             ):
@@ -2670,14 +2567,30 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
     def selected_export_article_ids(self) -> set[str]:
         return set(self._export_selected_article_ids)
 
-    def selected_export_odb_values(self) -> dict[str, dict[str, str]]:
-        """Read the exact ODB cells represented by the selected Article rows.
+    def class_creation_article_ids(self) -> set[str]:
+        """Return the explicit Export selection, independent of presentation filters.
 
-        The Article exporter writes one row per base code. If multiple selected
-        line items collapse to that same base but show different ODB references,
-        stop rather than choosing one arbitrarily.
+        Search text, hidden rows, collapsed groups and display modes are UI-only
+        state. They must never change the data scope used by Class Creation or
+        any downstream export.
         """
-        selected = self.selected_export_article_ids()
+        return self.selected_export_article_ids()
+
+    def selected_export_odb_values(
+        self, selected_article_ids: set[str] | None = None,
+    ) -> dict[str, dict[str, str]]:
+        """Read the exact ODB cells represented by the Article rows being exported.
+
+        When an explicit scope is supplied, use it consistently with the export
+        IDs. The Article exporter writes one row per base code. If multiple
+        selected line items collapse to that same base but show different ODB
+        references, stop rather than choosing one arbitrarily.
+        """
+        selected = (
+            {str(value) for value in selected_article_ids if str(value)}
+            if selected_article_ids is not None
+            else self.selected_export_article_ids()
+        )
         if not selected:
             return {}
         identities = self._identities()
@@ -2730,14 +2643,30 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         return output
 
     def _on_export_component_mdb(self) -> None:
+        # Export the complete explicit selection. UI filters and row visibility
+        # are presentation-only and must not change physical export contents.
         ids = self.selected_export_article_ids()
         if not ids:
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "Export Selected Articles",
-                "Tick at least one Base Article before exporting.")
+            QMessageBox.information(
+                self, "Export Selected Articles",
+                "Tick at least one Base Article in the Export column before exporting."
+            )
+            return
+        if getattr(self, "is_mdb_view", lambda: False)():
+            # Carry the exact ODB cells represented by the same scoped IDs into
+            # the incremental writer, just as the main Product Articles exporter does.
+            try:
+                odb_values_by_base = self.selected_export_odb_values(ids) if ids else {}
+            except ValueError as exc:
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.warning(self, "Export Selected Articles", str(exc))
+                return
+            self.window()._on_export_working_copy_incremental(
+                ["articles"], ids, odb_values_by_base=odb_values_by_base)
             return
         try:
-            odb_values_by_base = self.selected_export_odb_values()
+            odb_values_by_base = self.selected_export_odb_values(ids)
         except ValueError as exc:
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Export Selected Articles", str(exc))
@@ -2890,9 +2819,13 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         snapshot = self._context.active_snapshot
         service = self._context.engineering_text_service
         key = str(base or "").strip()
+        seed = key.casefold() not in self._english_cleared
+        if seed and self.is_mdb_view():
+            # An imported article keeps the text the MDB holds: a seeded one would be exported.
+            seed = key.casefold() not in getattr(self, "_imported_codes", set())
         block = service.ensure_artshort_block(
             snapshot, key, self._english_candidates(snapshot, key),
-            seed=key.casefold() not in self._english_cleared,
+            seed=seed,
             batch=getattr(self, "_artshort_batch", None))
         item = QTableWidgetItem(block.get_language("en") if block else "")
         if block is not None:
@@ -3008,6 +2941,12 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         service = self._context.engineering_member_service
         # Grouped base row edits apply to every line item under the base.
         members = list(record[2]) if record[0] == "__base__" else [record[1]]
+        if self.is_mdb_view() and column in (_COL_RELATION, _COL_SCHEME):
+            base_cell = self._table.item(
+                item.row(), _COL_SOURCE if record[0] == "__base__" else _COL_BASE)
+            base = base_cell.text() if base_cell is not None else ""
+            self._assign_mdb_binding(column, members, base, text.strip())
+            return
         changed = False
         for member in members:
             if column == _COL_SHORT:
@@ -3023,6 +2962,72 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         if changed:
             self._invalidate_validation()
             self._context.snapshot_manager.mark_modified()
+
+    def _mdb_article_bindings(self) -> tuple[dict, dict]:
+        """``({article code: relation object}, {article code: code scheme})`` of the working copy."""
+        snapshot = self._context.active_snapshot
+        if snapshot is None or not self.is_mdb_view():
+            return {}, {}
+        from services.code_scheme_service import imported_assignments
+
+        relations: dict[str, str] = {}
+        for record in getattr(snapshot, "relation_objects", None) or []:
+            for code in getattr(record, "article_codes", None) or []:
+                relations.setdefault(str(code).casefold(), record.name)
+        schemes = {c.casefold(): n for c, n in imported_assignments(snapshot).items()}
+        return relations, schemes
+
+    def _relation_and_scheme(self, member, base: str) -> tuple[str, str]:
+        """The Relation Object and Code Scheme cells of one row.
+
+        In the MDB view they show what the working copy exports: an imported
+        article has exactly the MDB's bindings, which may be none.
+        """
+        if not self.is_mdb_view():
+            return (member.relation_object or (f"P_{base}" if base else ""),
+                    member.code_scheme or base)
+        relations, schemes = getattr(self, "_mdb_bindings", ({}, {}))
+        key = str(base or "").casefold()
+        imported = key in getattr(self, "_imported_codes", set())
+        relation = relations.get(key, "")
+        scheme = member.code_scheme or schemes.get(key, "" if imported else base)
+        return relation, scheme
+
+    def _assign_mdb_binding(self, column: int, members: list, base: str, name: str) -> None:
+        """Bind the base article to an existing relation object / code scheme."""
+        snapshot = self._context.active_snapshot
+        service = self._context.engineering_member_service
+        title = "Relation Object" if column == _COL_RELATION else "Code Scheme"
+        if column == _COL_RELATION:
+            records = list(getattr(snapshot, "relation_objects", None) or [])
+            known = {str(r.name).casefold(): r.name for r in records}
+        else:
+            from services.mdb_source_data import by_code
+
+            known = {n.casefold(): n for n in by_code(snapshot, "code_schemes")}
+        if name and name.casefold() not in known:
+            QMessageBox.warning(
+                self, title,
+                f"The MDB working copy has no {title.lower()} named '{name}'. "
+                "Nothing was changed.")
+            self._apply_filter()
+            return
+        name = known.get(name.casefold(), name)
+        if column == _COL_RELATION:
+            key = base.casefold()
+            # An article has one relation object: leave the old one, join the new one.
+            for record in records:
+                codes = [c for c in record.article_codes if str(c).casefold() != key]
+                if name and str(record.name) == name:
+                    codes.append(base)
+                record.article_codes = codes
+            for member in members:
+                service.set_relation_object(member, name)
+        else:
+            for member in members:
+                service.set_code_scheme(member, name)
+        self._context.snapshot_manager.mark_modified()
+        self._apply_filter()
 
     def _on_base_length_cell_changed(self, item: QTableWidgetItem) -> None:
         """Apply an edited base length to the current article or base group."""
@@ -3196,8 +3201,11 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         text = warnings_text(validation)
         self._s_warnings.setText(text if text and text != "None" else "None")
         self._apply_reduction_status()
-        # Article Details is shown only when a row is selected.
-        self._details_box.setVisible(False)
+        # The Maintenance shell intentionally omits Article Details. In the
+        # legacy Development layout, keep the panel visible for the selected
+        # row when status refreshes run after switching back from the shell.
+        has_selection = bool(self._table.selectionModel().selectedRows())
+        self._details_box.setVisible(not self._shell_on and has_selection)
         self._sync_shell()
 
     def _reduction_warning(self) -> str:
@@ -3254,18 +3262,9 @@ class ArticlesPage(MaintenanceSourceMixin, BasePage):
         # PDM-side completeness findings never describe the MDB baseline.
         blocked = "" if self.is_mdb_view() else self._blocked_reason
         warning = blocked or self._reduction_warning()
-        note, note_problem = self._mdb_mapping_note()
         if warning:
-            text = f"⚠ {warning}"
-            if note:
-                text += "\n" + note
-            self._s_reduction.setText(text)
+            self._s_reduction.setText(f"⚠ {warning}")
             self._s_reduction.setStyleSheet(f"color: {theme.COLOR_WARNING};")
-        elif note:
-            self._s_reduction.setText(f"⚠ {note}" if note_problem else note)
-            self._s_reduction.setStyleSheet(
-                f"color: {theme.COLOR_WARNING if note_problem else theme.COLOR_OK};"
-            )
         else:
             self._s_reduction.setText("Consistent")
             self._s_reduction.setStyleSheet(f"color: {theme.COLOR_OK};")

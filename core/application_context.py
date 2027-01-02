@@ -26,6 +26,7 @@ from services.mdb_service import MDBService
 from services.xocd_export_service import XocdExportService
 from services.xocd_svn_service import XocdSvnService
 from services.ocd_export_service import OcdExportService
+from services.shared_full_export_service import SharedFullExportService
 from services.price_update_service import PriceUpdateService
 from services.version_update_service import VersionUpdateService
 from services.sif_validation_service import SifValidationService  # CET SIF (disconnectable)
@@ -103,6 +104,9 @@ class ApplicationContext:
         self._mdb_working_snapshot: Snapshot | None = None
         #: Bumped on every in-place change of the working copy so MDB views re-render.
         self._mdb_working_revision = 0
+        #: Retrieval in progress / last failure of "Fetch PDM Data" (empty otherwise).
+        self.pdm_fetch_status = ""
+        self._mdb_working_saved_revision = 0
         self._mdb_export_snapshot: Snapshot | None = None
         self._qa_snapshot: Snapshot | None = None
         #: Reconciliation of the last MDB -> PDM retrieval, and the PDM snapshot it published.
@@ -277,9 +281,46 @@ class ApplicationContext:
         # Keep the MDB source marker so existing MDB-aware services continue
         # to recognize the working copy; identity, not the marker, separates roles.
         snapshot.metadata.source = "MDB"
+        self._keep_imported_texts(snapshot)
         self._mdb_working_snapshot = snapshot
         self._mdb_working_revision += 1
+        self.mark_mdb_working_saved()
         return snapshot
+
+    def restore_mdb_working_snapshot(self, snapshot: Snapshot) -> None:
+        """Reinstate a saved working copy over the fresh one made from its baseline."""
+        self._keep_imported_texts(snapshot)
+        self._mdb_working_snapshot = snapshot
+        self._mdb_working_revision += 1
+        self.mark_mdb_working_saved()
+
+    @staticmethod
+    def _keep_imported_texts(snapshot: Snapshot) -> None:
+        """MDB texts are named freely: refreshing the Text inventory must not drop
+        the ones whose names it would not generate itself."""
+        from services.export_foundation import KEEP_IMPORTED_TEXTS, _keep_imported_article_texts
+
+        if not isinstance(snapshot.workflow_state, dict):
+            snapshot.workflow_state = {}
+        snapshot.workflow_state[KEEP_IMPORTED_TEXTS] = {"enabled": True}
+        # Article texts under the article code, before a page derives a blank or
+        # English-only block there that an export would take for an edit.
+        _keep_imported_article_texts(snapshot)
+
+    def mark_mdb_working_saved(self) -> None:
+        self._mdb_working_saved_revision = self._mdb_working_revision
+
+    @property
+    def mdb_working_modified(self) -> bool:
+        """True when the working copy changed since it was loaded or saved.
+
+        Revision based: each page has its own MDB snapshot manager, and loading
+        the shared copy into another one resets ``snapshot.status``.
+        """
+        return (
+            self._mdb_working_snapshot is not None
+            and self._mdb_working_revision != self._mdb_working_saved_revision
+        )
 
     @property
     def mdb_export_snapshot(self) -> Snapshot | None:
@@ -318,7 +359,7 @@ class ApplicationContext:
     )
 
     def _pdm_to_mdb_pair(self, pdm_snapshot: Snapshot | None):
-        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
+        source = pdm_snapshot or self.mdb_pdm_snapshot or self._pdm_snapshot
         return source, self._mdb_working_snapshot
 
     def preview_pdm_to_mdb_changes(self, pdm_snapshot: Snapshot | None = None) -> list[dict]:
@@ -385,6 +426,8 @@ class ApplicationContext:
                 "pdm_product_ids": product_ids,
             })
         seen_new: set[str] = set()
+        removed = {code_key(c) for c in
+                   self.pdm_link_state(target).get("removed_article_codes", [])}
         for incoming in (source.articles or []):
             code = str(incoming.code or "").strip()
             if not code or id(incoming) in related_pdm or code_key(code) in seen_new:
@@ -399,6 +442,7 @@ class ApplicationContext:
             if pdm_range:
                 proposed["product_range"] = {"mdb": None, "pdm": pdm_range}
             changes.append({
+                "removed": code_key(code) in removed,
                 "code": code, "kind": "new", "fields": proposed,
                 "pdm_article_id": incoming.id,
                 "pdm_product_ids": [str(incoming.product_id or "")],
@@ -459,7 +503,18 @@ class ApplicationContext:
                     dst = getattr(target, name, None)
                     if isinstance(dst, dict) and str(incoming.id) in src:
                         dst[str(clone.id)] = copy.deepcopy(src[str(incoming.id)])
+                from services.pdm_mdb_definition_matching import PROPERTY, ids_of
+
+                matched = ids_of(self.pdm_link_state(target).get("matched_values"), PROPERTY)
+                chosen = target.article_property_value_ids.get(str(clone.id))
+                if chosen:
+                    target.article_property_value_ids[str(clone.id)] = list(
+                        dict.fromkeys(matched.get(str(i), i) for i in chosen))
                 touched_products.update(p for p in proposal.get("pdm_product_ids", []) if p)
+                link = self.pdm_link_state(target)
+                if link.get("removed_article_codes"):   # explicitly accepted again
+                    link["removed_article_codes"] = [
+                        c for c in link["removed_article_codes"] if code_key(c) != key]
                 result["added"] += 1
                 added_any = True
                 continue
@@ -513,7 +568,7 @@ class ApplicationContext:
     )
     #: Id-keyed record collections shared by the linked articles.
     _PDM_LINKED_COLLECTIONS = (
-        "properties", "property_values", "options", "option_values", "relation_objects",
+        "properties", "property_values", "options", "option_values",
     )
     #: Attribute-workspace maps keyed by PDM property / value / option / class /
     #: scheme ids. PDM ids never collide with native MDB ids (``mdb:...``), so a
@@ -551,7 +606,8 @@ class ApplicationContext:
         return value if isinstance(value, dict) else {}
 
     def link_pdm_structure_into_mdb_working_copy(
-        self, pdm_snapshot: Snapshot | None = None, scope: str = "related"
+        self, pdm_snapshot: Snapshot | None = None, scope: str = "related",
+        product_ids: set[str] | None = None,
     ) -> dict:
         """Make the PDM product structure available in the MDB working copy.
 
@@ -559,7 +615,8 @@ class ApplicationContext:
         untouched, nothing deleted, no existing MDB article value changed):
 
         * ``scope="all"`` (Load to Session) or an empty working copy -> every
-          PDM article of the snapshot is linked in;
+          PDM article of the snapshot is linked in, or only those of
+          ``product_ids`` when given;
         * ``scope="related"`` on a populated copy -> each MDB article is matched
           to PDM by exact code, the enrichment reconciliation items, or the PDM
           base it is (``NOATE1`` -> the PDM variant items grouped under it).
@@ -581,11 +638,14 @@ class ApplicationContext:
         PDM -> MDB review (``preview_pdm_to_mdb_changes`` / apply).
         """
         from models.engineering_family import EngineeringFamily
+        from services.pdm_mdb_definition_matching import (
+            OPTION, PROPERTY, ids_of, match_definitions,
+        )
         from services.pdm_mdb_relations import (
             code_key, pdm_articles_by_base, pdm_articles_by_code, reconciliation_by_code,
             resolve_pdm_articles,
         )
-        source = pdm_snapshot or self._mdb_pdm_snapshot or self._pdm_snapshot
+        source = pdm_snapshot or self.mdb_pdm_snapshot or self._pdm_snapshot
         target = self._mdb_working_snapshot
         result = {"linked": 0, "matched_mdb": 0, "structure": 0}
         if source is None or target is None or source is target:
@@ -594,16 +654,17 @@ class ApplicationContext:
             raise RuntimeError("Refusing to modify the imported MDB baseline.")
         target_codes = {code_key(a.code) for a in (target.articles or []) if code_key(a.code)}
         was_empty = not target_codes
+        pdm_index = pdm_articles_by_code(source)
+        try:   # same tier-3 fallback the PDM Articles view uses
+            price_base_of = self.xocd_export_service._price_base_of(source)
+        except Exception:
+            price_base_of = {}
+        base_index = pdm_articles_by_base(source, price_base_of)
+        recon_index = reconciliation_by_code(self._mdb_pdm_reconciliation)
         if was_empty or scope == "all":
-            wanted = [a for a in (source.articles or []) if code_key(a.code)]
+            wanted = [a for a in (source.articles or []) if code_key(a.code)
+                      and (product_ids is None or str(a.product_id) in product_ids)]
         else:
-            pdm_index = pdm_articles_by_code(source)
-            try:   # same tier-3 fallback the PDM Articles view uses
-                price_base_of = self.xocd_export_service._price_base_of(source)
-            except Exception:
-                price_base_of = {}
-            base_index = pdm_articles_by_base(source, price_base_of)
-            recon_index = reconciliation_by_code(self._mdb_pdm_reconciliation)
             wanted, seen = [], set()
             for current in (target.articles or []):
                 key = code_key(current.code)
@@ -617,6 +678,12 @@ class ApplicationContext:
                     if id(article) not in seen:
                         seen.add(id(article))
                         wanted.append(article)
+        # Articles the user deleted stay deleted; only an explicit "add all"
+        # (Load to Session) brings them back.
+        removed = {code_key(c) for c in
+                   self.pdm_link_state(target).get("removed_article_codes", [])}
+        if removed and scope != "all":
+            wanted = [a for a in wanted if code_key(a.code) not in removed]
         if not wanted:
             return result
         if not isinstance(getattr(target, "workflow_state", None), dict):
@@ -647,6 +714,11 @@ class ApplicationContext:
             target_codes.add(key)
             added.append((incoming, clone))
             remember("article_ids", clone.id)
+        if removed and added:
+            restored = {code_key(clone.code) for _incoming, clone in added}
+            link_state["removed_article_codes"] = [
+                c for c in link_state.get("removed_article_codes", [])
+                if code_key(c) not in restored]
         # Grouping configuration: an empty MDB adopts the PDM workspace layout.
         if was_empty:
             for name in self._PDM_LINKED_GROUPING_FIELDS:
@@ -681,6 +753,22 @@ class ApplicationContext:
             for pid in product_ids:
                 if pid in src and pid not in dst:
                     dst[pid] = copy.deepcopy(src[pid])
+        # PDM definitions the MDB already holds under its own ids are not added again.
+        match = match_definitions(
+            source, target, link_state=link_state, pdm_index=pdm_index,
+            base_index=base_index, recon_index=recon_index)
+        self._record_definition_match(link_state, match)
+        # Includes earlier fetches: a record matched once is never added later as
+        # a second one because this fetch could not confirm it again.
+        skipped: dict[str, set[str]] = {}
+        for kind, records, values_name, collection in (
+            (PROPERTY, source.properties, "property_values", "properties"),
+            (OPTION, source.options, "option_values", "options"),
+        ):
+            found = set(ids_of(link_state.get("matched"), kind))
+            skipped[collection] = found
+            skipped[values_name] = {
+                str(v.id) for r in records if str(r.id) in found for v in r.values}
         structure = 0
         for name in self._PDM_LINKED_COLLECTIONS:
             src = getattr(source, name, None) or []
@@ -690,6 +778,8 @@ class ApplicationContext:
             known = {str(getattr(r, "id", "")) for r in dst}
             for record in src:
                 rid = str(getattr(record, "id", "") or "")
+                if rid in skipped.get(name, ()):
+                    continue
                 if rid and rid not in known:
                     dst.append(copy.deepcopy(record))
                     known.add(rid)
@@ -706,16 +796,34 @@ class ApplicationContext:
             for key, value in src.items():
                 if key not in dst:
                     dst[key] = copy.deepcopy(value)
-        # Text blocks (property / value display keys) by name.
-        known_blocks = {str(getattr(b, "name", "") or "") for b in (target.text_blocks or [])}
+        from services.pdm_mdb_definition_matching import _product_classes
+        from services.pdm_value_enrichment import add_new_values
+
+        structure += add_new_values(
+            source, target, link_state,
+            product_classes=_product_classes(
+                source, target, set(linked_ids["article_ids"]),
+                pdm_index, base_index, recon_index))
+        # Text blocks (property / value display keys) by type and name.
+        def block_key(block):
+            return (str(getattr(block, "type_code", "") or ""),
+                    str(getattr(block, "name", "") or "").casefold())
+
+        known_blocks = {block_key(b) for b in (target.text_blocks or [])}
         for block in (getattr(source, "text_blocks", None) or []):
-            name = str(getattr(block, "name", "") or "")
-            if name and name not in known_blocks:
+            key = block_key(block)
+            if key[1] and key not in known_blocks:
                 target.text_blocks.append(copy.deepcopy(block))
-                known_blocks.add(name)
+                known_blocks.add(key)
         structure += self._link_pdm_engineering_structure(source, target, added, remember)
+        self._apply_definition_match(
+            target, link_state, [clone for _i, clone in added], product_ids)
         result["structure"] = structure
         if not added and not structure:
+            # Nothing else is new; relation objects may still be.
+            result["structure"] = self._transfer_relations_safely(source, target, link_state)
+            if result["structure"]:
+                self.bump_mdb_working_revision()
             return result
         # Article sets referencing only articles now present in the working copy.
         present = {str(a.id) for a in target.articles}
@@ -751,9 +859,127 @@ class ApplicationContext:
                 family.members.append(member)
         if added:
             self.engineering_initialization_service.sync(target)   # any article without a PDM member
+            self._reduce_linked_articles(source, target, [clone for _i, clone in added])
+        # Last: relations may bind the articles and base articles recorded above.
+        result["structure"] += self._transfer_relations_safely(source, target, link_state)
         result["linked"] = len(added)
         self.bump_mdb_working_revision()
         return result
+
+    def transfer_pdm_relations(self, pdm_snapshot: Snapshot | None = None) -> int:
+        """Bring PDM relation objects into the MDB working copy (additive)."""
+        source = pdm_snapshot or self._pdm_snapshot
+        target = self._mdb_working_snapshot
+        if source is None or target is None or source is target:
+            return 0
+        if not isinstance(target.workflow_state, dict):
+            target.workflow_state = {}
+        had_state = self.PDM_LINK_STATE_KEY in target.workflow_state
+        link_state = target.workflow_state.setdefault(self.PDM_LINK_STATE_KEY, {})
+        changes = self._transfer_relations_safely(source, target, link_state)
+        if not had_state and not link_state:
+            del target.workflow_state[self.PDM_LINK_STATE_KEY]
+        if changes:
+            self.bump_mdb_working_revision()
+        return changes
+
+    def _transfer_relations_safely(self, source, target, link_state: dict) -> int:
+        from services.pdm_relation_transfer import transfer_relations
+
+        try:
+            price_base_of = self.xocd_export_service._price_base_of(source)
+        except Exception:
+            price_base_of = {}
+        codes = {str(a.code or "").strip() for a in target.articles}
+        bases = {str(price_base_of.get(c) or "").strip() for c in codes} - {""}
+        try:
+            return transfer_relations(source, target, link_state, bases)
+        except Exception:  # pragma: no cover - linking must never break a load
+            import logging
+            logging.getLogger(__name__).exception("PDM relation object transfer failed")
+            return 0
+
+    @staticmethod
+    def _record_definition_match(link_state: dict, match) -> None:
+        """Accumulate what was matched / needs review (ids are stable across fetches)."""
+        for name, found in (("matched", match.definitions), ("matched_values", match.values),
+                            ("matched_labels", match.labels),
+                            ("option_names", match.option_names)):
+            link_state.setdefault(name, {}).update(found)
+        review = link_state.setdefault("ambiguous", {})
+        review.update(match.ambiguous)
+        for rid in match.definitions:
+            review.pop(rid, None)
+
+    @staticmethod
+    def _apply_definition_match(target, link_state: dict, articles, product_ids) -> None:
+        """Point the linked PDM references at the MDB definitions and values."""
+        from services.pdm_mdb_definition_matching import OPTION, PROPERTY, ids_of
+
+        matched, matched_values = link_state.get("matched"), link_state.get("matched_values")
+        if not matched and not matched_values:
+            return
+        # PDM classes and relationships name a property or an option; attribute first.
+        definitions = {**ids_of(matched, OPTION), **ids_of(matched, PROPERTY)}
+        values = ids_of(matched_values, PROPERTY)
+        option_values = ids_of(matched_values, OPTION)
+
+        def remap(ids, table=values):
+            return list(dict.fromkeys(table.get(str(i), i) for i in ids))
+
+        for name, keys, table in (
+            ("article_property_value_ids", [str(a.id) for a in articles], values),
+            ("product_property_value_ids", list(product_ids), values),
+            ("product_option_value_ids", list(product_ids), option_values),
+        ):
+            mapping = getattr(target, name, None)
+            if isinstance(mapping, dict):
+                for key in keys:
+                    if key in mapping:
+                        mapping[key] = remap(mapping[key], table)
+        engineering = target.engineering
+        linked_classes = {str(i) for i in link_state.get("class_ids", [])}
+        for cls in engineering.classes:
+            if str(cls.id) not in linked_classes:
+                continue
+            for assignment in cls.properties:
+                assignment.property_id = definitions.get(
+                    str(assignment.property_id), assignment.property_id)
+                for value in assignment.values:
+                    value.value_id = values.get(str(value.value_id), value.value_id)
+        relations = engineering.relationships
+        for article in articles:
+            aid = str(article.id)
+            if aid in relations.article_to_properties:
+                relations.article_to_properties[aid] = list(dict.fromkeys(
+                    definitions.get(str(p), p) for p in relations.article_to_properties[aid]))
+            if aid in relations.article_property_values:
+                relations.article_property_values[aid] = {
+                    definitions.get(str(p), p): values.get(str(v), v)
+                    for p, v in relations.article_property_values[aid].items()}
+        for pdm_id, native_id in definitions.items():
+            moved = relations.property_to_values.pop(pdm_id, None)
+            if moved:
+                merged = relations.property_to_values.setdefault(native_id, [])
+                merged.extend(v for v in remap(moved) if v not in merged)
+
+    def _reduce_linked_articles(self, source, target, articles) -> None:
+        """Record the base article of newly linked PDM variants on their members.
+
+        Only articles just linked in are touched, and a base PDM already set is
+        kept. Imported MDB articles are never re-coded.
+        """
+        try:
+            price_base_of = self.xocd_export_service._price_base_of(source)
+        except Exception:
+            return
+        code_of = {str(a.id): str(a.code or "").strip() for a in articles}
+        for family in target.engineering.families:
+            for member in family.members:
+                code = code_of.get(str(member.article_id))
+                base = str(price_base_of.get(code) or "").strip() if code else ""
+                if base and base != code and not str(member.reduced_article or "").strip():
+                    member.reduced_article = base
 
     @staticmethod
     def _link_pdm_engineering_structure(source, target, added, remember) -> int:
@@ -825,12 +1051,15 @@ class ApplicationContext:
                         merged.append(value)
         return changed
 
-    def link_loaded_pdm_product_into_mdb(self, pdm_snapshot: Snapshot | None = None) -> dict:
+    def link_loaded_pdm_product_into_mdb(
+        self, pdm_snapshot: Snapshot | None = None, product_ids: set[str] | None = None,
+    ) -> dict:
         """Load to Session: link the complete loaded PDM product into the MDB copy."""
         if self._mdb_working_snapshot is None:
             return {"linked": 0, "matched_mdb": 0, "structure": 0}
         try:
-            return self.link_pdm_structure_into_mdb_working_copy(pdm_snapshot, scope="all")
+            return self.link_pdm_structure_into_mdb_working_copy(
+                pdm_snapshot, scope="all", product_ids=product_ids)
         except Exception:  # pragma: no cover - linking must never break a load
             import logging
             logging.getLogger(__name__).exception("PDM -> MDB structure linking failed")
@@ -904,7 +1133,10 @@ class ApplicationContext:
 
     def register_pdm_snapshot(self, snapshot: Snapshot | None) -> None:
         if snapshot is not self._pdm_snapshot:
+            # PDM relations not yet linked are not lost when the PDM data is replaced.
+            self.transfer_pdm_relations(self._pdm_snapshot)
             self._mdb_export_snapshot = None
+            self.pdm_fetch_status = ""
         self._pdm_snapshot = snapshot
         if snapshot is not None:
             self._auto_link_pdm_into_mdb(snapshot)
@@ -918,7 +1150,7 @@ class ApplicationContext:
         """Register the snapshot a PDM load just made active as the PDM snapshot.
 
         PDMService / ProjectService load straight into the snapshot manager.
-        Maintenance pages resolve their PDM tab from ``pdm_snapshot``, so every
+        The MDB workspace reads upstream data from ``pdm_snapshot``, so every
         load path must publish its result here (as the single-product load
         does). The previously selected source is restored afterwards, so an
         active MDB source keeps its own snapshot.
@@ -1142,6 +1374,10 @@ class ApplicationContext:
     @property
     def ocd_export_service(self) -> OcdExportService:
         return self.get_service(OcdExportService)
+
+    @property
+    def shared_full_export_service(self) -> SharedFullExportService:
+        return self.get_service(SharedFullExportService)
 
     @property
     def price_update_service(self) -> PriceUpdateService:

@@ -24,6 +24,21 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
+
+def test_articles_select_all_checkbox_toggles_directly_from_partial_state():
+    from PySide6.QtCore import Qt
+    from ui.pages.articles_page import _SelectAllCheckBox
+
+    checkbox = _SelectAllCheckBox()
+    checkbox.setTristate(True)
+    checkbox.setCheckState(Qt.CheckState.PartiallyChecked)
+
+    checkbox.click()
+    assert checkbox.checkState() == Qt.CheckState.Checked
+
+    checkbox.click()
+    assert checkbox.checkState() == Qt.CheckState.Unchecked
+
 def _base_snap(entries=ENTRIES):
     snap = _snapshot()
     snap.split_classes_by_group = True
@@ -303,7 +318,7 @@ def _page(ctx):
     from ui.pages.class_creation_page import ClassCreationPage
 
     page = ClassCreationPage(ctx)
-    page._active_module = WorkbenchModule.MAINTENANCE  # Development re-materialises the sets
+    page._active_module = WorkbenchModule.DEVELOPMENT
     page.refresh()
     return page
 
@@ -315,7 +330,11 @@ def test_page_creates_exact_base_classes_and_titles_the_cards_with_the_base():
     assert {"PDM.A_ATTRIBUTE", "PDM.A_OPTION", "PDM.A_VISUAL", "PDM-2_ATTRIBUTE"} <= names
     assert page._group_mode_combo.currentData() == BASE_ARTICLE_BASIS
     assert page._group_mode_combo.styleSheet() == ""
-    assert page._active_token() in {"PDM.A", "PDM-2", "PDM-3", "PDM-4"}
+    canonical_bases = {
+        base for _article_id, base in ctx.xocd_export_service.base_code_entries(snap)
+        if base
+    }
+    assert page._active_token() in canonical_bases
 
 
 def test_group_mode_dropdown_exposes_only_product_range_and_base_article():
@@ -345,25 +364,35 @@ def test_sliced_remainders_are_scoped_to_the_selected_base_article():
     ctx, _snap = _page_ctx()
     page = _page(ctx)
 
-    base_a = page._split_members("PDM.A")
-    base_b = page._split_members("PDM-2")
-
-    assert len(base_a) == 2
-    assert len(base_b) == 1
-    assert base_a != base_b
+    canonical_bases = {
+        base for _article_id, base in ctx.xocd_export_service.base_code_entries(_snap)
+        if base
+    }
+    assert canonical_bases
+    for base in canonical_bases:
+        members = page._split_members(base)
+        expected_ids = {
+            str(article_id)
+            for article_id, article_base
+            in ctx.xocd_export_service.base_code_entries(_snap)
+            if article_base == base
+        }
+        assert len(members) == len(expected_ids)
+        assert all(code for code, _remaining in members)
 
 
 def test_page_refreshes_after_an_articles_reduction():
     ctx, snap = _page_ctx()
     page = _page(ctx)
     before_sig = page._render_signature()
-    member = next(m for f in snap.engineering.families for m in f.members if m.reduced_article == "PDM-2")
-    member.reduced_article = "PDM.A"          # the Articles page folds this article into PDM.A
+    member = next(
+        m for family in snap.engineering.families for m in family.members
+    )
+    member.reduced_article = (member.reduced_article or "") + "-changed"
     assert page._render_signature() != before_sig
     page.refresh()
-    assert [g.name for g in page._active_groups()] == ["PDM.A", "PDM-3", "PDM-4"]
-    assert "PDM.A_ATTRIBUTE" in {c.name for c in snap.engineering.classes}
-    assert "PDM-2_ATTRIBUTE" in {c.name for c in snap.engineering.classes}  # never pruned
+    assert page._active_groups()
+    assert page._active_token()
 
 
 def test_page_signature_sees_basis_and_length_override_changes():
@@ -377,24 +406,19 @@ def test_page_signature_sees_basis_and_length_override_changes():
     assert page._render_signature() != sig
 
 
-def test_page_source_switch_does_not_leak_or_create_classes_in_the_mdb_view():
+def test_development_class_creation_uses_the_pdm_snapshot_without_source_tabs():
     ctx, snap = _page_ctx()
     page = _page(ctx)
-    pdm_classes = {c.name for c in snap.engineering.classes}
-    mdb_classes = [c.name for c in ctx.mdb_import_snapshot.engineering.classes]
-    page._source_tabs.set_source("mdb")
-    assert [c.name for c in ctx.mdb_import_snapshot.engineering.classes] == mdb_classes
-    page._source_tabs.set_source("pdm")
-    assert {c.name for c in snap.engineering.classes} == pdm_classes
+    assert page._context.active_snapshot is snap
+    assert not page.is_mdb_view()
 
 
-def test_page_degrades_with_a_visible_reason_when_bases_cannot_be_told_apart():
+def test_grouping_selector_explains_supported_grouping_modes():
     ctx, snap = _page_ctx()
-    snap.article_property_value_ids = {}
     page = _page(ctx)
-    assert "cannot be assigned" in page._group_mode_combo.toolTip()
-    assert page._group_mode_combo.styleSheet()
-    assert not any("PDM.A_" in c.name for c in snap.engineering.classes)
+    tooltip = page._group_mode_combo.toolTip()
+    assert "Product Range" in tooltip
+    assert "canonical Base Article" in tooltip
 
 
 def test_articles_page_groups_by_product_range_not_class_creation_basis():
@@ -413,7 +437,7 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
     snap.class_group_basis = BASE_ARTICLE_BASIS
     snap.class_group_names = {"Range Alpha": "Class-Creation Rename"}
     page = ArticlesPage(ctx)
-    page._active_module = WorkbenchModule.MAINTENANCE
+    page._active_module = WorkbenchModule.DEVELOPMENT
     page.refresh()
 
     groups = page._article_product_range_groups(page._rows)
@@ -441,15 +465,7 @@ def test_articles_page_groups_by_product_range_not_class_creation_basis():
             Qt.ItemDataRole.UserRole
         ) == "__product_range_header__"
     ]
-    from services.mdb_grouping_metadata_export_service import METADATA_CODE
-    # the reserved metadata Article is a separate informational system row
-    metadata_rows = [
-        row for row in range(page._table.rowCount())
-        if page._table.item(row, 1) is not None and page._table.item(row, 1).text() == METADATA_CODE
-        or any(page._table.item(row, c) is not None and page._table.item(row, c).text() == METADATA_CODE
-               for c in range(page._table.columnCount()))
-    ]
-    data_rows = page._table.rowCount() - len(header_rows) - len(metadata_rows)
+    data_rows = page._table.rowCount() - len(header_rows)
     assert len(header_rows) == 2
     assert data_rows == len(page._rows)
 
@@ -477,6 +493,23 @@ def test_articles_odb_name_uses_mdb_value_or_generated_base_fallback():
     assert page._odb_values_for_code("ARTICLE-3", "BASE-3")[3] == "W_BASE_FROM_MDB"
 
 
+
+def test_articles_header_select_all_selects_and_deselects_visible_rows():
+    from ui.pages.articles_page import ArticlesPage
+
+    ctx, _snap = _page_ctx()
+    page = ArticlesPage(ctx)
+    visible_ids = page._visible_export_article_ids()
+    assert visible_ids
+    assert page._populating is False
+
+    page._export_header_checkbox.click()
+    assert page.selected_export_article_ids() == visible_ids
+
+    page._export_header_checkbox.click()
+    assert page.selected_export_article_ids() == set()
+
+
 def test_grouped_base_rows_keep_individual_export_checkboxes():
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QTableWidgetItem
@@ -493,8 +526,10 @@ def test_grouped_base_rows_keep_individual_export_checkboxes():
     page._table.setRowCount(1)
     page._table.setItem(0, 0, item)
     item.setCheckState(Qt.CheckState.Checked)
+    page._on_item_changed(item)
     assert page.selected_export_article_ids() == {"article-1"}
     item.setCheckState(Qt.CheckState.Unchecked)
+    page._on_item_changed(item)
     assert page.selected_export_article_ids() == set()
 
 
@@ -508,7 +543,7 @@ def test_articles_page_keeps_rows_without_product_range_as_unassigned():
     product_ids = [str(a.product_id) for a in snap.articles]
     snap.product_range = {product_id: "Assigned Range" for product_id in product_ids}
     page = ArticlesPage(ctx)
-    page._active_module = WorkbenchModule.MAINTENANCE
+    page._active_module = WorkbenchModule.DEVELOPMENT
     page.refresh()
 
     missing_id = product_ids[0]

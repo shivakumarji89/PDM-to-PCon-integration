@@ -4,21 +4,11 @@ Builds the OCD ``PA_PRICING`` relation body that merges a configuration to its
 price variant conditions - the single "merging" method that ties the config
 selections to the price records the Pricing workflow computed.
 
-Two styles, both from the same source data (``article_varcond_terms`` +
-``option_increments``):
-
-* **Non-super** (article pricing) - property-concatenation, matching PDM's
-  hand-authored ``PA_PRICING_*`` bodies::
-
-      $VARCOND = Type + Number_Of_Fabrics,
-      $VARCOND = Type + Number_Of_Fabrics + ' 6530=' + Base_Finish,
-
-  The article-price line reconstructs the sliced dimension varcond from the
-  config property codes; each incremental line appends ``' <optId>=' + <opt>``.
-
-* **Super** (global pricing) - delegated to :class:`~services.varcond_service.
-  VarCondService`, the offline port of PDM's *Generate VARCOND for PA_PRICING*
-  (``$VARCOND = '<sub_item>' IF <config>`` per BOM sub-item).
+VARCOND is a **SuperProduct-only** feature: generation is delegated to
+:class:`~services.varcond_service.VarCondService`, the offline port of PDM's
+*Generate VARCOND for PA_PRICING* (``$VARCOND = '<sub_item>' IF <config>`` per
+BOM sub-item). A snapshot without a SuperProduct BOM (``article_components``)
+generates nothing; authored and imported relations are not touched.
 
 No database access - everything comes from the active snapshot.
 """
@@ -44,8 +34,6 @@ class PricingRelationResult:
     is_super: bool = False
     relobj_name: str = ""           # OCD RelObj name (P_<prefix>); relation = PA_<prefix>
     component_base: str = ""        # component grouping key (for chunked PA_<base>_N)
-    article_price_lines: list[str] = field(default_factory=list)
-    incremental_lines: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     # Character-count stamp (pCon Creator caps a single relation at 64000).
     char_count_total: int = 0        # whole relation body
@@ -66,17 +54,19 @@ class PricingRelationService(BaseService):
 
         result.relation_name = self._relation_name(snapshot)
 
-        # Super product -> reuse the VARCOND generator (PDM's own export).
-        if snapshot.article_components:
-            var = self._varcond_service().generate(snapshot=snapshot)
-            result.is_super = True
-            result.body = var.text
-            result.warnings.extend(var.warnings)
-            self._stamp_char_counts(result)
+        # Ordinary products and articles never get VARCOND: no BOM, no body.
+        if not snapshot.article_components:
+            result.warnings.append(
+                "No SuperProduct BOM (ItemComponents) - VARCOND relations are "
+                "generated for SuperProducts only."
+            )
             return result
 
-        # Non-super -> property-concatenation PA_PRICING.
-        self._build_non_super(snapshot, result)
+        # Super product -> reuse the VARCOND generator (PDM's own export).
+        var = self._varcond_service().generate(snapshot=snapshot)
+        result.is_super = True
+        result.body = var.text
+        result.warnings.extend(var.warnings)
         self._stamp_char_counts(result)
         return result
 
@@ -294,78 +284,6 @@ class PricingRelationService(BaseService):
                     continue
                 out[art].add(f"PA_{self._component_key(sub)}")
         return {art: sorted(names) for art, names in out.items()}
-
-    # -- non-super generation ---------------------------------------------
-    def _build_non_super(
-        self, snapshot: Snapshot, result: PricingRelationResult
-    ) -> None:
-        vc = self._varcond_service()
-        terms_by_article = snapshot.article_varcond_terms or {}
-        increments_by_prefix = snapshot.option_increments or {}
-        code_by_id = {
-            str(a.id): (a.code or "") for a in snapshot.articles if a.id is not None
-        }
-
-        rep_id = next((aid for aid, t in terms_by_article.items() if t), None)
-        if rep_id is None:
-            result.warnings.append(
-                "No config attributes loaded (article_varcond_terms) - "
-                "cannot build the article-price VARCOND."
-            )
-            return
-        item = code_by_id.get(str(rep_id), "")
-
-        # Config property names in DisplayOrder (those that contribute a code).
-        props: list[str] = []
-        for term in terms_by_article[rep_id]:
-            base_code = str(term.get("order_code", "") or "")
-            hdo = int(term.get("has_dependent_options", 0) or 0)
-            if not base_code and hdo == 0:
-                continue
-            props.append(vc._pcon_property_name(term.get("name", ""), item))
-        if not props:
-            result.warnings.append("No config properties carry an order code.")
-            return
-
-        concat = " + ".join(props)
-        result.article_price_lines.append(f"$VARCOND = {concat}")
-
-        # One incremental line per option that carries an increment anywhere.
-        seen: set = set()
-        for incs in increments_by_prefix.values():
-            for inc in incs:
-                option_id = inc.get("option_id")
-                if option_id is None or option_id in seen:
-                    continue
-                seen.add(option_id)
-                opt = vc._pcon_option_name(inc.get("option_name", ""))
-                result.incremental_lines.append(
-                    f"$VARCOND = {concat} + ' {option_id}=' + {opt}"
-                )
-
-        result.body = self._format_body(
-            result.article_price_lines, result.incremental_lines
-        )
-
-    @staticmethod
-    def _format_body(article_lines: list[str], inc_lines: list[str]) -> str:
-        """Assemble the PA_PRICING body with PDM's section headers."""
-        out: list[str] = [
-            "*****************",
-            "* Article prices",
-            "*****************",
-            "",
-        ]
-        out += [ln + "," for ln in article_lines]
-        out += [
-            "",
-            "********************",
-            "* Incremental prices",
-            "********************",
-            "",
-        ]
-        out += [ln + "," for ln in inc_lines]
-        return "\r\n".join(out)
 
     @staticmethod
     def _relation_name(snapshot: Snapshot) -> str:

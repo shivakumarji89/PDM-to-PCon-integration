@@ -65,7 +65,6 @@ def _no_live_pdm_connection(monkeypatch):
     unreachable). The workers outlived this module and made later tests that drain the pool (e.g.
     ``tests/test_module_home_page.py``) fail only when run after it. Fail the connection instantly instead, as an
     unreachable server would, so no worker is left blocked on the network."""
-    from PySide6.QtCore import QThreadPool
     from repositories.pdm_repository import PDMConnectionError, PDMRepository
 
     def _unreachable(self):
@@ -73,7 +72,6 @@ def _no_live_pdm_connection(monkeypatch):
 
     monkeypatch.setattr(PDMRepository, "get_connection", _unreachable)
     yield
-    QThreadPool.globalInstance().waitForDone(10000)
 
 
 @pytest.fixture(autouse=True)
@@ -82,6 +80,15 @@ def _tear_down_pages():
     the pages are alive and delete the widgets explicitly; otherwise they fire (or crash) inside a later,
     unrelated test after the pages were garbage-collected."""
     yield
+    # Wait for every worker started by this test to finish before deleting any
+    # page widgets. Waiting in a separate fixture is too late: pytest tears
+    # fixtures down in reverse setup order, so the widgets could otherwise be
+    # destroyed while a worker still holds page/service state. This module
+    # creates both PDM hierarchy and OCD catalogue tasks on the global pool.
+    from PySide6.QtCore import QThreadPool
+
+    pool = QThreadPool.globalInstance()
+    assert pool.waitForDone(10000), "Background Qt tasks did not finish before page teardown"
     QCoreApplication.processEvents()
     while _STACKS:
         stack = _STACKS.pop()

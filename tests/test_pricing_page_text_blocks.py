@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import copy
 from types import SimpleNamespace
 
 import pytest
@@ -38,6 +39,7 @@ def _page(records, text_blocks=()):
     snap.text_blocks = list(text_blocks)
     ctx = ApplicationContext()
     ctx.register_pdm_snapshot(snap)
+    ctx.register_mdb_import_snapshot(copy.deepcopy(snap))
     ctx.activate_snapshot_source("pdm")
     page = PricingPage(ctx)
     # The export action is now hosted by the shared Maintenance workflow header.
@@ -157,7 +159,7 @@ def _old_fabric_page():
     for row in serialized["price_records"]:
         row.pop("pricing_revision")
     restored = snapshot_from_dict(serialized)
-    page._context.register_pdm_snapshot(restored)
+    page._context.register_mdb_import_snapshot(restored)
     page.refresh()
     return page
 
@@ -343,7 +345,6 @@ def test_imported_mdb_rows_show_their_stored_text_reference():
     ctx.activate_snapshot_source("pdm")
     page = PricingPage(ctx)
     page._active_module = WorkbenchModule.MAINTENANCE
-    page._source_tabs.set_source("mdb")
     rows = {r[1]: r for r in _rows(page)}
     assert rows["OLD."][4] == "88" and "OLD.  (P)" in rows["OLD."][5]
     assert rows["LOST."][4] == "Missing"

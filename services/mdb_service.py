@@ -44,6 +44,9 @@ _PROBE_SCRIPT = (
 _PROBE_TIMEOUT_SECONDS = 60
 #: Upper bounds that only guard against a hung PowerShell/ADODB child (a read normally takes seconds, a
 #: large export minutes). subprocess.run kills the child on expiry, so the worker never hangs forever.
+_TRANSIENT_PATH_ERROR = "is not a valid path"
+_PATH_ATTEMPTS = 3
+_PATH_RETRY_SECONDS = 0.5
 _READ_TIMEOUT_SECONDS = 600
 _WRITE_TIMEOUT_SECONDS = 3600
 
@@ -173,6 +176,24 @@ class MDBService(BaseService):
     # -- Batch execution -------------------------------------------------
 
     def execute_batch(self, mdb_path: str | Path, ops: list[dict[str, Any]], transaction: bool = False) -> MDBBatchResult:
+        """:meth:`_execute_batch_once`, repeated when ACE transiently rejects the path.
+
+        ACE has reported "is not a valid path" once for a freshly copied export
+        working file that exists. Only batches that are safe to repeat (queries,
+        or one rolled-back transaction) are retried.
+        """
+        repeatable = transaction or all(op.get("op") == "query" for op in ops)
+        for attempt in range(1, _PATH_ATTEMPTS + 1):
+            batch = self._execute_batch_once(mdb_path, ops, transaction)
+            error = "" if batch.ok else str(batch.first_error() or "")
+            if (attempt == _PATH_ATTEMPTS or not repeatable or _TRANSIENT_PATH_ERROR not in error
+                    or not Path(mdb_path).is_file()):
+                return batch
+            _log.warning("ACE rejected the path of %s (attempt %d); retrying.", Path(mdb_path).name, attempt)
+            time.sleep(_PATH_RETRY_SECONDS * attempt)
+        return batch
+
+    def _execute_batch_once(self, mdb_path: str | Path, ops: list[dict[str, Any]], transaction: bool) -> MDBBatchResult:
         """Run a list of operations against ``mdb_path`` in one ADODB session.
 
         Each op is a dict: ``delete``/``insert``/``update``/``query`` (see

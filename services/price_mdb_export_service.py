@@ -21,6 +21,7 @@ from typing import Any, Callable
 from models.price_record import PriceRecord
 from models.snapshot import Snapshot
 from services.base_service import BaseService
+from services.export_foundation import price_base_error
 from services.ocd_export_service import OcdExportService, _DATE_MAX, _DATE_MIN
 from services.price_update_service import _mdb_date_literal
 from services.price_list_targets import (
@@ -198,17 +199,9 @@ class PriceMdbExportService(BaseService):
             return {"ok": False, "error": "Select an existing OCD MDB file."}
         if not snapshot.price_records:
             return {"ok": False, "error": "Compute prices before exporting."}
-        xocd = getattr(self.context, "xocd_export_service", None)
-        if xocd is not None and hasattr(xocd, "resolve_base_identities"):
-            from services.engineering.base_identity import (
-                BaseIdentityConflict, describe_price_base_conflicts, stale_price_bases)
-
-            try:
-                stale = stale_price_bases(snapshot, xocd.resolve_base_identities(snapshot))
-            except BaseIdentityConflict as exc:
-                return {"ok": False, "error": str(exc)}
-            if stale:
-                return {"ok": False, "error": describe_price_base_conflicts(stale)}
+        base_error = price_base_error(getattr(self.context, "xocd_export_service", None), snapshot)
+        if base_error:
+            return {"ok": False, "error": base_error}
         if require_program:
             try:
                 validate_pricing_program(snapshot.generation_program)

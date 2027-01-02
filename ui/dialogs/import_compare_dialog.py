@@ -943,31 +943,45 @@ class ImportCompareDialog(QDialog):
                     return feature, value
         return None
 
-    def _base_attribute_class(self, snapshot, base: str):
-        """The selected Base Article's ``_ATTRIBUTE`` class assignments, or None.
-
-        Exact ``{BASE}_ATTRIBUTE`` first. Otherwise the class Class Creation itself
-        resolves for the base's articles (range / article-set bases carry a group
-        token). Several different classes are ambiguous: never guess one.
-        """
-        from services.engineering.engineering_class_service import EngineeringClassService
+    def _base_attribute_classes(self, snapshot, base: str):
+        """Resolve actual Attribute classes through Class Creation's active grouping basis."""
         from services.class_creation_selection_service import classes_for_article
         classes = list(getattr(getattr(snapshot, "engineering", None), "classes", None) or [])
-        exact = EngineeringClassService.find_standard_class(classes, base, class_naming.ATTRIBUTE)
-        if exact is not None:
-            return list(exact.properties or [])
-        found: dict[str, list] = {}
-        for article_id in sorted({a for a, b in (self._entries or []) if (b or "").strip() == base}):
+        article_ids = sorted({str(a) for a, b in (self._entries or []) if (b or "").strip() == base})
+        found: dict[str, object] = {}
+        if not article_ids:
+            # Unit/legacy callers without resolved article entries may still inspect
+            # an explicitly named base class; the live workflow always supplies entries.
+            from services.engineering.engineering_class_service import EngineeringClassService
+            exact = EngineeringClassService.find_standard_class(classes, base, class_naming.ATTRIBUTE)
+            if exact is not None:
+                return [exact]
+        for article_id in article_ids:
             try:
                 resolved = classes_for_article(snapshot, classes, article_id, base_of={article_id: base})
             except Exception:
                 continue
             for cls in resolved:
                 if class_naming.class_kind(cls.name) == class_naming.ATTRIBUTE:
-                    merged = found.setdefault(cls.name, [])
-                    have = {str(a.property_id) for a in merged}
-                    merged.extend(a for a in cls.properties if str(a.property_id) not in have)
-        return next(iter(found.values())) if len(found) == 1 else None
+                    found[str(cls.id)] = cls
+        if not found:
+            # Opened MDBs may rely on explicit article-to-class bindings.
+            bound = matcher.bound_attribute_classes(snapshot, set(article_ids))
+            found.update({str(cls.id): cls for cls in bound})
+        return list(found.values())
+
+    def _base_attribute_class_ids(self, snapshot, base: str) -> set[str]:
+        return {str(cls.id) for cls in self._base_attribute_classes(snapshot, base)}
+
+    def _base_attribute_class(self, snapshot, base: str):
+        """Merge assignments from all Attribute classes resolved for this base."""
+        merged: dict[str, object] = {}
+        for cls in self._base_attribute_classes(snapshot, base):
+            for assignment in getattr(cls, "properties", None) or []:
+                pid = str(getattr(assignment, "property_id", "") or "")
+                if pid and pid not in merged:
+                    merged[pid] = assignment
+        return list(merged.values()) if merged else None
 
     def _class_creation_details(self, snapshot, base: str):
         """Property names and value descriptions/codes of this base's Attribute class only.
@@ -1114,7 +1128,9 @@ class ImportCompareDialog(QDialog):
         if not base:
             QMessageBox.information(self, action, "Select a Base Article before applying changes.")
             return
-        plan = applier.build_plan(snap, self._rows, action, base)
+        target_class_ids = self._base_attribute_class_ids(snap, base)
+        plan = applier.build_plan(
+            snap, self._rows, action, base, target_class_ids=target_class_ids)
         actionable = [c for c in plan if not c.blocked and c.action != "info"]
         if not actionable:
             QMessageBox.information(self, action, "There is nothing to apply: no change can be made to the "

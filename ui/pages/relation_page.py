@@ -45,6 +45,7 @@ from ui import theme
 from ui.components.shared_toolbar import SharedToolbar, SharedSourceToolbarRow
 from ui.pages.base_page import BasePage
 from ui.components.workflow_styles import standard_layout
+from ui.widgets import mdb_tools
 from ui.widgets.maintenance_source_tabs import (
     MaintenanceSourceMixin,
     read_only_in_mdb,
@@ -66,7 +67,7 @@ _GROUP_TYPE = "Group by type"
 _GROUP_PROPERTY = "Group by property"
 
 
-@read_only_in_mdb("_on_rebuild", "_on_view_value_table")
+@read_only_in_mdb("_on_rebuild")
 class RelationPage(MaintenanceSourceMixin, BasePage):
     """Engineering workspace for the active snapshot's relation objects."""
 
@@ -79,6 +80,14 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             content_stretch=True,
         )
         self._init_source_tabs(context)
+        self._set_mdb_actions(
+            ("Held PDM Relations...",
+             lambda: self._run_mdb_tool(mdb_tools.held_relations)),
+            ("Rebuild Missing Relations",
+             lambda: self._run_mdb_tool(mdb_tools.rebuild_relations)),
+            ("Generate VarCond Relations from PDM...",
+             lambda: self._run_mdb_tool(mdb_tools.generate_varcond)),
+        )
         self._all_relations: list[RelationObject] = []
         self._row_relations: list[RelationObject | None] = []
         self._ui_relation_map: dict[int, RelationObject] = {}
@@ -297,8 +306,8 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
 
     def _lockable_widgets(self) -> list:
         # Relation fields and the main table edit the isolated MDB working
-        # snapshot. Value-table generation remains PDM-only.
-        return [getattr(self, "_value_table_btn", None)]
+        # snapshot, and the Value Table preview is read-only: nothing is locked.
+        return []
 
     def reload_workflow(self) -> None:
         """Refresh the current relation data without rebuilding or discarding edits."""
@@ -779,7 +788,18 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
         service = self._context.engineering_value_table_service
         blocks: list[str] = []
 
-        table = service.build_property_table(snapshot)
+        # MDB view: show the tables the MDB working copy holds (what export writes).
+        # Only a copy without any falls back to deriving them from its articles.
+        stored = list(getattr(snapshot, "value_tables", None) or []) if self.is_mdb_view() else []
+        for held in stored:
+            rows = service.to_csv_rows(held)
+            blocks.append(
+                f"===== MDB value table: {held.name} =====\r\n"
+                f"-- {held.name}_tbl.csv ({len(held.lines)} lines) --\r\n"
+                + "\r\n".join(rows)
+            )
+
+        table = None if stored else service.build_property_table(snapshot)
         if table is not None:
             rows = service.to_csv_rows(table)
             blocks.append(
@@ -789,7 +809,7 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
                 + "\r\n".join(rows)
             )
 
-        for dep in service.build_dependency_tables(snapshot):
+        for dep in [] if stored else service.build_dependency_tables(snapshot):
             rows = service.to_csv_rows(dep)
             blocks.append(
                 f"===== Finish/fabric table: {dep.name} =====\r\n"
@@ -799,7 +819,9 @@ class RelationPage(MaintenanceSourceMixin, BasePage):
             )
 
         text = "\r\n\r\n".join(blocks) if blocks else (
-            "No value combination tables (load a family first)."
+            "This MDB holds no value combination tables."
+            if self.is_mdb_view()
+            else "No value combination tables (load a family first)."
         )
         dialog = QDialog(self)
         dialog.setWindowTitle("Value Combination Tables (preview)")

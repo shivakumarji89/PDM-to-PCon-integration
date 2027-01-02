@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from core.application_context import ApplicationContext
 from core.modules import WorkbenchModule
+from models.article import Article
 from models.product import Product
 from models.snapshot import Snapshot
 from ui.pages.product_page import ProductPage
@@ -142,6 +143,29 @@ def test_pdm_product_info_unavailable_shows_dashes():
 
 
 
+def test_mdb_working_copy_keeps_visible_program_label_when_product_range_is_empty():
+    page = _page()
+    working_product = Product(code="RD1", name="Ratio")
+    working = Snapshot(product=working_product)
+    page._context._mdb_working_snapshot = working
+    page._identity_defaults = {
+        "manufacturer": "hmx",
+        "program_label": "Ratio Desks",
+        "material": "hmx/basics",
+    }
+    page._info_manufacturer.setText("hmx")
+    page._info_program_label.setText("Ratio Desks")
+    page._info_material.setText("hmx/basics")
+
+    page._save_export_identity_edits(working)
+
+    from services.product_mdb_export_service import ProductIdentity
+    identity = ProductIdentity.from_snapshot(working)
+    assert identity.program_label == "Ratio Desks"
+    assert identity.comgroup_code == "RATIODESKS"
+    assert identity.program_code == "ratiodesks"
+
+
 def test_saving_one_identity_edit_does_not_persist_unchanged_defaults():
     page = _page()
     product = Product(code="AE1", name="Aeron", range_name="Aeron", series_id="42")
@@ -205,7 +229,7 @@ def test_mdb_only_populates_only_values_actually_mapped_from_mdb():
     snapshot.export_manufacturer_override = "kno"
     snapshot.material_manufacturer_code = "kno"
     snapshot.material_package_code = "os_basics"
-    snapshot.articles = [object(), object()]
+    snapshot.articles = [Article(id='1', code='A1'), Article(id='2', code='A2')]
     page._context.register_mdb_import_snapshot(snapshot)
 
     page._on_shared_repository_loaded(snapshot)
@@ -232,7 +256,7 @@ def test_mdb_identity_is_shown_even_when_imported_snapshot_has_no_product_root()
     snapshot.generation_program_label = "Knoll Program"
     snapshot.material_manufacturer_code = "kno"
     snapshot.material_package_code = "os_basics"
-    snapshot.articles = [object()]
+    snapshot.articles = [Article(id='1', code='A1')]
     page._context.register_mdb_import_snapshot(snapshot)
 
     page._refresh_engineering_context_from_available_source()

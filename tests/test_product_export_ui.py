@@ -58,6 +58,21 @@ def _page():
     return page
 
 
+def test_full_working_copy_export_routes_through_combined_incremental_scope():
+    from ui.main_window import MainWindow
+
+    calls = []
+    window = SimpleNamespace(
+        _context=SimpleNamespace(mdb_working_snapshot=object()),
+        _on_export_working_copy_incremental=lambda scopes, selected_article_ids=None:
+            calls.append((scopes, selected_article_ids)),
+    )
+
+    MainWindow._export_full_working_copy(window, {"A1", "A2"})
+
+    assert calls == [(["full"], {"A1", "A2"})]
+
+
 def test_panel_shows_distinct_line_and_program_labels():
     page = _page()
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
@@ -95,7 +110,8 @@ class _SyncRunner:
 def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
     page = _page()
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
-    page._context.register_pdm_snapshot(Snapshot(product=product))
+    working = Snapshot(product=product)
+    page._context._mdb_working_snapshot = working
     page._repository_link_product = lambda: product
     page._product_export_runner = _SyncRunner()
     calls = []
@@ -105,7 +121,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
             pass
 
         def begin_product_export(self, snapshot, sessions, repo):
-            calls.append("begin")
+            calls.append(("begin", snapshot))
             return {"target": {"kind": "existing"}, "identity": IDENT}
 
         def prepare_product_export(self, snapshot, sessions, state, folder=None):
@@ -139,6 +155,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
         def approve_supporting(self):
             return False
 
+    monkeypatch.setattr("services.working_copy_identity.is_template_copy", lambda _snapshot: True)
     monkeypatch.setattr("services.workflow_mdb_export_service.WorkflowMdbExportService", FakeCoordinator)
     monkeypatch.setattr("ui.dialogs.product_export_dialog.ProductExportDialog", AutoDialog)
     info = MagicMock()
@@ -146,7 +163,7 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
     with patch.object(ApplicationContext, "mdb_export_session_service", MagicMock(get_active=lambda s: None)):
         page._on_export_product_to_mdb()
     assert calls == [
-        "begin", ("prepare", None),
+        ("begin", working), ("prepare", None),
         ("execute", {(T_GRP, "RATIODESKS", "com_ComGroupLabel")}, False),
     ]
     assert info.called and "package 246" in info.call_args[0][2]
@@ -154,7 +171,11 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
 
 
 def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
+    # These tests cover the legacy seven-stage Product workflow (OAP), not ProductStudio's
+    # combined incremental working-copy export path.
+    page_module = WorkbenchModule.OAP
     page = _page()
+    page._context_module = page_module
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1", "A2"]}}
@@ -167,6 +188,9 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
     class FakeCoordinator:
         def __init__(self, _ctx):
             pass
+
+        def prepare_full_build_class_creation(self, got_snapshot, got_session):
+            return {"ok": True}
 
         def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append((got_snapshot, got_session, selected))
@@ -197,7 +221,11 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
 
 
 def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monkeypatch):
+    # These tests cover the legacy seven-stage Product workflow (OAP), not ProductStudio's
+    # combined incremental working-copy export path.
+    page_module = WorkbenchModule.OAP
     page = _page()
+    page._context_module = page_module
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1"]}}
@@ -219,6 +247,9 @@ def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monk
     class FakeCoordinator:
         def __init__(self, _ctx):
             pass
+
+        def prepare_full_build_class_creation(self, got_snapshot, got_session):
+            return {"ok": True}
 
         def begin_product_export(self, got_snapshot, sessions, repository):
             calls.append(("begin", repository))
@@ -263,7 +294,11 @@ def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monk
 
 
 def test_build_full_mdb_recovers_product_from_reopened_project_snapshot(monkeypatch):
+    # These tests cover the legacy seven-stage Product workflow (OAP), not ProductStudio's
+    # combined incremental working-copy export path.
+    page_module = WorkbenchModule.OAP
     page = _page()
+    page._context_module = page_module
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1"]}}
@@ -279,6 +314,9 @@ def test_build_full_mdb_recovers_product_from_reopened_project_snapshot(monkeypa
     class FakeCoordinator:
         def __init__(self, _ctx):
             pass
+
+        def prepare_full_build_class_creation(self, got_snapshot, got_session):
+            return {"ok": True}
 
         def export_full_mdb(self, got_snapshot, got_session, selected, progress_callback=None):
             calls.append((got_snapshot, got_session, selected))
@@ -311,4 +349,4 @@ def test_export_without_product_only_informs(monkeypatch):
     info = MagicMock()
     monkeypatch.setattr(QMessageBox, "information", info)
     page._on_export_product_to_mdb()
-    assert info.called and "Load a product" in info.call_args[0][2]
+    assert info.called and "Load a product first." in info.call_args[0][2]

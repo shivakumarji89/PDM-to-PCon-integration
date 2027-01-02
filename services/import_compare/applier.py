@@ -49,20 +49,33 @@ def _is_attribute_property(snapshot, property_id: str) -> bool:
         str(o.id) == pid for o in (snapshot.options or []))
 
 
-def _target_classes(classes, base: str, property_id: str, is_option: bool):
-    """-> (Attribute classes already carrying the property, Attribute class to add it to or None)."""
+def _target_classes(classes, base: str, property_id: str, is_option: bool,
+                   target_class_ids: set[str] | None = None):
+    """Resolve only classes applicable to the selected base/article scope.
+
+    A supplied ID set is authoritative, including an empty set. Never fall back
+    to product-wide classes when the active grouping basis has no target.
+    """
     classes = _attribute_classes(classes)
+    if target_class_ids is not None:
+        allowed = {str(value) for value in target_class_ids}
+        scoped = [c for c in classes if str(c.id) in allowed]
+        holding = [c for c in scoped if _assignment(c, property_id) is not None]
+        add_to = None if holding else next(
+            (c for c in scoped if class_naming.class_kind(c.name) == class_naming.ATTRIBUTE), None)
+        return holding, add_to
+    # Compatibility for direct service callers without a resolved article scope.
     scoped = [c for c in classes if base and norm(class_naming.class_token(c.name)) == norm(base)
               and class_naming.class_kind(c.name)]
     pool = scoped or list(classes)
     holding = [c for c in pool if _assignment(c, property_id) is not None]
-    add_to = None
-    if not holding and scoped:
-        add_to = next((c for c in scoped if class_naming.class_kind(c.name) == class_naming.ATTRIBUTE), None)
+    add_to = None if holding else next(
+        (c for c in scoped if class_naming.class_kind(c.name) == class_naming.ATTRIBUTE), None)
     return holding, add_to
 
 
-def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> list[PlannedChange]:
+def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "",
+               target_class_ids: set[str] | None = None) -> list[PlannedChange]:
     """Read-only. ``mode`` is MERGE or OVERWRITE; they differ only in which differences start ticked
     (Overwrite: all; Merge: additions only) - the user can change every tick before confirming."""
     classes = list(snapshot.engineering.classes) if snapshot.engineering else []
@@ -98,7 +111,7 @@ def build_plan(snapshot, rows: list[CompareRow], mode: str, base: str = "") -> l
                         property_name=label, property_id=r.property_id,
                         blocked="Property names/codes are PDM source data - not changed.")
                 if r.property_id not in plans_for_prop:
-                    plans_for_prop[r.property_id] = _target_classes(classes, base, r.property_id, r.is_option)
+                    plans_for_prop[r.property_id] = _target_classes(classes, base, r.property_id, r.is_option, target_class_ids)
                 holding, add_to = plans_for_prop[r.property_id]
                 if not holding and add_to is not None and (add_to.id, r.property_id) not in added_props:
                     added_props.add((add_to.id, r.property_id))

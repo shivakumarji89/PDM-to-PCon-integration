@@ -233,8 +233,8 @@ def test_full_mdb_export_runs_in_the_background_on_an_isolated_copy(window, monk
     release = threading.Event()
     seen = {}
 
-    def export(snapshot, directory, kind, selected_article_ids=None):
-        seen.update(on_gui=on_gui_thread(), snapshot=snapshot, directory=directory, kind=kind,
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None):
+        seen.update(on_gui=on_gui_thread(), snapshot=snapshot, directory=directory, kind=template_kind,
                     ids=selected_article_ids)
         release.wait(10)
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path=str(tmp_path / "x.mdb"),
@@ -278,7 +278,7 @@ def test_full_mdb_export_standardises_classes_only_on_the_isolated_copy(window, 
     live_names = [c.name for c in live.engineering.classes]
     seen = {}
 
-    def export(snapshot, directory, kind, selected_article_ids=None):
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None):
         seen["names"] = [c.name for c in snapshot.engineering.classes]
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path=str(tmp_path / "x.mdb"),
                                table_counts={"tCOMd_Article": 1})
@@ -323,7 +323,7 @@ def test_full_mdb_export_never_overwrites_an_existing_mdb_without_confirmation(w
     (tmp_path / "pcr_data_com_ocd.mdb").write_bytes(b"PRECIOUS")
     calls, asked = [], []
 
-    def export(snapshot, directory, kind, selected_article_ids=None, **options):
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None, **options):
         calls.append(options)
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path=str(tmp_path / "x.mdb"),
                                table_counts={"tCOMd_Article": 1})
@@ -366,7 +366,7 @@ def test_full_mdb_export_reuses_opened_series_workspace_without_folder_picker(
     )
     destinations = []
 
-    def export(snapshot, destination, kind, selected_article_ids=None, **options):
+    def export(snapshot, destination, template_kind=None, selected_article_ids=None, **options):
         destinations.append((str(destination), options))
         return SimpleNamespace(
             ok=True, error="", template="seating", mdb_path=str(destination),
@@ -405,7 +405,7 @@ def test_full_mdb_export_does_not_reuse_a_shared_template_workspace(
     )
     destinations = []
 
-    def export(snapshot, destination, kind, selected_article_ids=None, **options):
+    def export(snapshot, destination, template_kind=None, selected_article_ids=None, **options):
         destinations.append(str(destination))
         return SimpleNamespace(
             ok=True, error="", template="seating", mdb_path=str(destination),
@@ -424,7 +424,7 @@ def test_full_mdb_export_to_a_new_folder_asks_nothing_and_does_not_request_overw
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: pytest.fail("no question expected")))
     calls = []
 
-    def export(snapshot, directory, kind, selected_article_ids=None, **options):
+    def export(snapshot, directory, template_kind=None, selected_article_ids=None, **options):
         calls.append(options)
         return SimpleNamespace(ok=True, error="", template="seating", mdb_path="x", table_counts={})
 
@@ -643,7 +643,7 @@ def test_xocd_export_runs_in_the_background_and_continues_the_publish_workflow(w
     def export_series(snapshot, folder, force=False, **kwargs):
         seen.update(on_gui=on_gui_thread(), snapshot=snapshot, folder=folder, force=force,
                     selected=kwargs.get("selected_article_ids"))
-        return SimpleNamespace(error=None, program="aeron", files={"xocd_article.csv": 3, "xocd_price.csv": 4})
+        return SimpleNamespace(ok=True, error=None, program="aeron", files={"xocd_article.csv": 3, "xocd_price.csv": 4})
 
     _install(monkeypatch, window, "xocd_export_service", SimpleNamespace(export_series=export_series))
     live = window._context.active_snapshot
@@ -1003,7 +1003,7 @@ def _xocd_calls(window, monkeypatch):
     called = []
     _install(monkeypatch, window, "xocd_export_service",
              SimpleNamespace(export_series=lambda snap, folder, **kw: called.append((snap, kw)) or
-                             SimpleNamespace(error=None, program="p", files={"xocd_article.csv": 1})))
+                             SimpleNamespace(ok=True, error=None, program="p", files={"xocd_article.csv": 1})))
     return called
 
 

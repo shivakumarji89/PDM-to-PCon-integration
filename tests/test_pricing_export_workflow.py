@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import copy
 from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
@@ -73,7 +74,10 @@ def wf(monkeypatch, tmp_path):
         if module == WorkbenchModule.MAINTENANCE:
             # Maintenance now exports into the existing one-product session.
             # Keep the price-list workflow under test while supplying that session.
+            # ProductStudio Pricing reads the MDB working copy, not the
+            # globally active PDM snapshot. Keep an independent imported baseline.
             snap.product = SimpleNamespace(id="test-product", code="TEST")
+            ctx.register_mdb_import_snapshot(copy.deepcopy(snap))
             session = SimpleNamespace(mdb_path=str(mdb_file))
             session_service = SimpleNamespace(
                 get_active=lambda _snapshot: session,

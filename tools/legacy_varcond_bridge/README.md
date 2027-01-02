@@ -59,6 +59,13 @@ The response contains `ok`, `generatedText`, `statuses`, and the assembly
 version, or an `error`. The helper treats a legacy abort or absent `VARCOND:`
 output as failure. A legacy modal dialog can still block until timeout.
 
+### SuperProducts only
+
+Before creating the legacy worker, the helper verifies read-only (through the legacy
+`ConnectionFactory`) that every `itemCodes` entry has `ItemComponents` rows. One article
+without them, or a check that cannot run, fails the whole request. Rebuild any helper
+executable that predates this check.
+
 ## Capturing and comparing results
 
 The bridge currently returns generated text, not the SQL input rows. Capture

@@ -4,6 +4,10 @@ The bridge is deliberately opt-in: the normal Workbench workflow remains on the
 Python snapshot-based generator unless a caller explicitly invokes this client.
 No SQL credentials are accepted here; legacy authentication is resolved by the
 legacy application's existing connection policy and the current Windows user.
+
+VARCOND is SuperProduct-only. The helper enforces it: before generating it
+refuses the request if any article code has no ``ItemComponents`` row. A helper
+executable built before that check must be rebuilt.
 """
 from __future__ import annotations
 

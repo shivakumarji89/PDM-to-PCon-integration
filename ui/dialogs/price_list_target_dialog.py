@@ -54,7 +54,8 @@ class PriceListTargetDialog(QDialog):
     def __init__(self, currencies: Sequence[str], names: dict[str, str],
                  existing_lists: Sequence[dict[str, Any]], linked_ids: set[str],
                  comp_date: str, parent: QWidget | None = None, region_links: Sequence[dict[str, Any]] = (),
-                 product_version: str = "", version_available: bool = False) -> None:
+                 product_version: str = "", version_available: bool = False,
+                 update_existing: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle("Target price lists")
         self.resize(500, 340)
@@ -75,6 +76,8 @@ class PriceListTargetDialog(QDialog):
             version_row.addWidget(QLabel("OCD/ODB pair unavailable; version will not be changed.", self), 0, 2)
         layout = QVBoxLayout(self)
         layout.addLayout(version_row)
+        for i in range(version_row.count()):
+            version_row.itemAt(i).widget().setVisible(update_existing)
         intro = QLabel(
             f"Computed: {_day(comp_date) if comp_date else 'unknown date'}. "
             "Choose a price list for each currency. New lists require export approval.",
@@ -138,6 +141,11 @@ class PriceListTargetDialog(QDialog):
             grid.addWidget(predecessor_label, row + 2 * len(self._currencies), 0)
             grid.addWidget(predecessor, row + 2 * len(self._currencies), 1, 1, 2)
             grid.addWidget(predecessor_note, row + 3 * len(self._currencies), 0, 1, 3)
+            # The MDB working copy never re-dates an existing list.
+            for widget in (predecessor_label, predecessor, predecessor_note):
+                widget.setVisible(update_existing)
+            if not update_existing:
+                predecessor.setCurrentIndex(0)
             self.selectors[ccy], self.edits[ccy], self.status[ccy] = selector, edit, label
             self.predecessors[ccy] = predecessor
 

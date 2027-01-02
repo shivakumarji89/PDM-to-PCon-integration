@@ -1,19 +1,16 @@
-"""PDM / MDB source selector for Maintenance workflow pages.
+"""The MDB workspace header of the Maintenance (ProductStudio) workflow pages.
 
-Maintenance pages can show either the PDM snapshot or the imported released
-MDB snapshot. The selection is *page-local*: it never touches
-``ApplicationContext.active_snapshot`` or the snapshot source. Each page wraps
-its context in :class:`SourceContext`, which resolves the snapshot the page
-should read:
+In ProductStudio every page reads and edits the MDB working copy; PDM is only an
+upstream source, fetched from this header. Each page wraps its context in
+:class:`SourceContext`, which resolves the snapshot the page reads:
 
-    no tabs (Development, other modules) -> context.active_snapshot (unchanged)
-    PDM tab                               -> context.pdm_snapshot
-    MDB tab                               -> context.mdb_working_snapshot
+    other modules (no source)  -> context.active_snapshot (unchanged)
+    ProductStudio (MDB)        -> context.mdb_working_snapshot
+    PDM                        -> context.pdm_snapshot (no tab: only the VarCond
+                                  generation reads PDM this way)
 
 The MDB working copy has an isolated snapshot manager so its dirty-state
-notifications cannot affect the global PDM snapshot. Until each editor is
-migrated to the working-copy workflow, current MDB mutation controls remain
-locked and guarded (see :func:`read_only_in_mdb`).
+notifications cannot affect the global PDM snapshot.
 """
 from __future__ import annotations
 
@@ -21,13 +18,15 @@ import functools
 
 import shiboken6
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox as QtComboBox,
     QHBoxLayout,
     QLabel,
-    QTabBar,
+    QMenu,
+    QPushButton,
+    QSizePolicy,
     QWidget,
 )
 
@@ -53,7 +52,13 @@ class SourceContext:
         object.__setattr__(self, "_real", context)
         object.__setattr__(self, "source", None)
         object.__setattr__(self, "_bound_services", {})
-        object.__setattr__(self, "_mdb_snapshot_manager", SnapshotManager())
+        manager = SnapshotManager()
+        # An edit in any MDB view changes the shared working copy in place: bump
+        # the context revision so every page re-renders it (see _begin_refresh).
+        bump = getattr(context, "bump_mdb_working_revision", None)
+        if callable(bump):
+            manager.add_change_listener(bump)
+        object.__setattr__(self, "_mdb_snapshot_manager", manager)
 
     @property
     def real(self):
@@ -151,63 +156,53 @@ class _KeepDisabled(QObject):
 
 
 class MaintenanceSourceTabs(QWidget):
-    """``[ PDM ] [ MDB ]`` selector with a one-line source indicator."""
+    """Header strip of the MDB workspace: PDM fetch status and MDB actions."""
 
-    source_changed = Signal(str)
-
-    _STYLE = (
-        "QTabBar::tab { padding: 5px 22px; border: 1px solid #E3E7EC;"
-        " border-bottom: none; background: #F6F8FA; color: #5E6B7D;"
-        " border-top-left-radius: 6px; border-top-right-radius: 6px; }"
-        "QTabBar::tab:selected { background: #6DAE1F; color: white;"
-        " font-weight: bold; border-color: #6DAE1F; }"
-    )
+    #: ProductStudio has one operational source.
+    source = SOURCE_MDB
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("maintenanceSourceTabs")
-        # Fill the unused horizontal area beside the tabs with the same quiet
-        # background as the unselected tab instead of the global white widget
-        # background. Keep the source indicator transparent over that surface.
         self.setStyleSheet(
             "QWidget#maintenanceSourceTabs { background: #F6F8FA; } "
             "QLabel { background: transparent; }"
         )
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self._bar = QTabBar(self)
-        self._bar.setExpanding(False)
-        # Both source tabs must remain fully visible; scroll arrows are
-        # unnecessary and consume width from the workflow toolbar.
-        self._bar.setUsesScrollButtons(False)
-        self._bar.setElideMode(Qt.TextElideMode.ElideNone)
-        self._bar.setDrawBase(False)
-        self._bar.setStyleSheet(self._STYLE)
-        self._bar.addTab("PDM")
-        self._bar.addTab("MDB")
-        self._bar.setMinimumWidth(self._bar.sizeHint().width())
-        self._bar.currentChanged.connect(self._on_current_changed)
-        layout.addWidget(self._bar)
-        # Source tabs remain available, but the explanatory source banner is
-        # intentionally omitted from workflow headers to keep the workspace
-        # compact and consistent across all Maintenance workflows.
-        self._indicator = QLabel("", self)
-        self._indicator.hide()
-        layout.addWidget(self._indicator, 1)
+        # PDM data fetched into the MDB workspace: what is loaded.
+        self._pdm_status = QLabel("", self)
+        self._pdm_status.setMinimumWidth(0)
+        self._pdm_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._pdm_status.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self._pdm_status, 1)
+        self.fetch_button = QPushButton("Fetch PDM Data", self)
+        self.fetch_button.setAutoDefault(False)
+        layout.addWidget(self.fetch_button)
+        # Working-copy actions of the page.
+        self._actions_button = QPushButton("MDB Actions", self)
+        self._actions_button.setAutoDefault(False)
+        self._actions_menu = QMenu(self._actions_button)
+        self._actions_button.setMenu(self._actions_menu)
+        self._actions_button.hide()
+        layout.addWidget(self._actions_button)
         self.setVisible(False)
 
-    @property
-    def source(self) -> str:
-        return SOURCE_MDB if self._bar.currentIndex() == 1 else SOURCE_PDM
+    def set_actions(self, actions: list) -> None:
+        """``[(label, callable)]`` for the MDB view."""
+        self._actions_menu.clear()
+        for label, handler in actions:
+            self._actions_menu.addAction(label).triggered.connect(
+                lambda _checked=False, run=handler: run())
+        self._sync_actions()
 
-    def set_source(self, source: str) -> None:
-        self._bar.setCurrentIndex(1 if source == SOURCE_MDB else 0)
+    def set_pdm_status(self, text: str) -> None:
+        self._pdm_status.setText(text)
+        self._pdm_status.setToolTip(text)
 
-    def set_indicator(self, text: str) -> None:
-        self._indicator.setText(text)
-
-    def _on_current_changed(self, _index: int) -> None:
-        self.source_changed.emit(self.source)
+    def _sync_actions(self) -> None:
+        self._actions_button.setVisible(not self._actions_menu.isEmpty())
 
 
 def read_only_in_mdb(*names: str):
@@ -237,22 +232,62 @@ def read_only_in_mdb(*names: str):
 
 
 class MaintenanceSourceMixin:
-    """Shared page logic for the PDM/MDB source tabs (Maintenance only)."""
+    """Shared page logic for the MDB workspace (Maintenance only)."""
 
     def _init_source_tabs(self, context) -> None:
-        """Wrap ``context`` and create the (initially hidden) tab bar."""
+        """Wrap ``context`` and create the (initially hidden) header strip."""
         self._context = SourceContext(context)
         self._source_tabs = MaintenanceSourceTabs(self)
-        self._source_tabs.source_changed.connect(self._on_source_changed)
+        self._source_tabs.fetch_button.clicked.connect(lambda _checked=False: self._fetch_pdm_data())
         self._keep_disabled = _KeepDisabled(self)
         self._locked_widgets: dict = {}
         self._mdb_render_key = None
-        # Cache the expensive PDM/MDB alignment by snapshot contents. Source
-        # toggles should not re-resolve every article against the repository.
-        self._pdm_scope_cache_key = None
-        self._maintenance_mapping_cache_key = None
-        self._maintenance_mapping_cache = None
         self.add_content(self._source_tabs)
+
+    # -- MDB actions ---------------------------------------------------------
+    def _run_mdb_tool(self, tool, *args) -> None:
+        """Run one working-copy action and re-render when it changed something."""
+        if tool(self, self._context.real, *args):
+            self._refresh_after_mdb_change()
+
+    def _refresh_after_mdb_change(self) -> None:
+        self._mdb_render_key = None
+        self.refresh()
+
+    def _set_mdb_actions(self, *actions) -> None:
+        self._source_tabs.set_actions(
+            [*actions, ("Review PDM \u2192 MDB...", self._review_pdm_changes),
+             ("PDM Match Report...", self._show_pdm_match_report)])
+
+    def _fetch_pdm_data(self, then=None) -> None:
+        from ui.widgets.mdb_pdm_fetch import fetch_pdm_data
+
+        fetch_pdm_data(self, self._context.real, then)
+
+    def _show_pdm_match_report(self) -> None:
+        from ui.widgets.mdb_pdm_fetch import show_match_report
+
+        show_match_report(self, self._context.real)
+
+    def _review_pdm_changes(self) -> None:
+        workspace = getattr(
+            getattr(self.window(), "_product_page", None), "_repository_workspace", None)
+        if workspace is not None:
+            workspace.show_pdm_to_mdb_review()
+
+    def update_pdm_status(self) -> None:
+        from ui.widgets.mdb_pdm_fetch import status_text
+
+        self._source_tabs.set_pdm_status(status_text(self._context.real))
+
+    def _mdb_article_ids(self) -> set[str]:
+        """Articles ticked in the Export column of the Articles page (MDB view)."""
+        pages = (getattr(self.window(), "_pages", {}) or {}).values()
+        page = next((p for p in pages
+                     if callable(getattr(p, "selected_export_article_ids", None))), None)
+        if page is None or not page.is_mdb_view():
+            return set()
+        return set(page.selected_export_article_ids())
 
     # -- source resolution -------------------------------------------------
     def is_maintenance_module(self) -> bool:
@@ -269,16 +304,9 @@ class MaintenanceSourceMixin:
     def source_snapshot(self):
         return self._context.active_snapshot
 
-    def _on_source_changed(self, _source: str) -> None:
-        self._sync_export_mdb_button()
-        self.refresh()
-
     def _sync_export_mdb_button(self) -> None:
         maintenance = self.is_maintenance_module()
-        enabled = (
-            maintenance and not self.is_mdb_view()
-            and self._context.active_snapshot is not None
-        )
+        enabled = maintenance and self._context.active_snapshot is not None
         for name in (
             "_export_mdb_btn",
             "_maintenance_export_mdb_button",
@@ -297,570 +325,54 @@ class MaintenanceSourceMixin:
             button.setEnabled(enabled)
 
 
-    def _on_export_properties_values_mdb(self) -> None:
-        """Export selected-article Properties and Values into the active product MDB."""
-        if not self.is_maintenance_module() or self.is_mdb_view():
-            return
-        from PySide6.QtWidgets import QMessageBox
+    #: Export component -> working-copy scopes (Class Creation stays a combined export).
+    _WORKING_COPY_SCOPES = {
+        "Articles": ["articles"],
+        "Class Creation": ["class_creation", "properties_values", "text", "relations"],
+        "Text": ["text"],
+        "Relation Object": ["relations"],
+    }
 
-        snapshot = self._context.active_snapshot
-        if snapshot is None:
-            QMessageBox.warning(self, "Export Properties and Values", "Load the PDM product first.")
-            return
+    def _export_working_copy_changes(self, scopes: list[str]) -> None:
+        """MDB view: export from the working copy, honouring articles ticked on its MDB tab."""
         window = self.window()
         articles_page = next(
             (page for page in (getattr(window, "_pages", {}) or {}).values()
              if callable(getattr(page, "selected_export_article_ids", None))),
             None,
         )
-        selected_article_ids = (
-            articles_page.selected_export_article_ids() if articles_page is not None else set()
-        )
-        if not selected_article_ids:
-            QMessageBox.information(
-                self, "Export Properties and Values",
-                "Select one or more articles in the Articles page Export column first.",
-            )
-            return
-        try:
-            sessions = self._context.mdb_export_session_service
-            session = sessions.get_active(snapshot)
-        except Exception as exc:
-            QMessageBox.warning(self, "Export Properties and Values", str(exc))
-            return
-        if session is None:
-            QMessageBox.information(
-                self, "Export Properties and Values",
-                "Export Articles first to initialize this product's MDB session.",
-            )
-            return
-        from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
-        if not ensure_workspace_type_known(self, sessions, session, "Export Properties and Values"):
-            return
-        from services.properties_values_mdb_export_service import PropertiesValuesMdbExportService
-        service = PropertiesValuesMdbExportService(self._context)
-        title = "Export Properties and Values"
-        runner = window._exports()
-        if not runner.begin(title):
-            window._export_already_running(title)
-            return
+        ids = None
+        if articles_page is not None and articles_page.is_mdb_view():
+            ids = set(articles_page.selected_export_article_ids()) or None
+        window._on_export_working_copy_incremental(scopes, ids)
 
-        def preview_work(emit):
-            emit("Checking selected Properties and Values against the MDB...")
-            return service.export_to_session(
-                snapshot, session, selected_article_ids=selected_article_ids, dry_run=True
-            )
-
-        def previewed(preview) -> None:
-            if not preview.get("ok"):
-                runner.end()
-                QMessageBox.warning(self, title, preview.get("error", "Preview failed."))
-                return
-            counts = preview.get("counts", {})
-            summary = (
-                f"Destination: {session.mdb_path}\n\n"
-                + "\n".join(
-                    f"{name.replace('_', ' ').title()}: {count}"
-                    for name, count in counts.items()
-                )
-                + "\n\nOnly missing Properties and Values will be inserted. "
-                  "Existing IDs and unrelated MDB rows will be preserved."
-            )
-            if preview.get("warnings"):
-                summary += "\n\nWarnings:\n" + "\n".join(preview["warnings"][:8])
-            runner.end()  # close the popup before the confirmation dialog
-            if QMessageBox.question(
-                self, "Confirm Properties and Values Export", summary,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            ) != QMessageBox.StandardButton.Yes:
-                return
-            if not runner.begin(title):
-                window._export_already_running(title)
-                return
-
-            def write_work(emit):
-                emit("Writing Properties and Values to the MDB...")
-                return service.export_to_session(
-                    snapshot, session, selected_article_ids=selected_article_ids
-                )
-
-            runner.run(write_work, finished=written, failed=failed)
-
-        def written(result) -> None:
-            runner.end()
-            if not result.get("ok"):
-                QMessageBox.critical(self, title, result.get("error", "Export failed."))
-                return
-            QMessageBox.information(
-                self, title,
-                "Properties and Values export completed.\n\n"
-                + "\n".join(
-                    f"{name.replace('_', ' ').title()}: {count}"
-                    for name, count in result.get("counts", {}).items()
-                )
-                + f"\n\nRead-back verified: {'Yes' if result.get('verified') else 'No changes required'}",
-            )
-
-        def failed(message: str) -> None:
-            runner.end()
-            QMessageBox.critical(self, title, message)
-
-        runner.run(preview_work, finished=previewed, failed=failed)
+    def _on_export_properties_values_mdb(self) -> None:
+        """Export the working copy's Properties and Values changes."""
+        if self.is_maintenance_module():
+            self._export_working_copy_changes(["properties_values"])
 
     def _on_export_component_mdb(self) -> None:
-        """Run a component-specific, non-destructive Maintenance MDB export."""
-        if not self.is_maintenance_module() or self.is_mdb_view():
+        """Export the working copy's changes of this workflow into an MDB."""
+        if not self.is_maintenance_module():
             return
-        from PySide6.QtWidgets import QFileDialog, QMessageBox
-
         component = getattr(self, "_maintenance_export_component", "workflow data")
-        if component == "Class Creation":
-            snapshot = self._context.active_snapshot
-            if snapshot is None:
-                QMessageBox.warning(self, "Export Class Creation", "Load the PDM product first.")
-                return
-            window = self.window()
-            articles_page = next(
-                (page for page in (getattr(window, "_pages", {}) or {}).values()
-                 if callable(getattr(page, "selected_export_article_ids", None))),
-                None,
-            )
-            selected_article_ids = (
-                articles_page.selected_export_article_ids()
-                if articles_page is not None else set()
-            )
-            if not selected_article_ids:
-                QMessageBox.information(
-                    self, "Export Class Creation",
-                    "Select one or more articles in the Articles page Export column first.",
-                )
-                return
-            try:
-                sessions = self._context.mdb_export_session_service
-                session = sessions.get_active(snapshot)
-            except Exception as exc:
-                QMessageBox.warning(self, "Export Class Creation", str(exc))
-                return
-            if session is None:
-                QMessageBox.information(
-                    self, "Export Class Creation",
-                    "Export Articles first to initialize this product's MDB session.",
-                )
-                return
-            from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
-            if not ensure_workspace_type_known(self, sessions, session, "Export Class Creation"):
-                return
-
-            from services.workflow_mdb_export_service import WorkflowMdbExportService
-            coordinator = WorkflowMdbExportService(self._context)
-
-            # Match the Articles export boundary: prepare an isolated snapshot
-            # on the GUI thread, then keep all MDB reads/writes on ExportRunner.
-            try:
-                export_snapshot = self._context.prepare_mdb_export_snapshot(snapshot)
-            except Exception as exc:
-                QMessageBox.critical(
-                    self, "Export Class Creation",
-                    f"Could not prepare the export snapshot:\n{exc}",
-                )
-                return
-
-            runner = window._exports()
-            title = "Export Class Creation + Properties + Text + Relations"
-            if not runner.begin(title):
-                window._export_already_running(title)
-                return
-
-            def preview_work(emit):
-                emit("Checking selected Articles and existing Class Creation records...")
-                return coordinator.export(
-                    export_snapshot, session, "class_creation",
-                    selected_article_ids=selected_article_ids, dry_run=True,
-                )
-
-            def previewed(class_preview) -> None:
-                if not class_preview.get("ok"):
-                    runner.end()
-                    QMessageBox.warning(
-                        self, title,
-                        class_preview.get("error", "Class Creation preview failed."),
-                    )
-                    return
-
-                counts = class_preview.get("counts", {})
-                summary = (
-                    f"Destination: {session.mdb_path}\n\n"
-                    + "Class Creation preview:\n"
-                    + "\n".join(
-                        f"{name.replace('_', ' ').title()}: {count}"
-                        for name, count in counts.items()
-                    )
-                    + "\n\nThe combined export creates/reuses the selected classes, "
-                      "adds missing properties and values, creates/links text blocks, and "
-                      "exports relation objects and value links. Existing IDs and unrelated "
-                      "MDB rows are preserved."
-                )
-                if class_preview.get("warnings"):
-                    summary += "\n\nWarnings:\n" + "\n".join(class_preview["warnings"][:8])
-
-                # Only selected-scope class matches indicate that Class Creation
-                # records already exist for this export. A fresh scope proceeds
-                # directly after the read-only preview; unrelated package data
-                # must not force a merge/overwrite decision.
-                existing_class_count = int(counts.get("classes_reused", 0) or 0)
-                if existing_class_count:
-                    from PySide6.QtWidgets import QMessageBox
-                    choice = QMessageBox(self)
-                    choice.setWindowTitle("Existing Class Creation Data")
-                    choice.setIcon(QMessageBox.Icon.Question)
-                    choice.setText(
-                        f"{existing_class_count} selected class record(s) already exist in the MDB."
-                    )
-                    choice.setInformativeText(
-                        "Merge Missing adds missing records and preserves existing data. "
-                        "Overwrite is not available yet because the Class Creation and "
-                        "Properties & Values exporters do not support safe replacement of "
-                        "existing linked records."
-                    )
-                    overwrite_button = choice.addButton(
-                        "Overwrite (not available)", QMessageBox.ButtonRole.DestructiveRole
-                    )
-                    overwrite_button.setEnabled(False)
-                    merge_button = choice.addButton(
-                        "Merge Missing", QMessageBox.ButtonRole.AcceptRole
-                    )
-                    choice.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-                    choice.setDefaultButton(merge_button)
-                    choice.exec()
-                    if choice.clickedButton() is not merge_button:
-                        runner.end()
-                        return
-
-                def write_work(emit):
-                    emit("Creating classes and Article-Class links...")
-                    class_result = coordinator.export(
-                        export_snapshot, session, "class_creation",
-                        selected_article_ids=selected_article_ids,
-                    )
-                    if not class_result.get("ok"):
-                        return {
-                            "ok": False, "stage": "Class Creation",
-                            "error": class_result.get("error", "Class Creation export failed."),
-                        }
-
-                    emit("Validating properties and property values...")
-                    properties_preview = coordinator.export(
-                        export_snapshot, session, "properties_values",
-                        selected_article_ids=selected_article_ids, dry_run=True,
-                    )
-                    if not properties_preview.get("ok"):
-                        return {
-                            "ok": False, "stage": "Properties and Values preflight",
-                            "class_result": class_result,
-                            "error": properties_preview.get("error", "Properties and Values preview failed."),
-                        }
-
-                    emit("Writing property definitions and values...")
-                    properties_result = coordinator.export(
-                        export_snapshot, session, "properties_values",
-                        selected_article_ids=selected_article_ids,
-                    )
-                    if not properties_result.get("ok"):
-                        return {
-                            "ok": False, "stage": "Properties and Values",
-                            "class_result": class_result,
-                            "error": properties_result.get("error", "Properties and Values export failed."),
-                        }
-                    completed = {
-                        "class_result": class_result,
-                        "properties_result": properties_result,
-                    }
-
-                    emit("Validating selected text blocks and existing text links...")
-                    text_preview = coordinator.export(
-                        export_snapshot, session, "text",
-                        selected_article_ids=selected_article_ids, dry_run=True,
-                        merge_existing=True,
-                    )
-                    if not text_preview.get("ok"):
-                        return {
-                            "ok": False, "stage": "Text preflight",
-                            "completed": completed,
-                            "error": text_preview.get("error", "Text preview failed."),
-                        }
-
-                    emit("Writing text blocks and linking properties and values...")
-                    text_result = coordinator.export(
-                        export_snapshot, session, "text",
-                        selected_article_ids=selected_article_ids,
-                        merge_existing=True,
-                    )
-                    if not text_result.get("ok"):
-                        return {
-                            "ok": False, "stage": "Text",
-                            "completed": completed,
-                            "error": text_result.get("error", "Text export failed."),
-                        }
-                    completed["text_result"] = text_result
-
-                    emit("Validating relation objects and selected value links...")
-                    relations_preview = coordinator.export(
-                        export_snapshot, session, "relations",
-                        selected_article_ids=selected_article_ids, dry_run=True,
-                        merge_existing=True,
-                    )
-                    if not relations_preview.get("ok"):
-                        return {
-                            "ok": False, "stage": "Relations preflight",
-                            "completed": completed,
-                            "error": relations_preview.get("error", "Relations preview failed."),
-                        }
-
-                    emit("Writing relation objects and linking values...")
-                    relations_result = coordinator.export(
-                        export_snapshot, session, "relations",
-                        selected_article_ids=selected_article_ids,
-                        merge_existing=True,
-                    )
-                    if not relations_result.get("ok"):
-                        return {
-                            "ok": False, "stage": "Relations",
-                            "completed": completed,
-                            "error": relations_result.get("error", "Relations export failed."),
-                        }
-                    completed["relations_result"] = relations_result
-                    emit("Verifying Class Creation, properties, text and relations...")
-                    return {"ok": True, **completed}
-
-                def written(result) -> None:
-                    runner.end()
-                    if not result.get("ok"):
-                        stage = result.get("stage", "Export")
-                        message = (
-                            f"{stage} did not complete.\n\n{result.get('error', 'Unknown error')}"
-                        )
-                        completed = result.get("completed") or {}
-                        if result.get("class_result"):
-                            completed = {
-                                "class_result": result.get("class_result"),
-                                **completed,
-                            }
-                        if completed:
-                            completed_labels = [
-                                label for key, label in (
-                                    ("class_result", "Class Creation"),
-                                    ("properties_result", "Properties and Values"),
-                                    ("text_result", "Text"),
-                                    ("relations_result", "Relations"),
-                                ) if key in completed
-                            ]
-                            message = (
-                                "The following stages completed and remain in the MDB: "
-                                + ", ".join(completed_labels)
-                                + f".\n\n{stage} did not complete.\n\n"
-                                + result.get("error", "Unknown error")
-                                + "\n\nRetry the combined export for the same selected Articles "
-                                  "after resolving the reported issue. Existing records are preserved."
-                            )
-                        QMessageBox.critical(self, "Class Creation Export Incomplete", message)
-                        return
-
-                    from ui.dialogs.export_completion_dialog import ExportCompletionDialog
-
-                    ExportCompletionDialog(result, self).exec()
-
-                def failed(message: str) -> None:
-                    runner.end()
-                    QMessageBox.critical(
-                        self, "Class Creation Export Failed",
-                        f"The export stopped before completion.\n\n{message}\n\n"
-                        f"MDB: {session.mdb_path}",
-                    )
-
-                runner.run(write_work, finished=written, failed=failed)
-
-            def preview_failed(message: str) -> None:
-                runner.end()
-                QMessageBox.critical(
-                    self, title,
-                    f"Could not preview Class Creation export:\n{message}",
-                )
-
-            runner.run(preview_work, finished=previewed, failed=preview_failed)
+        scopes = self._WORKING_COPY_SCOPES.get(component)
+        if scopes:
+            self._export_working_copy_changes(scopes)
             return
-        if component in ("Text", "Relation Object"):
-            title = "Text" if component == "Text" else "Relations"
-            workflow = "text" if component == "Text" else "relations"
-            from services.workflow_mdb_export_service import WorkflowMdbExportService
-            snapshot = self._context.active_snapshot
-            if snapshot is None:
-                QMessageBox.warning(self, f"Export {title}", "Load the PDM product first.")
-                return
-            window = self.window()
-            articles_page = next(
-                (page for page in (getattr(window, "_pages", {}) or {}).values()
-                 if callable(getattr(page, "selected_export_article_ids", None))),
-                None,
-            )
-            selected_article_ids = (
-                articles_page.selected_export_article_ids()
-                if articles_page is not None else set()
-            )
-            if not selected_article_ids:
-                QMessageBox.information(
-                    self, f"Export {title}",
-                    "Select one or more articles in the Articles page Export column first.",
-                )
-                return
-            try:
-                sessions = self._context.mdb_export_session_service
-                session = sessions.get_active(snapshot)
-            except Exception as exc:
-                QMessageBox.warning(self, f"Export {title}", str(exc))
-                return
-            if session is None:
-                QMessageBox.information(
-                    self, f"Export {title}",
-                    "Export Articles first to initialize this product's MDB session.",
-                )
-                return
-            from ui.dialogs.workspace_type_dialog import ensure_workspace_type_known
-            if not ensure_workspace_type_known(self, sessions, session, f"Export {title}"):
-                return
-            coordinator = WorkflowMdbExportService(self._context)
-            preview = coordinator.export(
-                snapshot, session, workflow,
-                selected_article_ids=selected_article_ids, dry_run=True,
-            )
-            if not preview.get("ok"):
-                QMessageBox.warning(self, f"Export {title}", preview.get("error", "Preview failed."))
-                return
-            counts = preview.get("counts", {})
-            summary = (
-                f"Destination: {session.mdb_path}\n\n"
-                + "\n".join(
-                    f"{name.replace('_', ' ').title()}: {count}"
-                    for name, count in counts.items()
-                )
-                + f"\n\nOnly selected-article {title} data will be inserted or updated. "
-                  "Existing IDs and unrelated MDB rows will be preserved."
-            )
-            if preview.get("warnings"):
-                summary += (
-                    ("\n\nExisting production text (kept, NOT overwritten):\n" if component == "Text"
-                     else "\n\nExisting relation-object links (kept, NOT overwritten):\n")
-                    + "\n".join(f"• {m}" for m in preview["warnings"][:8])
-                )
-            if QMessageBox.question(
-                self, f"Confirm {title} Export", summary,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            ) != QMessageBox.StandardButton.Yes:
-                return
-            result = coordinator.export(
-                snapshot, session, workflow, selected_article_ids=selected_article_ids
-            )
-            if not result.get("ok"):
-                QMessageBox.critical(self, f"Export {title}", result.get("error", "Export failed."))
-                return
-            QMessageBox.information(
-                self, f"Export {title}",
-                f"{title} export completed.\n\n"
-                + "\n".join(
-                    f"{name.replace('_', ' ').title()}: {count}"
-                    for name, count in result.get("counts", {}).items()
-                )
-                + f"\n\nRead-back verified: {'Yes' if result.get('verified') else 'No changes required'}",
-            )
-            return
-        if component != "Articles":
-            QMessageBox.information(
-                self,
-                "Export to MDB",
-                f"{component} export mapping is not connected yet. No database was changed.",
-            )
-            return
-        snapshot = self._context.active_snapshot
-        if snapshot is None:
-            QMessageBox.warning(self, "Export Articles", "Load the PDM product first.")
-            return
-        mdb_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select destination OCD MDB",
-            "",
-            "Microsoft Access database (*.mdb *.accdb)",
-        )
-        if not mdb_path:
-            return
-        from services.workflow_mdb_export_service import WorkflowMdbExportService
+        from PySide6.QtWidgets import QMessageBox
 
-        coordinator = WorkflowMdbExportService(self._context)
-        preview = coordinator.export_to_path(snapshot, mdb_path, "articles", dry_run=True)
-        if not preview.get("ok"):
-            QMessageBox.warning(self, "Export Articles", preview.get("error", "Preview failed."))
-            return
-        summary = (
-            f"Destination: {mdb_path}\n\n"
-            f"Base articles to insert: {preview.get('inserted', 0)}\n"
-            f"Existing articles to update: {preview.get('updated', 0)}\n"
-            f"Unchanged: {preview.get('unchanged', 0)}\n"
-            f"Ambiguous rows skipped: {preview.get('skipped_ambiguous', 0)}\n\n"
-            "Existing article IDs and unrelated MDB records will be preserved. "
-            "Missing text records will not be created by this step; the Text export owns them."
-        )
-        if preview.get("warnings"):
-            summary += "\n\nWarnings:\n" + "\n".join(
-                f"• {message}" for message in preview["warnings"][:8]
-            )
-        if QMessageBox.question(
-            self, "Confirm Article Export", summary,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        ) != QMessageBox.StandardButton.Yes:
-            return
-        result = coordinator.export_to_path(snapshot, mdb_path, "articles")
-        if not result.get("ok"):
-            QMessageBox.critical(self, "Export Articles", result.get("error", "Export failed."))
-            return
-        details = (
-            f"Article export completed.\n\n"
-            f"Inserted: {result.get('inserted', 0)}\n"
-            f"Updated: {result.get('updated', 0)}\n"
-            f"Unchanged: {result.get('unchanged', 0)}\n"
-            f"Read-back verified: {result.get('verified', 0)}"
-        )
-        if result.get("warnings"):
-            details += "\n\nWarnings:\n" + "\n".join(
-                f"• {message}" for message in result["warnings"][:8]
-            )
-        QMessageBox.information(self, "Export Articles", details)
+        QMessageBox.information(
+            self, "Export to MDB",
+            f"{component} export mapping is not connected yet. No database was changed.")
 
     def _sync_source(self) -> None:
         """Align the page-local source with the active module."""
-        tabs = self._source_tabs
-        if self.is_maintenance_module():
-            tabs.setVisible(True)
-            # Product Studio is MDB-first. When a repository is loaded without
-            # a PDM reference, select the only available source instead of
-            # leaving every workflow page pointed at an empty PDM snapshot.
-            if (
-                self._context.real.pdm_snapshot is None
-                and self._context.real.mdb_import_snapshot is not None
-                and tabs.source != SOURCE_MDB
-            ):
-                tabs.blockSignals(True)
-                tabs.set_source(SOURCE_MDB)
-                tabs.blockSignals(False)
-            self._context.source = tabs.source
-        else:
-            tabs.setVisible(False)
-            if tabs.source != SOURCE_PDM:
-                tabs.blockSignals(True)
-                tabs.set_source(SOURCE_PDM)
-                tabs.blockSignals(False)
-            self._context.source = None
-        self._update_indicator()
+        maintenance = self.is_maintenance_module()
+        self._source_tabs.setVisible(maintenance)
+        self._context.source = SOURCE_MDB if maintenance else None
+        self._source_tabs._sync_actions()
+        self.update_pdm_status()
         self._sync_export_mdb_button()
 
     def _resync_on_show(self) -> bool:
@@ -869,65 +381,26 @@ class MaintenanceSourceMixin:
         self._sync_source()
         return self._context.source != previous
 
-    def _update_indicator(self) -> None:
-        source = self._context.source
-        if source == SOURCE_MDB:
-            if self._context.active_snapshot is None:
-                text = MDB_NOT_LOADED_TEXT
-            else:
-                text = "Source: MDB working snapshot (import baseline preserved)"
-        elif source == SOURCE_PDM:
-            text = "Source: PDM snapshot"
-        else:
-            text = ""
-        self._source_tabs.set_indicator(text)
-
-    def _ensure_pdm_scope(self) -> None:
-        """Maintenance PDM view with a released MDB: make sure the derived MDB
-        base lengths (Article Sets overlay + member reductions) are in place.
-
-        Done here, for every Maintenance page, so no page depends on another
-        having been opened first (Open Project, repository change, ...).
-        Idempotent and cached; a no-op for the MDB view and other modules.
-        """
-        if self._context.source != SOURCE_PDM:
-            return
-        real = self._context.real
-        pdm, mdb = real.pdm_snapshot, real.mdb_import_snapshot
-        if pdm is None or mdb is None:
-            return
-        from services.maintenance_alignment_service import MaintenanceAlignmentService
-
-        cache_key = self._alignment_cache_key(pdm, mdb)
-        if cache_key == self._pdm_scope_cache_key:
-            return
-        MaintenanceAlignmentService(real).ensure_pdm_scope(pdm, mdb)
-        self._pdm_scope_cache_key = cache_key
-
-    @staticmethod
-    def _alignment_cache_key(pdm, mdb):
-        """Cheap content signature; catches replaced or edited article codes."""
-        if pdm is None or mdb is None:
-            return None
-        pdm_codes = tuple((str(a.id), str(a.code or "").strip()) for a in pdm.articles)
-        mdb_codes = tuple((str(a.id), str(a.code or "").strip()) for a in mdb.articles)
-        return id(pdm), id(mdb), pdm_codes, mdb_codes
-
     def _begin_refresh(self) -> bool:
         """Sync source/lock state. Return True when the refresh can be skipped.
 
-        PDM and non-Maintenance refreshes always run (behaviour unchanged). The
-        MDB working view is rendered once per working snapshot.
+        Non-Maintenance refreshes always run (behaviour unchanged). The MDB
+        working view is rendered once per working snapshot.
         """
         self._sync_source()
-        self._ensure_pdm_scope()
         mdb = self.is_mdb_view()
         self._set_widgets_locked(mdb)
         if not mdb:
             self._mdb_render_key = None
             return False
         snapshot = self._context.active_snapshot
-        key = (id(snapshot), getattr(snapshot, "id", None)) if snapshot is not None else None
+        # The working copy is linked/edited in place (Load to Session, PDM
+        # retrieval, MDB edits): the context revision makes those re-render.
+        revision = getattr(self._context.real, "mdb_working_revision", 0)
+        key = (
+            (id(snapshot), getattr(snapshot, "id", None), revision)
+            if snapshot is not None else None
+        )
         if key is not None and key == self._mdb_render_key:
             return True
         self._mdb_render_key = key

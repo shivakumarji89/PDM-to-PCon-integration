@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Data;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -58,6 +59,7 @@ namespace LegacyVarCondBridge
 
                 Assembly legacy = Assembly.LoadFrom(Path.GetFullPath(assemblyPath));
                 ConfigureLegacy(legacy, request);
+                RequireSuperProducts(legacy, items);
 
                 Type workerType = legacy.GetType("PDMMaintenance.VarCondThread", true);
                 object worker = Activator.CreateInstance(workerType);
@@ -145,6 +147,8 @@ namespace LegacyVarCondBridge
             }
             if (execute.GetParameters().Length != 0) throw new MissingMethodException("execThread must take no parameters.");
 
+            FindConnectionMethod(legacy); // the SuperProduct check needs it
+
             var info = new Dictionary<string, object>();
             info["assemblyVersion"] = legacy.GetName().Version.ToString();
             info["processIs64Bit"] = Environment.Is64BitProcess;
@@ -154,6 +158,49 @@ namespace LegacyVarCondBridge
             info["globalHasConnectedDB"] = HasStaticString(legacy, "PDMMaintenance.Global", "connectedDB");
             info["cadHasPConPath"] = HasStaticString(legacy, "PDMMaintenance.CADMaintenance", "pConPath");
             return info;
+        }
+
+        // VARCOND is a SuperProduct-only feature. The legacy worker also emits a rule for an article
+        // without ItemComponents, so every requested article is checked (read-only) before the worker
+        // exists. Anything that cannot be verified aborts the whole run.
+        private static void RequireSuperProducts(Assembly legacy, IList<string> items)
+        {
+            MethodInfo create = FindConnectionMethod(legacy);
+            object[] arguments = create.GetParameters().Length == 2 ? new object[] { true, 5 } : new object[] { true };
+            var rejected = new List<string>();
+            using (var connection = create.Invoke(null, arguments) as IDbConnection)
+            {
+                if (connection == null) throw new InvalidOperationException("No SQL connection; SuperProducts cannot be verified.");
+                if (connection.State != ConnectionState.Open) connection.Open();
+                foreach (string item in items)
+                {
+                    using (IDbCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText = "SELECT COUNT(*) FROM Item i " +
+                            "INNER JOIN ItemComponents itco ON itco.ItemId = i.ItemId WHERE i.Item = @item";
+                        IDbDataParameter parameter = command.CreateParameter();
+                        parameter.ParameterName = "@item";
+                        parameter.DbType = DbType.String;
+                        parameter.Value = item;
+                        command.Parameters.Add(parameter);
+                        if (Convert.ToInt32(command.ExecuteScalar()) == 0) rejected.Add(item);
+                    }
+                }
+            }
+            if (rejected.Count > 0)
+                throw new ArgumentException("VARCOND is generated for SuperProducts only. No ItemComponents for: " +
+                    String.Join(", ", rejected.ToArray()));
+        }
+
+        private static MethodInfo FindConnectionMethod(Assembly legacy)
+        {
+            Type factory = legacy.GetType("PDMMaintenance.ConnectionFactory", true);
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            MethodInfo method =
+                factory.GetMethod("CreateNewConnection", flags, null, new[] { typeof(bool), typeof(int) }, null) ??
+                factory.GetMethod("CreateNewConnection", flags, null, new[] { typeof(bool) }, null);
+            if (method == null) throw new MissingMethodException("Legacy ConnectionFactory.CreateNewConnection was not found.");
+            return method;
         }
 
         private static bool HasStaticString(Assembly legacy, string typeName, string field)

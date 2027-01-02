@@ -55,7 +55,15 @@ class MaintenanceAlignmentService(BaseService):
             session["original_overrides"] = dict(
                 getattr(pdm_snapshot, "base_length_overrides", {}) or {}
             )
-            session["reduced"] = {}
+            # Capture pre-Maintenance member reductions before the Article Set
+            # engine materialises the MDB overlay. Otherwise restore would
+            # preserve the intermediate set-level reduction, not the user's
+            # original PDM/Development reduction.
+            session["reduced"] = {
+                str(member.id): (None, member.reduced_article or "")
+                for family in pdm_snapshot.engineering.families
+                for member in family.members
+            }
             session["reduction_signature"] = None
             # Marker first: classification must already see the scope when the
             # overlay is materialised.
@@ -63,6 +71,9 @@ class MaintenanceAlignmentService(BaseService):
                 session["original_overrides"]
             )
 
+        # A new PDM/MDB object pair starts from the restored project baseline
+        # above. For an unchanged scope, keep its live overlay in place so the
+        # apply step remains idempotent and reports zero changes on refresh.
         applied = self.apply_released_mdb_base_lengths(pdm_snapshot, mdb_import_snapshot)
         manual_overrides = getattr(pdm_snapshot, "manual_base_length_overrides", {}) or {}
         active_codes = {

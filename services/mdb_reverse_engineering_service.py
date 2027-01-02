@@ -30,6 +30,8 @@ from models.snapshot import Snapshot
 from models.text_block import TextBlock
 from models.value_table import ValueCombinationTable
 
+from services.price_update_service import PriceUpdateService
+from services.mdb_source_data import KEY as MDB_SOURCE_KEY, read_mdb_source, roundings_by_id
 from services.base_service import BaseService
 from services.mdb_classification_service import MdbClassificationService
 
@@ -186,7 +188,11 @@ class MdbReverseEngineeringService(BaseService):
         package_rows = rows_by_table.get("tCOMd_Package", [])
         group_rows = rows_by_table.get("tCOMd_ComGroup", [])
         result.package = package_rows[0] if package_rows else None
-        result.com_group = group_rows[0] if group_rows else None
+        # The package's own product line; a template can hold other lines too.
+        wanted = str((result.package or {}).get("com_ComGroupID"))
+        result.com_group = next(
+            (g for g in group_rows if str(g.get("com_ComGroupID")) == wanted),
+            group_rows[0] if group_rows else None)
 
         if result.package is None:
             result.notes.append("tCOMd_Package is empty.")
@@ -279,6 +285,8 @@ class MdbReverseEngineeringService(BaseService):
                 translations=translations,
             )
         snapshot.text_blocks = list(text_by_id.values())
+        # MDB texts are named freely: a Text refresh must never drop them.
+        snapshot.workflow_state["keep_imported_texts"] = {"enabled": True}
         # id -> name of the MDB's price texts, so article upcharge links can be checked
         # against the option-id naming rule. Persisted with the snapshot.
         snapshot.price_text_names_by_id = {
@@ -672,6 +680,11 @@ class MdbReverseEngineeringService(BaseService):
                 date_to=self._mdb_date(row.get("com_PriceValidTo")),
             ))
         article_code_by_id = {aid: article.code for aid, article in article_by_mdb.items()}
+        rounding_names = (
+            roundings_by_id(self.context.mdb_service, data.path)
+            if any(row.get("com_RoundingID")
+                   for table in ("tCOMd_Price", "tCOMd_GlobalPrice") for row in data.rows(table))
+            else {})
         for row in data.rows("tCOMd_Price"):
             checkpoint()
             snapshot.price_records.append(PriceRecord(
@@ -684,6 +697,8 @@ class MdbReverseEngineeringService(BaseService):
                 valid_from=self._mdb_date(row.get("com_PriceValidFrom")),
                 valid_to=self._mdb_date(row.get("com_PriceValidTo")),
                 text_id=str(row.get("com_TextID") or ""),
+                price_list_id=str(row.get("com_PriceListID") or ""),
+                rounding=rounding_names.get(str(row.get("com_RoundingID")), ""),
             ))
         for row in data.rows("tCOMd_GlobalPrice"):
             checkpoint()
@@ -696,7 +711,14 @@ class MdbReverseEngineeringService(BaseService):
                 valid_from=self._mdb_date(row.get("com_PriceValidFrom")),
                 valid_to=self._mdb_date(row.get("com_PriceValidTo")),
                 text_id=str(row.get("com_TextID") or ""),
+                price_list_id=str(row.get("com_PriceListID") or ""),
+                rounding=rounding_names.get(str(row.get("com_RoundingID")), ""),
             ))
+        # MDB structures with no engineering field (series, code schemes, classification, ...).
+        try:
+            snapshot.workflow_state[MDB_SOURCE_KEY] = read_mdb_source(self.context.mdb_service, data.path)
+        except Exception as exc:  # the engineering import still succeeds without them
+            snapshot.metadata.notes += f" Source structures not read: {exc}"
         # Recover the reserved grouping metadata before returning the ordinary
         # engineering snapshot. These rows are transport metadata, not product
         # Articles, Classes, Properties or Values.
@@ -716,22 +738,9 @@ class MdbReverseEngineeringService(BaseService):
             for row in data.rows("tCOMd_Property")
             if str(row.get("com_ClassID") or "") in metadata_class_ids
         }
-        recovered_groups: dict[str, list[str]] = {}
-        for row in data.rows("tCOMd_Property"):
-            property_id = str(row.get("com_PropertyID") or "")
-            if property_id not in metadata_property_ids:
-                continue
-            property_name = str(row.get("com_PropInfoPicPrefix") or row.get("com_PropName") or "").strip()
-            if not property_name:
-                continue
-            codes = sorted({
-                str(value_row.get("com_PropValueFrom") or "").strip()
-                for value_row in data.rows("tCOMd_PropValue")
-                if str(value_row.get("com_PropertyID") or "") == property_id
-                and str(value_row.get("com_PropValueFrom") or "").strip()
-            }, key=lambda value: (value.casefold(), value))
-            recovered_groups[property_name] = codes
-        snapshot.grouping_metadata = recovered_groups
+        # Legacy reserved records are ignored for grouping. Product Range
+        # membership comes from the linked PDM snapshot, never from MDB transport rows.
+        snapshot.grouping_metadata = {}
 
         # Strip reserved metadata rows from the normal MDB engineering model.
         metadata_class_keys = {f"mdb:class:{value}" for value in metadata_class_ids}
@@ -770,17 +779,8 @@ class MdbReverseEngineeringService(BaseService):
 
     @staticmethod
     def _mdb_date(value: Any) -> str:
-        raw = str(value or "")
-        if "/Date(" in raw:
-            import re
-            match = re.search(r"-?\d+", raw)
-            if match:
-                try:
-                    return (datetime(1970, 1, 1) + timedelta(milliseconds=int(match.group(0)))).strftime("%Y%m%d")
-                except (ValueError, OverflowError):
-                    pass
-        digits = "".join(ch for ch in raw if ch.isdigit())
-        return digits[:8] if len(digits) >= 8 else ""
+        """The stored calendar day (the bridge serialises local midnight as UTC)."""
+        return PriceUpdateService._bridge_ymd(value)
 
     def read_table(self, mdb_path: str | Path, table: str) -> MdbTableData:
         """Read one allow-listed table through the shared MDB service."""
