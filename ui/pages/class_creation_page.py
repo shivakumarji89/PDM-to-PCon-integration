@@ -904,7 +904,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             type_combo = QComboBox(self._attr_master)
             type_combo.setProperty("classCreationCompactDropdown", True)
-            type_combo.setFixedHeight(23)
+            type_combo.setFixedHeight(20)
 
             _style_class_creation_combo(type_combo)
             for code, desc in _TYPE_OPTIONS:
@@ -923,7 +923,7 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
             usage_combo = QComboBox(self._attr_master)
             usage_combo.setProperty("classCreationCompactDropdown", True)
-            usage_combo.setFixedHeight(23)
+            usage_combo.setFixedHeight(20)
 
             _style_class_creation_combo(usage_combo)
             for usage in _USAGE_OPTIONS:
