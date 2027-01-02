@@ -171,7 +171,11 @@ def test_export_button_delegates_lifecycle_to_workflow_coordinator(monkeypatch):
 
 
 def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
+    # These tests cover the legacy seven-stage Product workflow (OAP), not ProductStudio's
+    # combined incremental working-copy export path.
+    page_module = WorkbenchModule.OAP
     page = _page()
+    page._context_module = page_module
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1", "A2"]}}
@@ -217,7 +221,11 @@ def test_build_full_mdb_uses_seven_stage_coordinator(monkeypatch):
 
 
 def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monkeypatch):
+    # These tests cover the legacy seven-stage Product workflow (OAP), not ProductStudio's
+    # combined incremental working-copy export path.
+    page_module = WorkbenchModule.OAP
     page = _page()
+    page._context_module = page_module
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1"]}}
@@ -286,7 +294,11 @@ def test_build_full_mdb_attaches_selected_existing_mdb_when_session_missing(monk
 
 
 def test_build_full_mdb_recovers_product_from_reopened_project_snapshot(monkeypatch):
+    # These tests cover the legacy seven-stage Product workflow (OAP), not ProductStudio's
+    # combined incremental working-copy export path.
+    page_module = WorkbenchModule.OAP
     page = _page()
+    page._context_module = page_module
     product = Product(code="RD1", name="Desk", range_name="Ratio Desks", series_id="7")
     snapshot = Snapshot(product=product)
     snapshot.workflow_state = {"articles": {"export_selected_article_ids": ["A1"]}}
