@@ -2676,18 +2676,24 @@ class MainWindow(QMainWindow):
         runner.run(work, finished=finished, failed=failed)
 
     def _export_full_working_copy(self, selected_article_ids: set[str] | None = None) -> None:
-        """Product Studio "export everything": a template needs the Full MDB export."""
+        """Export every working-copy workflow through one combined incremental MDB plan.
+
+        The full scope reuses the existing row builder, natural-key comparison,
+        workflow-state tracking and transactional writer. It is deliberately used
+        for template-backed and existing product MDB workspaces alike: the
+        incremental service already handles creating a product copy from a
+        template, so a separate full-export mapping path is unnecessary.
+        """
         from PySide6.QtWidgets import QMessageBox
 
-        from services.working_copy_identity import is_template_copy
-
-        working = self._context.mdb_working_snapshot
-        if working is None:
+        if self._context.mdb_working_snapshot is None:
             QMessageBox.information(self, "Export MDB", "Open an MDB in Repository first.")
-        elif is_template_copy(working):
-            self._on_export_working_copy_mdb()
-        else:
-            self._on_export_working_copy_incremental(["full"], selected_article_ids)
+            return
+
+        # "full" expands to all workflow-owned tables and all text types. The
+        # service builds one combined plan and execute() sends it in one MDB
+        # transaction, while retaining the existing per-workflow mappings.
+        self._on_export_working_copy_incremental(["full"], selected_article_ids)
 
     def _uses_working_copy_export(self) -> bool:
         """Product Studio exports the MDB working copy, its only workspace."""
