@@ -431,11 +431,8 @@ def test_compute_with_empty_mdb_inventory_is_rejected(monkeypatch):
 
 def test_pdm_workflow_still_computes_from_pdm_snapshot(monkeypatch):
     ctx = _context(with_mdb=False)
-    page = _page(PricingPage, ctx)
+    page = _page(PricingPage, ctx, module=WorkbenchModule.DEVELOPMENT)
     captured, dialogs = _capture_compute(monkeypatch, page)
-    page._on_compute()
-    page._active_module = WorkbenchModule.DEVELOPMENT
-    page.refresh()
     page._on_compute()
     assert dialogs == [] and "task" in captured and not page.is_mdb_view()
     assert page._pricing_snapshot is ctx.pdm_snapshot
