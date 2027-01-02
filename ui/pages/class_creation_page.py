@@ -1613,7 +1613,9 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
         # is a property of that workspace, not of a legacy MDB/PDM source mode.
         # Keep the selector available whenever there is an engineering model;
         # imported MDB classes and linked PDM data are handled by the same view.
-        self._group_mode_combo.setEnabled(snap is not None and snap.engineering is not None)
+        self._group_mode_combo.setEnabled(
+            not mdb_view and snap is not None and snap.engineering is not None
+        )
         # A new snapshot clears the remembered user-edited properties.
         if id(snap) != self._edited_snap_id:
             self._user_edited_props.clear()
@@ -1694,6 +1696,10 @@ class ClassCreationPage(MaintenanceSourceMixin, BasePage):
 
     def _on_group_mode_changed(self, _index: int) -> None:
         """Persist the selected grouping mode and rebuild the class workspace."""
+        # ProductStudio's native MDB class workspace must retain its imported
+        # grouping; the disabled selector can still emit programmatic signals.
+        if self.is_mdb_view():
+            return
         snap = self._context.active_snapshot
         if snap is None or snap.engineering is None or self._populating:
             return
