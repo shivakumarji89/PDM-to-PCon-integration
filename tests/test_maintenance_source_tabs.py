@@ -67,33 +67,41 @@ def _page(cls, ctx, module=WorkbenchModule.MAINTENANCE):
 
 
 def _select(page, source):
-    page._source_tabs.set_source(source)
+    """ProductStudio has one MDB working-copy source, not a source selector."""
+    if source == "mdb":
+        assert page.current_source() == "mdb"
+        return
+    if source == "pdm":
+        page._active_module = WorkbenchModule.DEVELOPMENT
+        page.refresh()
+        return
+    raise AssertionError(f"Unsupported page source: {source}")
 
 
 @pytest.mark.parametrize("cls", PAGES)
-def test_tab_resolves_to_matching_snapshot(cls):
+def test_maintenance_page_resolves_to_the_unified_mdb_working_copy(cls):
     ctx = _context()
     page = _page(cls, ctx)
-    assert page.source_snapshot() is ctx.pdm_snapshot
-    _select(page, "mdb")
+    assert page.current_source() == "mdb"
     assert page.source_snapshot() is ctx.mdb_working_snapshot
-    _select(page, "pdm")
-    assert page.source_snapshot() is ctx.pdm_snapshot
+    assert page._context.active_snapshot is ctx.mdb_working_snapshot
 
 
 @pytest.mark.parametrize("cls", PAGES)
-def test_switching_does_not_change_global_state(cls):
+def test_maintenance_refresh_does_not_change_global_snapshot_state(cls):
     ctx = _context()
     page = _page(cls, ctx)
-    pdm, mdb = ctx.pdm_snapshot, ctx.mdb_import_snapshot
+    pdm, imported = ctx.pdm_snapshot, ctx.mdb_import_snapshot
     active, source = ctx.active_snapshot, ctx.snapshot_source
-    for target in ("mdb", "pdm", "mdb", "pdm"):
-        _select(page, target)
+    for _ in range(4):
+        page.refresh()
+        assert page.current_source() == "mdb"
+        assert page.source_snapshot() is ctx.mdb_working_snapshot
         assert ctx.active_snapshot is active
         assert ctx.snapshot_source == source
         assert page._active_module == WorkbenchModule.MAINTENANCE
     assert ctx.pdm_snapshot is pdm
-    assert ctx.mdb_import_snapshot is mdb
+    assert ctx.mdb_import_snapshot is imported
 
 
 @pytest.mark.parametrize("cls", PAGES)
@@ -135,7 +143,7 @@ def test_no_mdb_loaded_shows_empty_state(cls):
     _select(page, "mdb")
     page.refresh()
     assert page.source_snapshot() is None
-    assert not page._source_tabs._indicator.isVisible()
+    assert page._source_tabs.fetch_button.isEnabled()
     assert ctx.mdb_import_snapshot is None
 
 
@@ -155,7 +163,7 @@ def test_text_page_can_derive_text_blocks_on_refresh():
     ctx = _context()
     page = _page(TextPage, ctx)
 
-    assert page._all_blocks == ctx.pdm_snapshot.text_blocks
+    assert page._all_blocks == ctx.mdb_working_snapshot.text_blocks
 
 
 def test_mdb_text_edits_only_the_working_snapshot(monkeypatch):
@@ -425,6 +433,9 @@ def test_pdm_workflow_still_computes_from_pdm_snapshot(monkeypatch):
     ctx = _context(with_mdb=False)
     page = _page(PricingPage, ctx)
     captured, dialogs = _capture_compute(monkeypatch, page)
+    page._on_compute()
+    page._active_module = WorkbenchModule.DEVELOPMENT
+    page.refresh()
     page._on_compute()
     assert dialogs == [] and "task" in captured and not page.is_mdb_view()
     assert page._pricing_snapshot is ctx.pdm_snapshot
