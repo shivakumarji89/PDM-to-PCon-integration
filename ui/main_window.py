@@ -2751,6 +2751,7 @@ class MainWindow(QMainWindow):
                 return
         # A new template copy is planned against the template and created only on confirmation.
         destination = target if target.is_file() else Path(source)
+        creates_template_copy = destination != target
         runner = self._exports()
         if not runner.begin(title):
             self._export_already_running(title)
@@ -2802,15 +2803,33 @@ class MainWindow(QMainWindow):
                     shutil.copy2(source, target)  # keeps the time stamp the plan was made against
                     plan.mdb_path = str(target)
                 service.execute(plan)
-                return plan
+                refreshed = None
+                if creates_template_copy:
+                    # The template remains untouched. Re-import the new product MDB so
+                    # subsequent incremental exports use it as their baseline/source.
+                    emit("Refreshing the exported MDB workspace...")
+                    from services.mdb_odb_metadata import EXTRA_QUERIES
+                    data = self._context.mdb_reverse_engineering_service.read(
+                        plan.mdb_path, include_prices=True, extra_queries=EXTRA_QUERIES)
+                    refreshed = self._context.mdb_reverse_engineering_service.import_snapshot(data)
+                    self._context.engineering_initialization_service.initialize(refreshed)
+                return plan, refreshed
 
             runner.run(write, finished=written, failed=failed)
 
-        def written(plan) -> None:
+        def written(payload) -> None:
             runner.end()
+            plan, refreshed = payload
             if self._context.mdb_working_snapshot is working:
                 service.record(working, plan)
                 self._context.bump_mdb_working_revision()
+            if refreshed is not None:
+                repository_info = dict(repository)
+                repository_info["ocd_path"] = str(plan.mdb_path)
+                repository_info["is_template"] = False
+                self._context.register_maintenance_repository_info(repository_info)
+                self._context.register_mdb_import_snapshot(refreshed)
+                self._context.activate_snapshot_source("mdb_import")
             from services import mdb_read_cache
             mdb_read_cache.invalidate(plan.mdb_path)
             QMessageBox.information(
