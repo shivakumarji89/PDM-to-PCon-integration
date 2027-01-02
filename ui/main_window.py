@@ -2751,7 +2751,7 @@ class MainWindow(QMainWindow):
                 return
         # A new template copy is planned against the template and created only on confirmation.
         destination = target if target.is_file() else Path(source)
-        creates_template_copy = destination != target
+        template_export = bool(repository.get("is_template"))
         runner = self._exports()
         if not runner.begin(title):
             self._export_already_running(title)
@@ -2804,8 +2804,8 @@ class MainWindow(QMainWindow):
                     plan.mdb_path = str(target)
                 service.execute(plan)
                 refreshed = None
-                if creates_template_copy:
-                    # The template remains untouched. Re-import the new product MDB so
+                if template_export:
+                    # The template remains untouched. Re-import the product MDB so
                     # subsequent incremental exports use it as their baseline/source.
                     emit("Refreshing the exported MDB workspace...")
                     from services.mdb_odb_metadata import EXTRA_QUERIES
